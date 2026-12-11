@@ -1,3 +1,12 @@
+<app-pools-availability />
+
+@if (pools.status() === 'error') {
+  <p class="dim">
+    Pool details are unavailable ({{ pools.error() }}). Labels are shown as they are; whether each
+    pool counts this host is not known.
+  </p>
+}
+
 @if (memberships().length) {
   <ul class="pools" aria-label="Pools this host is labelled for">
     @for (m of memberships(); track m.pool) {
@@ -13,6 +22,9 @@
           @case ('unknown') {
             <span class="b7-badge b7-tone-warning">No such pool</span>
           }
+          @case ('labelled') {
+            <span class="b7-badge b7-badge--outline">Labelled</span>
+          }
         }
         @if (m.claimed) {
           <span class="b7-badge b7-badge--outline">Claimed through this pool</span>
@@ -22,6 +34,7 @@
           class="b7-btn b7-btn--ghost b7-btn--sm"
           [attr.data-remove]="m.pool"
           [attr.aria-label]="'Remove from ' + m.pool"
+          [attr.aria-describedby]="canUpdate() === false ? 'pool-denied' : null"
           [disabled]="busy() || canUpdate() === false || confirming() !== null"
           (click)="remove(m)"
         >
@@ -34,22 +47,26 @@
   <p class="dim">Not in any pool.</p>
 }
 
-@if (confirming(); as pool) {
-  <div class="confirm b7-alert b7-tone-error" role="group" aria-labelledby="pool-confirm-title">
+@if (confirmation(); as c) {
+  <div
+    class="confirm b7-alert b7-tone-error"
+    role="group"
+    aria-labelledby="pool-confirm-title"
+    (keydown)="onConfirmKey($event)"
+  >
     <div id="pool-confirm-title" class="b7-alert__title">
-      Revoke the claim made through {{ pool }}?
+      Revoke the claim made through {{ c.pool }}?
     </div>
     <p id="pool-confirm-desc" class="b7-alert__body">
-      This host is claimed by
-      <span class="mono"
-        >{{ host().spec?.consumerRef?.namespace }}/{{ host().spec?.consumerRef?.name }}</span
-      >
-      through {{ pool }}. Removing the label revokes that claim (PoolGrantRevoked): the host stays
-      claimed and its node keeps running, but Beskar7 refuses the host's callbacks until the label
-      is restored. Nothing is released.
+      This host is claimed by <span class="mono">{{ c.consumer }}</span> through {{ c.pool }}.
+      Removing the label revokes that claim (PoolGrantRevoked): the host stays claimed and powered
+      as it is, but Beskar7 does not boot it again or advance its provisioning, and refuses its
+      callbacks, until the label is back and the pool still grants the machine's namespace. The
+      machine reports PoolClaimValid=False and the pool ClaimsValid=False. Nothing is released: the
+      host stays claimed until the machine is deleted.
     </p>
     <label for="pool-confirm"
-      >Type <span class="mono">{{ pool }}</span> to confirm</label
+      >Type <span class="mono">{{ c.pool }}</span> to confirm</label
     >
     <input
       id="pool-confirm"
@@ -64,10 +81,10 @@
       <button
         type="button"
         class="b7-btn b7-btn--danger"
-        [disabled]="busy() || confirmText() !== pool"
+        [disabled]="busy() || confirmText() !== c.pool"
         (click)="confirmRemove()"
       >
-        Remove from {{ pool }}
+        Revoke claim and remove from {{ c.pool }}
       </button>
       <button type="button" class="b7-btn b7-btn--ghost" (click)="cancelConfirm()">Cancel</button>
     </div>
@@ -83,10 +100,13 @@
       list="pool-candidates"
       autocomplete="off"
       spellcheck="false"
-      aria-describedby="pool-add-hint pool-add-error pool-add-warning"
+      [attr.aria-describedby]="
+        'pool-add-hint pool-add-error pool-add-warning' +
+        (canUpdate() === false ? ' pool-denied' : '')
+      "
       [attr.aria-invalid]="showAddError() && !!addProblem()"
       [value]="addName()"
-      [disabled]="canUpdate() === false"
+      [disabled]="busy() || canUpdate() === false"
       (input)="onAddInput($event)"
     />
     <datalist id="pool-candidates">
@@ -103,18 +123,24 @@
     </button>
   </div>
   <p id="pool-add-hint" class="dim">
-    Adds the membership label. A pool counts the host only if it takes hosts from this namespace.
+    Adds the membership label. A pool counts the host only if it takes hosts from this namespace;
+    machines in the namespaces the pool grants may then claim it when it is free and wiped.
   </p>
-  <p id="pool-add-error" class="err" [hidden]="!(showAddError() && addProblem())">
-    {{ showAddError() ? addProblem() : '' }}
-  </p>
-  <p id="pool-add-warning" class="b7-alert b7-tone-warning" [hidden]="!addWarning()">
-    {{ addWarning() }}
-  </p>
+  <!-- Always rendered so screen readers announce changes while typing and on submit. -->
+  <div id="pool-add-error" class="err" aria-live="assertive">
+    @if (showAddError() && addProblem(); as problem) {
+      <p>{{ problem }}</p>
+    }
+  </div>
+  <div id="pool-add-warning" aria-live="polite">
+    @if (addWarning(); as w) {
+      <p class="b7-alert b7-tone-warning">{{ w }}</p>
+    }
+  </div>
 </form>
 
 @if (canUpdate() === false) {
-  <p class="dim">You are not permitted to update this host.</p>
+  <p id="pool-denied" class="dim">You are not permitted to update this host.</p>
 }
 @if (error(); as e) {
   <div id="pool-error" class="b7-alert b7-tone-error" role="alert" tabindex="-1">

@@ -18,8 +18,10 @@ import { RESOURCE_CLIENT, describeError } from '../../../core/api';
 import { type PhysicalHost, type PhysicalHostPool, encodeObject } from '../../../core/k8s';
 import { Kinds } from '../../../core/kinds';
 import { liveList } from '../../../core/live-list';
+import { PoolsAvailabilityComponent } from '../../../shared/pools-availability/pools-availability.component';
 import {
   type MembershipState,
+  claimDependsOnPool,
   hostPoolNames,
   membershipState,
   poolNameProblem,
@@ -28,20 +30,35 @@ import {
 
 interface Membership {
   pool: string;
-  state: MembershipState;
-  /** The host's current claim was made through this pool. */
+  /** 'labelled' when the pool list cannot be read, so nothing more is known. */
+  state: MembershipState | 'labelled';
+  /** The current claim comes from another namespace through this pool: removing it revokes the claim. */
   claimed: boolean;
+}
+
+/** What the removal confirmation was opened for. */
+interface Confirmation {
+  pool: string;
+  /** The host as shown when the confirmation opened; the write is pinned to it. */
+  host: PhysicalHost;
+  consumer: string;
+}
+
+function consumerOf(h: PhysicalHost): string {
+  const ref = h.spec?.consumerRef;
+  return ref ? `${ref.namespace ?? h.metadata.namespace}/${ref.name}` : '';
 }
 
 /**
  * Adds and removes a host's pool membership labels. Each change is one
  * Update pinned to the host's resourceVersion, touching only that label.
- * Removing the label for the pool a claim was made through revokes the claim
- * (PoolGrantRevoked), so it needs the pool name typed.
+ * Removing the label for the pool a claim from another namespace was made
+ * through revokes the claim (PoolGrantRevoked), so it needs the pool name
+ * typed, and is pinned to the host as it was when the confirmation opened.
  */
 @Component({
   selector: 'app-pool-membership',
-  imports: [RouterLink],
+  imports: [RouterLink, PoolsAvailabilityComponent],
   templateUrl: './pool-membership.component.html',
   styleUrl: './pool-membership.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -69,9 +86,9 @@ export class PoolMembershipComponent {
       const p = this.byName().get(pool);
       return {
         pool,
-        // Without the pool list, a label for an existing pool must not read as "no such pool".
-        state: p || known ? membershipState(h, p) : 'member',
-        claimed: h.spec?.consumerPool === pool,
+        // Without the pool list nothing is known about a pool not in hand: say only that it is labelled.
+        state: p || known ? membershipState(h, p) : 'labelled',
+        claimed: claimDependsOnPool(h, pool),
       };
     });
   });
@@ -106,7 +123,8 @@ export class PoolMembershipComponent {
   });
 
   /** The claimed pool whose removal is being confirmed. */
-  protected readonly confirming = signal<string | null>(null);
+  protected readonly confirmation = signal<Confirmation | null>(null);
+  protected readonly confirming = computed(() => this.confirmation()?.pool ?? null);
   protected readonly confirmText = signal('');
 
   protected readonly busy = signal(false);
@@ -135,6 +153,25 @@ export class PoolMembershipComponent {
         this.reset();
         this.notice.set(null);
         void this.checkAccess(key, ns, name);
+      });
+    });
+    // The confirmation is for one claim: if the consumer changes, or the
+    // claim no longer depends on the pool, withdraw it rather than revoke
+    // something the user did not see.
+    effect(() => {
+      const h = this.host();
+      untracked(() => {
+        const c = this.confirmation();
+        if (!c || this.busy()) {
+          return;
+        }
+        if (consumerOf(h) !== c.consumer || !claimDependsOnPool(h, c.pool)) {
+          this.reset();
+          this.notice.set(
+            `The claim on this host changed while you were confirming; nothing was removed from ${c.pool}. Review it and try again.`,
+          );
+          this.focus('#pool-notice');
+        }
       });
     });
     this.destroyRef.onDestroy(() => this.generation++);
@@ -171,9 +208,12 @@ export class PoolMembershipComponent {
       this.focus('#pool-add');
       return;
     }
-    const pool = this.addName().trim();
-    if (await this.write(pool, true)) {
-      this.addName.set('');
+    const typed = this.addName();
+    const pool = typed.trim();
+    if (await this.write(this.host(), pool, true)) {
+      if (this.addName() === typed) {
+        this.addName.set('');
+      }
       this.showAddError.set(false);
       this.notice.set(`Added to ${pool}.`);
       this.focus('#pool-notice');
@@ -182,13 +222,15 @@ export class PoolMembershipComponent {
 
   protected remove(m: Membership): void {
     if (m.claimed) {
-      this.confirming.set(m.pool);
+      const h = this.host();
+      this.confirmation.set({ pool: m.pool, host: h, consumer: consumerOf(h) });
       this.confirmText.set('');
+      this.notice.set(null);
       this.error.set(null);
       this.focus('#pool-confirm');
       return;
     }
-    void this.removeNow(m.pool);
+    void this.removeNow(this.host(), m.pool);
   }
 
   protected cancelConfirm(): void {
@@ -197,23 +239,31 @@ export class PoolMembershipComponent {
     this.focus(`[data-remove="${pool}"]`);
   }
 
-  protected async confirmRemove(): Promise<void> {
-    const pool = this.confirming();
-    if (pool && this.confirmText() === pool) {
-      await this.removeNow(pool);
+  protected onConfirmKey(e: KeyboardEvent): void {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      this.cancelConfirm();
     }
   }
 
-  private async removeNow(pool: string): Promise<void> {
-    if (await this.write(pool, false)) {
+  protected async confirmRemove(): Promise<void> {
+    const c = this.confirmation();
+    if (c && this.confirmText() === c.pool) {
+      // Pinned to the host as it was when the confirmation opened: any change since is refused.
+      await this.removeNow(c.host, c.pool);
+    }
+  }
+
+  private async removeNow(base: PhysicalHost, pool: string): Promise<void> {
+    if (await this.write(base, pool, false)) {
       this.reset();
       this.notice.set(`Removed from ${pool}.`);
       this.focus('#pool-notice');
     }
   }
 
-  /** One Update pinned to the resourceVersion the user saw; true when it was applied. */
-  private async write(pool: string, member: boolean): Promise<boolean> {
+  /** One Update of base, pinned to its resourceVersion; true when it was applied. */
+  private async write(base: PhysicalHost, pool: string, member: boolean): Promise<boolean> {
     if (this.busy()) {
       return false;
     }
@@ -222,7 +272,7 @@ export class PoolMembershipComponent {
     this.error.set(null);
     this.notice.set(null);
     try {
-      const desired = withPoolLabel(this.host(), pool, member);
+      const desired = withPoolLabel(base, pool, member);
       await this.client.update({ object: { json: encodeObject(desired) } });
       return gen === this.generation;
     } catch (err) {
@@ -239,7 +289,7 @@ export class PoolMembershipComponent {
   }
 
   private reset(): void {
-    this.confirming.set(null);
+    this.confirmation.set(null);
     this.confirmText.set('');
     this.error.set(null);
   }

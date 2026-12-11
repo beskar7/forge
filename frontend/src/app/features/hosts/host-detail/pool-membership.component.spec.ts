@@ -156,7 +156,7 @@ describe('PoolMembershipComponent', () => {
     expect(document.activeElement).toBe(el.querySelector('#pool-confirm'));
     expect(el.textContent).toContain('team-a/m0');
     expect(el.textContent).toContain('PoolGrantRevoked');
-    const confirm = button('Remove from rack-a')!;
+    const confirm = button('Revoke claim and remove from rack-a')!;
     expect(confirm.disabled).toBe(true);
     type('pool-confirm', 'rack-');
     await settle();
@@ -170,7 +170,7 @@ describe('PoolMembershipComponent', () => {
     await settle();
     type('pool-confirm', 'rack-a');
     await settle();
-    button('Remove from rack-a')!.click();
+    button('Revoke claim and remove from rack-a')!.click();
     await vi.waitFor(async () => {
       await settle();
       expect(el.textContent).toContain('Removed from rack-a');
@@ -229,5 +229,115 @@ describe('PoolMembershipComponent', () => {
     f.componentRef.setInput('host', { ...other, status: { state: 'Available' } });
     await settle();
     expect(el.querySelector('#pool-confirm')).not.toBeNull();
+  });
+
+  async function openConfirm(client: KindResourceClient, h = host(['rack-a'], 'rack-a')) {
+    const r = await render(h, client);
+    r.el.querySelector<HTMLButtonElement>('[data-remove="rack-a"]')!.click();
+    await r.settle();
+    return r;
+  }
+
+  it('withdraws the confirmation when the claim changes meanwhile', async () => {
+    const client = new KindResourceClient({ PhysicalHostPool: [pool('rack-a')] });
+    const { f, el, settle, type } = await openConfirm(client);
+    type('pool-confirm', 'rack-a');
+    const next = host(['rack-a'], 'rack-a');
+    next.metadata.resourceVersion = '43';
+    next.spec!.consumerRef = { kind: 'Beskar7Machine', namespace: 'team-b', name: 'm1' };
+    f.componentRef.setInput('host', next);
+    await settle();
+    expect(el.querySelector('#pool-confirm')).toBeNull();
+    expect(el.querySelector('#pool-notice')?.textContent).toContain('claim on this host changed');
+    expect(client.writes).toEqual([]);
+  });
+
+  it('pins a confirmed removal to the host as it was when the confirmation opened', async () => {
+    const client = new KindResourceClient({ PhysicalHostPool: [pool('rack-a')] });
+    const { f, el, settle, button, type } = await openConfirm(client);
+    // A status change keeps the confirmation, but the write still names version 42,
+    // so the API server refuses it if anything changed.
+    f.componentRef.setInput('host', {
+      ...host(['rack-a'], 'rack-a'),
+      metadata: { ...host(['rack-a'], 'rack-a').metadata, resourceVersion: '43' },
+      status: { state: 'Error' },
+    });
+    await settle();
+    type('pool-confirm', 'rack-a');
+    await settle();
+    button('Revoke claim and remove from rack-a')!.click();
+    await vi.waitFor(() => expect(client.writes).toHaveLength(1));
+    const body = client.writes[0].body as PhysicalHost;
+    expect(body.metadata.resourceVersion).toBe('42');
+    expect(body.status?.state).toBe('Provisioned');
+    expect(el).toBeTruthy();
+  });
+
+  it('removes at once when the claim does not depend on the pool', async () => {
+    const sameNs = host(['rack-a'], 'rack-a');
+    sameNs.spec!.consumerRef!.namespace = 'hw';
+    const stale = host(['rack-a'], 'rack-a');
+    stale.spec!.consumerRef = undefined;
+    for (const h of [sameNs, stale]) {
+      const client = new KindResourceClient({ PhysicalHostPool: [pool('rack-a')] });
+      const { el, settle } = await render(h, client);
+      expect(el.textContent).not.toContain('Claimed through this pool');
+      el.querySelector<HTMLButtonElement>('[data-remove="rack-a"]')!.click();
+      await vi.waitFor(async () => {
+        await settle();
+        expect(el.textContent).toContain('Removed from rack-a');
+      });
+      expect(el.querySelector('#pool-confirm')).toBeNull();
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('says only "Labelled" when the pools cannot be listed', async () => {
+    const client = new KindResourceClient({ PhysicalHostPool: [pool('rack-a')] });
+    client.failList = { kinds: ['PhysicalHostPool'], code: Code.PermissionDenied };
+    const { el, settle } = await render(host(['rack-a', 'gone']), client);
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.textContent).toContain('Pool details are unavailable');
+    });
+    const badges = [...el.querySelectorAll('li.pool .b7-badge')].map((b) => b.textContent?.trim());
+    expect(badges).toEqual(['Labelled', 'Labelled']);
+  });
+
+  it('cancels the confirmation with Escape', async () => {
+    const client = new KindResourceClient({ PhysicalHostPool: [pool('rack-a')] });
+    const { el, settle } = await openConfirm(client);
+    el.querySelector('#pool-confirm')!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    await settle();
+    expect(el.querySelector('#pool-confirm')).toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('[data-remove="rack-a"]'));
+  });
+
+  it('sends one write for a double submit and abandons it when the host is left', async () => {
+    const client = new KindResourceClient({ PhysicalHostPool: [pool('rack-a')] });
+    let release!: () => void;
+    client.gate = new Promise<void>((r) => (release = r));
+    const { f, el, settle, type } = await render(host([]), client);
+    type('pool-add', 'rack-a');
+    await settle();
+    const form = el.querySelector('form')!;
+    form.dispatchEvent(new Event('submit'));
+    form.dispatchEvent(new Event('submit'));
+    await settle();
+    expect(client.writes).toHaveLength(1);
+    expect(el.querySelector<HTMLInputElement>('#pool-add')!.disabled).toBe(true);
+    const other = host([]);
+    other.metadata.name = 'cp1';
+    other.metadata.uid = 'uid-cp1';
+    f.componentRef.setInput('host', other);
+    await settle();
+    release();
+    await new Promise((r) => setTimeout(r));
+    await settle();
+    expect(el.querySelector('#pool-notice')).toBeNull();
+    expect(el.querySelector('#pool-error')).toBeNull();
+    expect(el.querySelector<HTMLInputElement>('#pool-add')!.disabled).toBe(false);
   });
 });

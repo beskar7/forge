@@ -266,3 +266,18 @@ export function membershipState(
     ? 'member'
     : 'ignored';
 }
+
+/**
+ * Whether removing the host from the pool revokes its current claim
+ * (PoolGrantRevoked): a Beskar7Machine in another namespace claimed it through
+ * this pool. A claim from the host's own namespace does not depend on the pool.
+ */
+export function claimDependsOnPool(host: PhysicalHost, pool: string): boolean {
+  const ref = host.spec?.consumerRef;
+  return (
+    host.spec?.consumerPool === pool &&
+    ref?.kind === 'Beskar7Machine' &&
+    !!ref.namespace &&
+    ref.namespace !== host.metadata.namespace
+  );
+}

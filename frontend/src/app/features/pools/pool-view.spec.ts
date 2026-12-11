@@ -1,5 +1,6 @@
 import type { PhysicalHost, PhysicalHostPool } from '../../core/k8s';
 import {
+  claimDependsOnPool,
   emptyPoolForm,
   hostPoolNames,
   labelKeyProblem,
@@ -230,5 +231,21 @@ describe('host membership', () => {
     expect(
       membershipState(h, pool('rack-a', { hostNamespaces: ['lab'], namespaceSelector: {} })),
     ).toBe('ignored');
+  });
+});
+
+describe('claimDependsOnPool', () => {
+  const claimed = (ns: string | undefined, pool = 'rack-a') => {
+    const h = host('hw', 'cp0', { [poolLabel('rack-a')]: '' }, pool, false);
+    h.spec!.consumerRef = { kind: 'Beskar7Machine', namespace: ns, name: 'm0' };
+    return h;
+  };
+
+  it('is true only for a machine in another namespace that claimed through the pool', () => {
+    expect(claimDependsOnPool(claimed('team-a'), 'rack-a')).toBe(true);
+    expect(claimDependsOnPool(claimed('hw'), 'rack-a')).toBe(false);
+    expect(claimDependsOnPool(claimed(undefined), 'rack-a')).toBe(false);
+    expect(claimDependsOnPool(claimed('team-a', 'rack-b'), 'rack-a')).toBe(false);
+    expect(claimDependsOnPool(host('hw', 'x', {}, 'rack-a', false), 'rack-a')).toBe(false);
   });
 });

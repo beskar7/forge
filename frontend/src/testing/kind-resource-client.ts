@@ -23,6 +23,10 @@ export class KindResourceClient {
   failWrite: Code | null = null;
   /** Refuse dry runs with this code. */
   failDryRun: Code | null = null;
+  /** Refuse list calls for these kinds with this code. */
+  failList: { kinds: string[]; code: Code } | null = null;
+  /** When set, writes wait for it before answering (a request in flight). */
+  gate: Promise<void> | null = null;
 
   constructor(readonly objects: Record<string, KubeObject[]> = {}) {}
 
@@ -31,6 +35,9 @@ export class KindResourceClient {
   }
 
   async list(req: Req) {
+    if (this.failList?.kinds.includes(req.kind?.kind ?? '')) {
+      throw new ConnectError('list refused', this.failList.code);
+    }
     let items = this.objects[req.kind?.kind ?? ''] ?? [];
     const name = req.fieldSelector?.match(/^metadata\.name=(.+)$/)?.[1];
     if (name) {
@@ -104,6 +111,7 @@ export class KindResourceClient {
 
   async update(req: { object: { json: Uint8Array }; dryRun?: boolean }) {
     this.writes.push({ op: 'update', dryRun: !!req.dryRun, body: decodeObject(req.object.json) });
+    await this.gate;
     this.fail(!!req.dryRun);
     return { result: { object: req.object, operations: [], warnings: [], dryRun: !!req.dryRun } };
   }
