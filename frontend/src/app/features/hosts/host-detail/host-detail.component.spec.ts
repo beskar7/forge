@@ -87,11 +87,11 @@ describe('HostDetailComponent', () => {
     press('ArrowRight');
     expect(selected()).toBe('tab-hardware');
     press('End');
-    expect(selected()).toBe('tab-events');
+    expect(selected()).toBe('tab-yaml');
     press('ArrowRight');
     expect(selected()).toBe('tab-summary');
     press('ArrowLeft');
-    expect(selected()).toBe('tab-events');
+    expect(selected()).toBe('tab-yaml');
     press('Home');
     expect(selected()).toBe('tab-summary');
     const panel = el.querySelector('[role=tabpanel]')!;

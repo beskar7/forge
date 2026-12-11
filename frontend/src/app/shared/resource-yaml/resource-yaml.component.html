@@ -1,0 +1,158 @@
+<div class="yaml">
+  <div class="toolbar" role="toolbar" aria-label="YAML actions">
+    @switch (mode()) {
+      @case ('view') {
+        <button type="button" class="b7-btn b7-btn--secondary b7-btn--sm" (click)="copy()">
+          Copy
+        </button>
+        @if (canEdit()) {
+          <button type="button" class="b7-btn b7-btn--primary b7-btn--sm" (click)="startEdit()">
+            Edit
+          </button>
+        } @else if (canEdit() === false) {
+          <span class="dim">Read only: you are not permitted to update this object.</span>
+        }
+      }
+      @case ('edit') {
+        <button
+          type="button"
+          class="b7-btn b7-btn--primary b7-btn--sm"
+          (click)="review()"
+          [disabled]="busy()"
+        >
+          {{ busy() ? 'Checking…' : 'Review changes' }}
+        </button>
+        <button type="button" class="b7-btn b7-btn--ghost b7-btn--sm" (click)="cancel()">
+          Cancel
+        </button>
+      }
+      @case ('review') {
+        <button
+          type="button"
+          class="b7-btn b7-btn--primary b7-btn--sm"
+          (click)="apply()"
+          [disabled]="busy() || !preview()?.changed"
+        >
+          {{ busy() ? 'Saving…' : 'Apply' }}
+        </button>
+        <button
+          type="button"
+          class="b7-btn b7-btn--secondary b7-btn--sm"
+          (click)="backToEdit()"
+          [disabled]="busy()"
+        >
+          Back to editing
+        </button>
+        <button
+          type="button"
+          class="b7-btn b7-btn--ghost b7-btn--sm"
+          (click)="cancel()"
+          [disabled]="busy()"
+        >
+          Cancel
+        </button>
+      }
+    }
+  </div>
+
+  @if (notice(); as n) {
+    <div class="b7-alert b7-tone-ready" role="status">
+      <div class="b7-alert__body">{{ n }}</div>
+    </div>
+  }
+  @if (error(); as err) {
+    <div class="b7-alert b7-tone-error" role="alert" [id]="uid + '-error'">
+      <div class="b7-alert__body">
+        {{ err }}
+        @if (errorStale()) {
+          <button type="button" class="b7-btn b7-btn--secondary b7-btn--sm" (click)="restart()">
+            Start again
+          </button>
+        }
+      </div>
+    </div>
+  }
+  @if (stale() && mode() !== 'view' && !errorStale()) {
+    <div class="b7-alert b7-tone-warning" role="status">
+      <div class="b7-alert__body">
+        The object changed since you started editing, so applying will be refused.
+        <button type="button" class="b7-btn b7-btn--secondary b7-btn--sm" (click)="restart()">
+          Start again
+        </button>
+      </div>
+    </div>
+  }
+
+  @switch (mode()) {
+    @case ('view') {
+      <pre class="code" tabindex="0" aria-label="Object YAML" data-focus="view">{{ text() }}</pre>
+      <p class="dim note">
+        status and managedFields are not shown. Values Forge treats as sensitive appear as a
+        placeholder.
+      </p>
+    }
+    @case ('edit') {
+      <label class="b7-label" [for]="uid + '-editor'">Edit YAML</label>
+      <textarea
+        [id]="uid + '-editor'"
+        class="code editor"
+        spellcheck="false"
+        autocapitalize="off"
+        autocomplete="off"
+        [value]="draft()"
+        (input)="onDraft($event)"
+        [attr.aria-invalid]="errorInText() ? true : null"
+        [attr.aria-describedby]="error() ? uid + '-error' : uid + '-help'"
+      ></textarea>
+      <p class="dim note" [id]="uid + '-help'">
+        Leave placeholders for sensitive values as they are; Forge keeps the stored value. Fields
+        the controller owns (claims, finalizers, signed annotations) cannot be changed here.
+      </p>
+    }
+    @case ('review') {
+      @if (preview(); as p) {
+        @if (!p.changed) {
+          <p tabindex="-1" data-focus="review">No changes to apply.</p>
+        } @else {
+          <h3 class="b7-label" tabindex="-1" data-focus="review">
+            Result of a server-side dry run
+          </h3>
+          <div class="code diff" role="region" tabindex="0" aria-label="Changes, as a diff">
+            @for (l of p.diff; track $index) {
+              @if (l.kind === 'skip') {
+                <div class="line skip">… {{ l.count }} unchanged lines</div>
+              } @else {
+                <div [class]="'line ' + l.kind">
+                  <span class="sign" aria-hidden="true">{{
+                    l.kind === 'add' ? '+' : l.kind === 'del' ? '-' : ' '
+                  }}</span>
+                  @if (l.kind !== 'same') {
+                    <span class="visually-hidden">{{
+                      l.kind === 'add' ? 'added: ' : 'removed: '
+                    }}</span>
+                  }
+                  <span class="text">{{ l.text }}</span>
+                </div>
+              }
+            }
+          </div>
+          @if (p.paths.length) {
+            <details>
+              <summary>Fields changed ({{ p.paths.length }})</summary>
+              <ul class="paths">
+                @for (path of p.paths; track $index) {
+                  <li class="b7-mono">{{ path }}</li>
+                }
+              </ul>
+            </details>
+          }
+        }
+        @for (w of p.warnings; track $index) {
+          <div class="b7-alert b7-tone-warning" role="status">
+            <div class="b7-alert__body">{{ w }}</div>
+          </div>
+        }
+      }
+    }
+  }
+</div>

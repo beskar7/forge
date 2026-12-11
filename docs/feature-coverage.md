@@ -41,15 +41,15 @@ Writable spec fields, counted as one row per field in the field tables below. `m
 
 | Kind | Fields | Form-covered | YAML-covered | Protected (controller-owned) | Omitted from forms | Planned for forms |
 |---|---|---|---|---|---|---|
-| PhysicalHost | 11 | 0 | Planned (M3/M4), 11 visible | 2 | 2 | 7 |
+| PhysicalHost | 11 | 0 | 11 (host YAML tab) | 2 | 2 | 7 |
 | PhysicalHostPool | 3 | 0 | Planned (M3/M4), 3 visible | 0 | 0 | 3 |
 | Beskar7Machine | 14 | 0 | Planned (M3/M4), 14 visible | 1 | 0 | 13 (create only) |
 | Beskar7MachineTemplate | 16 | 0 | Planned (M3/M4), 16 visible | 0 | 1 | 15 |
 | Beskar7Cluster | 3 | 0 | Planned (M3/M4), 3 visible | 0 | 0 | 3 |
 | Beskar7ClusterTemplate | 5 | 0 | Planned (M3/M4), 5 visible | 0 | 2 | 3 |
-| **Total** | **52** | **0** | **Planned (M3/M4), 52 visible** | **3** | **5** | **44** |
+| **Total** | **52** | **0** | **11; others planned (M4), 52 visible** | **3** | **5** | **44** |
 
-"YAML-covered" means the field is visible and, unless protected, editable in the planned YAML editor. Protected fields are visible and rejected on edit by the gateway.
+"YAML-covered" means the field is visible and, unless protected, editable in the YAML editor (edit, server-side dry-run diff, apply). Protected fields are visible and rejected on edit by the gateway.
 
 ## Capability classification
 
@@ -108,17 +108,17 @@ Common to all Beskar7 kinds: group `infrastructure.cluster.x-k8s.io`, version `v
 
 | JSON path | Type | Constraints / immutability | Since | Form coverage | YAML coverage | Forge policy |
 |---|---|---|---|---|---|---|
-| `spec.redfishConnection.address` | string | Required. Pattern `^(https?://)[a-zA-Z0-9.-]+(:[0-9]+)?(/.*)?$`. Host must be listed in the credentials Secret's `bmc-addresses` annotation; `http://` also needs `bmc-insecure-transport: "true"` | v0.4 or earlier | Not started | Planned (M3/M4) | editable |
-| `spec.redfishConnection.credentialsSecretRef` | string | Required, minLength 1. Secret in the same namespace with keys `username`, `password` | v0.4 or earlier | Not started | Planned (M3/M4) | editable (Secret created through the write-only credentials workflow) |
-| `spec.redfishConnection.insecureSkipVerify` | boolean | Default `false`. Needs `bmc-insecure-transport: "true"` on the Secret. Conflicts with `caBundleSecretRef` (rejected at reconcile, `InsecureCABundleConflict`, not at admission) | v0.4 or earlier | Not started | Planned (M3/M4) | editable, with warning |
-| `spec.redfishConnection.caBundleSecretRef` | string | Optional. Secret with `ca.crt` (preferred) or `tls.crt`; credentials Secret must carry `bmc-ca-secret` naming it | v0.5 or earlier | Not started | Planned (M3/M4) | editable |
-| `spec.consumerRef` | ObjectReference (`apiVersion`, `kind`, `name`, `namespace`, `uid`, `resourceVersion`, `fieldPath`) | Written by the Beskar7Machine controller on claim, cleared on release | v0.4 or earlier | Deliberately omitted (controller-owned) | Planned (M3/M4), read-only | protected-controller-owned |
-| `spec.networkDataSecretRef` | string | maxLength 253, DNS-1123 subdomain pattern. Secret key `networkData` (64 KiB max), annotated `network-data-host: <host>` | v0.11.0 | Not started | Planned (M3/M4) | editable |
-| `spec.cleaning.mode` | enum `Disabled` \| `Metadata` | Default `Disabled`. Applies at the next release. `Metadata` needs manager `--cleaning-image-url` | v0.12.0 | Not started | Planned (M3/M4) | editable, with warning when set to `Disabled` during Cleaning or Error |
-| `spec.cleaning.request` | string | maxLength 253. Opaque retry token, acted on only while held in Error after a failed cleaning run | v0.12.0 | Not started (dedicated workflow) | Planned (M3/M4) | editable only through the cleaning-retry workflow |
-| `spec.inspection.imageURL` | string | Required inside `spec.inspection`. Pattern `^https?://[^\s]+$` | main | Deliberately omitted (unreleased; no controller acts on it) | Planned (M3/M4) | omitted: not acted upon at `c3156a8` |
-| `spec.inspection.request` | string | maxLength 253 | main | Deliberately omitted (unreleased; no controller acts on it) | Planned (M3/M4) | omitted: not acted upon at `c3156a8` |
-| `spec.consumerPool` | string | maxLength 63, DNS subdomain pattern. Set and cleared together with `consumerRef` | v0.14.0 | Deliberately omitted (controller-owned) | Planned (M3/M4), read-only | protected-controller-owned |
+| `spec.redfishConnection.address` | string | Required. Pattern `^(https?://)[a-zA-Z0-9.-]+(:[0-9]+)?(/.*)?$`. Host must be listed in the credentials Secret's `bmc-addresses` annotation; `http://` also needs `bmc-insecure-transport: "true"` | v0.4 or earlier | Not started | Supported (host YAML tab) | editable |
+| `spec.redfishConnection.credentialsSecretRef` | string | Required, minLength 1. Secret in the same namespace with keys `username`, `password` | v0.4 or earlier | Not started | Supported (host YAML tab) | editable (Secret created through the write-only credentials workflow, planned) |
+| `spec.redfishConnection.insecureSkipVerify` | boolean | Default `false`. Needs `bmc-insecure-transport: "true"` on the Secret. Conflicts with `caBundleSecretRef` (rejected at reconcile, `InsecureCABundleConflict`, not at admission) | v0.4 or earlier | Not started | Supported (host YAML tab) | editable in YAML; a warning is planned for forms (none shown yet) |
+| `spec.redfishConnection.caBundleSecretRef` | string | Optional. Secret with `ca.crt` (preferred) or `tls.crt`; credentials Secret must carry `bmc-ca-secret` naming it | v0.5 or earlier | Not started | Supported (host YAML tab) | editable |
+| `spec.consumerRef` | ObjectReference (`apiVersion`, `kind`, `name`, `namespace`, `uid`, `resourceVersion`, `fieldPath`) | Written by the Beskar7Machine controller on claim, cleared on release | v0.4 or earlier | Deliberately omitted (controller-owned) | Visible in YAML; edits refused by the gateway | protected-controller-owned |
+| `spec.networkDataSecretRef` | string | maxLength 253, DNS-1123 subdomain pattern. Secret key `networkData` (64 KiB max), annotated `network-data-host: <host>` | v0.11.0 | Not started | Supported (host YAML tab) | editable |
+| `spec.cleaning.mode` | enum `Disabled` \| `Metadata` | Default `Disabled`. Applies at the next release. `Metadata` needs manager `--cleaning-image-url` | v0.12.0 | Not started | Supported (host YAML tab) | editable in YAML; a warning for `Disabled` during Cleaning or Error is planned (none shown yet) |
+| `spec.cleaning.request` | string | maxLength 253. Opaque retry token, acted on only while held in Error after a failed cleaning run | v0.12.0 | Not started (dedicated workflow) | Supported (host YAML tab) | editable in YAML (not protected); a dedicated cleaning-retry workflow is planned |
+| `spec.inspection.imageURL` | string | Required inside `spec.inspection`. Pattern `^https?://[^\s]+$` | main | Deliberately omitted (unreleased; no controller acts on it) | Visible in YAML; not acted upon | omitted: not acted upon at `c3156a8` |
+| `spec.inspection.request` | string | maxLength 253 | main | Deliberately omitted (unreleased; no controller acts on it) | Visible in YAML; not acted upon | omitted: not acted upon at `c3156a8` |
+| `spec.consumerPool` | string | maxLength 63, DNS subdomain pattern. Set and cleared together with `consumerRef` | v0.14.0 | Deliberately omitted (controller-owned) | Visible in YAML; edits refused by the gateway | protected-controller-owned |
 
 There are no CEL rules and no immutable fields on PhysicalHost. `spec` itself is optional in the schema; `redfishConnection` is required within it.
 

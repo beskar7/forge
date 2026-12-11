@@ -16,7 +16,7 @@ Evidence levels: unit-tested, integration-tested, browser-tested, emulator-valid
 | B | Hardware inspection | Not yet validated |
 | C | Host pools | Blocked: lab controller is v0.13.0 (no PhysicalHostPool) |
 | D | Machine provisioning | Not yet validated |
-| E | Configuration editing (form and YAML) | Not yet validated |
+| E | Configuration editing (form and YAML) | YAML editing of PhysicalHost implemented and unit-tested; gateway update path end-to-end tested; not yet validated in the lab |
 | F | Failure and recovery | Not yet validated |
 | G | Authentication and authorization | End-to-end tested on kind with Keycloak 26.7 and with local accounts (`make e2e-oidc`); lab IdP not yet validated |
 | H | Terminal and console | Not applicable: no upstream console (ADR-0008) |
@@ -29,6 +29,7 @@ Evidence levels: unit-tested, integration-tested, browser-tested, emulator-valid
 |---|---|---|
 | Gateway auth (identity mapping, redirects, sessions, CSRF, origin, logout) | Unit | Passing |
 | Gateway resources (diff, protected paths, redaction, allowlist) | Unit | Passing |
+| Frontend (session and sign-in including local accounts, live lists, host views; YAML editor: permission check, dry-run review with diff, apply, stale edits, YAML errors; line diff) | Unit (Vitest) | Passing; not yet exercised in a browser against a cluster (Playwright pending) |
 | Local accounts (account file parsing and name rules, Argon2id parameters, reload keeping the last good file, lockout and address limits, login CSRF, identical refusals, session ends when the account changes, open requests cancelled on reload) | Unit | Passing |
 | Gateway against a real API server (envtest 1.35, Beskar7 v0.14.0 CRDs): gateway identity has no direct read access; RBAC decided under impersonation per namespace; `system:` identities refused; Secrets refused even when the user may read them; redaction on get and watch, marker restored on unrelated edits, edits of redacted values refused; protected paths (claims, finalizers, status, signed annotations, Cluster API labels) refused; stale resourceVersion aborted; dry run not persisted; watch add/modify/delete and denied namespaces; create with a claim refused; delete preconditions (uid, resourceVersion) | Integration | Passing (`make gateway-integration`, CI job `gateway-integration`) |
 | Deployed chart with real OIDC (kind, Keycloak 26.7, TLS edge with a test CA, restricted Pod Security, NetworkPolicies enforced): login through the Keycloak form; unverified email refused; username and group mapping with prefixes; groups outside allowedGroups dropped; no tokens in cookies; viewer and operator RBAC profiles under impersonation; redaction in the browser; CSRF and origin checks; watch through the edge and the frontend nginx; refresh after access token expiry; disabling the user at Keycloak ends the session; logout. Then the same install upgraded to local accounts, with hashes made by the shipped image: IdP routes absent; login CSRF and refusals; identity mapping and RBAC; lockout; disabling an account in the Secret ends its session without a restart | End to end | Passing (`make e2e-oidc`, CI job `e2e-oidc`) |

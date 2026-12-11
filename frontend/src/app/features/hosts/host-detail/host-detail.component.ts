@@ -18,10 +18,11 @@ import { liveList } from '../../../core/live-list';
 import { AgePipe } from '../../../shared/age.pipe';
 import { ConditionsTableComponent } from '../../../shared/conditions-table.component';
 import { LiveIndicatorComponent } from '../../../shared/live-indicator.component';
+import { ResourceYamlComponent } from '../../../shared/resource-yaml/resource-yaml.component';
 import { StatusPlateComponent } from '../../../shared/status-plate.component';
 import { hostRow } from '../host-view';
 
-type Tab = 'summary' | 'hardware' | 'conditions' | 'events';
+type Tab = 'summary' | 'hardware' | 'conditions' | 'events' | 'yaml';
 
 @Component({
   selector: 'app-host-detail',
@@ -32,6 +33,7 @@ type Tab = 'summary' | 'hardware' | 'conditions' | 'events';
     DecimalPipe,
     ConditionsTableComponent,
     LiveIndicatorComponent,
+    ResourceYamlComponent,
     StatusPlateComponent,
   ],
   templateUrl: './host-detail.component.html',
@@ -63,12 +65,14 @@ export class HostDetailComponent {
     Object.entries(this.host()?.metadata.labels ?? {}).sort(([a], [b]) => a.localeCompare(b)),
   );
 
+  protected readonly kind = Kinds.PhysicalHost;
   protected readonly tab = signal<Tab>('summary');
   protected readonly tabs: { id: Tab; label: string }[] = [
     { id: 'summary', label: 'Summary' },
     { id: 'hardware', label: 'Hardware' },
     { id: 'conditions', label: 'Conditions' },
     { id: 'events', label: 'Events' },
+    { id: 'yaml', label: 'YAML' },
   ];
 
   protected readonly events = signal<KubeEvent[]>([]);
