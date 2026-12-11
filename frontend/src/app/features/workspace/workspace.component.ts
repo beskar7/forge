@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -44,6 +45,9 @@ interface Reviewed {
   outcomeMessage?: string;
 }
 
+/** The most objects "Load from the cluster" reads. */
+const MAX_LOAD = 5000;
+
 /** Kinds offered for "Load from the cluster": not events or namespaces. */
 const NOT_LOADABLE = new Set(['/Event', 'events.k8s.io/Event', '/Namespace']);
 
@@ -65,6 +69,7 @@ export class WorkspaceComponent {
   protected readonly ns = inject(NamespaceService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private destroyed = false;
 
   protected readonly stage = signal<Stage>('edit');
   protected readonly text = signal('');
@@ -101,6 +106,7 @@ export class WorkspaceComponent {
   });
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
     void this.loadKinds();
   }
 
@@ -129,7 +135,7 @@ export class WorkspaceComponent {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
-    if (!file) {
+    if (!file || this.busy()) {
       return;
     }
     this.clearMessages();
@@ -162,7 +168,8 @@ export class WorkspaceComponent {
         });
         objects.push(...res.items.map((i) => decodeObject<KubeObject>(i.json)));
         cont = res.continue;
-      } while (cont && objects.length < 5000);
+      } while (cont && objects.length < MAX_LOAD);
+      const truncated = !!cont;
       objects.sort((a, b) =>
         `${a.metadata.namespace ?? ''}/${a.metadata.name}`.localeCompare(
           `${b.metadata.namespace ?? ''}/${b.metadata.name}`,
@@ -172,7 +179,7 @@ export class WorkspaceComponent {
       const where = rule.namespaced ? this.ns.selected() || 'all namespaces' : 'the cluster';
       this.notice.set(
         objects.length
-          ? `Loaded ${objects.length} ${rule.kind} object${objects.length === 1 ? '' : 's'} from ${where}, without status. Redacted values are shown as placeholders and are kept on apply.`
+          ? `Loaded ${objects.length} ${rule.kind} object${objects.length === 1 ? '' : 's'} from ${where}, without status${truncated ? `; there are more, only the first ${MAX_LOAD} are shown` : ''}. Redacted values are shown as placeholders and an update keeps them. To copy objects to another namespace, also remove finalizers, owner references and redacted annotations, which Forge does not set on create.`
           : `No ${rule.kind} objects in ${where}.`,
       );
     } catch (err) {
@@ -257,11 +264,6 @@ export class WorkspaceComponent {
         r.error = `${r.name} exists, and Forge does not change ${doc.kind} objects.`;
         return r;
       }
-      const policy = noUpdateReason(e.kind);
-      if (policy) {
-        r.error = `${r.name} exists. ${policy}`;
-        return r;
-      }
       const desired = desiredUpdate(doc, live);
       const res = await this.client.update({
         object: { json: encodeObject(desired) },
@@ -273,6 +275,11 @@ export class WorkspaceComponent {
       const lines = lineDiff(toYaml(forDiff(live)), toYaml(forDiff(result)));
       const ops = res.result?.operations ?? [];
       r.action = ops.length && hasChanges(lines) ? 'update' : 'unchanged';
+      const policy = r.action === 'update' ? noUpdateReason(e.kind) : null;
+      if (policy) {
+        r.action = 'refused';
+        r.error = `${r.name} exists and this document changes it. ${policy}`;
+      }
       r.diff = withContext(lines);
       r.paths = ops.map((op) => `${op.op} ${op.path}`);
       r.warnings = res.result?.warnings ?? [];
@@ -296,7 +303,7 @@ export class WorkspaceComponent {
     let failed = false;
     try {
       for (const r of list) {
-        if (failed) {
+        if (failed || this.destroyed) {
           r.outcome = 'not attempted';
           continue;
         }

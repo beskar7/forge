@@ -185,17 +185,22 @@ describe('WorkspaceComponent', () => {
     expect(fake.calls).toHaveLength(0);
   });
 
-  it('creates templates but does not update them in place', async () => {
+  it('creates templates, keeps unchanged ones, refuses changing them in place', async () => {
     const fake = new FakeResources();
-    fake.live.set('old', { ...liveHost('old'), kind: 'Beskar7MachineTemplate' } as KubeObject);
+    const tplLive = (name: string) =>
+      ({ ...liveHost(name, { disk: 'a' }), kind: 'Beskar7MachineTemplate' }) as KubeObject;
+    fake.live.set('same', tplLive('same'));
+    fake.live.set('edit', tplLive('edit'));
     const t = await setup(fake);
-    const tpl = (name: string) =>
-      `apiVersion: ${infra}/v1beta2\nkind: Beskar7MachineTemplate\nmetadata:\n  name: ${name}\nspec: {}\n`;
-    await t.type(`${tpl('new')}---\n${tpl('old')}`);
+    const tpl = (name: string, disk: string) =>
+      `apiVersion: ${infra}/v1beta2\nkind: Beskar7MachineTemplate\nmetadata:\n  name: ${name}\nspec:\n  disk: ${disk}\n`;
+    await t.type([tpl('new', 'a'), tpl('same', 'a'), tpl('edit', 'b')].join('---\n'));
     await t.click('Review');
-    expect(t.text()).toContain('1 to create, 0 to update, 0 unchanged, 1 refused');
-    expect(t.text()).toContain('Templates are not edited in place');
-    expect(fake.calls.map((c) => `${c.op}:${c.object.metadata.name}`)).toEqual(['create:new']);
+    expect(t.text()).toContain('1 to create, 0 to update, 1 unchanged, 1 refused');
+    expect(t.text()).toContain(
+      'exists and this document changes it. Templates are not edited in place',
+    );
+    expect(t.button('Apply in order').disabled).toBe(true);
   });
 
   it('loads objects from the cluster without status or server identity', async () => {

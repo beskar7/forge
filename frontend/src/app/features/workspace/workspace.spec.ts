@@ -17,7 +17,7 @@ describe('resolveDocuments', () => {
     expect(a.object?.metadata.namespace).toBe('lab');
     expect((a.object as { status?: unknown }).status).toBeUndefined();
     expect(b.object?.metadata.namespace).toBe('other');
-    expect([a.index, a.line, b.index, b.line]).toEqual([1, 1, 2, 7]);
+    expect([a.index, a.line, b.index, b.line]).toEqual([1, 1, 2, 8]);
   });
 
   it('refuses what the gateway would not take, each with a reason', () => {

@@ -152,7 +152,10 @@ export function parseYamlDocuments(text: string): YamlDoc[] {
     if (!doc.errors.length && (c === null || (isScalar(c) && c.value === null && !c.source))) {
       continue;
     }
-    const line = lineOf(text, doc.range?.[0] ?? 0);
+    // The first node, not the document start: that may be a "---" marker
+    // or leading comments.
+    const start = (c && 'range' in c && c.range ? c.range[0] : undefined) ?? doc.range?.[0] ?? 0;
+    const line = lineOf(text, start);
     const entry: YamlDoc = { index: out.length + 1, line };
     try {
       entry.value = documentValue(doc as Document, ` in the document at line ${line}`);

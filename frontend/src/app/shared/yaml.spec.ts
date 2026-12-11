@@ -4,8 +4,8 @@ describe('parseYamlDocuments', () => {
   it('splits documents, skips empty ones and keeps their lines', () => {
     const docs = parseYamlDocuments('---\na: 1\n---\n# only a comment\n---\nb: 2\nc: 3\n---\n');
     expect(docs.map((d) => [d.index, d.line, d.value])).toEqual([
-      [1, 1, { a: 1 }],
-      [2, 5, { b: 2, c: 3 }],
+      [1, 2, { a: 1 }],
+      [2, 6, { b: 2, c: 3 }],
     ]);
   });
 

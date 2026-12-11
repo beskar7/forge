@@ -30,7 +30,12 @@
       <div class="tools">
         <label class="b7-btn b7-btn--secondary file">
           Read a file
-          <input type="file" accept=".yaml,.yml,.json,text/yaml" (change)="onFile($event)" />
+          <input
+            type="file"
+            accept=".yaml,.yml,.json,text/yaml"
+            [disabled]="busy()"
+            (change)="onFile($event)"
+          />
         </label>
         <span class="load">
           <label class="b7-label" for="load-kind">Load from the cluster</label>
