@@ -1,0 +1,37 @@
+# Objects the e2e test reads and edits. Beskar7 CRDs are installed from
+# gateway/test/integration/testdata/crds; no controllers run.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: capb7-system
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: forge-e2e-hosts
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: PhysicalHost
+metadata:
+  name: e2e-host-1
+  namespace: forge-e2e-hosts
+  labels: {rack: r1}
+  annotations:
+    infrastructure.cluster.x-k8s.io/claim-binding: hmac-sha256:e2e-not-a-real-binding
+spec:
+  redfishConnection:
+    address: https://bmc.forge.test
+    credentialsSecretRef: e2e-bmc
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: Beskar7MachineTemplate
+metadata:
+  name: e2e-template
+  namespace: forge-e2e-hosts
+  labels: {tier: workers}
+spec:
+  template:
+    spec:
+      inspectionImageURL: https://images.forge.test/inspect.iso
+      targetImageURL: https://images.forge.test/os.img
+      targetImageDigest: sha256:0000000000000000000000000000000000000000000000000000000000000000

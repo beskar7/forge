@@ -1,0 +1,40 @@
+# Chart values for the OIDC end-to-end test. Same shape as a production
+# install except: images loaded into kind, no Ingress (the edge proxy
+# terminates TLS), and egress opened to the edge for the IdP.
+publicUrl: https://forge.forge.test:28443
+gateway:
+  image:
+    repository: forge-gateway
+    tag: e2e
+  oidc:
+    issuerUrl: https://keycloak.forge.test:28443/realms/forge
+    clientId: forge
+    clientSecret:
+      existingSecret: forge-oidc
+      key: client-secret
+    caBundle:
+      configMap: forge-e2e-ca
+      key: ca.crt
+    allowedGroups: [viewers, operators]
+  logLevel: debug
+frontend:
+  image:
+    repository: forge-frontend
+    tag: e2e
+  replicas: 1
+ingress:
+  enabled: false
+networkPolicy:
+  enabled: true
+  extraGatewayEgress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: forge-e2e-edge
+      ports:
+        - {port: 8443, protocol: TCP}
+rbacProfiles:
+  create: true
+  bindings:
+    viewer: [viewers]
+    operator: [operators]

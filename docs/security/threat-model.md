@@ -64,7 +64,7 @@ Trust boundaries: browser to nginx (internet or corporate network), nginx to gat
 | T-17 | Lab data leaking into the repository | Lab addresses, credentials and evidence stay outside Git; CI secret scanning. |
 | T-18 | Terminal escape injection | Not applicable until a console exists (ADR-0008). |
 | T-19 | Host header and DNS rebinding | Requests are refused (421) unless `Host` is in the allowlist (configured hosts plus allowed-origin hosts); health endpoints exempt. |
-| T-20 | Revoked session keeps working | Ending a session cancels its in-flight requests and watch streams; refreshes are serialized per session. |
+| T-20 | Revoked session keeps working | Ending a session cancels its in-flight requests and watch streams; refreshes are serialized per session. End-to-end tested with Keycloak 26.7: after an admin sign-out (with or without revoking offline consent), the next refresh fails and the Forge session ends. |
 
 ## Trust assumptions
 

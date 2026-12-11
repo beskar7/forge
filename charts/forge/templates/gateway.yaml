@@ -76,6 +76,10 @@ spec:
                   name: {{ $oidc.clientSecret.existingSecret | quote }}
                   key: {{ $oidc.clientSecret.key | quote }}
             {{- end }}
+            {{- if $oidc.caBundle.configMap }}
+            - name: FORGE_OIDC_CA_FILE
+              value: /etc/forge/oidc-ca/ca.pem
+            {{- end }}
             - name: FORGE_ALLOWED_ORIGINS
               value: {{ $publicUrl | quote }}
             - name: FORGE_ALLOWED_HOSTS
@@ -107,6 +111,21 @@ spec:
             {{- include "forge.containerSecurityContext" . | nindent 12 }}
           resources:
             {{- toYaml .Values.gateway.resources | nindent 12 }}
+          {{- if $oidc.caBundle.configMap }}
+          volumeMounts:
+            - name: oidc-ca
+              mountPath: /etc/forge/oidc-ca
+              readOnly: true
+          {{- end }}
+      {{- if $oidc.caBundle.configMap }}
+      volumes:
+        - name: oidc-ca
+          configMap:
+            name: {{ $oidc.caBundle.configMap | quote }}
+            items:
+              - key: {{ $oidc.caBundle.key | quote }}
+                path: ca.pem
+      {{- end }}
       {{- with .Values.gateway.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

@@ -1,0 +1,96 @@
+{
+  "realm": "forge",
+  "enabled": true,
+  "sslRequired": "external",
+  "accessTokenLifespan": 45,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "groups": [
+    {"name": "viewers"},
+    {"name": "operators"},
+    {"name": "outsiders"}
+  ],
+  "clients": [
+    {
+      "clientId": "forge",
+      "name": "Beskar7 Forge (e2e)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "__CLIENT_SECRET__",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["https://forge.forge.test:28443/auth/callback"],
+      "webOrigins": ["https://forge.forge.test:28443"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "https://forge.forge.test:28443/*"
+      },
+      "defaultClientScopes": ["profile", "email", "roles", "web-origins", "basic"],
+      "optionalClientScopes": ["offline_access"],
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "alice",
+      "email": "alice@forge.test",
+      "emailVerified": true,
+      "firstName": "Alice",
+      "lastName": "Viewer",
+      "enabled": true,
+      "realmRoles": ["default-roles-forge"],
+      "groups": ["viewers"],
+      "credentials": [{"type": "password", "value": "__ALICE_PASSWORD__", "temporary": false}]
+    },
+    {
+      "username": "olivia",
+      "email": "olivia@forge.test",
+      "emailVerified": true,
+      "firstName": "Olivia",
+      "lastName": "Operator",
+      "enabled": true,
+      "realmRoles": ["default-roles-forge"],
+      "groups": ["operators"],
+      "credentials": [{"type": "password", "value": "__OLIVIA_PASSWORD__", "temporary": false}]
+    },
+    {
+      "username": "eve",
+      "email": "eve@forge.test",
+      "emailVerified": true,
+      "firstName": "Eve",
+      "lastName": "Outsider",
+      "enabled": true,
+      "realmRoles": ["default-roles-forge"],
+      "groups": ["outsiders"],
+      "credentials": [{"type": "password", "value": "__EVE_PASSWORD__", "temporary": false}]
+    },
+    {
+      "username": "uma",
+      "email": "uma@forge.test",
+      "emailVerified": false,
+      "firstName": "Uma",
+      "lastName": "Unverified",
+      "enabled": true,
+      "realmRoles": ["default-roles-forge"],
+      "groups": ["viewers"],
+      "credentials": [{"type": "password", "value": "__UMA_PASSWORD__", "temporary": false}]
+    }
+  ]
+}
