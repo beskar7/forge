@@ -1,0 +1,38 @@
+.lifecycle {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-12);
+}
+
+.step {
+  position: relative;
+  padding-left: var(--space-16);
+  border-left: 2px solid var(--border, currentColor);
+
+  &.pending {
+    opacity: 0.65;
+  }
+
+  &.failed {
+    border-left-color: var(--danger);
+  }
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.title {
+  font-weight: 600;
+}
+
+.detail {
+  margin: var(--space-4) 0 0;
+  white-space: normal;
+  word-break: break-word;
+}

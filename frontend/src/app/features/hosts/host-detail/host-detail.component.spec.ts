@@ -54,6 +54,36 @@ describe('HostDetailComponent', () => {
     expect(el.textContent).toContain('cp0-bmc');
   });
 
+  it('shows the current run of a claimed host, and none for an idle one', async () => {
+    const idle = inspectedHost('cp0', 'Available');
+    let r = await setup(new FakeResourceClient([[idle]], [[]]));
+    // An idle host keeps an earlier inspection report: no run is shown for it.
+    expect(r.el.textContent).not.toContain('Current run');
+
+    TestBed.resetTestingModule();
+    const busy = inspectedHost('cp0', 'Deploying');
+    busy.spec = {
+      ...busy.spec,
+      consumerRef: { kind: 'Beskar7Machine', namespace: 'team-a', name: 'cp-abc' },
+    };
+    busy.status = {
+      ...busy.status,
+      inspectionPhase: 'Complete',
+      inspectionTimestamp: '2026-12-11T10:03:00Z',
+      deployingTimestamp: '2026-12-11T10:08:00Z',
+      conditions: [
+        { type: 'HostInspected', status: 'True', lastTransitionTime: '2026-12-11T10:08:00Z' },
+      ],
+    };
+    r = await setup(new FakeResourceClient([[busy]], [[]]));
+    const steps = [...r.el.querySelectorAll('ol.lifecycle li')].map(
+      (li) =>
+        `${li.querySelector('.title')!.textContent!.trim()} ${li.querySelector('app-status-plate')!.textContent!.trim()}`,
+    );
+    expect(r.el.textContent).toContain('Current run');
+    expect(steps).toEqual(['Claimed Done', 'Inspection Done', 'Image written In progress']);
+  });
+
   it('describes the TLS state of the BMC connection', async () => {
     const tls = (address: string, extra: Record<string, unknown> = {}) => {
       const h = inspectedHost('cp0', 'Available');

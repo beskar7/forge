@@ -21,6 +21,8 @@ import { Kinds } from '../../../core/kinds';
 import { liveList } from '../../../core/live-list';
 import { AgePipe } from '../../../shared/age.pipe';
 import { ConditionsTableComponent } from '../../../shared/conditions-table.component';
+import { LifecycleComponent } from '../../../shared/lifecycle/lifecycle.component';
+import { machineLifecycle } from '../../../shared/lifecycle/lifecycle';
 import { LiveIndicatorComponent } from '../../../shared/live-indicator.component';
 import { ResourceYamlComponent } from '../../../shared/resource-yaml/resource-yaml.component';
 import { StatusPlateComponent } from '../../../shared/status-plate.component';
@@ -49,6 +51,7 @@ type Tab = 'summary' | 'conditions' | 'yaml';
     AgePipe,
     DatePipe,
     ConditionsTableComponent,
+    LifecycleComponent,
     LiveIndicatorComponent,
     ResourceYamlComponent,
     StatusPlateComponent,
@@ -91,6 +94,10 @@ export class MachineDetailComponent {
   protected readonly row = computed(() => {
     const m = this.machine();
     return m ? machineRow(m) : undefined;
+  });
+  protected readonly steps = computed(() => {
+    const m = this.machine();
+    return m ? machineLifecycle(m, this.host()) : [];
   });
   protected readonly host = computed(() => {
     const m = this.machine();

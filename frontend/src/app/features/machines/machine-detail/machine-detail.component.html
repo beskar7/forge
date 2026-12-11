@@ -212,6 +212,18 @@
             </section>
           </div>
 
+          <section class="b7-card steps" aria-labelledby="h-steps">
+            <h2 id="h-steps" class="section-title">Provisioning steps</h2>
+            <app-lifecycle [steps]="steps()" label="Provisioning steps of this machine" />
+            <p class="dim">
+              From the machine's conditions and phase and the claimed host's status. Times are those
+              Beskar7 recorded; a step without one shows none.
+              @if (!host()) {
+                The host is not visible here, so host-side times are missing.
+              }
+            </p>
+          </section>
+
           <section class="b7-card release" aria-labelledby="h-release">
             <h2 id="h-release" class="section-title">Release the host</h2>
             @if (withdrawn(); as w) {

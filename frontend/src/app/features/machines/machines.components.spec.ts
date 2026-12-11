@@ -167,6 +167,49 @@ describe('MachineDetailComponent', () => {
     expect(text).toContain('sha256:aaaa');
   });
 
+  it('shows the provisioning steps from the machine and its claimed host', async () => {
+    const m = machine();
+    m.status = {
+      phase: 'Provisioning',
+      conditions: [
+        {
+          type: 'PhysicalHostAssociated',
+          status: 'True',
+          lastTransitionTime: '2026-12-11T10:01:00Z',
+        },
+        { type: 'BootstrapDataReady', status: 'True', lastTransitionTime: '2026-12-11T10:02:00Z' },
+      ],
+    };
+    const claimed = {
+      apiVersion: 'infrastructure.cluster.x-k8s.io/v1beta2',
+      kind: 'PhysicalHost',
+      metadata: { name: 'cp0', namespace: 'hw', uid: 'h1', resourceVersion: '1' },
+      spec: { consumerRef: { kind: 'Beskar7Machine', namespace: 'team-a', name: 'cp-abc' } },
+      status: {
+        state: 'Deploying',
+        inspectionPhase: 'Complete',
+        deployingTimestamp: '2026-12-11T10:08:00Z',
+      },
+    } as PhysicalHost;
+    const { el } = await detail(m, [claimed]);
+    await vi.waitFor(() => expect(el.querySelectorAll('ol.lifecycle li').length).toBe(6));
+    const steps = [...el.querySelectorAll('ol.lifecycle li')].map(
+      (li) =>
+        `${li.querySelector('.title')!.textContent!.trim()} ${li.querySelector('app-status-plate')!.textContent!.trim()}`,
+    );
+    expect(steps).toEqual([
+      'Host claimed Done',
+      'Bootstrap data Done',
+      'Inspection Done',
+      'Hardware check Done',
+      'Image written In progress',
+      'Machine ready Not reached',
+    ]);
+    expect(el.querySelector('ol.lifecycle li[aria-current=step]')?.textContent).toContain(
+      'Image written',
+    );
+  });
+
   it('sends an owned machine to Cluster API instead of offering delete', async () => {
     const { el, client, button } = await detail(machine());
     expect(el.textContent).toContain('Release the host through Cluster API');

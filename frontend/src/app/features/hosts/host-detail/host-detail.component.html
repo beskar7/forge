@@ -180,6 +180,17 @@
             </section>
           </div>
 
+          @if (steps().length) {
+            <section class="b7-card steps" aria-labelledby="h-steps">
+              <h2 id="h-steps" class="section-title">Current run</h2>
+              <app-lifecycle [steps]="steps()" label="Current run of this host" />
+              <p class="dim">
+                What this host recorded about its claim and any cleaning run. The full machine view
+                is on the claiming Beskar7 machine's page.
+              </p>
+            </section>
+          }
+
           <section class="b7-card" aria-labelledby="h-labels">
             <h2 id="h-labels" class="section-title">Labels</h2>
             @if (labels().length) {

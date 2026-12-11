@@ -18,6 +18,8 @@ import { Kinds } from '../../../core/kinds';
 import { liveList } from '../../../core/live-list';
 import { AgePipe } from '../../../shared/age.pipe';
 import { ConditionsTableComponent } from '../../../shared/conditions-table.component';
+import { LifecycleComponent } from '../../../shared/lifecycle/lifecycle.component';
+import { hostLifecycle } from '../../../shared/lifecycle/lifecycle';
 import { LiveIndicatorComponent } from '../../../shared/live-indicator.component';
 import { ResourceYamlComponent } from '../../../shared/resource-yaml/resource-yaml.component';
 import { StatusPlateComponent } from '../../../shared/status-plate.component';
@@ -35,6 +37,7 @@ type Tab = 'summary' | 'hardware' | 'conditions' | 'events' | 'yaml';
     DatePipe,
     DecimalPipe,
     ConditionsTableComponent,
+    LifecycleComponent,
     LiveIndicatorComponent,
     ResourceYamlComponent,
     PoolMembershipComponent,
@@ -62,6 +65,10 @@ export class HostDetailComponent {
   protected readonly host = computed(() =>
     this.live.items().find((h) => h.metadata.name === this.name()),
   );
+  protected readonly steps = computed(() => {
+    const h = this.host();
+    return h ? hostLifecycle(h) : [];
+  });
   protected readonly row = computed(() => {
     const h = this.host();
     return h ? hostRow(h) : undefined;
