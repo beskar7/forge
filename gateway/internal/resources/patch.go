@@ -244,12 +244,10 @@ func checkStatusUnchanged(desired, live map[string]any) error {
 	if !ok {
 		return nil
 	}
-	have, hasLive := live["status"]
-	if !hasLive || have == nil {
-		if m, isMap := want.(map[string]any); want == nil || (isMap && len(m) == 0) {
-			return nil
-		}
+	if emptyStatus(want) && emptyStatus(live["status"]) {
+		return nil
 	}
+	have := live["status"]
 	a, err1 := json.Marshal(want)
 	b, err2 := json.Marshal(have)
 	if err1 != nil || err2 != nil || !bytes.Equal(a, b) {
@@ -261,7 +259,6 @@ func checkStatusUnchanged(desired, live map[string]any) error {
 // stripServerFields removes fields that never participate in an edit diff.
 // status is removed because the main resource endpoint ignores it; protected
 // metadata is kept so that changes to it are detected and rejected.
-
 func stripServerFields(obj map[string]any) {
 	delete(obj, "status")
 	if md, ok := obj["metadata"].(map[string]any); ok {
@@ -351,4 +348,13 @@ func restoreValue(path string, v any, redacted, live map[string]any) (any, error
 		return out, nil
 	}
 	return v, nil
+}
+
+// emptyStatus reports whether a status value is missing, null or {}.
+func emptyStatus(v any) bool {
+	if v == nil {
+		return true
+	}
+	m, ok := v.(map[string]any)
+	return ok && len(m) == 0
 }

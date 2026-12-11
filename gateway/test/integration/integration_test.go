@@ -399,14 +399,16 @@ func TestStatusRoundTrip(t *testing.T) {
 	// numbers decoded as float64 like JavaScript does) must be accepted.
 	ctx := context.Background()
 	created := newHost(t, nsA, "status")
+	// Every field below is in the PhysicalHost v1beta2 status schema (the API
+	// server prunes unknown fields).
 	if err := unstructured.SetNestedField(created.Object, map[string]any{
-		"state":              "Available",
-		"observedGeneration": int64(1),
-		"message":            "fetched https://user:secret@images.example.test/os.img with Bearer abc.def.ghi",
-		"hardware":           map[string]any{"disks": []any{map[string]any{"name": "sda", "sizeGB": int64(2000000000)}}},
+		"state":        "Available",
+		"errorMessage": "fetch https://user:secret@images.example.test/os.img failed",
 		"conditions": []any{map[string]any{
 			"type": "Ready", "status": "True", "reason": "Inspected",
-			"message": "token=abcdef", "lastTransitionTime": "2026-12-01T10:00:00Z",
+			"observedGeneration": int64(9007199254740000),
+			"message":            "authorized with Bearer abc.def.ghi",
+			"lastTransitionTime": "2026-12-01T10:00:00Z",
 		}},
 	}, "status"); err != nil {
 		t.Fatal(err)
@@ -415,8 +417,17 @@ func TestStatusRoundTrip(t *testing.T) {
 		t.Fatalf("set status: %v", err)
 	}
 	obj := getObject(t, operator, nsA, "status")
-	if obj["status"] == nil {
+	st, _ := obj["status"].(map[string]any)
+	if st == nil {
 		t.Fatal("no status returned")
+	}
+	raw, _ := json.Marshal(st)
+	if strings.Contains(string(raw), "secret@") || strings.Contains(string(raw), "abc.def.ghi") ||
+		strings.Count(string(raw), "[redacted]") < 2 {
+		t.Fatalf("status not sanitized as expected: %s", raw)
+	}
+	if !strings.Contains(string(raw), "9007199254740000") {
+		t.Fatalf("large integer missing from status: %s", raw)
 	}
 	obj["metadata"].(map[string]any)["labels"].(map[string]any)["rack"] = "r7"
 	body, _ := json.Marshal(obj)
