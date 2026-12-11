@@ -5,26 +5,22 @@
 // @generated from file forge/v1alpha1/resource.proto (package forge.v1alpha1, syntax proto3)
 /* eslint-disable */
 
-import type { GenEnum, GenFile, GenMessage, GenService } from '@bufbuild/protobuf/codegenv2';
-import { enumDesc, fileDesc, messageDesc, serviceDesc } from '@bufbuild/protobuf/codegenv2';
-import type { ClusterRef, KindRef, Object$, ObjectRef } from './common_pb';
-import { file_forge_v1alpha1_common } from './common_pb';
-import type { Message } from '@bufbuild/protobuf';
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { ClusterRef, KindRef, Object$, ObjectRef } from "./common_pb";
+import { file_forge_v1alpha1_common } from "./common_pb";
+import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file forge/v1alpha1/resource.proto.
  */
-export const file_forge_v1alpha1_resource: GenFile =
-  /*@__PURE__*/
-  fileDesc(
-    'Ch1mb3JnZS92MWFscGhhMS9yZXNvdXJjZS5wcm90bxIOZm9yZ2UudjFhbHBoYTEinAEKCEtpbmRJbmZvEiUKBGtpbmQYASABKAsyFy5mb3JnZS52MWFscGhhMS5LaW5kUmVmEhAKCHJlc291cmNlGAIgASgJEhIKCm5hbWVzcGFjZWQYAyABKAgSFwoPc2VydmVkX3ZlcnNpb25zGAQgAygJEhUKDWdhdGV3YXlfdmVyYnMYBSADKAkSEwoLc2hvcnRfbmFtZXMYBiADKAkiPwoQTGlzdEtpbmRzUmVxdWVzdBIrCgdjbHVzdGVyGAEgASgLMhouZm9yZ2UudjFhbHBoYTEuQ2x1c3RlclJlZiJqChFMaXN0S2luZHNSZXNwb25zZRInCgVraW5kcxgBIAMoCzIYLmZvcmdlLnYxYWxwaGExLktpbmRJbmZvEiwKC3VuYXZhaWxhYmxlGAIgAygLMhcuZm9yZ2UudjFhbHBoYTEuS2luZFJlZiJmChBHZXRTY2hlbWFSZXF1ZXN0EisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmEiUKBGtpbmQYAiABKAsyFy5mb3JnZS52MWFscGhhMS5LaW5kUmVmIlMKEUdldFNjaGVtYVJlc3BvbnNlEiUKBGtpbmQYASABKAsyFy5mb3JnZS52MWFscGhhMS5LaW5kUmVmEhcKD29wZW5hcGlfdjNfanNvbhgCIAEoDCLFAQoLTGlzdFJlcXVlc3QSKwoHY2x1c3RlchgBIAEoCzIaLmZvcmdlLnYxYWxwaGExLkNsdXN0ZXJSZWYSJQoEa2luZBgCIAEoCzIXLmZvcmdlLnYxYWxwaGExLktpbmRSZWYSEQoJbmFtZXNwYWNlGAMgASgJEhYKDmxhYmVsX3NlbGVjdG9yGAQgASgJEhYKDmZpZWxkX3NlbGVjdG9yGAUgASgJEg0KBWxpbWl0GAYgASgDEhAKCGNvbnRpbnVlGAcgASgJIp0BCgxMaXN0UmVzcG9uc2USJQoFaXRlbXMYASADKAsyFi5mb3JnZS52MWFscGhhMS5PYmplY3QSGAoQcmVzb3VyY2VfdmVyc2lvbhgCIAEoCRIQCghjb250aW51ZRgDIAEoCRIhChRyZW1haW5pbmdfaXRlbV9jb3VudBgEIAEoA0gAiAEBQhcKFV9yZW1haW5pbmdfaXRlbV9jb3VudCJhCgpHZXRSZXF1ZXN0EisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmEiYKA3JlZhgCIAEoCzIZLmZvcmdlLnYxYWxwaGExLk9iamVjdFJlZiI1CgtHZXRSZXNwb25zZRImCgZvYmplY3QYASABKAsyFi5mb3JnZS52MWFscGhhMS5PYmplY3QivwEKDFdhdGNoUmVxdWVzdBIrCgdjbHVzdGVyGAEgASgLMhouZm9yZ2UudjFhbHBoYTEuQ2x1c3RlclJlZhIlCgRraW5kGAIgASgLMhcuZm9yZ2UudjFhbHBoYTEuS2luZFJlZhIRCgluYW1lc3BhY2UYAyABKAkSFgoObGFiZWxfc2VsZWN0b3IYBCABKAkSFgoOZmllbGRfc2VsZWN0b3IYBSABKAkSGAoQcmVzb3VyY2VfdmVyc2lvbhgGIAEoCSLpAQoNV2F0Y2hSZXNwb25zZRIwCgR0eXBlGAEgASgOMiIuZm9yZ2UudjFhbHBoYTEuV2F0Y2hSZXNwb25zZS5UeXBlEiYKBm9iamVjdBgCIAEoCzIWLmZvcmdlLnYxYWxwaGExLk9iamVjdBIYChByZXNvdXJjZV92ZXJzaW9uGAMgASgJImQKBFR5cGUSFAoQVFlQRV9VTlNQRUNJRklFRBAAEg4KClRZUEVfQURERUQQARIRCg1UWVBFX01PRElGSUVEEAISEAoMVFlQRV9ERUxFVEVEEAMSEQoNVFlQRV9CT09LTUFSSxAEInUKDUNyZWF0ZVJlcXVlc3QSKwoHY2x1c3RlchgBIAEoCzIaLmZvcmdlLnYxYWxwaGExLkNsdXN0ZXJSZWYSJgoGb2JqZWN0GAIgASgLMhYuZm9yZ2UudjFhbHBoYTEuT2JqZWN0Eg8KB2RyeV9ydW4YAyABKAgidQoNVXBkYXRlUmVxdWVzdBIrCgdjbHVzdGVyGAEgASgLMhouZm9yZ2UudjFhbHBoYTEuQ2x1c3RlclJlZhImCgZvYmplY3QYAiABKAsyFi5mb3JnZS52MWFscGhhMS5PYmplY3QSDwoHZHJ5X3J1bhgDIAEoCCKPAQoNRGVsZXRlUmVxdWVzdBIrCgdjbHVzdGVyGAEgASgLMhouZm9yZ2UudjFhbHBoYTEuQ2x1c3RlclJlZhImCgNyZWYYAiABKAsyGS5mb3JnZS52MWFscGhhMS5PYmplY3RSZWYSGAoQcmVzb3VyY2VfdmVyc2lvbhgDIAEoCRIPCgdkcnlfcnVuGAQgASgIIioKDlBhdGNoT3BlcmF0aW9uEgoKAm9wGAEgASgJEgwKBHBhdGgYAiABKAkijwEKDk11dGF0aW9uUmVzdWx0EiYKBm9iamVjdBgBIAEoCzIWLmZvcmdlLnYxYWxwaGExLk9iamVjdBIyCgpvcGVyYXRpb25zGAIgAygLMh4uZm9yZ2UudjFhbHBoYTEuUGF0Y2hPcGVyYXRpb24SEAoId2FybmluZ3MYAyADKAkSDwoHZHJ5X3J1bhgEIAEoCCKoAQoRTGlzdEV2ZW50c1JlcXVlc3QSKwoHY2x1c3RlchgBIAEoCzIaLmZvcmdlLnYxYWxwaGExLkNsdXN0ZXJSZWYSEQoJbmFtZXNwYWNlGAIgASgJEjIKD2ludm9sdmVkX29iamVjdBgDIAEoCzIZLmZvcmdlLnYxYWxwaGExLk9iamVjdFJlZhINCgVsaW1pdBgEIAEoAxIQCghjb250aW51ZRgFIAEoCSJnChJMaXN0RXZlbnRzUmVzcG9uc2USJQoFaXRlbXMYASADKAsyFi5mb3JnZS52MWFscGhhMS5PYmplY3QSEAoIY29udGludWUYAiABKAkSGAoQcmVzb3VyY2VfdmVyc2lvbhgDIAEoCSJ4CgtBY2Nlc3NDaGVjaxIlCgRraW5kGAEgASgLMhcuZm9yZ2UudjFhbHBoYTEuS2luZFJlZhIRCgluYW1lc3BhY2UYAiABKAkSDAoEdmVyYhgDIAEoCRIMCgRuYW1lGAQgASgJEhMKC3N1YnJlc291cmNlGAUgASgJIksKDEFjY2Vzc1Jlc3VsdBIqCgVjaGVjaxgBIAEoCzIbLmZvcmdlLnYxYWxwaGExLkFjY2Vzc0NoZWNrEg8KB2FsbG93ZWQYAiABKAgibgoSQ2hlY2tBY2Nlc3NSZXF1ZXN0EisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmEisKBmNoZWNrcxgCIAMoCzIbLmZvcmdlLnYxYWxwaGExLkFjY2Vzc0NoZWNrIkQKE0NoZWNrQWNjZXNzUmVzcG9uc2USLQoHcmVzdWx0cxgBIAMoCzIcLmZvcmdlLnYxYWxwaGExLkFjY2Vzc1Jlc3VsdCJACg5DcmVhdGVSZXNwb25zZRIuCgZyZXN1bHQYASABKAsyHi5mb3JnZS52MWFscGhhMS5NdXRhdGlvblJlc3VsdCJACg5VcGRhdGVSZXNwb25zZRIuCgZyZXN1bHQYASABKAsyHi5mb3JnZS52MWFscGhhMS5NdXRhdGlvblJlc3VsdCJACg5EZWxldGVSZXNwb25zZRIuCgZyZXN1bHQYASABKAsyHi5mb3JnZS52MWFscGhhMS5NdXRhdGlvblJlc3VsdDKmBgoPUmVzb3VyY2VTZXJ2aWNlElUKCUxpc3RLaW5kcxIgLmZvcmdlLnYxYWxwaGExLkxpc3RLaW5kc1JlcXVlc3QaIS5mb3JnZS52MWFscGhhMS5MaXN0S2luZHNSZXNwb25zZSIDkAIBElUKCUdldFNjaGVtYRIgLmZvcmdlLnYxYWxwaGExLkdldFNjaGVtYVJlcXVlc3QaIS5mb3JnZS52MWFscGhhMS5HZXRTY2hlbWFSZXNwb25zZSIDkAIBEkYKBExpc3QSGy5mb3JnZS52MWFscGhhMS5MaXN0UmVxdWVzdBocLmZvcmdlLnYxYWxwaGExLkxpc3RSZXNwb25zZSIDkAIBEkMKA0dldBIaLmZvcmdlLnYxYWxwaGExLkdldFJlcXVlc3QaGy5mb3JnZS52MWFscGhhMS5HZXRSZXNwb25zZSIDkAIBEkYKBVdhdGNoEhwuZm9yZ2UudjFhbHBoYTEuV2F0Y2hSZXF1ZXN0Gh0uZm9yZ2UudjFhbHBoYTEuV2F0Y2hSZXNwb25zZTABEkcKBkNyZWF0ZRIdLmZvcmdlLnYxYWxwaGExLkNyZWF0ZVJlcXVlc3QaHi5mb3JnZS52MWFscGhhMS5DcmVhdGVSZXNwb25zZRJHCgZVcGRhdGUSHS5mb3JnZS52MWFscGhhMS5VcGRhdGVSZXF1ZXN0Gh4uZm9yZ2UudjFhbHBoYTEuVXBkYXRlUmVzcG9uc2USRwoGRGVsZXRlEh0uZm9yZ2UudjFhbHBoYTEuRGVsZXRlUmVxdWVzdBoeLmZvcmdlLnYxYWxwaGExLkRlbGV0ZVJlc3BvbnNlElgKCkxpc3RFdmVudHMSIS5mb3JnZS52MWFscGhhMS5MaXN0RXZlbnRzUmVxdWVzdBoiLmZvcmdlLnYxYWxwaGExLkxpc3RFdmVudHNSZXNwb25zZSIDkAIBElsKC0NoZWNrQWNjZXNzEiIuZm9yZ2UudjFhbHBoYTEuQ2hlY2tBY2Nlc3NSZXF1ZXN0GiMuZm9yZ2UudjFhbHBoYTEuQ2hlY2tBY2Nlc3NSZXNwb25zZSIDkAIBQkNaQWdpdGh1Yi5jb20vYmVza2FyNy9mb3JnZS9nYXRld2F5L2dlbi9mb3JnZS92MWFscGhhMTtmb3JnZXYxYWxwaGExYgZwcm90bzM',
-    [file_forge_v1alpha1_common],
-  );
+export const file_forge_v1alpha1_resource: GenFile = /*@__PURE__*/
+  fileDesc("Ch1mb3JnZS92MWFscGhhMS9yZXNvdXJjZS5wcm90bxIOZm9yZ2UudjFhbHBoYTEinAEKCEtpbmRJbmZvEiUKBGtpbmQYASABKAsyFy5mb3JnZS52MWFscGhhMS5LaW5kUmVmEhAKCHJlc291cmNlGAIgASgJEhIKCm5hbWVzcGFjZWQYAyABKAgSFwoPc2VydmVkX3ZlcnNpb25zGAQgAygJEhUKDWdhdGV3YXlfdmVyYnMYBSADKAkSEwoLc2hvcnRfbmFtZXMYBiADKAkiPwoQTGlzdEtpbmRzUmVxdWVzdBIrCgdjbHVzdGVyGAEgASgLMhouZm9yZ2UudjFhbHBoYTEuQ2x1c3RlclJlZiJqChFMaXN0S2luZHNSZXNwb25zZRInCgVraW5kcxgBIAMoCzIYLmZvcmdlLnYxYWxwaGExLktpbmRJbmZvEiwKC3VuYXZhaWxhYmxlGAIgAygLMhcuZm9yZ2UudjFhbHBoYTEuS2luZFJlZiJmChBHZXRTY2hlbWFSZXF1ZXN0EisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmEiUKBGtpbmQYAiABKAsyFy5mb3JnZS52MWFscGhhMS5LaW5kUmVmIlMKEUdldFNjaGVtYVJlc3BvbnNlEiUKBGtpbmQYASABKAsyFy5mb3JnZS52MWFscGhhMS5LaW5kUmVmEhcKD29wZW5hcGlfdjNfanNvbhgCIAEoDCLFAQoLTGlzdFJlcXVlc3QSKwoHY2x1c3RlchgBIAEoCzIaLmZvcmdlLnYxYWxwaGExLkNsdXN0ZXJSZWYSJQoEa2luZBgCIAEoCzIXLmZvcmdlLnYxYWxwaGExLktpbmRSZWYSEQoJbmFtZXNwYWNlGAMgASgJEhYKDmxhYmVsX3NlbGVjdG9yGAQgASgJEhYKDmZpZWxkX3NlbGVjdG9yGAUgASgJEg0KBWxpbWl0GAYgASgDEhAKCGNvbnRpbnVlGAcgASgJIp0BCgxMaXN0UmVzcG9uc2USJQoFaXRlbXMYASADKAsyFi5mb3JnZS52MWFscGhhMS5PYmplY3QSGAoQcmVzb3VyY2VfdmVyc2lvbhgCIAEoCRIQCghjb250aW51ZRgDIAEoCRIhChRyZW1haW5pbmdfaXRlbV9jb3VudBgEIAEoA0gAiAEBQhcKFV9yZW1haW5pbmdfaXRlbV9jb3VudCJhCgpHZXRSZXF1ZXN0EisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmEiYKA3JlZhgCIAEoCzIZLmZvcmdlLnYxYWxwaGExLk9iamVjdFJlZiI1CgtHZXRSZXNwb25zZRImCgZvYmplY3QYASABKAsyFi5mb3JnZS52MWFscGhhMS5PYmplY3QivwEKDFdhdGNoUmVxdWVzdBIrCgdjbHVzdGVyGAEgASgLMhouZm9yZ2UudjFhbHBoYTEuQ2x1c3RlclJlZhIlCgRraW5kGAIgASgLMhcuZm9yZ2UudjFhbHBoYTEuS2luZFJlZhIRCgluYW1lc3BhY2UYAyABKAkSFgoObGFiZWxfc2VsZWN0b3IYBCABKAkSFgoOZmllbGRfc2VsZWN0b3IYBSABKAkSGAoQcmVzb3VyY2VfdmVyc2lvbhgGIAEoCSLpAQoNV2F0Y2hSZXNwb25zZRIwCgR0eXBlGAEgASgOMiIuZm9yZ2UudjFhbHBoYTEuV2F0Y2hSZXNwb25zZS5UeXBlEiYKBm9iamVjdBgCIAEoCzIWLmZvcmdlLnYxYWxwaGExLk9iamVjdBIYChByZXNvdXJjZV92ZXJzaW9uGAMgASgJImQKBFR5cGUSFAoQVFlQRV9VTlNQRUNJRklFRBAAEg4KClRZUEVfQURERUQQARIRCg1UWVBFX01PRElGSUVEEAISEAoMVFlQRV9ERUxFVEVEEAMSEQoNVFlQRV9CT09LTUFSSxAEInUKDUNyZWF0ZVJlcXVlc3QSKwoHY2x1c3RlchgBIAEoCzIaLmZvcmdlLnYxYWxwaGExLkNsdXN0ZXJSZWYSJgoGb2JqZWN0GAIgASgLMhYuZm9yZ2UudjFhbHBoYTEuT2JqZWN0Eg8KB2RyeV9ydW4YAyABKAgidQoNVXBkYXRlUmVxdWVzdBIrCgdjbHVzdGVyGAEgASgLMhouZm9yZ2UudjFhbHBoYTEuQ2x1c3RlclJlZhImCgZvYmplY3QYAiABKAsyFi5mb3JnZS52MWFscGhhMS5PYmplY3QSDwoHZHJ5X3J1bhgDIAEoCCKPAQoNRGVsZXRlUmVxdWVzdBIrCgdjbHVzdGVyGAEgASgLMhouZm9yZ2UudjFhbHBoYTEuQ2x1c3RlclJlZhImCgNyZWYYAiABKAsyGS5mb3JnZS52MWFscGhhMS5PYmplY3RSZWYSGAoQcmVzb3VyY2VfdmVyc2lvbhgDIAEoCRIPCgdkcnlfcnVuGAQgASgIIioKDlBhdGNoT3BlcmF0aW9uEgoKAm9wGAEgASgJEgwKBHBhdGgYAiABKAkijwEKDk11dGF0aW9uUmVzdWx0EiYKBm9iamVjdBgBIAEoCzIWLmZvcmdlLnYxYWxwaGExLk9iamVjdBIyCgpvcGVyYXRpb25zGAIgAygLMh4uZm9yZ2UudjFhbHBoYTEuUGF0Y2hPcGVyYXRpb24SEAoId2FybmluZ3MYAyADKAkSDwoHZHJ5X3J1bhgEIAEoCCKoAQoRTGlzdEV2ZW50c1JlcXVlc3QSKwoHY2x1c3RlchgBIAEoCzIaLmZvcmdlLnYxYWxwaGExLkNsdXN0ZXJSZWYSEQoJbmFtZXNwYWNlGAIgASgJEjIKD2ludm9sdmVkX29iamVjdBgDIAEoCzIZLmZvcmdlLnYxYWxwaGExLk9iamVjdFJlZhINCgVsaW1pdBgEIAEoAxIQCghjb250aW51ZRgFIAEoCSJnChJMaXN0RXZlbnRzUmVzcG9uc2USJQoFaXRlbXMYASADKAsyFi5mb3JnZS52MWFscGhhMS5PYmplY3QSEAoIY29udGludWUYAiABKAkSGAoQcmVzb3VyY2VfdmVyc2lvbhgDIAEoCSJ4CgtBY2Nlc3NDaGVjaxIlCgRraW5kGAEgASgLMhcuZm9yZ2UudjFhbHBoYTEuS2luZFJlZhIRCgluYW1lc3BhY2UYAiABKAkSDAoEdmVyYhgDIAEoCRIMCgRuYW1lGAQgASgJEhMKC3N1YnJlc291cmNlGAUgASgJIksKDEFjY2Vzc1Jlc3VsdBIqCgVjaGVjaxgBIAEoCzIbLmZvcmdlLnYxYWxwaGExLkFjY2Vzc0NoZWNrEg8KB2FsbG93ZWQYAiABKAgibgoSQ2hlY2tBY2Nlc3NSZXF1ZXN0EisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmEisKBmNoZWNrcxgCIAMoCzIbLmZvcmdlLnYxYWxwaGExLkFjY2Vzc0NoZWNrIkQKE0NoZWNrQWNjZXNzUmVzcG9uc2USLQoHcmVzdWx0cxgBIAMoCzIcLmZvcmdlLnYxYWxwaGExLkFjY2Vzc1Jlc3VsdCJACg5DcmVhdGVSZXNwb25zZRIuCgZyZXN1bHQYASABKAsyHi5mb3JnZS52MWFscGhhMS5NdXRhdGlvblJlc3VsdCJACg5VcGRhdGVSZXNwb25zZRIuCgZyZXN1bHQYASABKAsyHi5mb3JnZS52MWFscGhhMS5NdXRhdGlvblJlc3VsdCJACg5EZWxldGVSZXNwb25zZRIuCgZyZXN1bHQYASABKAsyHi5mb3JnZS52MWFscGhhMS5NdXRhdGlvblJlc3VsdDKmBgoPUmVzb3VyY2VTZXJ2aWNlElUKCUxpc3RLaW5kcxIgLmZvcmdlLnYxYWxwaGExLkxpc3RLaW5kc1JlcXVlc3QaIS5mb3JnZS52MWFscGhhMS5MaXN0S2luZHNSZXNwb25zZSIDkAIBElUKCUdldFNjaGVtYRIgLmZvcmdlLnYxYWxwaGExLkdldFNjaGVtYVJlcXVlc3QaIS5mb3JnZS52MWFscGhhMS5HZXRTY2hlbWFSZXNwb25zZSIDkAIBEkYKBExpc3QSGy5mb3JnZS52MWFscGhhMS5MaXN0UmVxdWVzdBocLmZvcmdlLnYxYWxwaGExLkxpc3RSZXNwb25zZSIDkAIBEkMKA0dldBIaLmZvcmdlLnYxYWxwaGExLkdldFJlcXVlc3QaGy5mb3JnZS52MWFscGhhMS5HZXRSZXNwb25zZSIDkAIBEkYKBVdhdGNoEhwuZm9yZ2UudjFhbHBoYTEuV2F0Y2hSZXF1ZXN0Gh0uZm9yZ2UudjFhbHBoYTEuV2F0Y2hSZXNwb25zZTABEkcKBkNyZWF0ZRIdLmZvcmdlLnYxYWxwaGExLkNyZWF0ZVJlcXVlc3QaHi5mb3JnZS52MWFscGhhMS5DcmVhdGVSZXNwb25zZRJHCgZVcGRhdGUSHS5mb3JnZS52MWFscGhhMS5VcGRhdGVSZXF1ZXN0Gh4uZm9yZ2UudjFhbHBoYTEuVXBkYXRlUmVzcG9uc2USRwoGRGVsZXRlEh0uZm9yZ2UudjFhbHBoYTEuRGVsZXRlUmVxdWVzdBoeLmZvcmdlLnYxYWxwaGExLkRlbGV0ZVJlc3BvbnNlElgKCkxpc3RFdmVudHMSIS5mb3JnZS52MWFscGhhMS5MaXN0RXZlbnRzUmVxdWVzdBoiLmZvcmdlLnYxYWxwaGExLkxpc3RFdmVudHNSZXNwb25zZSIDkAIBElsKC0NoZWNrQWNjZXNzEiIuZm9yZ2UudjFhbHBoYTEuQ2hlY2tBY2Nlc3NSZXF1ZXN0GiMuZm9yZ2UudjFhbHBoYTEuQ2hlY2tBY2Nlc3NSZXNwb25zZSIDkAIBQkNaQWdpdGh1Yi5jb20vYmVza2FyNy9mb3JnZS9nYXRld2F5L2dlbi9mb3JnZS92MWFscGhhMTtmb3JnZXYxYWxwaGExYgZwcm90bzM", [file_forge_v1alpha1_common]);
 
 /**
  * @generated from message forge.v1alpha1.KindInfo
  */
-export type KindInfo = Message<'forge.v1alpha1.KindInfo'> & {
+export type KindInfo = Message<"forge.v1alpha1.KindInfo"> & {
   /**
    * @generated from field: forge.v1alpha1.KindRef kind = 1;
    */
@@ -67,14 +63,13 @@ export type KindInfo = Message<'forge.v1alpha1.KindInfo'> & {
  * Describes the message forge.v1alpha1.KindInfo.
  * Use `create(KindInfoSchema)` to create a new message.
  */
-export const KindInfoSchema: GenMessage<KindInfo> =
-  /*@__PURE__*/
+export const KindInfoSchema: GenMessage<KindInfo> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 0);
 
 /**
  * @generated from message forge.v1alpha1.ListKindsRequest
  */
-export type ListKindsRequest = Message<'forge.v1alpha1.ListKindsRequest'> & {
+export type ListKindsRequest = Message<"forge.v1alpha1.ListKindsRequest"> & {
   /**
    * @generated from field: forge.v1alpha1.ClusterRef cluster = 1;
    */
@@ -85,14 +80,13 @@ export type ListKindsRequest = Message<'forge.v1alpha1.ListKindsRequest'> & {
  * Describes the message forge.v1alpha1.ListKindsRequest.
  * Use `create(ListKindsRequestSchema)` to create a new message.
  */
-export const ListKindsRequestSchema: GenMessage<ListKindsRequest> =
-  /*@__PURE__*/
+export const ListKindsRequestSchema: GenMessage<ListKindsRequest> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 1);
 
 /**
  * @generated from message forge.v1alpha1.ListKindsResponse
  */
-export type ListKindsResponse = Message<'forge.v1alpha1.ListKindsResponse'> & {
+export type ListKindsResponse = Message<"forge.v1alpha1.ListKindsResponse"> & {
   /**
    * @generated from field: repeated forge.v1alpha1.KindInfo kinds = 1;
    */
@@ -110,14 +104,13 @@ export type ListKindsResponse = Message<'forge.v1alpha1.ListKindsResponse'> & {
  * Describes the message forge.v1alpha1.ListKindsResponse.
  * Use `create(ListKindsResponseSchema)` to create a new message.
  */
-export const ListKindsResponseSchema: GenMessage<ListKindsResponse> =
-  /*@__PURE__*/
+export const ListKindsResponseSchema: GenMessage<ListKindsResponse> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 2);
 
 /**
  * @generated from message forge.v1alpha1.GetSchemaRequest
  */
-export type GetSchemaRequest = Message<'forge.v1alpha1.GetSchemaRequest'> & {
+export type GetSchemaRequest = Message<"forge.v1alpha1.GetSchemaRequest"> & {
   /**
    * @generated from field: forge.v1alpha1.ClusterRef cluster = 1;
    */
@@ -133,14 +126,13 @@ export type GetSchemaRequest = Message<'forge.v1alpha1.GetSchemaRequest'> & {
  * Describes the message forge.v1alpha1.GetSchemaRequest.
  * Use `create(GetSchemaRequestSchema)` to create a new message.
  */
-export const GetSchemaRequestSchema: GenMessage<GetSchemaRequest> =
-  /*@__PURE__*/
+export const GetSchemaRequestSchema: GenMessage<GetSchemaRequest> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 3);
 
 /**
  * @generated from message forge.v1alpha1.GetSchemaResponse
  */
-export type GetSchemaResponse = Message<'forge.v1alpha1.GetSchemaResponse'> & {
+export type GetSchemaResponse = Message<"forge.v1alpha1.GetSchemaResponse"> & {
   /**
    * @generated from field: forge.v1alpha1.KindRef kind = 1;
    */
@@ -158,14 +150,13 @@ export type GetSchemaResponse = Message<'forge.v1alpha1.GetSchemaResponse'> & {
  * Describes the message forge.v1alpha1.GetSchemaResponse.
  * Use `create(GetSchemaResponseSchema)` to create a new message.
  */
-export const GetSchemaResponseSchema: GenMessage<GetSchemaResponse> =
-  /*@__PURE__*/
+export const GetSchemaResponseSchema: GenMessage<GetSchemaResponse> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 4);
 
 /**
  * @generated from message forge.v1alpha1.ListRequest
  */
-export type ListRequest = Message<'forge.v1alpha1.ListRequest'> & {
+export type ListRequest = Message<"forge.v1alpha1.ListRequest"> & {
   /**
    * @generated from field: forge.v1alpha1.ClusterRef cluster = 1;
    */
@@ -210,14 +201,13 @@ export type ListRequest = Message<'forge.v1alpha1.ListRequest'> & {
  * Describes the message forge.v1alpha1.ListRequest.
  * Use `create(ListRequestSchema)` to create a new message.
  */
-export const ListRequestSchema: GenMessage<ListRequest> =
-  /*@__PURE__*/
+export const ListRequestSchema: GenMessage<ListRequest> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 5);
 
 /**
  * @generated from message forge.v1alpha1.ListResponse
  */
-export type ListResponse = Message<'forge.v1alpha1.ListResponse'> & {
+export type ListResponse = Message<"forge.v1alpha1.ListResponse"> & {
   /**
    * @generated from field: repeated forge.v1alpha1.Object items = 1;
    */
@@ -245,14 +235,13 @@ export type ListResponse = Message<'forge.v1alpha1.ListResponse'> & {
  * Describes the message forge.v1alpha1.ListResponse.
  * Use `create(ListResponseSchema)` to create a new message.
  */
-export const ListResponseSchema: GenMessage<ListResponse> =
-  /*@__PURE__*/
+export const ListResponseSchema: GenMessage<ListResponse> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 6);
 
 /**
  * @generated from message forge.v1alpha1.GetRequest
  */
-export type GetRequest = Message<'forge.v1alpha1.GetRequest'> & {
+export type GetRequest = Message<"forge.v1alpha1.GetRequest"> & {
   /**
    * @generated from field: forge.v1alpha1.ClusterRef cluster = 1;
    */
@@ -268,14 +257,13 @@ export type GetRequest = Message<'forge.v1alpha1.GetRequest'> & {
  * Describes the message forge.v1alpha1.GetRequest.
  * Use `create(GetRequestSchema)` to create a new message.
  */
-export const GetRequestSchema: GenMessage<GetRequest> =
-  /*@__PURE__*/
+export const GetRequestSchema: GenMessage<GetRequest> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 7);
 
 /**
  * @generated from message forge.v1alpha1.GetResponse
  */
-export type GetResponse = Message<'forge.v1alpha1.GetResponse'> & {
+export type GetResponse = Message<"forge.v1alpha1.GetResponse"> & {
   /**
    * @generated from field: forge.v1alpha1.Object object = 1;
    */
@@ -286,14 +274,13 @@ export type GetResponse = Message<'forge.v1alpha1.GetResponse'> & {
  * Describes the message forge.v1alpha1.GetResponse.
  * Use `create(GetResponseSchema)` to create a new message.
  */
-export const GetResponseSchema: GenMessage<GetResponse> =
-  /*@__PURE__*/
+export const GetResponseSchema: GenMessage<GetResponse> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 8);
 
 /**
  * @generated from message forge.v1alpha1.WatchRequest
  */
-export type WatchRequest = Message<'forge.v1alpha1.WatchRequest'> & {
+export type WatchRequest = Message<"forge.v1alpha1.WatchRequest"> & {
   /**
    * @generated from field: forge.v1alpha1.ClusterRef cluster = 1;
    */
@@ -329,14 +316,13 @@ export type WatchRequest = Message<'forge.v1alpha1.WatchRequest'> & {
  * Describes the message forge.v1alpha1.WatchRequest.
  * Use `create(WatchRequestSchema)` to create a new message.
  */
-export const WatchRequestSchema: GenMessage<WatchRequest> =
-  /*@__PURE__*/
+export const WatchRequestSchema: GenMessage<WatchRequest> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 9);
 
 /**
  * @generated from message forge.v1alpha1.WatchResponse
  */
-export type WatchResponse = Message<'forge.v1alpha1.WatchResponse'> & {
+export type WatchResponse = Message<"forge.v1alpha1.WatchResponse"> & {
   /**
    * @generated from field: forge.v1alpha1.WatchResponse.Type type = 1;
    */
@@ -357,8 +343,7 @@ export type WatchResponse = Message<'forge.v1alpha1.WatchResponse'> & {
  * Describes the message forge.v1alpha1.WatchResponse.
  * Use `create(WatchResponseSchema)` to create a new message.
  */
-export const WatchResponseSchema: GenMessage<WatchResponse> =
-  /*@__PURE__*/
+export const WatchResponseSchema: GenMessage<WatchResponse> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 10);
 
 /**
@@ -396,14 +381,13 @@ export enum WatchResponse_Type {
 /**
  * Describes the enum forge.v1alpha1.WatchResponse.Type.
  */
-export const WatchResponse_TypeSchema: GenEnum<WatchResponse_Type> =
-  /*@__PURE__*/
+export const WatchResponse_TypeSchema: GenEnum<WatchResponse_Type> = /*@__PURE__*/
   enumDesc(file_forge_v1alpha1_resource, 10, 0);
 
 /**
  * @generated from message forge.v1alpha1.CreateRequest
  */
-export type CreateRequest = Message<'forge.v1alpha1.CreateRequest'> & {
+export type CreateRequest = Message<"forge.v1alpha1.CreateRequest"> & {
   /**
    * @generated from field: forge.v1alpha1.ClusterRef cluster = 1;
    */
@@ -424,14 +408,13 @@ export type CreateRequest = Message<'forge.v1alpha1.CreateRequest'> & {
  * Describes the message forge.v1alpha1.CreateRequest.
  * Use `create(CreateRequestSchema)` to create a new message.
  */
-export const CreateRequestSchema: GenMessage<CreateRequest> =
-  /*@__PURE__*/
+export const CreateRequestSchema: GenMessage<CreateRequest> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 11);
 
 /**
  * @generated from message forge.v1alpha1.UpdateRequest
  */
-export type UpdateRequest = Message<'forge.v1alpha1.UpdateRequest'> & {
+export type UpdateRequest = Message<"forge.v1alpha1.UpdateRequest"> & {
   /**
    * @generated from field: forge.v1alpha1.ClusterRef cluster = 1;
    */
@@ -455,14 +438,13 @@ export type UpdateRequest = Message<'forge.v1alpha1.UpdateRequest'> & {
  * Describes the message forge.v1alpha1.UpdateRequest.
  * Use `create(UpdateRequestSchema)` to create a new message.
  */
-export const UpdateRequestSchema: GenMessage<UpdateRequest> =
-  /*@__PURE__*/
+export const UpdateRequestSchema: GenMessage<UpdateRequest> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 12);
 
 /**
  * @generated from message forge.v1alpha1.DeleteRequest
  */
-export type DeleteRequest = Message<'forge.v1alpha1.DeleteRequest'> & {
+export type DeleteRequest = Message<"forge.v1alpha1.DeleteRequest"> & {
   /**
    * @generated from field: forge.v1alpha1.ClusterRef cluster = 1;
    */
@@ -492,14 +474,13 @@ export type DeleteRequest = Message<'forge.v1alpha1.DeleteRequest'> & {
  * Describes the message forge.v1alpha1.DeleteRequest.
  * Use `create(DeleteRequestSchema)` to create a new message.
  */
-export const DeleteRequestSchema: GenMessage<DeleteRequest> =
-  /*@__PURE__*/
+export const DeleteRequestSchema: GenMessage<DeleteRequest> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 13);
 
 /**
  * @generated from message forge.v1alpha1.PatchOperation
  */
-export type PatchOperation = Message<'forge.v1alpha1.PatchOperation'> & {
+export type PatchOperation = Message<"forge.v1alpha1.PatchOperation"> & {
   /**
    * @generated from field: string op = 1;
    */
@@ -515,14 +496,13 @@ export type PatchOperation = Message<'forge.v1alpha1.PatchOperation'> & {
  * Describes the message forge.v1alpha1.PatchOperation.
  * Use `create(PatchOperationSchema)` to create a new message.
  */
-export const PatchOperationSchema: GenMessage<PatchOperation> =
-  /*@__PURE__*/
+export const PatchOperationSchema: GenMessage<PatchOperation> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 14);
 
 /**
  * @generated from message forge.v1alpha1.MutationResult
  */
-export type MutationResult = Message<'forge.v1alpha1.MutationResult'> & {
+export type MutationResult = Message<"forge.v1alpha1.MutationResult"> & {
   /**
    * The object as returned by the API server (persisted, or the dry-run
    * result).
@@ -553,14 +533,13 @@ export type MutationResult = Message<'forge.v1alpha1.MutationResult'> & {
  * Describes the message forge.v1alpha1.MutationResult.
  * Use `create(MutationResultSchema)` to create a new message.
  */
-export const MutationResultSchema: GenMessage<MutationResult> =
-  /*@__PURE__*/
+export const MutationResultSchema: GenMessage<MutationResult> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 15);
 
 /**
  * @generated from message forge.v1alpha1.ListEventsRequest
  */
-export type ListEventsRequest = Message<'forge.v1alpha1.ListEventsRequest'> & {
+export type ListEventsRequest = Message<"forge.v1alpha1.ListEventsRequest"> & {
   /**
    * @generated from field: forge.v1alpha1.ClusterRef cluster = 1;
    */
@@ -593,14 +572,13 @@ export type ListEventsRequest = Message<'forge.v1alpha1.ListEventsRequest'> & {
  * Describes the message forge.v1alpha1.ListEventsRequest.
  * Use `create(ListEventsRequestSchema)` to create a new message.
  */
-export const ListEventsRequestSchema: GenMessage<ListEventsRequest> =
-  /*@__PURE__*/
+export const ListEventsRequestSchema: GenMessage<ListEventsRequest> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 16);
 
 /**
  * @generated from message forge.v1alpha1.ListEventsResponse
  */
-export type ListEventsResponse = Message<'forge.v1alpha1.ListEventsResponse'> & {
+export type ListEventsResponse = Message<"forge.v1alpha1.ListEventsResponse"> & {
   /**
    * @generated from field: repeated forge.v1alpha1.Object items = 1;
    */
@@ -621,14 +599,13 @@ export type ListEventsResponse = Message<'forge.v1alpha1.ListEventsResponse'> & 
  * Describes the message forge.v1alpha1.ListEventsResponse.
  * Use `create(ListEventsResponseSchema)` to create a new message.
  */
-export const ListEventsResponseSchema: GenMessage<ListEventsResponse> =
-  /*@__PURE__*/
+export const ListEventsResponseSchema: GenMessage<ListEventsResponse> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 17);
 
 /**
  * @generated from message forge.v1alpha1.AccessCheck
  */
-export type AccessCheck = Message<'forge.v1alpha1.AccessCheck'> & {
+export type AccessCheck = Message<"forge.v1alpha1.AccessCheck"> & {
   /**
    * @generated from field: forge.v1alpha1.KindRef kind = 1;
    */
@@ -659,14 +636,13 @@ export type AccessCheck = Message<'forge.v1alpha1.AccessCheck'> & {
  * Describes the message forge.v1alpha1.AccessCheck.
  * Use `create(AccessCheckSchema)` to create a new message.
  */
-export const AccessCheckSchema: GenMessage<AccessCheck> =
-  /*@__PURE__*/
+export const AccessCheckSchema: GenMessage<AccessCheck> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 18);
 
 /**
  * @generated from message forge.v1alpha1.AccessResult
  */
-export type AccessResult = Message<'forge.v1alpha1.AccessResult'> & {
+export type AccessResult = Message<"forge.v1alpha1.AccessResult"> & {
   /**
    * @generated from field: forge.v1alpha1.AccessCheck check = 1;
    */
@@ -682,14 +658,13 @@ export type AccessResult = Message<'forge.v1alpha1.AccessResult'> & {
  * Describes the message forge.v1alpha1.AccessResult.
  * Use `create(AccessResultSchema)` to create a new message.
  */
-export const AccessResultSchema: GenMessage<AccessResult> =
-  /*@__PURE__*/
+export const AccessResultSchema: GenMessage<AccessResult> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 19);
 
 /**
  * @generated from message forge.v1alpha1.CheckAccessRequest
  */
-export type CheckAccessRequest = Message<'forge.v1alpha1.CheckAccessRequest'> & {
+export type CheckAccessRequest = Message<"forge.v1alpha1.CheckAccessRequest"> & {
   /**
    * @generated from field: forge.v1alpha1.ClusterRef cluster = 1;
    */
@@ -705,14 +680,13 @@ export type CheckAccessRequest = Message<'forge.v1alpha1.CheckAccessRequest'> & 
  * Describes the message forge.v1alpha1.CheckAccessRequest.
  * Use `create(CheckAccessRequestSchema)` to create a new message.
  */
-export const CheckAccessRequestSchema: GenMessage<CheckAccessRequest> =
-  /*@__PURE__*/
+export const CheckAccessRequestSchema: GenMessage<CheckAccessRequest> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 20);
 
 /**
  * @generated from message forge.v1alpha1.CheckAccessResponse
  */
-export type CheckAccessResponse = Message<'forge.v1alpha1.CheckAccessResponse'> & {
+export type CheckAccessResponse = Message<"forge.v1alpha1.CheckAccessResponse"> & {
   /**
    * @generated from field: repeated forge.v1alpha1.AccessResult results = 1;
    */
@@ -723,14 +697,13 @@ export type CheckAccessResponse = Message<'forge.v1alpha1.CheckAccessResponse'> 
  * Describes the message forge.v1alpha1.CheckAccessResponse.
  * Use `create(CheckAccessResponseSchema)` to create a new message.
  */
-export const CheckAccessResponseSchema: GenMessage<CheckAccessResponse> =
-  /*@__PURE__*/
+export const CheckAccessResponseSchema: GenMessage<CheckAccessResponse> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 21);
 
 /**
  * @generated from message forge.v1alpha1.CreateResponse
  */
-export type CreateResponse = Message<'forge.v1alpha1.CreateResponse'> & {
+export type CreateResponse = Message<"forge.v1alpha1.CreateResponse"> & {
   /**
    * @generated from field: forge.v1alpha1.MutationResult result = 1;
    */
@@ -741,14 +714,13 @@ export type CreateResponse = Message<'forge.v1alpha1.CreateResponse'> & {
  * Describes the message forge.v1alpha1.CreateResponse.
  * Use `create(CreateResponseSchema)` to create a new message.
  */
-export const CreateResponseSchema: GenMessage<CreateResponse> =
-  /*@__PURE__*/
+export const CreateResponseSchema: GenMessage<CreateResponse> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 22);
 
 /**
  * @generated from message forge.v1alpha1.UpdateResponse
  */
-export type UpdateResponse = Message<'forge.v1alpha1.UpdateResponse'> & {
+export type UpdateResponse = Message<"forge.v1alpha1.UpdateResponse"> & {
   /**
    * @generated from field: forge.v1alpha1.MutationResult result = 1;
    */
@@ -759,14 +731,13 @@ export type UpdateResponse = Message<'forge.v1alpha1.UpdateResponse'> & {
  * Describes the message forge.v1alpha1.UpdateResponse.
  * Use `create(UpdateResponseSchema)` to create a new message.
  */
-export const UpdateResponseSchema: GenMessage<UpdateResponse> =
-  /*@__PURE__*/
+export const UpdateResponseSchema: GenMessage<UpdateResponse> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 23);
 
 /**
  * @generated from message forge.v1alpha1.DeleteResponse
  */
-export type DeleteResponse = Message<'forge.v1alpha1.DeleteResponse'> & {
+export type DeleteResponse = Message<"forge.v1alpha1.DeleteResponse"> & {
   /**
    * @generated from field: forge.v1alpha1.MutationResult result = 1;
    */
@@ -777,8 +748,7 @@ export type DeleteResponse = Message<'forge.v1alpha1.DeleteResponse'> & {
  * Describes the message forge.v1alpha1.DeleteResponse.
  * Use `create(DeleteResponseSchema)` to create a new message.
  */
-export const DeleteResponseSchema: GenMessage<DeleteResponse> =
-  /*@__PURE__*/
+export const DeleteResponseSchema: GenMessage<DeleteResponse> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_resource, 24);
 
 /**
@@ -797,10 +767,10 @@ export const ResourceService: GenService<{
    * @generated from rpc forge.v1alpha1.ResourceService.ListKinds
    */
   listKinds: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof ListKindsRequestSchema;
     output: typeof ListKindsResponseSchema;
-  };
+  },
   /**
    * GetSchema returns the OpenAPI v3 schema the API server publishes for a
    * kind, used to render schema-derived forms and YAML validation.
@@ -808,26 +778,26 @@ export const ResourceService: GenService<{
    * @generated from rpc forge.v1alpha1.ResourceService.GetSchema
    */
   getSchema: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof GetSchemaRequestSchema;
     output: typeof GetSchemaResponseSchema;
-  };
+  },
   /**
    * @generated from rpc forge.v1alpha1.ResourceService.List
    */
   list: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof ListRequestSchema;
     output: typeof ListResponseSchema;
-  };
+  },
   /**
    * @generated from rpc forge.v1alpha1.ResourceService.Get
    */
   get: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof GetRequestSchema;
     output: typeof GetResponseSchema;
-  };
+  },
   /**
    * Watch streams changes for a kind starting after resource_version. When
    * the API server reports the version as expired the stream ends with
@@ -836,10 +806,10 @@ export const ResourceService: GenService<{
    * @generated from rpc forge.v1alpha1.ResourceService.Watch
    */
   watch: {
-    methodKind: 'server_streaming';
+    methodKind: "server_streaming";
     input: typeof WatchRequestSchema;
     output: typeof WatchResponseSchema;
-  };
+  },
   /**
    * Create submits a new object. With dry_run the API server runs defaulting
    * and admission without persisting.
@@ -847,10 +817,10 @@ export const ResourceService: GenService<{
    * @generated from rpc forge.v1alpha1.ResourceService.Create
    */
   create: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof CreateRequestSchema;
     output: typeof CreateResponseSchema;
-  };
+  },
   /**
    * Update replaces the editable parts of an existing object. The gateway
    * computes a JSON Patch from the live object to the desired object,
@@ -860,30 +830,30 @@ export const ResourceService: GenService<{
    * @generated from rpc forge.v1alpha1.ResourceService.Update
    */
   update: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof UpdateRequestSchema;
     output: typeof UpdateResponseSchema;
-  };
+  },
   /**
    * Delete deletes an object with UID and resourceVersion preconditions.
    *
    * @generated from rpc forge.v1alpha1.ResourceService.Delete
    */
   delete: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof DeleteRequestSchema;
     output: typeof DeleteResponseSchema;
-  };
+  },
   /**
    * ListEvents lists Kubernetes events, optionally for one involved object.
    *
    * @generated from rpc forge.v1alpha1.ResourceService.ListEvents
    */
   listEvents: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof ListEventsRequestSchema;
     output: typeof ListEventsResponseSchema;
-  };
+  },
   /**
    * CheckAccess runs SelfSubjectAccessReviews for the caller. Results are
    * hints for the UI only; every operation is authorized again by the API
@@ -892,8 +862,10 @@ export const ResourceService: GenService<{
    * @generated from rpc forge.v1alpha1.ResourceService.CheckAccess
    */
   checkAccess: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof CheckAccessRequestSchema;
     output: typeof CheckAccessResponseSchema;
-  };
-}> = /*@__PURE__*/ serviceDesc(file_forge_v1alpha1_resource, 0);
+  },
+}> = /*@__PURE__*/
+  serviceDesc(file_forge_v1alpha1_resource, 0);
+

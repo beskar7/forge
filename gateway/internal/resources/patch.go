@@ -4,10 +4,13 @@
 package resources
 
 import (
+	"encoding/json"
 	"fmt"
+	"math"
 	"reflect"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // Op is one RFC 6902 JSON Patch operation.
@@ -62,18 +65,29 @@ func diffMap(prefix string, from, to map[string]any, ops *[]Op) {
 }
 
 // jsonEqual compares decoded JSON values, treating numeric types by value.
+// Integral floats are compared as int64 so that large integers are never
+// rounded into equality.
 func jsonEqual(a, b any) bool {
 	return reflect.DeepEqual(normalizeNumbers(a), normalizeNumbers(b))
 }
 
 func normalizeNumbers(v any) any {
 	switch t := v.(type) {
-	case int64:
-		return float64(t)
 	case int:
-		return float64(t)
+		return int64(t)
 	case int32:
-		return float64(t)
+		return int64(t)
+	case float64:
+		if t == math.Trunc(t) && math.Abs(t) < 1<<63 {
+			return int64(t)
+		}
+		return t
+	case json.Number:
+		if i, err := t.Int64(); err == nil {
+			return i
+		}
+		f, _ := t.Float64()
+		return normalizeNumbers(f)
 	case map[string]any:
 		out := make(map[string]any, len(t))
 		for k, e := range t {
@@ -183,6 +197,26 @@ func checkOps(ops []Op, live map[string]any, extra []string) error {
 		return &ProtectedChangeError{Paths: bad}
 	}
 	return nil
+}
+
+// protectedInCreate returns the kind-specific protected paths that a new
+// object sets. Global identity paths (name, namespace, kind) are naturally
+// present on create and are validated separately.
+func protectedInCreate(obj map[string]any, extra []string) []string {
+	var leaves []string
+	collect("", obj, &leaves)
+	var bad []string
+	seen := map[string]bool{}
+	for _, p := range leaves {
+		for _, pre := range extra {
+			if (p == pre || strings.HasPrefix(p, pre+"/")) && !seen[pre] {
+				seen[pre] = true
+				bad = append(bad, pre)
+			}
+		}
+	}
+	sort.Strings(bad)
+	return bad
 }
 
 // stripServerFields removes fields that never participate in an edit diff.

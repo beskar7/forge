@@ -5,39 +5,35 @@
 // @generated from file forge/v1alpha1/system.proto (package forge.v1alpha1, syntax proto3)
 /* eslint-disable */
 
-import type { GenEnum, GenFile, GenMessage, GenService } from '@bufbuild/protobuf/codegenv2';
-import { enumDesc, fileDesc, messageDesc, serviceDesc } from '@bufbuild/protobuf/codegenv2';
-import type { ClusterRef } from './common_pb';
-import { file_forge_v1alpha1_common } from './common_pb';
-import type { Message } from '@bufbuild/protobuf';
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { ClusterRef } from "./common_pb";
+import { file_forge_v1alpha1_common } from "./common_pb";
+import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file forge/v1alpha1/system.proto.
  */
-export const file_forge_v1alpha1_system: GenFile =
-  /*@__PURE__*/
-  fileDesc(
-    'Chtmb3JnZS92MWFscGhhMS9zeXN0ZW0ucHJvdG8SDmZvcmdlLnYxYWxwaGExIhAKDkdldEluZm9SZXF1ZXN0IogBCg9HZXRJbmZvUmVzcG9uc2USFwoPZ2F0ZXdheV92ZXJzaW9uGAEgASgJEhIKCmdpdF9jb21taXQYAiABKAkSEwoLYXBpX3ZlcnNpb24YAyABKAkSMwoIY2x1c3RlcnMYBCADKAsyIS5mb3JnZS52MWFscGhhMS5NYW5hZ2VtZW50Q2x1c3RlciJIChFNYW5hZ2VtZW50Q2x1c3RlchIMCgRuYW1lGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIPCgdkZWZhdWx0GAMgASgIIhMKEUdldFNlc3Npb25SZXF1ZXN0IpYBChJHZXRTZXNzaW9uUmVzcG9uc2USEAoIdXNlcm5hbWUYASABKAkSDgoGZ3JvdXBzGAIgAygJEhQKDGRpc3BsYXlfbmFtZRgDIAEoCRINCgVlbWFpbBgEIAEoCRISCgpleHBpcmVzX2F0GAUgASgDEhIKCmNzcmZfdG9rZW4YBiABKAkSEQoJYXV0aF9tb2RlGAcgASgJIkUKFkdldENhcGFiaWxpdGllc1JlcXVlc3QSKwoHY2x1c3RlchgBIAEoCzIaLmZvcmdlLnYxYWxwaGExLkNsdXN0ZXJSZWYizgEKCkNhcGFiaWxpdHkSCgoCaWQYASABKAkSLwoFc3RhdGUYAiABKA4yIC5mb3JnZS52MWFscGhhMS5DYXBhYmlsaXR5LlN0YXRlEg4KBnJlYXNvbhgDIAEoCSJzCgVTdGF0ZRIVChFTVEFURV9VTlNQRUNJRklFRBAAEhMKD1NUQVRFX0FWQUlMQUJMRRABEhUKEVNUQVRFX1VOQVZBSUxBQkxFEAISEwoPU1RBVEVfRk9SQklEREVOEAMSEgoOU1RBVEVfREVHUkFERUQQBCJBChBDb21wb25lbnRWZXJzaW9uEgwKBG5hbWUYASABKAkSDwoHdmVyc2lvbhgCIAEoCRIOCgZzb3VyY2UYAyABKAkiygEKF0dldENhcGFiaWxpdGllc1Jlc3BvbnNlEisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmEhoKEmt1YmVybmV0ZXNfdmVyc2lvbhgCIAEoCRIwCgxjYXBhYmlsaXRpZXMYAyADKAsyGi5mb3JnZS52MWFscGhhMS5DYXBhYmlsaXR5EjQKCmNvbXBvbmVudHMYBCADKAsyIC5mb3JnZS52MWFscGhhMS5Db21wb25lbnRWZXJzaW9uMqMCCg1TeXN0ZW1TZXJ2aWNlEk8KB0dldEluZm8SHi5mb3JnZS52MWFscGhhMS5HZXRJbmZvUmVxdWVzdBofLmZvcmdlLnYxYWxwaGExLkdldEluZm9SZXNwb25zZSIDkAIBElgKCkdldFNlc3Npb24SIS5mb3JnZS52MWFscGhhMS5HZXRTZXNzaW9uUmVxdWVzdBoiLmZvcmdlLnYxYWxwaGExLkdldFNlc3Npb25SZXNwb25zZSIDkAIBEmcKD0dldENhcGFiaWxpdGllcxImLmZvcmdlLnYxYWxwaGExLkdldENhcGFiaWxpdGllc1JlcXVlc3QaJy5mb3JnZS52MWFscGhhMS5HZXRDYXBhYmlsaXRpZXNSZXNwb25zZSIDkAIBQkNaQWdpdGh1Yi5jb20vYmVza2FyNy9mb3JnZS9nYXRld2F5L2dlbi9mb3JnZS92MWFscGhhMTtmb3JnZXYxYWxwaGExYgZwcm90bzM',
-    [file_forge_v1alpha1_common],
-  );
+export const file_forge_v1alpha1_system: GenFile = /*@__PURE__*/
+  fileDesc("Chtmb3JnZS92MWFscGhhMS9zeXN0ZW0ucHJvdG8SDmZvcmdlLnYxYWxwaGExIhAKDkdldEluZm9SZXF1ZXN0IogBCg9HZXRJbmZvUmVzcG9uc2USFwoPZ2F0ZXdheV92ZXJzaW9uGAEgASgJEhIKCmdpdF9jb21taXQYAiABKAkSEwoLYXBpX3ZlcnNpb24YAyABKAkSMwoIY2x1c3RlcnMYBCADKAsyIS5mb3JnZS52MWFscGhhMS5NYW5hZ2VtZW50Q2x1c3RlciJIChFNYW5hZ2VtZW50Q2x1c3RlchIMCgRuYW1lGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIPCgdkZWZhdWx0GAMgASgIIhMKEUdldFNlc3Npb25SZXF1ZXN0IpYBChJHZXRTZXNzaW9uUmVzcG9uc2USEAoIdXNlcm5hbWUYASABKAkSDgoGZ3JvdXBzGAIgAygJEhQKDGRpc3BsYXlfbmFtZRgDIAEoCRINCgVlbWFpbBgEIAEoCRISCgpleHBpcmVzX2F0GAUgASgDEhIKCmNzcmZfdG9rZW4YBiABKAkSEQoJYXV0aF9tb2RlGAcgASgJIkUKFkdldENhcGFiaWxpdGllc1JlcXVlc3QSKwoHY2x1c3RlchgBIAEoCzIaLmZvcmdlLnYxYWxwaGExLkNsdXN0ZXJSZWYizgEKCkNhcGFiaWxpdHkSCgoCaWQYASABKAkSLwoFc3RhdGUYAiABKA4yIC5mb3JnZS52MWFscGhhMS5DYXBhYmlsaXR5LlN0YXRlEg4KBnJlYXNvbhgDIAEoCSJzCgVTdGF0ZRIVChFTVEFURV9VTlNQRUNJRklFRBAAEhMKD1NUQVRFX0FWQUlMQUJMRRABEhUKEVNUQVRFX1VOQVZBSUxBQkxFEAISEwoPU1RBVEVfRk9SQklEREVOEAMSEgoOU1RBVEVfREVHUkFERUQQBCJBChBDb21wb25lbnRWZXJzaW9uEgwKBG5hbWUYASABKAkSDwoHdmVyc2lvbhgCIAEoCRIOCgZzb3VyY2UYAyABKAkiygEKF0dldENhcGFiaWxpdGllc1Jlc3BvbnNlEisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmEhoKEmt1YmVybmV0ZXNfdmVyc2lvbhgCIAEoCRIwCgxjYXBhYmlsaXRpZXMYAyADKAsyGi5mb3JnZS52MWFscGhhMS5DYXBhYmlsaXR5EjQKCmNvbXBvbmVudHMYBCADKAsyIC5mb3JnZS52MWFscGhhMS5Db21wb25lbnRWZXJzaW9uMqMCCg1TeXN0ZW1TZXJ2aWNlEk8KB0dldEluZm8SHi5mb3JnZS52MWFscGhhMS5HZXRJbmZvUmVxdWVzdBofLmZvcmdlLnYxYWxwaGExLkdldEluZm9SZXNwb25zZSIDkAIBElgKCkdldFNlc3Npb24SIS5mb3JnZS52MWFscGhhMS5HZXRTZXNzaW9uUmVxdWVzdBoiLmZvcmdlLnYxYWxwaGExLkdldFNlc3Npb25SZXNwb25zZSIDkAIBEmcKD0dldENhcGFiaWxpdGllcxImLmZvcmdlLnYxYWxwaGExLkdldENhcGFiaWxpdGllc1JlcXVlc3QaJy5mb3JnZS52MWFscGhhMS5HZXRDYXBhYmlsaXRpZXNSZXNwb25zZSIDkAIBQkNaQWdpdGh1Yi5jb20vYmVza2FyNy9mb3JnZS9nYXRld2F5L2dlbi9mb3JnZS92MWFscGhhMTtmb3JnZXYxYWxwaGExYgZwcm90bzM", [file_forge_v1alpha1_common]);
 
 /**
  * @generated from message forge.v1alpha1.GetInfoRequest
  */
-export type GetInfoRequest = Message<'forge.v1alpha1.GetInfoRequest'> & {};
+export type GetInfoRequest = Message<"forge.v1alpha1.GetInfoRequest"> & {
+};
 
 /**
  * Describes the message forge.v1alpha1.GetInfoRequest.
  * Use `create(GetInfoRequestSchema)` to create a new message.
  */
-export const GetInfoRequestSchema: GenMessage<GetInfoRequest> =
-  /*@__PURE__*/
+export const GetInfoRequestSchema: GenMessage<GetInfoRequest> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_system, 0);
 
 /**
  * @generated from message forge.v1alpha1.GetInfoResponse
  */
-export type GetInfoResponse = Message<'forge.v1alpha1.GetInfoResponse'> & {
+export type GetInfoResponse = Message<"forge.v1alpha1.GetInfoResponse"> & {
   /**
    * @generated from field: string gateway_version = 1;
    */
@@ -63,14 +59,13 @@ export type GetInfoResponse = Message<'forge.v1alpha1.GetInfoResponse'> & {
  * Describes the message forge.v1alpha1.GetInfoResponse.
  * Use `create(GetInfoResponseSchema)` to create a new message.
  */
-export const GetInfoResponseSchema: GenMessage<GetInfoResponse> =
-  /*@__PURE__*/
+export const GetInfoResponseSchema: GenMessage<GetInfoResponse> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_system, 1);
 
 /**
  * @generated from message forge.v1alpha1.ManagementCluster
  */
-export type ManagementCluster = Message<'forge.v1alpha1.ManagementCluster'> & {
+export type ManagementCluster = Message<"forge.v1alpha1.ManagementCluster"> & {
   /**
    * @generated from field: string name = 1;
    */
@@ -91,27 +86,26 @@ export type ManagementCluster = Message<'forge.v1alpha1.ManagementCluster'> & {
  * Describes the message forge.v1alpha1.ManagementCluster.
  * Use `create(ManagementClusterSchema)` to create a new message.
  */
-export const ManagementClusterSchema: GenMessage<ManagementCluster> =
-  /*@__PURE__*/
+export const ManagementClusterSchema: GenMessage<ManagementCluster> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_system, 2);
 
 /**
  * @generated from message forge.v1alpha1.GetSessionRequest
  */
-export type GetSessionRequest = Message<'forge.v1alpha1.GetSessionRequest'> & {};
+export type GetSessionRequest = Message<"forge.v1alpha1.GetSessionRequest"> & {
+};
 
 /**
  * Describes the message forge.v1alpha1.GetSessionRequest.
  * Use `create(GetSessionRequestSchema)` to create a new message.
  */
-export const GetSessionRequestSchema: GenMessage<GetSessionRequest> =
-  /*@__PURE__*/
+export const GetSessionRequestSchema: GenMessage<GetSessionRequest> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_system, 3);
 
 /**
  * @generated from message forge.v1alpha1.GetSessionResponse
  */
-export type GetSessionResponse = Message<'forge.v1alpha1.GetSessionResponse'> & {
+export type GetSessionResponse = Message<"forge.v1alpha1.GetSessionResponse"> & {
   /**
    * Kubernetes username the gateway acts as for this session, including the
    * configured prefix.
@@ -164,14 +158,13 @@ export type GetSessionResponse = Message<'forge.v1alpha1.GetSessionResponse'> & 
  * Describes the message forge.v1alpha1.GetSessionResponse.
  * Use `create(GetSessionResponseSchema)` to create a new message.
  */
-export const GetSessionResponseSchema: GenMessage<GetSessionResponse> =
-  /*@__PURE__*/
+export const GetSessionResponseSchema: GenMessage<GetSessionResponse> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_system, 4);
 
 /**
  * @generated from message forge.v1alpha1.GetCapabilitiesRequest
  */
-export type GetCapabilitiesRequest = Message<'forge.v1alpha1.GetCapabilitiesRequest'> & {
+export type GetCapabilitiesRequest = Message<"forge.v1alpha1.GetCapabilitiesRequest"> & {
   /**
    * @generated from field: forge.v1alpha1.ClusterRef cluster = 1;
    */
@@ -182,14 +175,13 @@ export type GetCapabilitiesRequest = Message<'forge.v1alpha1.GetCapabilitiesRequ
  * Describes the message forge.v1alpha1.GetCapabilitiesRequest.
  * Use `create(GetCapabilitiesRequestSchema)` to create a new message.
  */
-export const GetCapabilitiesRequestSchema: GenMessage<GetCapabilitiesRequest> =
-  /*@__PURE__*/
+export const GetCapabilitiesRequestSchema: GenMessage<GetCapabilitiesRequest> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_system, 5);
 
 /**
  * @generated from message forge.v1alpha1.Capability
  */
-export type Capability = Message<'forge.v1alpha1.Capability'> & {
+export type Capability = Message<"forge.v1alpha1.Capability"> & {
   /**
    * Stable identifier, for example "beskar7.physicalhosts" or
    * "console.serial".
@@ -215,8 +207,7 @@ export type Capability = Message<'forge.v1alpha1.Capability'> & {
  * Describes the message forge.v1alpha1.Capability.
  * Use `create(CapabilitySchema)` to create a new message.
  */
-export const CapabilitySchema: GenMessage<Capability> =
-  /*@__PURE__*/
+export const CapabilitySchema: GenMessage<Capability> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_system, 6);
 
 /**
@@ -252,14 +243,13 @@ export enum Capability_State {
 /**
  * Describes the enum forge.v1alpha1.Capability.State.
  */
-export const Capability_StateSchema: GenEnum<Capability_State> =
-  /*@__PURE__*/
+export const Capability_StateSchema: GenEnum<Capability_State> = /*@__PURE__*/
   enumDesc(file_forge_v1alpha1_system, 6, 0);
 
 /**
  * @generated from message forge.v1alpha1.ComponentVersion
  */
-export type ComponentVersion = Message<'forge.v1alpha1.ComponentVersion'> & {
+export type ComponentVersion = Message<"forge.v1alpha1.ComponentVersion"> & {
   /**
    * @generated from field: string name = 1;
    */
@@ -280,14 +270,13 @@ export type ComponentVersion = Message<'forge.v1alpha1.ComponentVersion'> & {
  * Describes the message forge.v1alpha1.ComponentVersion.
  * Use `create(ComponentVersionSchema)` to create a new message.
  */
-export const ComponentVersionSchema: GenMessage<ComponentVersion> =
-  /*@__PURE__*/
+export const ComponentVersionSchema: GenMessage<ComponentVersion> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_system, 7);
 
 /**
  * @generated from message forge.v1alpha1.GetCapabilitiesResponse
  */
-export type GetCapabilitiesResponse = Message<'forge.v1alpha1.GetCapabilitiesResponse'> & {
+export type GetCapabilitiesResponse = Message<"forge.v1alpha1.GetCapabilitiesResponse"> & {
   /**
    * @generated from field: forge.v1alpha1.ClusterRef cluster = 1;
    */
@@ -313,8 +302,7 @@ export type GetCapabilitiesResponse = Message<'forge.v1alpha1.GetCapabilitiesRes
  * Describes the message forge.v1alpha1.GetCapabilitiesResponse.
  * Use `create(GetCapabilitiesResponseSchema)` to create a new message.
  */
-export const GetCapabilitiesResponseSchema: GenMessage<GetCapabilitiesResponse> =
-  /*@__PURE__*/
+export const GetCapabilitiesResponseSchema: GenMessage<GetCapabilitiesResponse> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_system, 8);
 
 /**
@@ -328,24 +316,26 @@ export const SystemService: GenService<{
    * @generated from rpc forge.v1alpha1.SystemService.GetInfo
    */
   getInfo: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof GetInfoRequestSchema;
     output: typeof GetInfoResponseSchema;
-  };
+  },
   /**
    * @generated from rpc forge.v1alpha1.SystemService.GetSession
    */
   getSession: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof GetSessionRequestSchema;
     output: typeof GetSessionResponseSchema;
-  };
+  },
   /**
    * @generated from rpc forge.v1alpha1.SystemService.GetCapabilities
    */
   getCapabilities: {
-    methodKind: 'unary';
+    methodKind: "unary";
     input: typeof GetCapabilitiesRequestSchema;
     output: typeof GetCapabilitiesResponseSchema;
-  };
-}> = /*@__PURE__*/ serviceDesc(file_forge_v1alpha1_system, 0);
+  },
+}> = /*@__PURE__*/
+  serviceDesc(file_forge_v1alpha1_system, 0);
+

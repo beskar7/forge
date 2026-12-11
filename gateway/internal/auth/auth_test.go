@@ -241,3 +241,97 @@ func TestOIDCModeRequiresSecureCookies(t *testing.T) {
 		t.Fatalf("expected secure cookie refusal, got %v", err)
 	}
 }
+
+func TestSafeRedirectAfterCleaning(t *testing.T) {
+	for _, in := range []string{"/a/../\\evil.com", "/a/..//evil.com", "/%5cevil.com", "/%5Cevil.com", "/./\\evil", "/..//evil"} {
+		got := SafeRedirect(in)
+		if strings.HasPrefix(got, "//") || strings.Contains(got, "\\") || strings.Contains(strings.ToLower(got), "%5c") {
+			t.Errorf("SafeRedirect(%q) = %q escapes the origin", in, got)
+		}
+	}
+	if got := SafeRedirect("/hosts/../machines?x=1"); got != "/machines?x=1" {
+		t.Errorf("cleaning: %q", got)
+	}
+}
+
+func TestLoginRedirectHeaderIsExact(t *testing.T) {
+	a := newDevAuth(t)
+	mux := http.NewServeMux()
+	a.Routes(mux)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/auth/login?redirect=/a/../%5Cevil.com", nil))
+	if loc := rec.Header().Get("Location"); loc != "/" {
+		t.Fatalf("Location %q", loc)
+	}
+}
+
+func TestSealedLoginCookie(t *testing.T) {
+	a := newDevAuth(t)
+	p := pendingLogin{State: "s", Nonce: "n", Verifier: "v", Redirect: "/x", Created: 1}
+	v, err := a.seal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := a.open(v)
+	if err != nil || *got != p {
+		t.Fatalf("round trip: %+v %v", got, err)
+	}
+	tampered := []byte(v)
+	tampered[len(tampered)-2] ^= 1
+	if _, err := a.open(string(tampered)); err == nil {
+		t.Fatal("tampered cookie accepted")
+	}
+	other := newDevAuth(t)
+	if _, err := other.open(v); err == nil {
+		t.Fatal("cookie sealed by another key accepted")
+	}
+}
+
+func TestPerUserSessionCap(t *testing.T) {
+	s := NewStore(1000, time.Hour)
+	now := time.Unix(1000, 0)
+	s.now = func() time.Time { return now }
+	var first *Session
+	for i := 0; i < DefaultMaxSessionsPerUser+5; i++ {
+		now = now.Add(time.Second)
+		sess, err := s.Create(Identity{Username: "forge:flood"}, nil, now.Add(time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			first = sess
+		}
+	}
+	if s.Len() != DefaultMaxSessionsPerUser {
+		t.Fatalf("sessions %d", s.Len())
+	}
+	if _, ok := s.Get(first.ID); ok {
+		t.Fatal("oldest session not evicted")
+	}
+	if _, err := s.Create(Identity{Username: "forge:other"}, nil, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRevocationCancelsRequests(t *testing.T) {
+	a := newDevAuth(t)
+	cookie, csrf := login(t, a)
+	started := make(chan struct{})
+	ended := make(chan struct{})
+	h := a.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		<-r.Context().Done()
+		close(ended)
+	}))
+	r := httptest.NewRequest("POST", "/forge.v1alpha1.ResourceService/Watch", nil)
+	r.AddCookie(cookie)
+	r.Header.Set(CSRFHeader, csrf)
+	go h.ServeHTTP(httptest.NewRecorder(), r)
+	<-started
+	a.Store().Delete(cookie.Value)
+	select {
+	case <-ended:
+	case <-time.After(2 * time.Second):
+		t.Fatal("request survived session revocation")
+	}
+}

@@ -5,15 +5,19 @@ package auth
 
 import (
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -24,8 +28,8 @@ const (
 	// CSRFHeader carries the session's CSRF token on every RPC.
 	CSRFHeader = "X-Forge-CSRF"
 
-	loginTTL       = 10 * time.Minute
-	maxPendingAuth = 10000
+	loginTTL = 10 * time.Minute
+	loginAAD = "forge-login-v1"
 )
 
 // Mode selects how users authenticate.
@@ -71,28 +75,28 @@ type Config struct {
 	SecureCookies bool
 }
 
+// pendingLogin is sealed (AES-GCM) into the login cookie, so the gateway
+// keeps no per-login state that anonymous clients could exhaust.
 type pendingLogin struct {
-	nonce    string
-	verifier string
-	redirect string
-	created  time.Time
+	State    string `json:"s"`
+	Nonce    string `json:"n"`
+	Verifier string `json:"v"`
+	Redirect string `json:"r"`
+	Created  int64  `json:"c"`
 }
 
 // Authenticator owns sessions and the /auth/* endpoints.
 type Authenticator struct {
-	cfg      Config
-	store    *Store
-	log      *slog.Logger
-	provider *oidc.Provider
-	verifier *oidc.IDTokenVerifier
-	oauth    *oauth2.Config
-	endSess  string
+	cfg       Config
+	store     *Store
+	log       *slog.Logger
+	provider  *oidc.Provider
+	verifier  *oidc.IDTokenVerifier
+	oauth     *oauth2.Config
+	endSess   string
+	loginAEAD cipher.AEAD
 
-	mu      sync.Mutex
-	pending map[string]pendingLogin
-
-	refreshMu sync.Map // session id -> *sync.Mutex
-	now       func() time.Time
+	now func() time.Time
 }
 
 // New creates an Authenticator. In OIDC mode it performs provider discovery.
@@ -106,12 +110,24 @@ func New(ctx context.Context, cfg Config, log *slog.Logger) (*Authenticator, err
 	if cfg.SessionMaxLifetime <= 0 {
 		cfg.SessionMaxLifetime = 12 * time.Hour
 	}
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		return nil, err
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	aead, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
 	a := &Authenticator{
-		cfg:     cfg,
-		store:   NewStore(cfg.MaxSessions, cfg.SessionIdleTimeout),
-		log:     log,
-		pending: map[string]pendingLogin{},
-		now:     time.Now,
+		cfg:       cfg,
+		store:     NewStore(cfg.MaxSessions, cfg.SessionIdleTimeout),
+		log:       log,
+		loginAEAD: aead,
+		now:       time.Now,
 	}
 	switch cfg.Mode {
 	case ModeOIDC:
@@ -211,21 +227,66 @@ func (a *Authenticator) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /auth/logout", a.handleLogout)
 }
 
-// SafeRedirect returns target if it is a same-origin relative path, else "/".
+// SafeRedirect returns a cleaned same-origin relative path for target, or
+// "/". The result is validated after path cleaning, because a browser
+// resolves "/\\x" and "//x" as another host.
 func SafeRedirect(target string) string {
-	if target == "" || !strings.HasPrefix(target, "/") || strings.HasPrefix(target, "//") ||
-		strings.HasPrefix(target, "/\\") || strings.ContainsAny(target, "\r\n\t") {
+	if target == "" || len(target) > 2048 || strings.ContainsAny(target, "\\\r\n\t") ||
+		strings.Contains(strings.ToLower(target), "%5c") {
 		return "/"
 	}
 	u, err := url.Parse(target)
-	if err != nil || u.IsAbs() || u.Host != "" {
+	if err != nil || u.IsAbs() || u.Host != "" || u.User != nil || u.Opaque != "" || !strings.HasPrefix(u.Path, "/") {
 		return "/"
 	}
-	return target
+	u.Path = path.Clean(u.Path)
+	u.RawPath = ""
+	out := u.String()
+	if !strings.HasPrefix(out, "/") || strings.HasPrefix(out, "//") {
+		return "/"
+	}
+	return out
+}
+
+// redirect writes a 302 without http.Redirect's path cleaning, so that the
+// validated location is exactly what the browser receives.
+func redirect(w http.ResponseWriter, location string) {
+	w.Header().Set("Location", location)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusFound)
+}
+
+func (a *Authenticator) seal(p pendingLogin) (string, error) {
+	b, err := json.Marshal(p)
+	if err != nil {
+		return "", err
+	}
+	nonce := make([]byte, a.loginAEAD.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(a.loginAEAD.Seal(nonce, nonce, b, []byte(loginAAD))), nil
+}
+
+func (a *Authenticator) open(v string) (*pendingLogin, error) {
+	raw, err := base64.RawURLEncoding.DecodeString(v)
+	if err != nil || len(raw) < a.loginAEAD.NonceSize() {
+		return nil, errors.New("malformed login cookie")
+	}
+	n := a.loginAEAD.NonceSize()
+	b, err := a.loginAEAD.Open(nil, raw[:n], raw[n:], []byte(loginAAD))
+	if err != nil {
+		return nil, errors.New("invalid login cookie")
+	}
+	var p pendingLogin
+	if err := json.Unmarshal(b, &p); err != nil {
+		return nil, err
+	}
+	return &p, nil
 }
 
 func (a *Authenticator) handleLogin(w http.ResponseWriter, r *http.Request) {
-	redirect := SafeRedirect(r.URL.Query().Get("redirect"))
+	target := SafeRedirect(r.URL.Query().Get("redirect"))
 	if a.cfg.Mode == ModeDev {
 		id, err := a.cfg.Mapping.Map(a.devClaims())
 		if err != nil {
@@ -239,39 +300,24 @@ func (a *Authenticator) handleLogin(w http.ResponseWriter, r *http.Request) {
 		}
 		a.log.Info("session created", "user", id.Username, "mode", "dev")
 		a.setCookie(w, a.sessionCookieName(), sess.ID, 0)
-		http.Redirect(w, r, redirect, http.StatusFound) //nolint:gosec // redirect passed SafeRedirect
+		redirect(w, target)
 		return
 	}
 
-	state := randomToken(32)
 	p := pendingLogin{
-		nonce:    randomToken(32),
-		verifier: oauth2.GenerateVerifier(),
-		redirect: redirect,
-		created:  a.now(),
+		State:    randomToken(32),
+		Nonce:    randomToken(32),
+		Verifier: oauth2.GenerateVerifier(),
+		Redirect: target,
+		Created:  a.now().Unix(),
 	}
-	a.mu.Lock()
-	a.sweepPendingLocked()
-	if len(a.pending) >= maxPendingAuth {
-		a.mu.Unlock()
-		http.Error(w, "too many pending logins", http.StatusServiceUnavailable)
+	sealed, err := a.seal(p)
+	if err != nil {
+		http.Error(w, "login failed", http.StatusInternalServerError)
 		return
 	}
-	a.pending[state] = p
-	a.mu.Unlock()
-
-	a.setCookie(w, a.loginCookieName(), state, int(loginTTL.Seconds()))
-	u := a.oauth.AuthCodeURL(state, oidc.Nonce(p.nonce), oauth2.S256ChallengeOption(p.verifier))
-	http.Redirect(w, r, u, http.StatusFound)
-}
-
-func (a *Authenticator) sweepPendingLocked() {
-	now := a.now()
-	for k, v := range a.pending {
-		if now.Sub(v.created) > loginTTL {
-			delete(a.pending, k)
-		}
-	}
+	a.setCookie(w, a.loginCookieName(), sealed, int(loginTTL.Seconds()))
+	redirect(w, a.oauth.AuthCodeURL(p.State, oidc.Nonce(p.Nonce), oauth2.S256ChallengeOption(p.Verifier)))
 }
 
 func (a *Authenticator) handleCallback(w http.ResponseWriter, r *http.Request) {
@@ -282,17 +328,17 @@ func (a *Authenticator) handleCallback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	state := q.Get("state")
 	c, err := r.Cookie(a.loginCookieName())
-	if state == "" || err != nil || subtle.ConstantTimeCompare([]byte(c.Value), []byte(state)) != 1 {
-		http.Error(w, "login state mismatch; start the login again", http.StatusBadRequest)
+	if state == "" || err != nil {
+		http.Error(w, "login state missing; start the login again", http.StatusBadRequest)
 		return
 	}
 	a.setCookie(w, a.loginCookieName(), "", -1)
-
-	a.mu.Lock()
-	p, ok := a.pending[state]
-	delete(a.pending, state)
-	a.mu.Unlock()
-	if !ok || a.now().Sub(p.created) > loginTTL {
+	p, err := a.open(c.Value)
+	if err != nil || subtle.ConstantTimeCompare([]byte(p.State), []byte(state)) != 1 {
+		http.Error(w, "login state mismatch; start the login again", http.StatusBadRequest)
+		return
+	}
+	if a.now().Sub(time.Unix(p.Created, 0)) > loginTTL {
 		http.Error(w, "login expired; start the login again", http.StatusBadRequest)
 		return
 	}
@@ -304,13 +350,13 @@ func (a *Authenticator) handleCallback(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	tok, err := a.oauth.Exchange(ctx, q.Get("code"), oauth2.VerifierOption(p.verifier))
+	tok, err := a.oauth.Exchange(ctx, q.Get("code"), oauth2.VerifierOption(p.Verifier))
 	if err != nil {
 		a.log.Warn("code exchange failed", "error", err)
 		http.Error(w, "login failed", http.StatusUnauthorized)
 		return
 	}
-	id, idTokExp, err := a.verify(ctx, tok, p.nonce)
+	id, idTokExp, err := a.verify(ctx, tok, p.Nonce)
 	if err != nil {
 		a.log.Warn("id token rejected", "error", err)
 		http.Error(w, "login failed", http.StatusUnauthorized)
@@ -327,7 +373,7 @@ func (a *Authenticator) handleCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	a.log.Info("session created", "user", id.Username, "subject", id.Subject, "mode", "oidc")
 	a.setCookie(w, a.sessionCookieName(), sess.ID, 0)
-	http.Redirect(w, r, p.redirect, http.StatusFound) //nolint:gosec // redirect passed SafeRedirect at login
+	redirect(w, SafeRedirect(p.Redirect))
 }
 
 // verify validates the ID token in tok. nonce is checked when non-empty
@@ -420,24 +466,25 @@ func (a *Authenticator) refresh(ctx context.Context, sess *Session) (*Session, e
 	if tok.Expiry.IsZero() || a.now().Add(30*time.Second).Before(tok.Expiry) {
 		return sess, nil
 	}
-	m, _ := a.refreshMu.LoadOrStore(sess.ID, &sync.Mutex{})
-	mu := m.(*sync.Mutex)
-	mu.Lock()
-	defer mu.Unlock()
+	sess.refreshMu.Lock()
+	defer sess.refreshMu.Unlock()
 	// Another request may have refreshed while this one waited.
 	cur, ok := a.store.Get(sess.ID)
 	if !ok {
 		return nil, errors.New("session ended")
 	}
-	if ct := cur.Token(); ct != nil && a.now().Add(30*time.Second).Before(ct.Expiry) {
+	ct := cur.Token()
+	if ct == nil || ct.RefreshToken == "" {
+		return cur, nil
+	}
+	if !ct.Expiry.IsZero() && a.now().Add(30*time.Second).Before(ct.Expiry) {
 		return cur, nil
 	}
 	rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	nt, err := a.oauth.TokenSource(rctx, &oauth2.Token{RefreshToken: tok.RefreshToken}).Token()
+	nt, err := a.oauth.TokenSource(rctx, &oauth2.Token{RefreshToken: ct.RefreshToken}).Token()
 	if err != nil {
 		a.store.Delete(sess.ID)
-		a.refreshMu.Delete(sess.ID)
 		a.log.Info("session ended: refresh failed", "user", sess.Identity.Username)
 		return nil, errors.New("session ended")
 	}
@@ -446,13 +493,12 @@ func (a *Authenticator) refresh(ctx context.Context, sess *Session) (*Session, e
 		id, _, err := a.verify(rctx, nt, "")
 		if err != nil || id.Username != cur.Identity.Username {
 			a.store.Delete(sess.ID)
-			a.refreshMu.Delete(sess.ID)
 			return nil, errors.New("session ended")
 		}
 		ident = *id
 	}
 	if nt.RefreshToken == "" {
-		nt.RefreshToken = tok.RefreshToken
+		nt.RefreshToken = ct.RefreshToken
 	}
 	expires := cur.CreatedAt.Add(a.cfg.SessionMaxLifetime)
 	a.store.Update(sess.ID, ident, nt, expires)
@@ -490,7 +536,18 @@ func (a *Authenticator) Middleware(next http.Handler) http.Handler {
 			writeConnectError(w, http.StatusUnauthorized, "unauthenticated", "session ended")
 			return
 		}
-		ctx := WithIdentity(r.Context(), &sess.Identity)
+		// Long-lived requests (watch streams) end when the session ends.
+		reqCtx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		done := sess.done
+		go func() {
+			select {
+			case <-done:
+				cancel()
+			case <-reqCtx.Done():
+			}
+		}()
+		ctx := WithIdentity(reqCtx, &sess.Identity)
 		ctx = context.WithValue(ctx, sessionKey{}, sess)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

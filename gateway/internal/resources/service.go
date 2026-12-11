@@ -20,6 +20,7 @@ import (
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	utiljson "k8s.io/apimachinery/pkg/util/json"
 	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/client-go/dynamic"
 
@@ -31,7 +32,7 @@ import (
 )
 
 const (
-	maxPageSize       = 500
+	maxPageSize       = 200
 	defaultPageSize   = 100
 	maxAccessChecks   = 100
 	maxObjectBytes    = 1 << 20 // 1 MiB, below the 1.5 MiB etcd object limit
@@ -153,7 +154,9 @@ func decode(o *forgev1.Object) (*unstructured.Unstructured, error) {
 		return nil, invalid("object exceeds %d bytes", maxObjectBytes)
 	}
 	m := map[string]any{}
-	if err := json.Unmarshal(o.Json, &m); err != nil {
+	// utiljson keeps integers as int64, so large values are not rounded
+	// through float64.
+	if err := utiljson.Unmarshal(o.Json, &m); err != nil {
 		return nil, invalid("object is not valid JSON: %v", err)
 	}
 	return &unstructured.Unstructured{Object: m}, nil
@@ -450,6 +453,9 @@ func (s *Service) Create(ctx context.Context, req *connect.Request[forgev1.Creat
 		if protectedLabel(k) {
 			return nil, invalid("label %q is managed by Cluster API", k)
 		}
+	}
+	if paths := protectedInCreate(u.Object, r.policy.ProtectedPaths); len(paths) > 0 {
+		return nil, ToConnect(&ProtectedChangeError{Paths: paths})
 	}
 	delete(u.Object, "status")
 	if md, ok := u.Object["metadata"].(map[string]any); ok {

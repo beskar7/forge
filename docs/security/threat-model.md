@@ -47,14 +47,14 @@ Trust boundaries: browser to nginx (internet or corporate network), nginx to gat
 |---|---|---|
 | T-01 | Session theft through XSS | Tokens never reach the browser. Session cookie HttpOnly. CSP `script-src 'self'` without `unsafe-inline`/`unsafe-eval`; Angular template sanitization; no `innerHTML` bindings of resource data; YAML shown as text. |
 | T-02 | CSRF | Per-session CSRF token header required on every RPC and on logout; `SameSite=Lax`; requests with a foreign `Origin` rejected. |
-| T-03 | Login CSRF and code injection | PKCE S256, state bound to a `__Host-` login cookie compared in constant time, nonce verified, pending logins expire after 10 minutes, open redirects prevented (`SafeRedirect`). |
+| T-03 | Login CSRF and code injection | PKCE S256, state bound to a `__Host-` login cookie compared in constant time, nonce verified, pending login state sealed (AES-GCM) in that cookie rather than held server side and expiring after 10 minutes, open redirects prevented (`SafeRedirect` validates the cleaned path and rejects backslashes, userinfo and schemes; `Location` written verbatim). |
 | T-04 | Identity forgery or privilege escalation through impersonation | Identity only from verified ID tokens; `system:` names rejected; prefixes enforced; inbound identity headers stripped; impersonation headers set only by the gateway; gateway service account holds `impersonate` and minimal read rights, not cluster-admin. Residual risk: the service account token can impersonate any non-system user (R-01). |
 | T-05 | Cross-namespace access | All reads and writes run as the user; no shared privileged cache; namespace selector is navigation only. |
 | T-06 | Shared-pool metadata disclosure | Pools are cluster-scoped; their status holds only counters. Forge computes pool membership views from hosts the user can list; it never aggregates hosts the user cannot read. Pool capacity shown to a tenant is limited to the pool's own status counters. |
-| T-07 | Secret disclosure | Secrets are not allowlisted for read. `Redact` removes Secret data defensively, replaces HMAC binding and retired secret-bearing annotations, strips `managedFields` and `last-applied-configuration`, and removes URL userinfo and bearer tokens from event, condition and error text. Logs never include objects or tokens. |
+| T-07 | Secret disclosure | Secrets are not allowlisted for read. `Redact` removes Secret data defensively, replaces HMAC binding and retired secret-bearing annotations, strips `managedFields` and `last-applied-configuration`, blanks inline kubeadm `files[].content` and `users[].passwd`, and removes URL userinfo and bearer tokens from event, condition and error text. Logs never include objects or tokens. |
 | T-08 | Bypassing Beskar7 lifecycle safeguards | Signed annotations, controller-owned spec fields, finalizers and owner references are protected in the gateway. Forge issues no Redfish commands. High-impact actions use dedicated confirmed workflows (M7). |
 | T-09 | Stale or duplicate destructive operations | Update requires the base resourceVersion and patches with a `test` operation; delete requires a UID precondition; UI disables resubmission while a request is in flight. |
-| T-10 | Resource exhaustion | Request bodies capped at 4 MiB before decompression; objects capped at 1 MiB; list page size capped at 500; per-user watch cap; session and pending-login stores bounded; server header and read timeouts; API client QPS limits. |
+| T-10 | Resource exhaustion | Request bodies capped at 4 MiB before decompression; objects capped at 1 MiB; list page size capped at 200; per-user watch cap; session store bounded globally and per user (10), pending logins carried in sealed cookies instead of memory; responses capped at 64 MiB; server header and read timeouts; API client QPS limits. |
 | T-11 | SSRF | The gateway contacts only the configured API server and IdP issuer. No user-supplied URLs are fetched (image digests are validated for format only). |
 | T-12 | Malicious YAML | YAML is parsed in the browser with a maintained parser with alias expansion limits; the gateway accepts JSON only and size-limits it; `fieldValidation=Strict`. |
 | T-13 | Clickjacking | `frame-ancestors 'none'` and `X-Frame-Options: DENY`. |
@@ -63,6 +63,8 @@ Trust boundaries: browser to nginx (internet or corporate network), nginx to gat
 | T-16 | Dev mode reaching production | Dev mode refused unless listening on loopback; insecure cookies refused outside dev mode; OIDC mode refuses non-secure cookies. |
 | T-17 | Lab data leaking into the repository | Lab addresses, credentials and evidence stay outside Git; CI secret scanning. |
 | T-18 | Terminal escape injection | Not applicable until a console exists (ADR-0008). |
+| T-19 | Host header and DNS rebinding | Requests are refused (421) unless `Host` is in the allowlist (configured hosts plus allowed-origin hosts); health endpoints exempt. |
+| T-20 | Revoked session keeps working | Ending a session cancels its in-flight requests and watch streams; refreshes are serialized per session. |
 
 ## Trust assumptions
 

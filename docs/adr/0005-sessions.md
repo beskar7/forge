@@ -12,7 +12,12 @@ Browser-stored tokens (the KubeSwift UI model keeps them in localStorage and ses
 - OIDC authorization code flow with PKCE (S256), state bound to a short-lived `__Host-` login cookie, nonce verified, using `github.com/coreos/go-oidc/v3` and `golang.org/x/oauth2`.
 - Sessions are stored in gateway memory, keyed by a 256-bit random ID in a `__Host-forge-session` cookie (`HttpOnly`, `Secure`, `SameSite=Lax`, path `/`). Each session has its own 256-bit CSRF token that the client sends in `X-Forge-CSRF`; requests carrying a foreign `Origin` are rejected.
 - Sessions end at the earliest of: absolute lifetime (default 12 h), idle timeout (default 1 h), failed refresh, logout, or revocation. Access tokens are refreshed when near expiry; a refresh failure ends the session, so disabling a user at the IdP ends their Forge session within one access token lifetime.
-- The store is bounded (default 10 000 sessions) and swept every minute.
+- Pending logins are not held server side. State, nonce, PKCE verifier, post-login redirect and creation time are sealed with AES-GCM (per-process random key, fixed additional data) into the short-lived `__Host-forge-login` cookie, so unauthenticated clients cannot exhaust gateway memory by starting logins. The cookie is single use and expires after 10 minutes.
+- Post-login redirects are relative paths only, validated after `path.Clean`; backslashes (raw or percent-encoded), userinfo, schemes and opaque URLs are rejected, and the `Location` header is written verbatim rather than through `http.Redirect`.
+- The store is bounded (default 10 000 sessions, at most 10 per user, oldest evicted) and swept every minute.
+- Refreshes are serialized per session so concurrent requests cannot replay a rotated refresh token.
+- Ending a session (logout, refresh failure, eviction, expiry) cancels the contexts of that session's in-flight requests, including open watch streams.
+- Requests whose `Host` is not in the allowlist (configured hosts plus the hosts of allowed origins) are refused with 421, except the health endpoints.
 - Development mode (`--auth-mode=dev`) logs in a fixed identity, goes through the same claim mapping, and is refused unless the gateway listens on a loopback address. `--dev-insecure-cookies` is refused outside dev mode.
 
 ## Consequences

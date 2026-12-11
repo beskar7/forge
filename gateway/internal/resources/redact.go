@@ -68,6 +68,9 @@ func Redact(obj map[string]any) {
 			obj[k] = SanitizeText(s)
 		}
 	}
+	if spec, ok := obj["spec"].(map[string]any); ok {
+		redactInlineSecrets(spec)
+	}
 	if st, ok := obj["status"].(map[string]any); ok {
 		sanitizeConditions(st)
 		if v1, ok := st["v1beta1"].(map[string]any); ok {
@@ -83,6 +86,43 @@ func Redact(obj map[string]any) {
 		for _, k := range []string{"failureMessage", "errorMessage", "message"} {
 			if s, ok := st[k].(string); ok {
 				st[k] = SanitizeText(s)
+			}
+		}
+	}
+}
+
+// redactInlineSecrets hides inline credentials that bootstrap and control
+// plane kinds may carry: KubeadmConfig-style files[].content (when not
+// sourced from a Secret) and users[].passwd. It walks nested specs so that
+// templates and control plane specs are covered.
+func redactInlineSecrets(v any) {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, e := range t {
+			switch k {
+			case "files":
+				redactListField(e, "content")
+			case "users":
+				redactListField(e, "passwd")
+			}
+			redactInlineSecrets(e)
+		}
+	case []any:
+		for _, e := range t {
+			redactInlineSecrets(e)
+		}
+	}
+}
+
+func redactListField(v any, field string) {
+	list, ok := v.([]any)
+	if !ok {
+		return
+	}
+	for _, e := range list {
+		if m, ok := e.(map[string]any); ok {
+			if _, ok := m[field].(string); ok {
+				m[field] = RedactedValue
 			}
 		}
 	}

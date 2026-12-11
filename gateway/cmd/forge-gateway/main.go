@@ -43,6 +43,7 @@ type options struct {
 	redirectURL    string
 	scopes         string
 	allowedOrigins string
+	allowedHosts   string
 	insecureCookie bool
 
 	usernameClaim  string
@@ -93,6 +94,7 @@ func main() {
 	flag.StringVar(&o.redirectURL, "oidc-redirect-url", env("FORGE_OIDC_REDIRECT_URL", ""), "absolute OIDC callback URL ending in /auth/callback")
 	flag.StringVar(&o.scopes, "oidc-scopes", env("FORGE_OIDC_SCOPES", ""), "comma-separated scopes (default openid,profile,email,offline_access)")
 	flag.StringVar(&o.allowedOrigins, "allowed-origins", env("FORGE_ALLOWED_ORIGINS", ""), "comma-separated browser origins; defaults to the redirect URL origin")
+	flag.StringVar(&o.allowedHosts, "allowed-hosts", env("FORGE_ALLOWED_HOSTS", ""), "comma-separated additional Host header values accepted (the allowed origins' hosts are always accepted)")
 	flag.BoolVar(&o.insecureCookie, "dev-insecure-cookies", false, "omit the Secure cookie attribute (dev mode only)")
 
 	flag.StringVar(&o.usernameClaim, "oidc-username-claim", env("FORGE_OIDC_USERNAME_CLAIM", "email"), "claim mapped to the Kubernetes username")
@@ -160,6 +162,19 @@ func run(o options, log *slog.Logger) error {
 	if len(origins) == 0 {
 		return errors.New("--allowed-origins is required")
 	}
+	hosts := splitList(o.allowedHosts)
+	for _, origin := range origins {
+		u, err := url.Parse(origin)
+		if err != nil || u.Host == "" {
+			return fmt.Errorf("invalid allowed origin %q", origin)
+		}
+		hosts = append(hosts, u.Host)
+	}
+	if mode == auth.ModeDev {
+		// The dev server proxy forwards the browser's Host; the gateway's own
+		// loopback address is accepted for direct local calls.
+		hosts = append(hosts, o.listen)
+	}
 
 	a, err := auth.New(ctx, auth.Config{
 		Mode:         mode,
@@ -199,11 +214,12 @@ func run(o options, log *slog.Logger) error {
 	al := audit.New(log)
 
 	h := server.Handler(server.Options{
-		Auth:      a,
-		Registry:  reg,
-		Resources: resources.NewService(reg, resources.DefaultPolicies(), al, o.maxWatches),
-		System:    system.New(reg, string(mode), o.beskar7NS),
-		Log:       log,
+		Auth:         a,
+		Registry:     reg,
+		Resources:    resources.NewService(reg, resources.DefaultPolicies(), al, o.maxWatches),
+		System:       system.New(reg, string(mode), o.beskar7NS),
+		Log:          log,
+		AllowedHosts: hosts,
 	})
 
 	srv := &http.Server{

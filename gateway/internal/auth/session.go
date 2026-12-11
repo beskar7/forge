@@ -26,6 +26,10 @@ type Session struct {
 	ExpiresAt time.Time
 
 	token *oauth2.Token
+	// done is closed when the session ends, cancelling its open requests.
+	done chan struct{}
+	// refreshMu serializes token refreshes for the session.
+	refreshMu *sync.Mutex
 }
 
 // randomToken returns n random bytes encoded as unpadded base64url.
@@ -45,13 +49,25 @@ type Store struct {
 	mu          sync.Mutex
 	sessions    map[string]*Session
 	max         int
+	maxPerUser  int
 	idleTimeout time.Duration
 	now         func() time.Time
 }
 
+// DefaultMaxSessionsPerUser bounds how many sessions one identity can hold;
+// the oldest is evicted when a new one is created.
+const DefaultMaxSessionsPerUser = 10
+
 // NewStore returns a store bounded to max sessions.
 func NewStore(max int, idleTimeout time.Duration) *Store {
-	return &Store{sessions: map[string]*Session{}, max: max, idleTimeout: idleTimeout, now: time.Now}
+	return &Store{sessions: map[string]*Session{}, max: max, maxPerUser: DefaultMaxSessionsPerUser, idleTimeout: idleTimeout, now: time.Now}
+}
+
+func (s *Store) removeLocked(id string) {
+	if sess, ok := s.sessions[id]; ok {
+		close(sess.done)
+		delete(s.sessions, id)
+	}
 }
 
 // Create stores a new session for id that ends at expiresAt.
@@ -59,6 +75,22 @@ func (s *Store) Create(id Identity, token *oauth2.Token, expiresAt time.Time) (*
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sweepLocked()
+	var mine []*Session
+	for _, v := range s.sessions {
+		if v.Identity.Username == id.Username {
+			mine = append(mine, v)
+		}
+	}
+	for len(mine) >= s.maxPerUser {
+		oldest := 0
+		for i, v := range mine {
+			if v.CreatedAt.Before(mine[oldest].CreatedAt) {
+				oldest = i
+			}
+		}
+		s.removeLocked(mine[oldest].ID)
+		mine = append(mine[:oldest], mine[oldest+1:]...)
+	}
 	if len(s.sessions) >= s.max {
 		return nil, ErrSessionLimit
 	}
@@ -71,6 +103,8 @@ func (s *Store) Create(id Identity, token *oauth2.Token, expiresAt time.Time) (*
 		LastSeen:  now,
 		ExpiresAt: expiresAt,
 		token:     token,
+		done:      make(chan struct{}),
+		refreshMu: &sync.Mutex{},
 	}
 	s.sessions[sess.ID] = sess
 	return sess.copy(), nil
@@ -86,7 +120,7 @@ func (s *Store) Get(id string) (*Session, bool) {
 	}
 	now := s.now()
 	if !s.liveLocked(sess, now) {
-		delete(s.sessions, id)
+		s.removeLocked(id)
 		return nil, false
 	}
 	sess.LastSeen = now
@@ -111,7 +145,7 @@ func (s *Store) Update(id string, ident Identity, token *oauth2.Token, expiresAt
 func (s *Store) Delete(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.sessions, id)
+	s.removeLocked(id)
 }
 
 // DeleteUser revokes every session of a Kubernetes username.
@@ -121,7 +155,7 @@ func (s *Store) DeleteUser(username string) int {
 	n := 0
 	for k, v := range s.sessions {
 		if v.Identity.Username == username {
-			delete(s.sessions, k)
+			s.removeLocked(k)
 			n++
 		}
 	}
@@ -149,7 +183,7 @@ func (s *Store) sweepLocked() {
 	now := s.now()
 	for k, v := range s.sessions {
 		if !s.liveLocked(v, now) {
-			delete(s.sessions, k)
+			s.removeLocked(k)
 		}
 	}
 }

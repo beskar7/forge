@@ -8,6 +8,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -30,6 +31,10 @@ type Options struct {
 	Resources *resources.Service
 	System    *system.Service
 	Log       *slog.Logger
+	// AllowedHosts lists acceptable Host header values (host[:port]).
+	// Requests for other hosts are refused, which defeats DNS rebinding.
+	// Health endpoints are exempt so kubelet probes by pod IP work.
+	AllowedHosts []string
 }
 
 // Handler returns the gateway's root handler.
@@ -38,7 +43,7 @@ func Handler(o Options) http.Handler {
 
 	connectOpts := []connect.HandlerOption{
 		connect.WithReadMaxBytes(MaxRequestBytes),
-		connect.WithSendMaxBytes(32 << 20),
+		connect.WithSendMaxBytes(64 << 20),
 	}
 	rpc := http.NewServeMux()
 	path, h := forgev1alpha1connect.NewResourceServiceHandler(o.Resources, connectOpts...)
@@ -66,7 +71,21 @@ func Handler(o Options) http.Handler {
 		_, _ = w.Write([]byte("ok"))
 	})
 
-	return securityHeaders(limitBody(stripIdentityHeaders(mux)))
+	return securityHeaders(hostAllowlist(o.AllowedHosts, limitBody(stripIdentityHeaders(mux))))
+}
+
+func hostAllowlist(hosts []string, next http.Handler) http.Handler {
+	allowed := make(map[string]bool, len(hosts))
+	for _, h := range hosts {
+		allowed[strings.ToLower(h)] = true
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" || allowed[strings.ToLower(r.Host)] {
+			next.ServeHTTP(w, r)
+			return
+		}
+		http.Error(w, "host not allowed", http.StatusMisdirectedRequest)
+	})
 }
 
 func limitBody(next http.Handler) http.Handler {

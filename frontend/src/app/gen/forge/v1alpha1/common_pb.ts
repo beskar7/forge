@@ -5,18 +5,15 @@
 // @generated from file forge/v1alpha1/common.proto (package forge.v1alpha1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from '@bufbuild/protobuf/codegenv2';
-import { fileDesc, messageDesc } from '@bufbuild/protobuf/codegenv2';
-import type { Message } from '@bufbuild/protobuf';
+import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file forge/v1alpha1/common.proto.
  */
-export const file_forge_v1alpha1_common: GenFile =
-  /*@__PURE__*/
-  fileDesc(
-    'Chtmb3JnZS92MWFscGhhMS9jb21tb24ucHJvdG8SDmZvcmdlLnYxYWxwaGExIhoKCkNsdXN0ZXJSZWYSDAoEbmFtZRgBIAEoCSI3CgdLaW5kUmVmEg0KBWdyb3VwGAEgASgJEg8KB3ZlcnNpb24YAiABKAkSDAoEa2luZBgDIAEoCSJgCglPYmplY3RSZWYSJQoEa2luZBgBIAEoCzIXLmZvcmdlLnYxYWxwaGExLktpbmRSZWYSEQoJbmFtZXNwYWNlGAIgASgJEgwKBG5hbWUYAyABKAkSCwoDdWlkGAQgASgJIhYKBk9iamVjdBIMCgRqc29uGAEgASgMQkNaQWdpdGh1Yi5jb20vYmVza2FyNy9mb3JnZS9nYXRld2F5L2dlbi9mb3JnZS92MWFscGhhMTtmb3JnZXYxYWxwaGExYgZwcm90bzM',
-  );
+export const file_forge_v1alpha1_common: GenFile = /*@__PURE__*/
+  fileDesc("Chtmb3JnZS92MWFscGhhMS9jb21tb24ucHJvdG8SDmZvcmdlLnYxYWxwaGExIhoKCkNsdXN0ZXJSZWYSDAoEbmFtZRgBIAEoCSI3CgdLaW5kUmVmEg0KBWdyb3VwGAEgASgJEg8KB3ZlcnNpb24YAiABKAkSDAoEa2luZBgDIAEoCSJgCglPYmplY3RSZWYSJQoEa2luZBgBIAEoCzIXLmZvcmdlLnYxYWxwaGExLktpbmRSZWYSEQoJbmFtZXNwYWNlGAIgASgJEgwKBG5hbWUYAyABKAkSCwoDdWlkGAQgASgJIhYKBk9iamVjdBIMCgRqc29uGAEgASgMQkNaQWdpdGh1Yi5jb20vYmVza2FyNy9mb3JnZS9nYXRld2F5L2dlbi9mb3JnZS92MWFscGhhMTtmb3JnZXYxYWxwaGExYgZwcm90bzM");
 
 /**
  * ClusterRef identifies a management cluster known to the gateway. The
@@ -26,7 +23,7 @@ export const file_forge_v1alpha1_common: GenFile =
  *
  * @generated from message forge.v1alpha1.ClusterRef
  */
-export type ClusterRef = Message<'forge.v1alpha1.ClusterRef'> & {
+export type ClusterRef = Message<"forge.v1alpha1.ClusterRef"> & {
   /**
    * Management cluster name as configured on the gateway. Empty selects the
    * gateway's default management cluster.
@@ -40,8 +37,7 @@ export type ClusterRef = Message<'forge.v1alpha1.ClusterRef'> & {
  * Describes the message forge.v1alpha1.ClusterRef.
  * Use `create(ClusterRefSchema)` to create a new message.
  */
-export const ClusterRefSchema: GenMessage<ClusterRef> =
-  /*@__PURE__*/
+export const ClusterRefSchema: GenMessage<ClusterRef> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_common, 0);
 
 /**
@@ -51,7 +47,7 @@ export const ClusterRefSchema: GenMessage<ClusterRef> =
  *
  * @generated from message forge.v1alpha1.KindRef
  */
-export type KindRef = Message<'forge.v1alpha1.KindRef'> & {
+export type KindRef = Message<"forge.v1alpha1.KindRef"> & {
   /**
    * API group, for example "infrastructure.cluster.x-k8s.io". Empty for the
    * core group.
@@ -80,8 +76,7 @@ export type KindRef = Message<'forge.v1alpha1.KindRef'> & {
  * Describes the message forge.v1alpha1.KindRef.
  * Use `create(KindRefSchema)` to create a new message.
  */
-export const KindRefSchema: GenMessage<KindRef> =
-  /*@__PURE__*/
+export const KindRefSchema: GenMessage<KindRef> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_common, 1);
 
 /**
@@ -89,7 +84,7 @@ export const KindRefSchema: GenMessage<KindRef> =
  *
  * @generated from message forge.v1alpha1.ObjectRef
  */
-export type ObjectRef = Message<'forge.v1alpha1.ObjectRef'> & {
+export type ObjectRef = Message<"forge.v1alpha1.ObjectRef"> & {
   /**
    * @generated from field: forge.v1alpha1.KindRef kind = 1;
    */
@@ -118,8 +113,7 @@ export type ObjectRef = Message<'forge.v1alpha1.ObjectRef'> & {
  * Describes the message forge.v1alpha1.ObjectRef.
  * Use `create(ObjectRefSchema)` to create a new message.
  */
-export const ObjectRefSchema: GenMessage<ObjectRef> =
-  /*@__PURE__*/
+export const ObjectRefSchema: GenMessage<ObjectRef> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_common, 2);
 
 /**
@@ -129,7 +123,7 @@ export const ObjectRefSchema: GenMessage<ObjectRef> =
  *
  * @generated from message forge.v1alpha1.Object
  */
-export type Object$ = Message<'forge.v1alpha1.Object'> & {
+export type Object$ = Message<"forge.v1alpha1.Object"> & {
   /**
    * @generated from field: bytes json = 1;
    */
@@ -140,6 +134,6 @@ export type Object$ = Message<'forge.v1alpha1.Object'> & {
  * Describes the message forge.v1alpha1.Object.
  * Use `create(ObjectSchema)` to create a new message.
  */
-export const ObjectSchema: GenMessage<Object$> =
-  /*@__PURE__*/
+export const ObjectSchema: GenMessage<Object$> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_common, 3);
+

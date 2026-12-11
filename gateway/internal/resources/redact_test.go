@@ -6,6 +6,8 @@ package resources
 import (
 	"strings"
 	"testing"
+
+	forgev1 "github.com/beskar7/forge/gateway/gen/forge/v1alpha1"
 )
 
 func TestSanitizeText(t *testing.T) {
@@ -47,5 +49,40 @@ func TestRedact(t *testing.T) {
 	msg := o["status"].(map[string]any)["conditions"].([]any)[0].(map[string]any)["message"].(string)
 	if strings.Contains(msg, "u:p@") {
 		t.Fatalf("condition not sanitized: %s", msg)
+	}
+}
+
+func TestRedactInlineBootstrapSecrets(t *testing.T) {
+	o := map[string]any{
+		"kind": "KubeadmControlPlane",
+		"spec": map[string]any{"kubeadmConfigSpec": map[string]any{
+			"files": []any{
+				map[string]any{"path": "/etc/x", "content": "secret-key"},
+				map[string]any{"path": "/etc/y", "contentFrom": map[string]any{"secret": map[string]any{"name": "s"}}},
+			},
+			"users": []any{map[string]any{"name": "ops", "passwd": "$6$hash"}},
+		}},
+	}
+	Redact(o)
+	spec := o["spec"].(map[string]any)["kubeadmConfigSpec"].(map[string]any)
+	f := spec["files"].([]any)
+	if f[0].(map[string]any)["content"] != RedactedValue {
+		t.Fatal("inline file content kept")
+	}
+	if _, ok := f[1].(map[string]any)["content"]; ok {
+		t.Fatal("contentFrom entry modified")
+	}
+	if spec["users"].([]any)[0].(map[string]any)["passwd"] != RedactedValue {
+		t.Fatal("passwd kept")
+	}
+}
+
+func TestDecodeKeepsIntegerPrecision(t *testing.T) {
+	u, err := decode(&forgev1.Object{Json: []byte(`{"apiVersion":"v1","kind":"X","spec":{"n":9007199254740995}}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := u.Object["spec"].(map[string]any)["n"]; v != int64(9007199254740995) {
+		t.Fatalf("decoded %v (%T)", v, v)
 	}
 }

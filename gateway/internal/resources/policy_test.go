@@ -119,3 +119,28 @@ func TestPolicyAllowlist(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateRejectsKindProtectedPaths(t *testing.T) {
+	o := obj(t, `{"metadata":{"name":"h"},"spec":{"consumerRef":{"name":"victim"},"redfishConnection":{"address":"x"}}}`)
+	if got := protectedInCreate(o, []string{"/spec/consumerRef", "/spec/consumerPool"}); len(got) != 1 || got[0] != "/spec/consumerRef" {
+		t.Fatalf("got %v", got)
+	}
+	o = obj(t, `{"metadata":{"name":"h"},"spec":{"redfishConnection":{"address":"x"}}}`)
+	if got := protectedInCreate(o, []string{"/spec/consumerRef"}); len(got) != 0 {
+		t.Fatalf("false positive %v", got)
+	}
+}
+
+func TestLargeIntegersCompareExactly(t *testing.T) {
+	if jsonEqual(int64(9007199254740995), int64(9007199254740996)) {
+		t.Fatal("distinct large integers compared equal")
+	}
+	if !jsonEqual(int64(3), float64(3)) {
+		t.Fatal("integral float should equal int")
+	}
+	live := map[string]any{"spec": map[string]any{"n": int64(9007199254740995)}}
+	want := map[string]any{"spec": map[string]any{"n": int64(9007199254740996)}}
+	if ops := diff(live, want); len(ops) != 1 {
+		t.Fatalf("ops %+v", ops)
+	}
+}
