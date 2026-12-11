@@ -1,9 +1,11 @@
 # Rendered at container start; only FORGE_* variables are substituted.
 # TLS terminates at the ingress; HSTS belongs there too.
 
+# No upstream keepalive: the gateway is reached through a Service ClusterIP,
+# and a pooled connection stays bound to the pod it was opened to. After a
+# gateway restart, such a connection can hang a request until it times out.
 upstream forge_gateway {
     server ${FORGE_GATEWAY_UPSTREAM};
-    keepalive 16;
 }
 
 server {
@@ -32,7 +34,6 @@ server {
     location ^~ /auth/ {
         proxy_pass http://forge_gateway;
         proxy_http_version 1.1;
-        proxy_set_header Connection "";
         proxy_set_header Host $http_host;
         proxy_set_header X-Request-Id $request_id;
         # Client address for the gateway's sign-in limits (ADR-0011).
@@ -44,7 +45,6 @@ server {
     location ^~ /forge.v1alpha1. {
         proxy_pass http://forge_gateway;
         proxy_http_version 1.1;
-        proxy_set_header Connection "";
         proxy_set_header Host $http_host;
         proxy_set_header X-Request-Id $request_id;
         # Client address for the gateway's sign-in limits (ADR-0011).
