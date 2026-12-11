@@ -1,0 +1,137 @@
+<section class="page">
+  <header class="page-head">
+    <div>
+      <h1>Clusters</h1>
+      <p>
+        Cluster API workload clusters. Clusters on Beskar7 infrastructure show their machines and
+        the physical hosts they run on.
+      </p>
+    </div>
+    <div class="head-actions">
+      <app-live-indicator [status]="clusters.status()" [error]="clusters.error()" />
+    </div>
+  </header>
+
+  <div class="toolbar" role="search">
+    <label class="b7-field">
+      <span class="b7-label">Search</span>
+      <input
+        class="b7-input"
+        type="search"
+        placeholder="Name, provider, version, class, endpoint"
+        [value]="text()"
+        (input)="onText($event)"
+      />
+    </label>
+    <label class="choice">
+      <input type="checkbox" [checked]="onlyBeskar7()" (change)="onBeskar7($event)" />
+      Beskar7 infrastructure only
+    </label>
+    <span class="dim count" aria-live="polite">{{ visible().length }} of {{ rows().length }}</span>
+  </div>
+
+  @if (clusters.truncated()) {
+    <div class="b7-alert b7-tone-warning" role="status">
+      <div class="b7-alert__body">
+        Showing the first {{ rows().length }} clusters. Narrow the namespace to see the rest.
+      </div>
+    </div>
+  }
+
+  @if (clusters.status() === 'loading' && rows().length === 0) {
+    <p class="dim">Loading clusters…</p>
+  } @else if (clusters.status() === 'error' && rows().length === 0) {
+    <div class="b7-alert b7-tone-error" role="alert">
+      <div class="b7-alert__title">Clusters could not be loaded</div>
+      <div class="b7-alert__body">{{ clusters.error() }}</div>
+    </div>
+  } @else if (rows().length === 0) {
+    <div class="b7-card empty">
+      <h2 class="b7-h3">No clusters</h2>
+      <p class="sub">
+        @if (allNamespaces()) {
+          No Cluster API Cluster objects are visible.
+        } @else {
+          No Cluster API Cluster objects are visible in namespace
+          <span class="mono">{{ ns.selected() }}</span>.
+        }
+        A workload cluster on Beskar7 is a Cluster whose infrastructure is a Beskar7Cluster, with a
+        control plane and machines made from Beskar7 machine templates.
+      </p>
+    </div>
+  } @else if (visible().length === 0) {
+    <p class="dim">
+      No clusters match the filters.
+      <button type="button" class="b7-btn b7-btn--ghost b7-btn--sm" (click)="clearFilters()">
+        Clear filters
+      </button>
+    </p>
+  } @else {
+    <div class="b7-table-wrap">
+      <table class="b7-table">
+        <caption class="visually-hidden">
+          Clusters
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            @if (allNamespaces()) {
+              <th scope="col">Namespace</th>
+            }
+            <th scope="col">Phase</th>
+            <th scope="col">Infrastructure</th>
+            <th scope="col">Control plane</th>
+            <th scope="col">Workers</th>
+            <th scope="col">Version</th>
+            <th scope="col">Age</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of visible(); track r.key) {
+            <tr [class.deleting]="r.deleting">
+              <td class="b7-mono">
+                <a [routerLink]="[r.namespace, r.name]">{{ r.name }}</a>
+                @if (r.clusterClass) {
+                  <div class="dim">class {{ r.clusterClass }}</div>
+                }
+              </td>
+              @if (allNamespaces()) {
+                <td class="b7-mono">{{ r.namespace }}</td>
+              }
+              <td>
+                <app-status-plate [label]="r.deleting ? 'Deleting' : r.phase || 'Not reported'" />
+                @if (r.paused) {
+                  <div class="dim">Paused</div>
+                }
+                @if (r.problem) {
+                  <div class="reason">{{ r.problem }}</div>
+                }
+              </td>
+              <td>
+                @if (r.beskar7) {
+                  Beskar7
+                } @else {
+                  @if (r.infra) {
+                    <span class="b7-mono">{{ r.infra.kind }}</span>
+                    <div class="dim">Other provider</div>
+                  } @else {
+                    Not set
+                  }
+                }
+              </td>
+              <td>
+                <span class="b7-mono">{{ r.controlPlane?.kind || '-' }}</span>
+                @if (r.controlPlaneReplicas) {
+                  <div class="dim">{{ r.controlPlaneReplicas }}</div>
+                }
+              </td>
+              <td>{{ r.workerReplicas || '-' }}</td>
+              <td class="b7-mono">{{ r.version || '-' }}</td>
+              <td [title]="r.created | date: 'medium'">{{ r.created | age }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

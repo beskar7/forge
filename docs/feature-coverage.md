@@ -32,7 +32,7 @@ Fields marked `main` in the "Since" column are on `origin/main` only and are exp
 ### Current state, all kinds
 
 - Gateway: the generic `ResourceService` (List, Get, Watch, Create, Update as a JSON Patch with a leading `resourceVersion` test, Delete with a UID precondition, protected-path enforcement, redaction) exists. It is covered by unit tests only (`gateway/internal/resources/policy_test.go`, `redact_test.go`: diff generation, protected paths, pointer escaping, allowlist, redaction). There are no handler-level, integration or end-to-end tests. Gateway status for allowlisted kinds is therefore "Implemented (unit-tested)" for generic CRUD.
-- Frontend: PhysicalHost (list, detail, registration, credential rotation, pool membership, YAML edit), PhysicalHostPool (list, detail, create, YAML edit, delete), Beskar7Machine (list, detail, read-only YAML, release guidance and ownerless delete) and Beskar7MachineTemplate (list, detail, create, clone to edit, delete when unused). Other kinds not started.
+- Frontend: PhysicalHost (list, detail, registration, credential rotation, pool membership, YAML edit), PhysicalHostPool (list, detail, create, YAML edit, delete), Beskar7Machine (list, detail, read-only YAML, release guidance and ownerless delete) Beskar7MachineTemplate (list, detail, create, clone to edit, delete when unused), and Cluster (list, and a read-only detail page with the Beskar7Cluster, control plane, and machine tree down to Beskar7 machines and hosts; M5a). Other kinds are shown only where those pages need them.
 - Lab: PhysicalHost registration and credential rotation emulator-validated (scenario A). Everything else not yet validated.
 
 ## Summary counts
@@ -98,10 +98,10 @@ Common to all Beskar7 kinds: group `infrastructure.cluster.x-k8s.io`, version `v
 | Required RBAC verbs | Read: get, list, watch on `physicalhosts`. Write: create, patch, update, delete. Never `physicalhosts/status`. Writing a PhysicalHost chooses the BMC address, inspector URL and network data: treat as admin-level. |
 | Feature gates | None for the kind. `spec.cleaning.mode: Metadata` needs `--cleaning-image-url`. Pool labels need `--enable-host-pools`. |
 | Safety implications | Delete removes the finalizer at once, does no power-off and no wipe, and is allowed while claimed. `consumerRef` and `consumerPool` record claims; editing them bypasses claim safety. Setting `cleaning.mode: Disabled` while Cleaning or in Error makes the host Available unwiped. No admission webhook; most errors appear only as conditions. |
-| Forge frontend status | Not started |
+| Forge frontend status | Implemented: list, detail (summary, hardware, conditions, events), registration with write-only BMC credentials, credential rotation, pool membership labels, YAML view and edit with server-side dry-run diff (M3, M4) |
 | Gateway status | Implemented (unit-tested): generic CRUD; protected paths `/spec/consumerRef`, `/spec/consumerPool` plus signed annotations |
-| Automated tests | Gateway unit tests (`TestKindProtectedPaths`, `TestProtectedChanges`, `TestRedact`). No frontend tests. |
-| Lab validation | Not validated |
+| Automated tests | Gateway unit tests (`TestKindProtectedPaths`, `TestProtectedChanges`, `TestRedact`). Frontend unit tests for the host pages, registration, rotation and membership. |
+| Lab validation | Registration and credential rotation emulator-validated (scenario A, plain HTTP). TLS BMCs and the CA bundle path not validated |
 | Known limitations | No MAC or boot NIC field. Exactly one ComputerSystem per BMC. No IPv6 literal in `address`. `status.addresses` often empty on real BMCs and sushy. No `status.observedGeneration`; only `conditions[].observedGeneration`. Inspector report exists only after a claim and is dropped by a wipe. |
 
 #### PhysicalHost writable spec fields
@@ -286,9 +286,9 @@ No status fields.
 | Required RBAC verbs | Read: get, list, watch. Write: create, patch, update, delete. |
 | Feature gates | `setNodeProviderID` needs `--enable-node-provider-id`. Webhook needs `--enable-webhook=true` (chart default on). |
 | Safety implications | Only kind with admission webhooks (`failurePolicy: Fail`): if the manager is down, updates including finalizer removal fail and namespaces can stick in Terminating. Changing the endpoint of a running cluster breaks node joins. |
-| Forge frontend status | Not started |
+| Forge frontend status | Read-only on the cluster page (ready, endpoint, setNodeProviderID, failure domains, conditions). No Beskar7Cluster page, form or edit yet |
 | Gateway status | Implemented (unit-tested): generic CRUD |
-| Automated tests | Gateway unit tests (allowlist). No frontend tests. |
+| Automated tests | Gateway unit tests (allowlist). Frontend unit tests of its display on the cluster page (ready, endpoint, failure domains). |
 | Lab validation | Not validated |
 | Known limitations | Endpoint is user-supplied, never discovered. Failure domains come only from hosts in the same namespace. No events. |
 
@@ -344,13 +344,15 @@ These kinds are defined outside Beskar7 (Cluster API v1.13.x, contract v1beta2; 
 
 | Kind | GVK / scope | Source | Gateway verbs | Required RBAC verbs | Feature gates | Safety implications | Gateway status | Known limitations |
 |---|---|---|---|---|---|---|---|---|
-| Cluster | `cluster.x-k8s.io/v1beta2`, Namespaced | Cluster API core | get, list, watch, create, update, delete | get, list, watch; patch for pause and scale-related edits; delete | None | Delete cascades to all machines and releases hosts. `spec.paused` stops Beskar7 reconciliation. | Implemented (unit-tested) | `beskar7.infrastructure.cluster.x-k8s.io/set-node-provider-id` annotation is controller-owned but not yet a protected path (gap) |
+| Cluster | `cluster.x-k8s.io/v1beta2`, Namespaced | Cluster API core | get, list, watch, create, update, delete | get, list, watch; patch for pause and scale-related edits; delete | None | Delete cascades to all machines and releases hosts. `spec.paused` stops Beskar7 reconciliation. | Implemented (unit-tested) | Frontend: list (`/clusters`, all providers, Beskar7 filter) and read-only detail (`/clusters/:namespace/:name`): infrastructure, control plane (KubeadmControlPlane and KairosControlPlane read; other kinds named only), MachineDeployments, MachineSets, Machines with their Beskar7 machines and hosts, failure domains, conditions, read-only YAML. The page watches the Cluster (a fourth watch beside the shell's hosts, machines and clusters); related objects are read once and on Refresh. Lists that fail or are cut off are named, and machines they would have shown are marked "Not read". No create, edit, pause or delete yet. Not lab-validated: the lab has no workload cluster |
 | Machine | `cluster.x-k8s.io/v1beta2`, Namespaced | Cluster API core | get, list, watch | get, list, watch | None | Read-only in Forge | Implemented (unit-tested), read-only | Delete not offered; release goes through Beskar7Machine or scale-down |
 | MachineSet | `cluster.x-k8s.io/v1beta2`, Namespaced | Cluster API core | get, list, watch | get, list, watch | None | Read-only in Forge | Implemented (unit-tested), read-only | |
 | MachineDeployment | `cluster.x-k8s.io/v1beta2`, Namespaced | Cluster API core | get, list, watch, create, update, delete | get, list, watch, patch (scale, template ref) | None | Scale-down releases hosts | Implemented (unit-tested) | No `scale` subresource use; replicas via patch |
 | MachineHealthCheck | `cluster.x-k8s.io/v1beta2`, Namespaced | Cluster API core | get, list, watch, create, update, delete | get, list, watch, create, patch, delete | None | Remediation deletes machines and so releases hosts | Implemented (unit-tested) | Not in `GetCapabilities` kind checks (gap) |
 | ClusterClass | `cluster.x-k8s.io/v1beta2`, Namespaced | Cluster API core | get, list, watch | get, list, watch | CAPI ClusterTopology | Read-only in Forge | Implemented (unit-tested), read-only | Experimental with Beskar7 (see classification) |
 | KubeadmControlPlane | `controlplane.cluster.x-k8s.io/v1beta2`, Namespaced | CAPI kubeadm control plane provider | get, list, watch | get, list, watch | None | Read-only in Forge | Implemented (unit-tested), read-only | Stock kubeadm does not work with Beskar7 images (#330); lab uses k0s/Kairos providers. Reported unavailable when not served. |
+| KairosControlPlane | `controlplane.cluster.x-k8s.io/v1beta2`, Namespaced | cluster-api-provider-kairos | get, list, watch | get, list, watch | None | Read-only in Forge | Implemented (unit-tested), read-only | Shown on the cluster page (replicas, version, distribution, machine template) and counted as a template user (`spec.machineTemplate.infrastructureRef`). Capability `kairos.controlplanes`. Its `spec.kairosConfigTemplate` is a reference only |
+| KairosConfig, KairosConfigTemplate | `bootstrap.cluster.x-k8s.io/v1beta2`, Namespaced | cluster-api-provider-kairos | none (not allowlisted) | none | None | Can hold join tokens (`token`, `k3sToken`, `workerToken`) and the default user's password (`userPassword`) inline, readable by anyone who can read the object | Deliberately not allowlisted | Shown nowhere. Allowlisting would need redaction of those fields first |
 | KubeadmConfig, KubeadmConfigTemplate | `bootstrap.cluster.x-k8s.io/v1beta2`, Namespaced | CAPI kubeadm bootstrap provider | get, list, watch | get, list, watch | None | Read-only | Implemented (unit-tested), read-only | Not in `GetCapabilities` |
 | Event | `v1` and `events.k8s.io/v1`, Namespaced | Kubernetes core | get, list, watch | get, list, watch on `events` (both groups) | None | Messages sanitized by the gateway | Implemented (unit-tested), read-only | Only the PhysicalHost controller emits events (`events.k8s.io`) |
 | Namespace | `v1`, Cluster-scoped | Kubernetes core | get, list | get, list | None | Used to show pool grants | Implemented (unit-tested), read-only | |

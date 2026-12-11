@@ -44,6 +44,12 @@ export const routes: Routes = [
           import('./features/templates/templates.routes').then((m) => m.templateRoutes),
       },
       {
+        path: 'clusters',
+        data: { breadcrumb: 'Clusters' },
+        loadChildren: () =>
+          import('./features/clusters/clusters.routes').then((m) => m.clusterRoutes),
+      },
+      {
         path: '**',
         title: 'Not found · Beskar7 Forge',
         loadComponent: () => import('./shell/not-found.component').then((m) => m.NotFoundComponent),

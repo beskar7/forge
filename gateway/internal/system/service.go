@@ -90,6 +90,7 @@ var kindCapabilities = []capCheck{
 	{"capi.kubeadmconfigs", schema.GroupKind{Group: "bootstrap.cluster.x-k8s.io", Kind: "KubeadmConfig"}},
 	{"capi.kubeadmconfigtemplates", schema.GroupKind{Group: "bootstrap.cluster.x-k8s.io", Kind: "KubeadmConfigTemplate"}},
 	{"capi.kubeadmcontrolplanes", schema.GroupKind{Group: "controlplane.cluster.x-k8s.io", Kind: "KubeadmControlPlane"}},
+	{"kairos.controlplanes", schema.GroupKind{Group: "controlplane.cluster.x-k8s.io", Kind: "KairosControlPlane"}},
 }
 
 // GetCapabilities implements SystemService. Capabilities that Beskar7 does

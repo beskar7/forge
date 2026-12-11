@@ -298,3 +298,31 @@ func TestTemplateKindsDeclareMetadataRoots(t *testing.T) {
 		}
 	}
 }
+
+// KairosControlPlane is read-only. The Kairos bootstrap kinds are not
+// allowlisted: they can carry join tokens and passwords inline.
+func TestKairosKindsReadOnly(t *testing.T) {
+	want := map[string]bool{"KairosControlPlane": false}
+	for _, p := range DefaultPolicies() {
+		if p.GroupKind.Kind == "KairosConfig" || p.GroupKind.Kind == "KairosConfigTemplate" {
+			t.Fatalf("%s must not be allowlisted: inline credentials", p.GroupKind)
+		}
+		if _, ok := want[p.GroupKind.Kind]; !ok {
+			continue
+		}
+		want[p.GroupKind.Kind] = true
+		if !p.Allows(VerbList) || !p.Allows(VerbWatch) || !p.Allows(VerbGet) {
+			t.Fatalf("%s must be readable", p.GroupKind)
+		}
+		for _, v := range []Verb{VerbCreate, VerbUpdate, VerbDelete} {
+			if p.Allows(v) {
+				t.Fatalf("%s must not allow %s", p.GroupKind, v)
+			}
+		}
+	}
+	for k, found := range want {
+		if !found {
+			t.Fatalf("%s not allowlisted", k)
+		}
+	}
+}

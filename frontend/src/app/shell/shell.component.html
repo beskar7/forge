@@ -94,6 +94,17 @@
         <lucide-icon [img]="icons.FileStack" [size]="20" aria-hidden="true" />
         <span class="label">Machine templates</span>
       </a>
+      <a
+        routerLink="/clusters"
+        routerLinkActive="active"
+        ariaCurrentWhenActive="page"
+        [matTooltip]="collapsed ? 'Clusters' : ''"
+        matTooltipPosition="right"
+      >
+        <lucide-icon [img]="icons.Boxes" [size]="20" aria-hidden="true" />
+        <span class="label">Clusters</span>
+        <span class="count">{{ inventory.clusters.items().length }}</span>
+      </a>
     </nav>
 
     <div class="ctx">

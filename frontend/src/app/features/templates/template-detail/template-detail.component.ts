@@ -13,6 +13,7 @@ import {
   untracked,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { Code, ConnectError } from '@connectrpc/connect';
 
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
 import {
@@ -55,18 +56,34 @@ interface Related {
 
 const LIMIT = 500;
 
-const USER_KINDS: Record<keyof PossibleUsers, { kind: KindId; label: string }> = {
-  deployments: { kind: Kinds.MachineDeployment, label: 'MachineDeployments' },
-  machineSets: { kind: Kinds.MachineSet, label: 'MachineSets' },
-  controlPlanes: { kind: Kinds.KubeadmControlPlane, label: 'KubeadmControlPlanes' },
-  clusterClasses: { kind: Kinds.ClusterClass, label: 'ClusterClasses' },
-};
+/**
+ * optional: a provider kind that may not be installed. Only these count as
+ * "no users" when the cluster does not serve them; the Cluster API core
+ * kinds must always be readable.
+ */
+const USER_KINDS: Record<keyof PossibleUsers, { kind: KindId; label: string; optional?: boolean }> =
+  {
+    deployments: { kind: Kinds.MachineDeployment, label: 'MachineDeployments' },
+    machineSets: { kind: Kinds.MachineSet, label: 'MachineSets' },
+    controlPlanes: {
+      kind: Kinds.KubeadmControlPlane,
+      label: 'KubeadmControlPlanes',
+      optional: true,
+    },
+    kairosControlPlanes: {
+      kind: Kinds.KairosControlPlane,
+      label: 'KairosControlPlanes',
+      optional: true,
+    },
+    clusterClasses: { kind: Kinds.ClusterClass, label: 'ClusterClasses' },
+  };
 
 function possible(u: UserLists): PossibleUsers {
   return {
     deployments: u.deployments.items,
     machineSets: u.machineSets.items,
     controlPlanes: u.controlPlanes.items,
+    kairosControlPlanes: u.kairosControlPlanes.items,
     clusterClasses: u.clusterClasses.items,
   };
 }
@@ -171,6 +188,7 @@ export class TemplateDetailComponent {
           ...r.users.deployments.items.map((o) => ['MachineDeployment', o] as const),
           ...r.users.machineSets.items.map((o) => ['MachineSet', o] as const),
           ...r.users.controlPlanes.items.map((o) => ['KubeadmControlPlane', o] as const),
+          ...r.users.kairosControlPlanes.items.map((o) => ['KairosControlPlane', o] as const),
         ]
       : [];
     return objs.some(([k, o]) => users.has(`${k}/${o.metadata.name}`) && topologyOwned(o));
@@ -252,7 +270,16 @@ export class TemplateDetailComponent {
     });
   }
 
-  private async fetch<T extends KubeObject>(kind: KindId, namespace: string): Promise<Fetched<T>> {
+  /**
+   * With unservedIsEmpty, a kind the management cluster does not serve
+   * (Unimplemented from the gateway) counts as an empty, complete list: no
+   * object of that kind can exist to use the template.
+   */
+  private async fetch<T extends KubeObject>(
+    kind: KindId,
+    namespace: string,
+    unservedIsEmpty = false,
+  ): Promise<Fetched<T>> {
     try {
       const res = await this.resources.list({ kind, namespace, limit: BigInt(LIMIT) });
       return {
@@ -261,13 +288,18 @@ export class TemplateDetailComponent {
         truncated: !!res.continue,
       };
     } catch (err) {
+      if (unservedIsEmpty && ConnectError.from(err).code === Code.Unimplemented) {
+        return { items: [], error: null, truncated: false };
+      }
       return { items: [], error: describeError(err), truncated: false };
     }
   }
 
   private async fetchUsers(namespace: string): Promise<UserLists> {
     const keys = Object.keys(USER_KINDS) as (keyof PossibleUsers)[];
-    const lists = await Promise.all(keys.map((k) => this.fetch(USER_KINDS[k].kind, namespace)));
+    const lists = await Promise.all(
+      keys.map((k) => this.fetch(USER_KINDS[k].kind, namespace, !!USER_KINDS[k].optional)),
+    );
     return Object.fromEntries(keys.map((k, i) => [k, lists[i]])) as UserLists;
   }
 
