@@ -4,7 +4,7 @@ Evidence levels: unit-tested, integration-tested, browser-tested, emulator-valid
 
 ## Lab environment (sanitized)
 
-- Management cluster: k0s v1.34, Cluster API v1.12 core with kubeadm, k0s and Kairos providers, Beskar7 v0.14.0 controller (upgraded from v0.13.0).
+- Management cluster: k0s v1.34, Cluster API v1.12 core (one minor below the supported v1.13.x; see compatibility.md) with kubeadm, k0s and Kairos providers, Beskar7 v0.14.0 controller (upgraded from v0.13.0).
 - Hosts: disposable libvirt VMs registered as PhysicalHosts, each behind a sushy Redfish emulator; dedicated PXE network and boot service.
 - Forge validation uses dedicated `forge-` namespaces and resource prefixes and removes what it creates.
 

@@ -20,6 +20,7 @@ Forge reads the controller image tag from the Beskar7 manager Deployment (label 
 ## Cluster API
 
 - Cluster API v1.13.x, contract `v1beta2` (`cluster.x-k8s.io/v1beta2`). Beskar7 v0.14.0 is built against CAPI v1.13.8.
+- The lab runs Cluster API core v1.12.2 (same `v1beta2` contract). Lab validation, including guided provisioning (validation scenario D), ran there; v1.13.x itself is not lab-validated.
 - Bootstrap and control-plane providers are not fixed. Beskar7 serves bootstrap data byte-verbatim and needs Kairos cloud-config, so stock kubeadm does not work with Beskar7 images; the lab uses the k0s and Kairos (CAPK) providers. `KubeadmControlPlane` views appear only when that kind is served.
 
 ## Kubernetes management cluster
