@@ -188,6 +188,34 @@ MachineHealthChecks. Neither grants PhysicalHost or pool writes: those choose
 BMC endpoints and boot images and belong in a role you define deliberately.
 Neither grants Secrets; Forge never reads them.
 
+## Registering hosts from the console
+
+Registration creates a BMC credentials Secret and a PhysicalHost as the
+signed-in user (ADR-0012). The example RBAC profiles grant neither, because
+both choose where Beskar7 sends credentials and what it boots. Grant them
+deliberately, per host namespace:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: forge-host-registrar
+  namespace: hosts
+rules:
+  - apiGroups: [infrastructure.cluster.x-k8s.io]
+    resources: [physicalhosts]
+    verbs: [create]
+  # Create (and later rotate) BMC credential Secrets. No get or list:
+  # Forge never reads Secrets.
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create, patch]
+```
+
+Without the Secret rights, the form can still register a host against a
+Secret created with kubectl. Forge labels the Secrets it creates
+`forge.beskar7.io/credentials=bmc`; only those can be rotated through Forge.
+
 ## What the gateway itself may do
 
 - Impersonate users and groups (cluster-wide; Kubernetes cannot restrict

@@ -1,0 +1,153 @@
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { Code, ConnectError } from '@connectrpc/connect';
+
+import { CREDENTIALS_CLIENT, RESOURCE_CLIENT } from '../../../core/api';
+import { decodeObject } from '../../../core/k8s';
+import { NamespaceService } from '../../../core/namespace.service';
+import { HostRegisterComponent } from './host-register.component';
+
+interface Call {
+  op: string;
+  dryRun: boolean;
+  body: string;
+}
+
+class Clients {
+  calls: Call[] = [];
+  failHostCreate: Code | null = null;
+  allowed = [true, true];
+
+  resources = {
+    checkAccess: async () => ({ results: this.allowed.map((allowed) => ({ allowed })) }),
+    create: async (req: { object: { json: Uint8Array }; dryRun?: boolean }) => {
+      const body = JSON.stringify(decodeObject(req.object.json));
+      this.calls.push({ op: 'createHost', dryRun: !!req.dryRun, body });
+      if (!req.dryRun && this.failHostCreate !== null) {
+        throw new ConnectError('host refused', this.failHostCreate);
+      }
+      return { result: { object: req.object, operations: [], warnings: [], dryRun: !!req.dryRun } };
+    },
+    list: async () => ({ items: [], continue: '', resourceVersion: '1' }),
+  };
+
+  credentials = {
+    createBMCCredentials: async (req: Record<string, unknown>) => {
+      this.calls.push({ op: 'createSecret', dryRun: !!req['dryRun'], body: JSON.stringify(req) });
+      return { ref: { name: req['name'], namespace: req['namespace'] }, dryRun: !!req['dryRun'] };
+    },
+  };
+}
+
+async function setup(clients = new Clients()) {
+  TestBed.configureTestingModule({
+    imports: [HostRegisterComponent],
+    providers: [
+      provideRouter([{ path: '**', children: [] }]),
+      { provide: RESOURCE_CLIENT, useValue: clients.resources },
+      { provide: CREDENTIALS_CLIENT, useValue: clients.credentials },
+    ],
+  });
+  const ns = TestBed.inject(NamespaceService);
+  ns.known.set(['lab', 'other']);
+  ns.selected.set('lab');
+  const f = TestBed.createComponent(HostRegisterComponent);
+  f.detectChanges();
+  await f.whenStable();
+  f.detectChanges();
+  const el = f.nativeElement as HTMLElement;
+  const settle = async () => {
+    await f.whenStable();
+    f.detectChanges();
+  };
+  const field = (label: string) =>
+    [...el.querySelectorAll('label.b7-field')]
+      .find((l) => {
+        const text = l.querySelector('.b7-label')?.textContent?.trim() ?? '';
+        return text === label || text.startsWith(label + ' ');
+      })!
+      .querySelector('input, select') as HTMLInputElement;
+  const type = (label: string, value: string) => {
+    const i = field(label);
+    i.value = value;
+    i.dispatchEvent(new Event('input'));
+    f.detectChanges();
+  };
+  const button = (label: string) =>
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)!;
+  return { f, el, settle, type, field, button, clients };
+}
+
+async function fillAndReview(t: Awaited<ReturnType<typeof setup>>) {
+  t.type('Name', 'cp0');
+  t.type('Redfish address', 'https://10.0.0.5');
+  t.type('Username', 'root');
+  t.type('Password', 'calvin-example');
+  t.button('Review').click();
+  await t.settle();
+}
+
+describe('HostRegisterComponent', () => {
+  it('fills the allowed address from the Redfish URL', async () => {
+    const t = await setup();
+    t.type('Redfish address', 'https://bmc-01.lab.example:8443');
+    expect(t.field('Addresses').value).toBe('bmc-01.lab.example');
+  });
+
+  it('shows errors only after trying to continue', async () => {
+    const t = await setup();
+    expect(t.el.querySelector('.err')).toBeNull();
+    t.button('Review').click();
+    await t.settle();
+    expect(t.el.querySelectorAll('.err').length).toBeGreaterThan(0);
+    expect(t.el.querySelector('#review-title')).toBeNull();
+  });
+
+  it('dry-runs both objects, then writes the Secret and the host', async () => {
+    const t = await setup();
+    await fillAndReview(t);
+    expect(t.el.querySelector('#review-title')).not.toBeNull();
+    expect(t.el.textContent).not.toContain('calvin-example');
+    t.button('Register host').click();
+    await t.settle();
+    expect(t.clients.calls.map((c) => `${c.op}:${c.dryRun}`)).toEqual([
+      'createHost:true',
+      'createSecret:true',
+      'createSecret:false',
+      'createHost:false',
+    ]);
+    const secret = JSON.parse(t.clients.calls[2].body);
+    expect(secret).toMatchObject({
+      namespace: 'lab',
+      name: 'cp0-bmc',
+      bmcAddresses: ['10.0.0.5'],
+      insecureTransport: false,
+    });
+    const host = t.clients.calls[3].body;
+    expect(host).toContain('"credentialsSecretRef":"cp0-bmc"');
+    expect(host).not.toContain('calvin-example');
+    expect(TestBed.inject(Router).url).toBe('/hosts/lab/cp0');
+  });
+
+  it('reuses the Secret after the host is refused', async () => {
+    const clients = new Clients();
+    clients.failHostCreate = Code.InvalidArgument;
+    const t = await setup(clients);
+    await fillAndReview(t);
+    t.button('Register host').click();
+    await t.settle();
+    expect(t.el.querySelector('[role=alert]')!.textContent).toContain('cp0-bmc');
+    clients.failHostCreate = null;
+    clients.calls = [];
+    t.button('Register host').click();
+    await t.settle();
+    expect(clients.calls.map((c) => c.op)).toEqual(['createHost', 'createHost']);
+  });
+
+  it('warns when the user may not create hosts', async () => {
+    const clients = new Clients();
+    clients.allowed = [false, true];
+    const t = await setup(clients);
+    expect(t.el.textContent).toContain('not permitted to create PhysicalHosts');
+  });
+});

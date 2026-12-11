@@ -30,3 +30,9 @@ tr.deleting td {
   font-size: var(--text-min);
   cursor: help;
 }
+
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}

@@ -1,0 +1,309 @@
+<section class="page">
+  <header class="page-head">
+    <div>
+      <h1>Register a host</h1>
+      <p>
+        Enrol a bare-metal server with Beskar7 by its BMC. Beskar7 then connects to the BMC and
+        reports the host's state.
+      </p>
+    </div>
+  </header>
+
+  @if (canCreateHost() === false) {
+    <div class="b7-alert b7-tone-warning" role="status">
+      <div class="b7-alert__body">
+        You are not permitted to create PhysicalHosts in {{ form().namespace }}. Registration will
+        be refused.
+      </div>
+    </div>
+  }
+
+  @if (error(); as err) {
+    <div class="b7-alert b7-tone-error" role="alert" tabindex="-1">
+      <div class="b7-alert__body">
+        {{ err }}
+        @if (leftover(); as s) {
+          <p>
+            The credentials Secret <span class="b7-mono">{{ s }}</span> was created; the form now
+            reuses it. Fix the problem and register again, or delete the Secret with kubectl.
+          </p>
+        }
+      </div>
+    </div>
+  }
+
+  @if (step() === 'form') {
+    <form class="b7-card form" (submit)="$event.preventDefault(); toReview()" novalidate>
+      <fieldset>
+        <legend class="b7-h3">Host</legend>
+        <label class="b7-field" for="namespace">
+          <span class="b7-label">Namespace</span>
+          @if (ns.listable() && ns.known().length) {
+            <select
+              id="namespace"
+              class="b7-select"
+              [value]="form().namespace"
+              (change)="onInput('namespace', $event)"
+              [attr.aria-invalid]="showErrors() && errors().namespace ? true : null"
+            >
+              <option value="" disabled>Choose…</option>
+              @for (n of ns.known(); track n) {
+                <option [value]="n">{{ n }}</option>
+              }
+            </select>
+          } @else {
+            <input
+              id="namespace"
+              class="b7-input"
+              [value]="form().namespace"
+              (input)="onInput('namespace', $event)"
+              [attr.aria-invalid]="showErrors() && errors().namespace ? true : null"
+            />
+          }
+          @if (showErrors() && errors().namespace; as e) {
+            <span class="err">{{ e }}</span>
+          }
+        </label>
+        <label class="b7-field">
+          <span class="b7-label">Name</span>
+          <input
+            id="name"
+            class="b7-input b7-input--mono"
+            [value]="form().name"
+            (input)="onInput('name', $event)"
+            autocomplete="off"
+            spellcheck="false"
+            [attr.aria-invalid]="showErrors() && errors().name ? true : null"
+          />
+          @if (showErrors() && errors().name; as e) {
+            <span class="err">{{ e }}</span>
+          }
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend class="b7-h3">BMC</legend>
+        <label class="b7-field">
+          <span class="b7-label">Redfish address</span>
+          <input
+            class="b7-input b7-input--mono"
+            placeholder="https://10.0.0.5"
+            [value]="form().address"
+            (input)="onInput('address', $event)"
+            autocomplete="off"
+            spellcheck="false"
+            [attr.aria-invalid]="showErrors() && errors().address ? true : null"
+          />
+          @if (showErrors() && errors().address; as e) {
+            <span class="err">{{ e }}</span>
+          }
+        </label>
+        @if (plainHttp()) {
+          <div class="b7-alert b7-tone-warning" role="status">
+            <div class="b7-alert__body">
+              http:// sends the BMC credentials unencrypted. The Secret will allow insecure
+              transport.
+            </div>
+          </div>
+        } @else {
+          <div class="b7-field" role="radiogroup" aria-labelledby="tls-label">
+            <span class="b7-label" id="tls-label">TLS certificate</span>
+            <label class="choice">
+              <input
+                type="radio"
+                name="tls"
+                [checked]="form().tls === 'verify'"
+                (change)="set('tls', 'verify')"
+              />
+              Verify with the controller's trusted CAs
+            </label>
+            <label class="choice">
+              <input
+                type="radio"
+                name="tls"
+                [checked]="form().tls === 'ca'"
+                (change)="set('tls', 'ca')"
+              />
+              Verify with a CA bundle Secret
+            </label>
+            <label class="choice">
+              <input
+                type="radio"
+                name="tls"
+                [checked]="form().tls === 'insecure'"
+                (change)="set('tls', 'insecure')"
+              />
+              Do not verify (insecure)
+            </label>
+          </div>
+          @if (form().tls === 'ca') {
+            <label class="b7-field">
+              <span class="b7-label">CA bundle Secret (holds ca.crt or tls.crt)</span>
+              <input
+                class="b7-input b7-input--mono"
+                [value]="form().caSecret"
+                (input)="onInput('caSecret', $event)"
+                [attr.aria-invalid]="showErrors() && errors().caSecret ? true : null"
+              />
+              @if (showErrors() && errors().caSecret; as e) {
+                <span class="err">{{ e }}</span>
+              }
+            </label>
+          }
+          @if (form().tls === 'insecure') {
+            <div class="b7-alert b7-tone-warning" role="status">
+              <div class="b7-alert__body">
+                Without verification, anyone able to intercept the BMC traffic can capture the
+                credentials.
+              </div>
+            </div>
+          }
+        }
+      </fieldset>
+
+      <fieldset>
+        <legend class="b7-h3">Credentials</legend>
+        <div class="b7-field" role="radiogroup" aria-labelledby="cred-label">
+          <span class="b7-label" id="cred-label">BMC credentials</span>
+          <label class="choice">
+            <input
+              type="radio"
+              name="credentials"
+              [checked]="form().credentials === 'new'"
+              (change)="set('credentials', 'new')"
+            />
+            Enter them now (Forge writes a Secret and never reads it back)
+          </label>
+          <label class="choice">
+            <input
+              type="radio"
+              name="credentials"
+              [checked]="form().credentials === 'existing'"
+              (change)="set('credentials', 'existing')"
+            />
+            Use an existing Secret
+          </label>
+        </div>
+        @if (form().credentials === 'new' && canCreateSecret() === false) {
+          <div class="b7-alert b7-tone-warning" role="status">
+            <div class="b7-alert__body">
+              You are not permitted to create Secrets in {{ form().namespace }}. Use an existing
+              Secret, or ask an administrator.
+            </div>
+          </div>
+        }
+        <label class="b7-field">
+          <span class="b7-label">Secret name</span>
+          <input
+            class="b7-input b7-input--mono"
+            [placeholder]="form().name ? form().name + '-bmc' : ''"
+            [value]="form().secretName"
+            (input)="onInput('secretName', $event)"
+            [attr.aria-invalid]="showErrors() && errors().secretName ? true : null"
+          />
+          @if (showErrors() && errors().secretName; as e) {
+            <span class="err">{{ e }}</span>
+          }
+        </label>
+        @if (form().credentials === 'new') {
+          <label class="b7-field">
+            <span class="b7-label">Username</span>
+            <input
+              class="b7-input"
+              [value]="form().username"
+              (input)="onInput('username', $event)"
+              autocomplete="off"
+              [attr.aria-invalid]="showErrors() && errors().username ? true : null"
+            />
+            @if (showErrors() && errors().username; as e) {
+              <span class="err">{{ e }}</span>
+            }
+          </label>
+          <label class="b7-field">
+            <span class="b7-label">Password</span>
+            <input
+              class="b7-input"
+              type="password"
+              [value]="form().password"
+              (input)="onInput('password', $event)"
+              autocomplete="new-password"
+              [attr.aria-invalid]="showErrors() && errors().password ? true : null"
+            />
+            @if (showErrors() && errors().password; as e) {
+              <span class="err">{{ e }}</span>
+            }
+          </label>
+          <label class="b7-field">
+            <span class="b7-label">Addresses the credentials may be sent to</span>
+            <input
+              class="b7-input b7-input--mono"
+              [value]="form().bmcAddresses"
+              (input)="onInput('bmcAddresses', $event)"
+              autocomplete="off"
+              spellcheck="false"
+              [attr.aria-invalid]="showErrors() && errors().bmcAddresses ? true : null"
+              aria-describedby="addr-help"
+            />
+            <span class="dim" id="addr-help">
+              IP addresses, CIDRs, host names or *.domain wildcards, separated by commas. Beskar7
+              sends the credentials only to these.
+            </span>
+            @if (showErrors() && errors().bmcAddresses; as e) {
+              <span class="err">{{ e }}</span>
+            }
+          </label>
+        } @else {
+          <p class="dim">
+            The Secret must hold <span class="b7-mono">username</span> and
+            <span class="b7-mono">password</span>, and its bmc-addresses annotation must list this
+            BMC.
+          </p>
+        }
+      </fieldset>
+
+      <div class="actions">
+        <button type="submit" class="b7-btn b7-btn--primary">Review</button>
+        <a class="b7-btn b7-btn--ghost" routerLink="/hosts">Cancel</a>
+      </div>
+    </form>
+  } @else {
+    <div class="b7-card form">
+      <h2 class="b7-h3" id="review-title" tabindex="-1">Review</h2>
+      @if (form().credentials === 'new') {
+        <h3 class="b7-label">Credentials Secret</h3>
+        <dl class="facts">
+          <dt>Name</dt>
+          <dd class="b7-mono">{{ form().namespace }}/{{ secretName() }}</dd>
+          <dt>Username</dt>
+          <dd class="b7-mono">{{ form().username }}</dd>
+          <dt>Password</dt>
+          <dd>Entered (not shown)</dd>
+          <dt>Allowed addresses</dt>
+          <dd class="b7-mono">{{ addresses().join(', ') }}</dd>
+          <dt>Insecure transport</dt>
+          <dd>{{ insecure() ? 'Allowed' : 'No' }}</dd>
+        </dl>
+      } @else {
+        <p>
+          Uses the existing Secret <span class="b7-mono">{{ secretName() }}</span>.
+        </p>
+      }
+      <h3 class="b7-label">PhysicalHost</h3>
+      <pre class="code" tabindex="0" aria-label="PhysicalHost YAML">{{ hostYaml() }}</pre>
+      <p class="dim">Both are checked with a server-side dry run before anything is written.</p>
+      <div class="actions">
+        <button
+          type="button"
+          class="b7-btn b7-btn--primary"
+          (click)="register()"
+          [disabled]="busy()"
+        >
+          {{ busy() ? 'Registering…' : 'Register host' }}
+        </button>
+        <button type="button" class="b7-btn b7-btn--secondary" (click)="back()" [disabled]="busy()">
+          Back
+        </button>
+      </div>
+    </div>
+  }
+</section>

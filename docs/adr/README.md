@@ -13,5 +13,6 @@
 | [0009](0009-no-database.md) | No database, broker or shared privileged cache | Accepted |
 | [0010](0010-license.md) | Proposed license: Apache-2.0 | Proposed |
 | [0011](0011-local-accounts.md) | Local accounts for installs without an identity provider | Accepted |
+| [0012](0012-write-only-bmc-credentials.md) | Write-only BMC credentials for host registration | Accepted |
 
 New ADRs use the next number and the template in [template.md](template.md).

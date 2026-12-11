@@ -697,17 +697,26 @@ func (s *Service) CheckAccess(ctx context.Context, req *connect.Request[forgev1.
 			continue
 		}
 		gk := schema.GroupKind{Group: chk.Kind.Group, Kind: chk.Kind.Kind}
-		if _, ok := s.policies[gk]; !ok {
-			continue
-		}
-		m, err := c.Mapping(gk, chk.Kind.Version)
-		if err != nil {
-			continue
+		var gvr schema.GroupVersionResource
+		if writableSecretCheck(gk, chk) {
+			// The write-only credentials workflow (ADR-0012) may ask whether
+			// the user can create or patch Secrets; never whether they can
+			// read them.
+			gvr = schema.GroupVersionResource{Version: "v1", Resource: "secrets"}
+		} else {
+			if _, ok := s.policies[gk]; !ok {
+				continue
+			}
+			m, err := c.Mapping(gk, chk.Kind.Version)
+			if err != nil {
+				continue
+			}
+			gvr = m.GVR
 		}
 		ssar := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{
 			ResourceAttributes: &authorizationv1.ResourceAttributes{
-				Namespace: chk.Namespace, Verb: chk.Verb, Group: m.GVR.Group, Version: m.GVR.Version,
-				Resource: m.GVR.Resource, Subresource: chk.Subresource, Name: chk.Name,
+				Namespace: chk.Namespace, Verb: chk.Verb, Group: gvr.Group, Version: gvr.Version,
+				Resource: gvr.Resource, Subresource: chk.Subresource, Name: chk.Name,
 			},
 		}}
 		out, err := cs.AuthorizationV1().SelfSubjectAccessReviews().Create(ctx, ssar, metav1.CreateOptions{})
@@ -717,4 +726,10 @@ func (s *Service) CheckAccess(ctx context.Context, req *connect.Request[forgev1.
 		res.Allowed = out.Status.Allowed
 	}
 	return connect.NewResponse(resp), nil
+}
+
+// writableSecretCheck reports an access check about writing Secrets, the
+// only Secret checks answered.
+func writableSecretCheck(gk schema.GroupKind, chk *forgev1.AccessCheck) bool {
+	return gk == schema.GroupKind{Kind: "Secret"} && chk.Subresource == "" && (chk.Verb == "create" || chk.Verb == "patch")
 }
