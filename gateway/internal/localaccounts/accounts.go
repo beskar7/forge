@@ -9,8 +9,10 @@ package localaccounts
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -38,6 +40,17 @@ const (
 )
 
 var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._@-]{0,63}$`)
+
+// ValidName reports whether s is an acceptable username or group name. A
+// name that fails this cannot exist in an account file.
+func ValidName(s string) bool { return nameRE.MatchString(s) }
+
+// Fingerprint identifies the account's current password hash without
+// revealing it, so sessions can end when the password changes.
+func (a *Account) Fingerprint() string {
+	sum := sha256.Sum256([]byte(a.PasswordHash))
+	return hex.EncodeToString(sum[:8])
+}
 
 // Account is one entry of the account file.
 type Account struct {
@@ -173,8 +186,9 @@ func (h *phc) verify(password string) bool {
 }
 
 // dummy is verified for unknown or disabled users so that response timing
-// does not reveal which usernames exist.
-var dummy = func() *phc {
+// does not reveal which usernames exist. It is built on first use, so other
+// modes do not pay for it.
+var dummy = sync.OnceValue(func() *phc {
 	s, err := HashPassword("forge-dummy-password-not-used")
 	if err != nil {
 		panic(err)
@@ -184,7 +198,7 @@ var dummy = func() *phc {
 		panic(err)
 	}
 	return h
-}()
+})
 
 // Store holds the current accounts and reloads them from a file.
 type Store struct {
@@ -271,11 +285,15 @@ func (s *Store) Authenticate(username, password string) *Account {
 	a := s.accounts[username]
 	s.mu.RUnlock()
 	if a == nil || a.Disabled {
-		dummy.verify(password)
+		dummy().verify(password)
 		return nil
 	}
 	if !a.hash.verify(password) {
 		return nil
 	}
-	return s.Lookup(username)
+	// Return the account that was verified, not a reloaded one: its
+	// fingerprint then ends the session if the password changed meanwhile.
+	c := *a
+	c.Groups = append([]string(nil), a.Groups...)
+	return &c
 }

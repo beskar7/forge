@@ -11,7 +11,7 @@ export interface SessionUser {
 export type SessionState = 'loading' | 'authenticated' | 'anonymous' | 'expired' | 'unreachable';
 
 /** Outcome of a local-account sign-in. */
-export type LocalLoginResult = 'ok' | 'refused' | 'unreachable';
+export type LocalLoginResult = 'ok' | 'refused' | 'forbidden' | 'unreachable';
 
 interface SessionResponse {
   authenticated: boolean;
@@ -118,8 +118,12 @@ export class SessionService {
       await this.load(fetchFn);
       return this.authenticated() ? 'ok' : 'unreachable';
     }
-    if (res.status === 401 || res.status === 403 || res.status === 429) {
+    if (res.status === 401 || res.status === 429) {
       return 'refused';
+    }
+    if (res.status === 403) {
+      // Origin or login header refused: a deployment problem, not a password one.
+      return 'forbidden';
     }
     return 'unreachable';
   }

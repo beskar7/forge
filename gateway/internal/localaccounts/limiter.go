@@ -10,22 +10,33 @@ import (
 
 // Limiter bounds password guessing (ADR-0011): per username, a lockout after
 // repeated failures; per client address, a cap on attempts per window.
+//
+// An attempt is reserved with Begin before the password is checked and
+// finished with Attempt.Done, so attempts in flight count against the
+// lockout: a burst of parallel requests gets no more guesses than a
+// sequence of them.
 type Limiter struct {
 	UserFailures int           // failures within UserWindow that lock a username
 	UserWindow   time.Duration // window for counting failures, and lockout length
 	AddrAttempts int           // attempts per AddrWindow per client address
 	AddrWindow   time.Duration
-	MaxEntries   int // bound on tracked usernames and addresses
-	now          func() time.Time
+	// MaxEntries bounds tracked addresses and tracked usernames that are not
+	// accounts. Existing accounts are always tracked (bounded by the account
+	// file), so a flood of made-up usernames cannot switch their lockout off.
+	MaxEntries int
+	now        func() time.Time
 
-	mu    sync.Mutex
-	users map[string]*userState
-	addrs map[string]*addrState
+	mu      sync.Mutex
+	users   map[string]*userState
+	unknown int // entries in users with known == false
+	addrs   map[string]*addrState
 }
 
 type userState struct {
+	known       bool
 	failures    []time.Time
 	lockedUntil time.Time
+	inflight    int
 }
 
 type addrState struct {
@@ -43,9 +54,17 @@ func NewLimiter() *Limiter {
 	}
 }
 
-// Allow records an attempt from addr for username and reports whether it
-// may proceed. Refused attempts are not checked against the password.
-func (l *Limiter) Allow(username, addr string) bool {
+// Attempt is a reserved login attempt. Exactly one of Done or Release must
+// be called.
+type Attempt struct {
+	l *Limiter
+	u *userState // nil when the username is not tracked
+}
+
+// Begin reserves an attempt from addr for username and reports whether it
+// may proceed. known says whether username is an existing, enabled account.
+// Refused attempts must not be checked against the password.
+func (l *Limiter) Begin(username, addr string, known bool) (*Attempt, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
@@ -58,38 +77,52 @@ func (l *Limiter) Allow(username, addr string) bool {
 	}
 	a.count++
 	if a.count > l.AddrAttempts {
-		return false
+		return nil, false
 	}
-	if u := l.users[username]; u != nil && now.Before(u.lockedUntil) {
-		return false
-	}
-	return true
-}
 
-// Failure records a failed password for username. It reports whether the
-// username is now locked.
-func (l *Limiter) Failure(username string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	now := l.now()
 	u := l.users[username]
 	if u == nil {
-		if len(l.users) >= l.MaxEntries {
-			// Bounded memory: under a flood of distinct usernames, stop
-			// tracking new ones; the per-address limit still applies.
-			return false
+		if !known && l.unknown >= l.MaxEntries {
+			// A username that is not an account cannot be guessed into, so
+			// under a flood it is simply not tracked.
+			return &Attempt{l: l}, true
 		}
-		u = &userState{}
+		u = &userState{known: known}
 		l.users[username] = u
-	}
-	cutoff := now.Add(-l.UserWindow)
-	kept := u.failures[:0]
-	for _, t := range u.failures {
-		if t.After(cutoff) {
-			kept = append(kept, t)
+		if !known {
+			l.unknown++
 		}
+	} else if known && !u.known {
+		u.known = true
+		l.unknown--
 	}
-	u.failures = append(kept, now)
+	if now.Before(u.lockedUntil) {
+		return nil, false
+	}
+	if u.inflight+len(recent(u.failures, now.Add(-l.UserWindow))) >= l.UserFailures {
+		return nil, false
+	}
+	u.inflight++
+	return &Attempt{l: l, u: u}, true
+}
+
+// Done finishes the attempt with its outcome and reports whether the
+// username is now locked.
+func (a *Attempt) Done(success bool) bool {
+	l := a.l
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if a.u == nil {
+		return false
+	}
+	u := a.u
+	u.inflight--
+	now := l.now()
+	if success {
+		u.failures = nil
+		return false
+	}
+	u.failures = append(recent(u.failures, now.Add(-l.UserWindow)), now)
 	if len(u.failures) >= l.UserFailures {
 		u.lockedUntil = now.Add(l.UserWindow)
 		u.failures = nil
@@ -98,11 +131,24 @@ func (l *Limiter) Failure(username string) bool {
 	return false
 }
 
-// Success clears the failure count for username.
-func (l *Limiter) Success(username string) {
+// Release finishes an attempt whose password was not checked.
+func (a *Attempt) Release() {
+	l := a.l
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	delete(l.users, username)
+	if a.u != nil {
+		a.u.inflight--
+	}
+}
+
+func recent(ts []time.Time, cutoff time.Time) []time.Time {
+	kept := ts[:0]
+	for _, t := range ts {
+		if t.After(cutoff) {
+			kept = append(kept, t)
+		}
+	}
+	return kept
 }
 
 func (l *Limiter) prune(now time.Time) {
@@ -117,11 +163,18 @@ func (l *Limiter) prune(now time.Time) {
 			l.addrs = map[string]*addrState{}
 		}
 	}
-	if len(l.users) >= l.MaxEntries {
+	if l.unknown >= l.MaxEntries {
 		for k, u := range l.users {
-			if now.After(u.lockedUntil) && (len(u.failures) == 0 || now.Sub(u.failures[len(u.failures)-1]) > l.UserWindow) {
+			if !u.known && l.idle(u, now) {
 				delete(l.users, k)
+				l.unknown--
 			}
 		}
 	}
+}
+
+// idle reports whether u holds no state worth keeping.
+func (l *Limiter) idle(u *userState, now time.Time) bool {
+	return u.inflight == 0 && !now.Before(u.lockedUntil) &&
+		(len(u.failures) == 0 || now.Sub(u.failures[len(u.failures)-1]) > l.UserWindow)
 }

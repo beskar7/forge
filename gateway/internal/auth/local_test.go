@@ -59,7 +59,7 @@ func newLocalAuth(t *testing.T) (*Authenticator, *fakeAccounts, *http.ServeMux) 
 	t.Helper()
 	f := &fakeAccounts{
 		pw:    map[string]string{"alice": "correct horse battery"},
-		accts: map[string]localaccounts.Account{"alice": {Username: "alice", Groups: []string{"viewers"}, Email: "alice@example.test"}},
+		accts: map[string]localaccounts.Account{"alice": {Username: "alice", PasswordHash: "h1", Groups: []string{"viewers"}, Email: "alice@example.test"}},
 	}
 	a, err := New(context.Background(), Config{
 		Mode: ModeLocal, Mapping: testMapping(), Accounts: f,
@@ -160,6 +160,8 @@ func TestLocalLoginCSRFAndInput(t *testing.T) {
 		"unknown field":  {`{"username":"alice","password":"correct horse battery","admin":true}`, nil, 400},
 		"empty password": {`{"username":"alice","password":""}`, nil, 400},
 		"huge body":      {`{"username":"alice","password":"` + strings.Repeat("x", 5000) + `"}`, nil, 400},
+		"invalid name":   {`{"username":"system:admin","password":"correct horse battery"}`, nil, 401},
+		"long name":      {`{"username":"` + strings.Repeat("a", 65) + `","password":"correct horse battery"}`, nil, 401},
 	} {
 		t.Run(name, func(t *testing.T) {
 			before := f.calls
@@ -208,7 +210,7 @@ func TestLocalSessionEndsWhenAccountChanges(t *testing.T) {
 		t.Fatalf("valid session: %d", got)
 	}
 	// A group change ends the session on the next request.
-	f.set("alice", localaccounts.Account{Username: "alice", Groups: []string{"operators"}})
+	f.set("alice", localaccounts.Account{Username: "alice", PasswordHash: "h1", Groups: []string{"operators"}})
 	if got := call(); got != 401 {
 		t.Fatalf("after group change: %d", got)
 	}
@@ -298,5 +300,19 @@ func TestLocalLoginWithRealStore(t *testing.T) {
 	}
 	if rec := localLogin(mux, `{"username":"alice","password":"correct horse batterz"}`, nil); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("wrong password: %d", rec.Code)
+	}
+}
+
+func TestLocalSessionEndsWhenPasswordChanges(t *testing.T) {
+	a, f, mux := newLocalAuth(t)
+	c := sessionCookie(localLogin(mux, aliceBody, nil))
+	sess, _ := a.Store().Get(c.Value)
+	if sess.Identity.Credential == "" {
+		t.Fatal("no credential fingerprint in the session")
+	}
+	f.set("alice", localaccounts.Account{Username: "alice", PasswordHash: "h2", Groups: []string{"viewers"}, Email: "alice@example.test"})
+	a.AccountsChanged()
+	if _, ok := a.Store().Get(c.Value); ok {
+		t.Fatal("session survived a password change")
 	}
 }

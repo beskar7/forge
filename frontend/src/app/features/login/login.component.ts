@@ -73,11 +73,14 @@ export class LoginComponent {
       await this.router.navigateByUrl(this.target());
       return;
     }
-    this.localError.set(
-      result === 'refused'
-        ? 'Sign-in failed. Check your username and password. After repeated failures, sign-in is paused for a while.'
-        : 'Forge cannot reach its gateway. Try again.',
-    );
+    const messages: Record<Exclude<typeof result, 'ok'>, string> = {
+      refused:
+        'Sign-in failed. Check your username and password. After repeated failures, sign-in is paused for a while.',
+      forbidden:
+        'The gateway refused this sign-in request. The address in your browser may not match the console URL configured for Forge; contact your administrator.',
+      unreachable: 'Forge cannot reach its gateway. Try again.',
+    };
+    this.localError.set(messages[result]);
     passwordField.focus();
   }
 

@@ -105,7 +105,9 @@ own accounts instead (ADR-0011). Prefer OIDC where you have it: local
 accounts have no multi-factor authentication, and password quality and
 rotation are up to you.
 
-Create a password hash for each person with the gateway image. It reads the
+Create a password hash for each person with the gateway image. Use only
+hashes it makes: other Argon2id parameters are accepted, but then response
+timing can reveal that the account exists. It reads the
 password without echo (twice) in a terminal, or one line from stdin, and
 requires at least 12 characters:
 
@@ -150,12 +152,15 @@ gateway:
   the pod after its sync delay (typically one to two minutes; 87 seconds in
   the end-to-end test) and the gateway reads it within 10 seconds, with no
   restart. To end someone's access at once, also restart the gateway, which
-  signs everyone out. Removing an account, setting `disabled: true` or changing its
-  groups ends that person's sessions, including open live views.
+  signs everyone out. Removing an account, setting `disabled: true`, changing its
+  groups or changing its password ends that person's sessions, including open
+  live views.
 - A malformed file at startup stops the gateway. A malformed update is
   rejected and logged, and the previous accounts stay in force.
 - After 5 failed sign-ins within 15 minutes, a username is locked for 15
-  minutes. The lockout is kept in gateway memory and resets when the gateway
+  minutes, and each client address is limited to 20 attempts a minute. The
+  address comes from `X-Forwarded-For`, which your ingress should set; without
+  an ingress, all clients may share the frontend's address and its limit. The lockout is kept in gateway memory and resets when the gateway
   restarts. Sign-in failures and lockouts are logged with the username and
   client address, never the password.
 - Sign-out ends the Forge session only; there is no identity provider to

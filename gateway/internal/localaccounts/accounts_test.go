@@ -161,67 +161,112 @@ func TestDummyTiming(t *testing.T) {
 	}
 }
 
+// try runs one complete attempt and reports whether it was allowed.
+func try(l *Limiter, user, addr string, known, success bool) (allowed, locked bool) {
+	a, ok := l.Begin(user, addr, known)
+	if !ok {
+		return false, false
+	}
+	return true, a.Done(success)
+}
+
 func TestLimiter(t *testing.T) {
 	l := NewLimiter()
 	now := time.Unix(1_800_000_000, 0)
 	l.now = func() time.Time { return now }
 
 	for i := 0; i < 4; i++ {
-		if !l.Allow("alice", "10.0.0.1") {
-			t.Fatalf("attempt %d refused", i)
-		}
-		if l.Failure("alice") {
-			t.Fatalf("locked after %d failures", i+1)
+		ok, locked := try(l, "alice", "10.0.0.1", true, false)
+		if !ok || locked {
+			t.Fatalf("attempt %d: allowed %v locked %v", i, ok, locked)
 		}
 	}
-	if !l.Allow("alice", "10.0.0.2") || !l.Failure("alice") {
+	if ok, locked := try(l, "alice", "10.0.0.2", true, false); !ok || !locked {
 		t.Fatal("fifth failure did not lock")
 	}
-	if l.Allow("alice", "10.0.0.3") {
+	if ok, _ := try(l, "alice", "10.0.0.3", true, true); ok {
 		t.Fatal("locked username allowed")
 	}
-	if !l.Allow("bob", "10.0.0.3") {
+	if ok, _ := try(l, "bob", "10.0.0.3", true, true); !ok {
 		t.Fatal("lock affected another username")
 	}
 	now = now.Add(15*time.Minute + time.Second)
-	if !l.Allow("alice", "10.0.0.4") {
+	if ok, _ := try(l, "alice", "10.0.0.4", true, true); !ok {
 		t.Fatal("lock did not expire")
 	}
 
-	// Old failures fall out of the window.
-	l.Success("alice")
+	// Success clears failures; old failures fall out of the window.
 	for i := 0; i < 4; i++ {
-		l.Failure("alice")
+		try(l, "alice", "10.0.0.5", true, false)
 	}
 	now = now.Add(16 * time.Minute)
-	if l.Failure("alice") {
+	if _, locked := try(l, "alice", "10.0.0.6", true, false); locked {
 		t.Fatal("failures outside the window counted")
 	}
 
 	// Per-address cap.
 	addr := "10.9.9.9"
 	for i := 0; i < 20; i++ {
-		if !l.Allow(fmt.Sprintf("u%d", i), addr) {
+		if ok, _ := try(l, fmt.Sprintf("u%d", i), addr, false, false); !ok {
 			t.Fatalf("address attempt %d refused", i)
 		}
 	}
-	if l.Allow("u99", addr) {
+	if ok, _ := try(l, "u99", addr, false, false); ok {
 		t.Fatal("address cap not enforced")
 	}
 	now = now.Add(time.Minute)
-	if !l.Allow("u99", addr) {
+	if ok, _ := try(l, "u99", addr, false, false); !ok {
 		t.Fatal("address window did not reset")
 	}
 }
 
-func TestLimiterBounded(t *testing.T) {
+// Attempts in flight count against the lockout: a burst of parallel
+// requests gets no more guesses than a sequence.
+func TestLimiterBurst(t *testing.T) {
+	l := NewLimiter()
+	var held []*Attempt
+	for i := 0; i < 50; i++ {
+		if a, ok := l.Begin("alice", fmt.Sprintf("10.0.%d.1", i), true); ok {
+			held = append(held, a)
+		}
+	}
+	if len(held) != l.UserFailures {
+		t.Fatalf("%d concurrent attempts allowed, want %d", len(held), l.UserFailures)
+	}
+	for _, a := range held {
+		a.Done(false)
+	}
+	if _, ok := l.Begin("alice", "10.1.0.1", true); ok {
+		t.Fatal("not locked after the burst")
+	}
+	// Released attempts (password never checked) free their slot.
+	a, ok := l.Begin("bob", "10.2.0.1", true)
+	if !ok {
+		t.Fatal("bob refused")
+	}
+	a.Release()
+	for i := 0; i < l.UserFailures; i++ {
+		if ok, _ := try(l, "bob", fmt.Sprintf("10.3.%d.1", i), true, false); !ok {
+			t.Fatalf("bob attempt %d refused after release", i)
+		}
+	}
+}
+
+// A flood of made-up usernames neither grows memory nor switches off the
+// lockout of real accounts.
+func TestLimiterFlood(t *testing.T) {
 	l := NewLimiter()
 	l.MaxEntries = 100
 	for i := 0; i < 1000; i++ {
-		l.Allow(fmt.Sprintf("user%d", i), fmt.Sprintf("addr%d", i))
-		l.Failure(fmt.Sprintf("user%d", i))
+		try(l, fmt.Sprintf("user%d", i), fmt.Sprintf("addr%d", i), false, false)
 	}
-	if len(l.users) > 100 || len(l.addrs) > 101 {
-		t.Fatalf("limiter grew: %d users, %d addrs", len(l.users), len(l.addrs))
+	if l.unknown > 100 || len(l.users) > 100 || len(l.addrs) > 101 {
+		t.Fatalf("limiter grew: %d users (%d unknown), %d addrs", len(l.users), l.unknown, len(l.addrs))
+	}
+	for i := 0; i < l.UserFailures; i++ {
+		try(l, "alice", fmt.Sprintf("x%d", i), true, false)
+	}
+	if ok, _ := try(l, "alice", "y", true, true); ok {
+		t.Fatal("real account not locked while the table is full")
 	}
 }

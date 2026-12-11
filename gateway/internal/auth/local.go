@@ -11,7 +11,6 @@ import (
 	"mime"
 	"net"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -34,8 +33,6 @@ const localSubjectPrefix = "local:"
 // about 64 MiB, so unbounded concurrent logins could exhaust memory.
 const maxConcurrentVerifies = 2
 
-var safeLogName = regexp.MustCompile(`^[a-z0-9][a-z0-9._@-]{0,63}$`)
-
 // LocalAccounts is the account source for ModeLocal.
 type LocalAccounts interface {
 	Authenticate(username, password string) *localaccounts.Account
@@ -51,13 +48,14 @@ func (a *Authenticator) localIdentity(acct *localaccounts.Account) Identity {
 		Subject:     localSubjectPrefix + acct.Username,
 		DisplayName: acct.DisplayName,
 		Email:       acct.Email,
+		Credential:  acct.Fingerprint(),
 	}
 	for _, g := range acct.Groups {
 		if len(m.AllowedGroups) > 0 && !slices.Contains(m.AllowedGroups, g) {
 			continue
 		}
 		k := m.GroupsPrefix + g
-		if !slices.Contains(id.Groups, k) {
+		if !reserved(k) && !slices.Contains(id.Groups, k) {
 			id.Groups = append(id.Groups, k)
 		}
 	}
@@ -65,7 +63,8 @@ func (a *Authenticator) localIdentity(acct *localaccounts.Account) Identity {
 }
 
 // localAccountValid reports whether a local session's account still exists,
-// is enabled and maps to the same identity. Any change ends the session.
+// is enabled, has the same password and maps to the same identity. Any
+// change ends the session.
 func (a *Authenticator) localAccountValid(sess *Session) bool {
 	name, ok := strings.CutPrefix(sess.Identity.Subject, localSubjectPrefix)
 	if !ok {
@@ -76,7 +75,8 @@ func (a *Authenticator) localAccountValid(sess *Session) bool {
 		return false
 	}
 	want := a.localIdentity(acct)
-	return want.Username == sess.Identity.Username && slices.Equal(want.Groups, sess.Identity.Groups)
+	return want.Username == sess.Identity.Username && want.Credential == sess.Identity.Credential &&
+		slices.Equal(want.Groups, sess.Identity.Groups)
 }
 
 // checkLocal ends a local session whose account changed. It is a no-op in
@@ -124,32 +124,40 @@ func (a *Authenticator) handleLocalLogin(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	username := strings.ToLower(strings.TrimSpace(req.Username))
+	client := clientKey(r)
 	logName := username
-	if !safeLogName.MatchString(logName) {
+	if !localaccounts.ValidName(username) {
 		logName = "(invalid)"
 	}
-
 	refuse := func(reason string) {
-		a.log.Warn("local login refused", "user", logName, "reason", reason, "client", clientKey(r))
+		a.log.Warn("local login refused", "user", logName, "reason", reason, "client", client)
 		writeConnectError(w, http.StatusUnauthorized, "unauthenticated", "sign-in failed")
 	}
-	if !a.limiter.Allow(username, clientKey(r)) {
+	// A name no account can have is refused before any limiter state or
+	// password check, which bounds memory and reveals nothing.
+	if !localaccounts.ValidName(username) {
+		refuse("invalid username")
+		return
+	}
+	attempt, ok := a.limiter.Begin(username, client, a.cfg.Accounts.Lookup(username) != nil)
+	if !ok {
 		refuse("rate limited or locked")
 		return
 	}
 	acct, err := a.verifyLocal(r.Context(), username, req.Password)
 	if err != nil {
+		attempt.Release()
 		refuse("busy")
 		return
 	}
 	if acct == nil {
-		if a.limiter.Failure(username) {
-			a.log.Warn("local account locked", "user", logName, "for", a.limiter.UserWindow.String())
+		if attempt.Done(false) {
+			a.log.Warn("local account locked", "user", logName, "for", a.limiter.UserWindow.String(), "client", client)
 		}
 		refuse("invalid credentials")
 		return
 	}
-	a.limiter.Success(username)
+	attempt.Done(true)
 
 	a.endPrevious(r)
 	sess, err := a.store.Create(a.localIdentity(acct), nil, a.now().Add(a.cfg.SessionMaxLifetime))
@@ -157,7 +165,7 @@ func (a *Authenticator) handleLocalLogin(w http.ResponseWriter, r *http.Request)
 		writeConnectError(w, http.StatusServiceUnavailable, "unavailable", "too many sessions")
 		return
 	}
-	a.log.Info("session created", "user", sess.Identity.Username, "mode", "local")
+	a.log.Info("session created", "user", sess.Identity.Username, "mode", "local", "client", client)
 	a.setCookie(w, a.sessionCookieName(), sess.ID, 0)
 	w.WriteHeader(http.StatusNoContent)
 }
