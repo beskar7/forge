@@ -25,9 +25,10 @@
     let-id="id"
   >
     <label class="b7-field" [for]="id || 'f-' + key">
-      <span class="b7-label">{{ label }}</span>
+      <span class="b7-label" [id]="'lbl-' + key">{{ label }}</span>
       <input
         [id]="id || 'f-' + key"
+        [attr.aria-labelledby]="'lbl-' + key"
         class="b7-input b7-input--mono"
         [value]="$any(form())[key]"
         (input)="onInput(key, $event)"
@@ -53,10 +54,12 @@
       <fieldset>
         <legend class="b7-h3">Host</legend>
         <label class="b7-field" for="namespace">
-          <span class="b7-label">Namespace</span>
+          <span class="b7-label" id="lbl-namespace">Namespace</span>
           @if (ns.listable() && ns.known().length) {
             <select
               id="namespace"
+              aria-labelledby="lbl-namespace"
+              aria-describedby="hint-namespace"
               class="b7-select"
               [value]="form().namespace"
               (change)="onInput('namespace', $event)"
@@ -70,18 +73,23 @@
           } @else {
             <input
               id="namespace"
+              aria-labelledby="lbl-namespace"
+              aria-describedby="hint-namespace"
               class="b7-input"
               [value]="form().namespace"
               (change)="onInput('namespace', $event)"
               [attr.aria-invalid]="showErrors() && errors().namespace ? true : null"
             />
           }
-          <span class="dim">Every object is created in the host's namespace.</span>
+          <span class="dim" id="hint-namespace"
+            >Every object is created in the host's namespace.</span
+          >
         </label>
         <label class="b7-field" for="host">
-          <span class="b7-label">Host</span>
+          <span class="b7-label" id="lbl-host">Host</span>
           <select
             id="host"
+            aria-labelledby="lbl-host"
             class="b7-select"
             [value]="form().host"
             (change)="onInput('host', $event)"
@@ -266,9 +274,10 @@
       <fieldset>
         <legend class="b7-h3">Access</legend>
         <label class="b7-field" for="f-sshKeys">
-          <span class="b7-label">SSH public keys</span>
+          <span class="b7-label" id="lbl-sshKeys">SSH public keys</span>
           <textarea
             id="f-sshKeys"
+            aria-labelledby="lbl-sshKeys"
             class="b7-input b7-input--mono keys"
             rows="3"
             [value]="form().sshKeys"

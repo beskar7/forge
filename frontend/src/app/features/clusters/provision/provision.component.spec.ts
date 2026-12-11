@@ -118,6 +118,21 @@ describe('ProvisionComponent', () => {
     expect(options).toEqual(['Choose…', 'node-1', 'node-2']);
   });
 
+  it('names each field by its label alone, with hints as descriptions', async () => {
+    const t = await setup();
+    const controls = [
+      ...t.el.querySelectorAll('form input:not([type]), form select, form textarea'),
+    ];
+    expect(controls.length).toBeGreaterThan(12);
+    for (const c of controls) {
+      const name = c.getAttribute('aria-labelledby');
+      const label = name ? t.el.querySelector('#' + name) : null;
+      expect(label?.classList.contains('b7-label'), c.id).toBe(true);
+    }
+    const ip = t.field('Node IP');
+    expect(ip.getAttribute('aria-describedby')).toContain('hint-nodeIp');
+  });
+
   it('flags invalid fields without calling the gateway', async () => {
     const t = await setup();
     t.button('Review').click();
