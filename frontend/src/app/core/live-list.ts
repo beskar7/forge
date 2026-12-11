@@ -63,13 +63,6 @@ function key(o: KubeObject): string {
   return o.metadata.uid || `${o.metadata.namespace ?? ''}/${o.metadata.name}`;
 }
 
-function isAbort(err: unknown): boolean {
-  return (
-    (err instanceof ConnectError && err.code === Code.Canceled) ||
-    (err instanceof DOMException && err.name === 'AbortError')
-  );
-}
-
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     const onAbort = () => {
@@ -222,7 +215,10 @@ export function createLiveList<T extends KubeObject>(
           await sleep(backoffDelay(attempt++), signal);
         }
       } catch (err) {
-        if (signal.aborted || isAbort(err)) {
+        // Only this list's own abort ends the loop. A Canceled from the
+        // server (a gateway pod shutting down ends its open requests) is
+        // retried like any other interruption.
+        if (signal.aborted) {
           return;
         }
         if (err instanceof ConnectError && err.code === Code.OutOfRange) {

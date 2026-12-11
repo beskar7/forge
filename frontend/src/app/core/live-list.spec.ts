@@ -81,6 +81,19 @@ describe('createLiveList', () => {
     await vi.waitFor(() => expect(client.watchCalls.length).toBe(2), { timeout: 2000 });
   });
 
+  it('retries a watch the server cancelled (gateway shutting down)', async () => {
+    const client = new FakeResourceClient(
+      [[physicalHost('a')], [physicalHost('a'), physicalHost('b')]],
+      [[{ error: Code.Canceled }], []],
+    );
+    const l = start(client);
+    // Backs off, relists and watches again instead of stopping silently.
+    await vi.waitFor(() => expect(client.watchCalls.length).toBe(2), { timeout: 3000 });
+    expect(client.listCalls.length).toBe(2);
+    await vi.waitFor(() => expect(l.status()).toBe('live'));
+    expect(names(l)).toEqual(['a', 'b']);
+  });
+
   it('relists when the resource version expired', async () => {
     const client = new FakeResourceClient(
       [[physicalHost('a')], [physicalHost('b')]],

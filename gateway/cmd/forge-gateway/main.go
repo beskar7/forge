@@ -34,12 +34,13 @@ import (
 )
 
 type options struct {
-	listen       string
-	kubeconfig   string
-	kubeContext  string
-	clusterName  string
-	clusterTitle string
-	beskar7NS    string
+	listen        string
+	shutdownDelay time.Duration
+	kubeconfig    string
+	kubeContext   string
+	clusterName   string
+	clusterTitle  string
+	beskar7NS     string
 
 	authMode       string
 	issuer         string
@@ -89,6 +90,7 @@ func splitList(s string) []string {
 func main() {
 	var o options
 	flag.StringVar(&o.listen, "listen", env("FORGE_LISTEN", ":8080"), "HTTP listen address")
+	flag.DurationVar(&o.shutdownDelay, "shutdown-delay", 0, "keep serving this long after SIGTERM before shutting down, so load balancers stop routing to the pod first (the Helm chart sets 5s)")
 	flag.StringVar(&o.kubeconfig, "kubeconfig", env("KUBECONFIG", ""), "kubeconfig path; empty uses the in-cluster service account")
 	flag.StringVar(&o.kubeContext, "kube-context", env("FORGE_KUBE_CONTEXT", ""), "kubeconfig context")
 	flag.StringVar(&o.clusterName, "cluster-name", env("FORGE_CLUSTER_NAME", "default"), "management cluster name")
@@ -156,9 +158,21 @@ func isLoopback(listen string) bool {
 	return host == "localhost" || (ip != nil && ip.IsLoopback())
 }
 
+// After the drain delay, open requests get shutdownGrace before their
+// contexts are cancelled, and the server shutdownTimeout in all. The Helm
+// chart's grace period check assumes shutdownTimeout.
+const (
+	shutdownGrace   = 5 * time.Second
+	shutdownTimeout = 15 * time.Second
+)
+
 func run(o options, log *slog.Logger) error {
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	// sig ends on the first signal; ctx, which the gateway's own work runs
+	// under, ends only once draining is over.
+	sig, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
 	mode := auth.Mode(o.authMode)
 	if mode == auth.ModeDev && !isLoopback(o.listen) {
@@ -267,12 +281,18 @@ func run(o options, log *slog.Logger) error {
 		AllowedHosts: hosts,
 	})
 
+	// Requests run under reqCtx, which shutdown cancels after a short grace
+	// so long-lived watch streams end and their clients reconnect to the
+	// new pod instead of holding this one for the whole shutdown timeout.
+	reqCtx, endRequests := context.WithCancel(context.Background())
+	defer endRequests()
 	srv := &http.Server{
 		Addr:              o.listen,
 		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		MaxHeaderBytes:    64 << 10,
+		BaseContext:       func(net.Listener) context.Context { return reqCtx },
 	}
 
 	go func() {
@@ -303,11 +323,36 @@ func run(o options, log *slog.Logger) error {
 		if !errors.Is(err, http.ErrServerClosed) {
 			return err
 		}
-	case <-ctx.Done():
+	case <-sig.Done():
+		// A second signal now ends the process at once.
+		stop()
+		if o.shutdownDelay > 0 {
+			// Endpoint removal reaches kube-proxy and proxies some time after
+			// SIGTERM; until then new requests still arrive and are served.
+			log.Info("draining before shutdown", "delay", o.shutdownDelay.String())
+			select {
+			case <-time.After(o.shutdownDelay):
+			case err := <-errCh:
+				if !errors.Is(err, http.ErrServerClosed) {
+					return err
+				}
+				return nil
+			}
+		}
 		log.Info("shutting down")
-		sctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
-		return srv.Shutdown(sctx)
+		// Ordinary requests get shutdownGrace to finish; whatever is still
+		// open then (watch streams) is cancelled.
+		streams := time.AfterFunc(shutdownGrace, endRequests)
+		defer streams.Stop()
+		sctx, cancelShutdown := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancelShutdown()
+		err := srv.Shutdown(sctx)
+		cancel()
+		if errors.Is(err, context.DeadlineExceeded) {
+			log.Warn("shutdown timed out with requests still open", "timeout", shutdownTimeout.String())
+			return nil
+		}
+		return err
 	}
 	return nil
 }

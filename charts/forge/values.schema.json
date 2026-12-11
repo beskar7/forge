@@ -119,6 +119,15 @@
           "type": "integer",
           "minimum": 1
         },
+        "shutdownDelaySeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 120
+        },
+        "terminationGracePeriodSeconds": {
+          "type": "integer",
+          "minimum": 1
+        },
         "sessions": {
           "type": "object",
           "properties": {

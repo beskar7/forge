@@ -30,6 +30,11 @@ spec:
     spec:
       serviceAccountName: {{ include "forge.serviceAccountName" . }}
       automountServiceAccountToken: true
+      {{- /* Drain, then up to 15s of shutdown (gateway shutdownTimeout). */}}
+      {{- if le (int .Values.gateway.terminationGracePeriodSeconds) (add (int .Values.gateway.shutdownDelaySeconds) 15) }}
+      {{- fail "gateway.terminationGracePeriodSeconds must exceed gateway.shutdownDelaySeconds + 15" }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.gateway.terminationGracePeriodSeconds }}
       securityContext:
         {{- include "forge.podSecurityContext" . | nindent 8 }}
         runAsUser: 65532
@@ -51,6 +56,7 @@ spec:
             - --session-idle-timeout={{ .Values.gateway.sessions.idleTimeout }}
             - --max-sessions={{ .Values.gateway.sessions.maxSessions }}
             - --max-watches-per-user={{ .Values.gateway.maxWatchesPerUser }}
+            - --shutdown-delay={{ .Values.gateway.shutdownDelaySeconds }}s
           env:
             - name: FORGE_LISTEN
               value: ":8080"

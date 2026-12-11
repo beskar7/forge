@@ -46,6 +46,8 @@ refuse "the gateway has more than one replica" -f "$ci" --set gateway.replicas=2
 refuse "the Beskar7 namespace is empty" -f "$ci" --set gateway.beskar7Namespace=
 refuse "an unknown auth mode is set" -f "$ci" --set gateway.auth.mode=dev
 refuse "local mode has no account Secret" -f "$ci" --set gateway.auth.mode=local
+refuse "the grace period cannot cover the drain and shutdown" -f "$ci" --set gateway.shutdownDelaySeconds=20 --set gateway.terminationGracePeriodSeconds=30
+refuse "the shutdown delay is not whole seconds" -f "$ci" --set gateway.shutdownDelaySeconds=1.5
 
 # Local accounts: no OIDC values needed; the account Secret is mounted as a
 # directory so updates are picked up.

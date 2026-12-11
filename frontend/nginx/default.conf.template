@@ -17,6 +17,10 @@ server {
 
     client_max_body_size 4m;
 
+    # Fail fast to the gateway-down response rather than wait the default
+    # 60s on a gateway pod that has gone. Applies to connection setup only.
+    proxy_connect_timeout 5s;
+
     gzip on;
     gzip_types text/css application/javascript application/json image/svg+xml;
     gzip_min_length 1024;
