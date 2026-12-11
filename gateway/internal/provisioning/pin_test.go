@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"connectrpc.com/connect"
+
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -40,8 +42,9 @@ func TestPinRefusesAHostThatChanged(t *testing.T) {
 	// Checked at resourceVersion 4; the host has moved on to 5.
 	ss, dc := fakeSession(fakeHost("5", map[string]string{"rack": "a"}))
 	st := ss.pin(fakeHost("4", map[string]string{"rack": "a"}), "edge-0-abc")
-	if _, err := st.do(context.Background(), false); err == nil {
-		t.Fatal("pinned a host that changed since the check")
+	_, err := st.do(context.Background(), false)
+	if connect.CodeOf(err) != connect.CodeAborted || !strings.Contains(err.Error(), "changed since it was checked") {
+		t.Fatalf("got %v", err)
 	}
 	live, _ := dc.Resource(hostGVR).Namespace("lab").Get(context.Background(), "node-1", metaGet)
 	if _, ok := live.GetLabels()[PinLabel]; ok {

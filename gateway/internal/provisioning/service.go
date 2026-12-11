@@ -16,7 +16,6 @@ import (
 	"strings"
 
 	"connectrpc.com/connect"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -173,10 +172,15 @@ func (s *session) pin(host *unstructured.Unstructured, value string) step {
 			}
 			u, err := rc.Patch(ctx, host.GetName(), types.JSONPatchType, patch,
 				metav1.PatchOptions{DryRun: dryRun(dry), FieldManager: fieldManager})
-			if apierrors.IsInvalid(err) || apierrors.IsBadRequest(err) || apierrors.IsConflict(err) {
-				// The resourceVersion test failed: the host changed since the check.
-				return "", connect.NewError(connect.CodeAborted, fmt.Errorf(
-					"host %s changed since it was checked; review again", host.GetName()))
+			if err != nil {
+				// The resourceVersion test may have failed, or something else (an
+				// admission policy) refused the patch. Only the first reads as
+				// "changed": re-read to tell them apart.
+				if live, gerr := rc.Get(ctx, host.GetName(), metav1.GetOptions{}); gerr == nil &&
+					live.GetResourceVersion() != host.GetResourceVersion() {
+					return "", connect.NewError(connect.CodeAborted, fmt.Errorf(
+						"host %s changed since it was checked; review again", host.GetName()))
+				}
 			}
 			if err != nil {
 				return "", err

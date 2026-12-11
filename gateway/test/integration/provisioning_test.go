@@ -223,7 +223,8 @@ func TestProvisionNode(t *testing.T) {
 		}
 		_, err = prov.ProvisionNode(ctx, as("pia", prv, provisionReq("edge-4", "pv-pool", true)))
 		wantCode(t, err, connect.CodeFailedPrecondition)
-		// Reusing a machine name fails in the dry run, before any write.
+		// Names already in use (here the cluster edge-0-cl) fail in the dry
+		// run, before any write.
 		availableHost(parent, "pv-2")
 		res, err := prov.ProvisionNode(ctx, as("pia", prv, provisionReq("edge-0", "pv-2", false)))
 		if err != nil {
@@ -294,6 +295,10 @@ func TestProvisionNode(t *testing.T) {
 						Operations: []admissionv1.OperationType{admissionv1.Delete},
 						Rule:       admissionv1.Rule{APIGroups: []string{"infrastructure.cluster.x-k8s.io"}, APIVersions: []string{"*"}, Resources: []string{"beskar7clusters"}},
 					}},
+					{RuleWithOperations: admissionv1.RuleWithOperations{
+						Operations: []admissionv1.OperationType{admissionv1.Update},
+						Rule:       admissionv1.Rule{APIGroups: []string{"infrastructure.cluster.x-k8s.io"}, APIVersions: []string{"*"}, Resources: []string{"physicalhosts"}},
+					}},
 				}},
 				Validations: []admissionv1.Validation{
 					{
@@ -303,6 +308,10 @@ func TestProvisionNode(t *testing.T) {
 					{
 						Expression: `request.resource.resource != "beskar7clusters" || oldObject.metadata.name != "rollback-1-cl"`,
 						Message:    "delete refused by test policy",
+					},
+					{
+						Expression: `request.resource.resource != "physicalhosts" || object.metadata.name != "pv-adm"`,
+						Message:    "host patch refused by test policy",
 					},
 				},
 			},
@@ -367,6 +376,16 @@ func TestProvisionNode(t *testing.T) {
 		if exists(t, gvrB7Machine, "rollback-0") || exists(t, gvrSecret, "rollback-0-bootstrap") ||
 			exists(t, gvrCluster, "rollback-0-cl") || exists(t, gvrB7Cluster, "rollback-0-cl") {
 			t.Fatal("objects left behind after undo")
+		}
+
+		// An admission refusal of the pin keeps the API server's message.
+		availableHost(parent, "pv-adm")
+		res, err = prov.ProvisionNode(ctx, as("pia", prv, provisionReq("adm-0", "pv-adm", true)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Msg.Steps[0].Outcome != "failed" || !strings.Contains(res.Msg.Steps[0].Message, "host patch refused by test policy") {
+			t.Fatalf("got %s %q", outcomes(res.Msg.Steps), res.Msg.Steps[0].Message)
 		}
 
 		// An undo that fails is reported, and the undo goes on past it.
