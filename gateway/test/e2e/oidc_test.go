@@ -258,6 +258,9 @@ func setLabel(t *testing.T, obj map[string]any, key, value string) []byte {
 }
 
 func TestOIDC(t *testing.T) {
+	if localPhase() {
+		t.Skip("Forge is deployed with local accounts in this phase")
+	}
 	e := load(t)
 	ctx := context.Background()
 

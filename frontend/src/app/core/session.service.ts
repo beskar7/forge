@@ -10,6 +10,9 @@ export interface SessionUser {
 
 export type SessionState = 'loading' | 'authenticated' | 'anonymous' | 'expired' | 'unreachable';
 
+/** Outcome of a local-account sign-in. */
+export type LocalLoginResult = 'ok' | 'refused' | 'unreachable';
+
 interface SessionResponse {
   authenticated: boolean;
   mode?: string;
@@ -86,6 +89,39 @@ export class SessionService {
 
   login(redirect: string): void {
     window.location.assign(this.loginUrl(redirect));
+  }
+
+  /**
+   * Signs in with a local account (ADR-0011). The gateway answers every
+   * refusal the same way (wrong password, unknown or disabled account,
+   * lockout), so the result does not say which it was. The password is
+   * sent once and never kept.
+   */
+  async loginLocal(
+    username: string,
+    password: string,
+    fetchFn: typeof fetch = fetch,
+  ): Promise<LocalLoginResult> {
+    let res: Response;
+    try {
+      res = await fetchFn('/auth/local/login', {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json', 'X-Forge-Login': '1' },
+        body: JSON.stringify({ username, password }),
+      });
+    } catch {
+      return 'unreachable';
+    }
+    if (res.status === 204 || res.status === 200) {
+      await this.load(fetchFn);
+      return this.authenticated() ? 'ok' : 'unreachable';
+    }
+    if (res.status === 401 || res.status === 403 || res.status === 429) {
+      return 'refused';
+    }
+    return 'unreachable';
   }
 
   /**

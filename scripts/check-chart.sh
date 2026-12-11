@@ -44,4 +44,18 @@ mustnot 'cluster-admin'
 mustnot 'hostNetwork: true'
 refuse "the gateway has more than one replica" -f "$ci" --set gateway.replicas=2
 refuse "the Beskar7 namespace is empty" -f "$ci" --set gateway.beskar7Namespace=
+refuse "an unknown auth mode is set" -f "$ci" --set gateway.auth.mode=dev
+refuse "local mode has no account Secret" -f "$ci" --set gateway.auth.mode=local
+
+# Local accounts: no OIDC values needed; the account Secret is mounted as a
+# directory so updates are picked up.
+l=build/chart/forge-local.yaml
+helm template forge "$chart" -n forge -f "$ci" --set gateway.auth.mode=local \
+  --set gateway.oidc.issuerUrl= --set gateway.oidc.clientId= \
+  --set gateway.localAccounts.existingSecret=forge-accounts > "$l"
+grep -q 'value: "local"' "$l" || { echo "FAIL: local mode not set" >&2; exit 1; }
+grep -q 'secretName: "forge-accounts"' "$l" || { echo "FAIL: account Secret not mounted" >&2; exit 1; }
+grep -q 'fsGroup: 65532' "$l" || { echo "FAIL: account file not readable by the gateway" >&2; exit 1; }
+if grep -q 'FORGE_OIDC_ISSUER_URL\|subPath' "$l"; then echo "FAIL: local render has OIDC issuer or subPath" >&2; exit 1; fi
+echo "ok: local mode renders without OIDC values"
 echo "chart checks passed"

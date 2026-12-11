@@ -64,12 +64,14 @@ Trust boundaries: browser to nginx (internet or corporate network), nginx to gat
 | T-17 | Lab data leaking into the repository | Lab addresses, credentials and evidence stay outside Git; CI secret scanning. |
 | T-18 | Terminal escape injection | Not applicable until a console exists (ADR-0008). |
 | T-19 | Host header and DNS rebinding | Requests are refused (421) unless `Host` is in the allowlist (configured hosts plus allowed-origin hosts); health endpoints exempt. |
+| T-21 | Password guessing against local accounts (ADR-0011) | Argon2id hashes (64 MiB, 3 passes; weaker hashes refused); 12-character minimum when hashing; per-username lockout after 5 failures in 15 minutes; best-effort per-address limit; identical responses and dummy-hash timing for unknown, disabled, locked and wrong-password cases; at most two verifications at once (memory). No MFA in local mode. Residual: an attacker can lock a known username out for 15 minutes at a time; lockout state resets on gateway restart. |
+| T-22 | Local account file disclosure or tampering | Only the gateway pod mounts the Secret, read-only and readable by its group alone; Forge never reads Secrets through its API; the file holds hashes, not passwords. Invalid files fail closed at startup and are rejected on reload. Login requires an allowed `Origin` and the `X-Forge-Login` header (login CSRF). Residual: whoever can write the Secret can grant themselves any group, as with any RBAC binding. |
 | T-20 | Revoked session keeps working | Ending a session cancels its in-flight requests and watch streams; refreshes are serialized per session. End-to-end tested with Keycloak 26.7: disabling the user makes the next refresh fail and ends the Forge session. An IdP sign-out alone does not reliably revoke offline tokens, so the documented procedure is disabling the user. Residual: open watches continue until their 5 to 10 minute reconnect. |
 
 ## Trust assumptions
 
 - The API server enforces RBAC and admission correctly; Beskar7 webhooks and CEL rules are authoritative.
-- The IdP is trusted to authenticate users and to assert group membership correctly.
+- The IdP is trusted to authenticate users and to assert group membership correctly. In local mode, whoever can write the local account Secret holds that trust.
 - TLS is terminated by the ingress or by nginx with a trusted certificate.
 - The cluster operator restricts who can read the gateway's service account token and the OIDC client secret.
 

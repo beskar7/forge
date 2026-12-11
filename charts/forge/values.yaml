@@ -1,5 +1,6 @@
-# Beskar7 Forge chart values. OIDC settings are required: the chart refuses
-# to render without them, and the gateway refuses to start without them.
+# Beskar7 Forge chart values. With the default OIDC sign-in, the issuer and
+# client ID are required: the chart refuses to render without them. Local
+# accounts (gateway.auth.mode: local) need gateway.localAccounts instead.
 
 global:
   # Registry prefix for both images, e.g. "registry.example.com/beskar7".
@@ -18,6 +19,22 @@ gateway:
     digest: ""  # sha256:..., preferred over tag when set
     pullPolicy: IfNotPresent
 
+  auth:
+    # oidc: sign in through your identity provider (recommended).
+    # local: Forge's own accounts from a Secret, for installs without an
+    # identity provider, such as air-gapped sites (ADR-0011).
+    mode: oidc
+
+  # Local accounts (mode: local). The Secret holds a YAML account file;
+  # create password hashes with `forge-gateway hash-password`. Edits take
+  # effect within one to two minutes without a restart, and removing, disabling
+  # or regrouping an account ends its sessions. See docs/install.md.
+  localAccounts:
+    existingSecret: ""
+    key: accounts.yaml
+
+  # The username and group prefixes and allowedGroups below also apply to
+  # local accounts; the other OIDC settings are ignored in local mode.
   oidc:
     issuerUrl: ""
     clientId: ""

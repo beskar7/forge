@@ -19,27 +19,61 @@
     </div>
     <h1 id="login-title" class="b7-h3">Sign in</h1>
     <p class="sub">
-      Use your organisation account. Forge acts on the management cluster with your own Kubernetes
-      permissions.
+      @if (session.authMode() === 'local') {
+        Use the Forge account your administrator gave you.
+      } @else {
+        Use your organisation account.
+      }
+      Forge acts on the management cluster with your own Kubernetes permissions.
     </p>
 
-    @switch (session.state()) {
-      @case ('unreachable') {
-        <div class="b7-alert b7-tone-error" role="alert">
-          <div class="b7-alert__title">Gateway unreachable</div>
-          <div class="b7-alert__body">
-            Forge cannot reach its gateway. Check that it is running, then try again.
-          </div>
+    @if (session.state() === 'unreachable') {
+      <div class="b7-alert b7-tone-error" role="alert">
+        <div class="b7-alert__title">Gateway unreachable</div>
+        <div class="b7-alert__body">
+          Forge cannot reach its gateway. Check that it is running, then try again.
         </div>
-        <button type="button" class="b7-btn b7-btn--secondary" (click)="retry()">Try again</button>
-      }
-      @case ('expired') {
+      </div>
+      <button type="button" class="b7-btn b7-btn--secondary" (click)="retry()">Try again</button>
+    } @else {
+      @if (session.state() === 'expired') {
         <div class="b7-alert b7-tone-warning" role="status">
           <div class="b7-alert__body">Your session ended. Sign in again to continue.</div>
         </div>
-        <button type="button" class="b7-btn b7-btn--primary" (click)="signIn()">Sign in</button>
       }
-      @default {
+      @if (session.authMode() === 'local') {
+        <form class="local" (submit)="signInLocal($event)" novalidate>
+          <label class="b7-field">
+            <span class="b7-label">Username</span>
+            <input
+              class="b7-input"
+              name="username"
+              autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
+              required
+            />
+          </label>
+          <label class="b7-field">
+            <span class="b7-label">Password</span>
+            <input
+              class="b7-input"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              required
+            />
+          </label>
+          @if (localError(); as err) {
+            <div class="b7-alert b7-tone-error" role="alert">
+              <div class="b7-alert__body">{{ err }}</div>
+            </div>
+          }
+          <button type="submit" class="b7-btn b7-btn--primary" [disabled]="submitting()">
+            {{ submitting() ? 'Signing in…' : 'Sign in' }}
+          </button>
+        </form>
+      } @else {
         <button type="button" class="b7-btn b7-btn--primary" (click)="signIn()">Sign in</button>
       }
     }

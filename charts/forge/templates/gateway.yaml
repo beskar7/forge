@@ -1,5 +1,10 @@
 {{- $publicUrl := include "forge.publicUrl" . -}}
 {{- $oidc := .Values.gateway.oidc -}}
+{{- $mode := .Values.gateway.auth.mode -}}
+{{- $local := .Values.gateway.localAccounts -}}
+{{- if and (eq $mode "local") (not $local.existingSecret) }}
+{{- fail "gateway.localAccounts.existingSecret is required when gateway.auth.mode is local" }}
+{{- end }}
 {{- $hosts := prepend .Values.gateway.allowedHosts (include "forge.publicHost" .) -}}
 apiVersion: apps/v1
 kind: Deployment
@@ -29,6 +34,10 @@ spec:
         {{- include "forge.podSecurityContext" . | nindent 8 }}
         runAsUser: 65532
         runAsGroup: 65532
+        {{- if eq $mode "local" }}
+        # Secret files are mounted group-readable for this group only.
+        fsGroup: 65532
+        {{- end }}
       {{- with .Values.global.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -46,9 +55,13 @@ spec:
             - name: FORGE_LISTEN
               value: ":8080"
             - name: FORGE_AUTH_MODE
-              value: oidc
+              value: {{ $mode | quote }}
+            {{- if eq $mode "local" }}
+            - name: FORGE_LOCAL_ACCOUNTS_FILE
+              value: /etc/forge/local-accounts/accounts.yaml
+            {{- else }}
             - name: FORGE_OIDC_ISSUER_URL
-              value: {{ required "gateway.oidc.issuerUrl is required" $oidc.issuerUrl | quote }}
+              value: {{ required "gateway.oidc.issuerUrl is required (or set gateway.auth.mode=local)" $oidc.issuerUrl | quote }}
             - name: FORGE_OIDC_CLIENT_ID
               value: {{ required "gateway.oidc.clientId is required" $oidc.clientId | quote }}
             - name: FORGE_OIDC_REDIRECT_URL
@@ -56,6 +69,7 @@ spec:
             {{- with $oidc.scopes }}
             - name: FORGE_OIDC_SCOPES
               value: {{ . | quote }}
+            {{- end }}
             {{- end }}
             - name: FORGE_OIDC_USERNAME_CLAIM
               value: {{ $oidc.usernameClaim | quote }}
@@ -69,6 +83,7 @@ spec:
             - name: FORGE_OIDC_ALLOWED_GROUPS
               value: {{ join "," . | quote }}
             {{- end }}
+            {{- if eq $mode "oidc" }}
             {{- if $oidc.clientSecret.existingSecret }}
             - name: FORGE_OIDC_CLIENT_SECRET
               valueFrom:
@@ -81,6 +96,7 @@ spec:
             {{- if $oidc.caBundle.configMap }}
             - name: FORGE_OIDC_CA_FILE
               value: /etc/forge/oidc-ca/ca.pem
+            {{- end }}
             {{- end }}
             - name: FORGE_ALLOWED_ORIGINS
               value: {{ $publicUrl | quote }}
@@ -113,20 +129,40 @@ spec:
             {{- include "forge.containerSecurityContext" . | nindent 12 }}
           resources:
             {{- toYaml .Values.gateway.resources | nindent 12 }}
-          {{- if $oidc.caBundle.configMap }}
+          {{- $ca := and (eq $mode "oidc") $oidc.caBundle.configMap }}
+          {{- if or $ca (eq $mode "local") }}
           volumeMounts:
+            {{- if $ca }}
             - name: oidc-ca
               mountPath: /etc/forge/oidc-ca
               readOnly: true
+            {{- end }}
+            {{- if eq $mode "local" }}
+            {{- /* A directory mount, not subPath, so Secret updates reach the gateway, which reloads the file. */}}
+            - name: local-accounts
+              mountPath: /etc/forge/local-accounts
+              readOnly: true
+            {{- end }}
           {{- end }}
-      {{- if $oidc.caBundle.configMap }}
+      {{- if or $ca (eq $mode "local") }}
       volumes:
+        {{- if $ca }}
         - name: oidc-ca
           configMap:
             name: {{ $oidc.caBundle.configMap | quote }}
             items:
               - key: {{ $oidc.caBundle.key | quote }}
                 path: ca.pem
+        {{- end }}
+        {{- if eq $mode "local" }}
+        - name: local-accounts
+          secret:
+            secretName: {{ $local.existingSecret | quote }}
+            defaultMode: 0440
+            items:
+              - key: {{ $local.key | quote }}
+                path: accounts.yaml
+        {{- end }}
       {{- end }}
       {{- with .Values.gateway.nodeSelector }}
       nodeSelector:

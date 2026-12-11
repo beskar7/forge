@@ -25,6 +25,7 @@ import (
 	"github.com/beskar7/forge/gateway/internal/auth"
 	"github.com/beskar7/forge/gateway/internal/clusters"
 	"github.com/beskar7/forge/gateway/internal/kube"
+	"github.com/beskar7/forge/gateway/internal/localaccounts"
 	"github.com/beskar7/forge/gateway/internal/resources"
 	"github.com/beskar7/forge/gateway/internal/server"
 	"github.com/beskar7/forge/gateway/internal/system"
@@ -43,6 +44,7 @@ type options struct {
 	issuer         string
 	oidcCAFile     string
 	oidcTokenAuth  string
+	accountsFile   string
 	clientID       string
 	redirectURL    string
 	scopes         string
@@ -109,6 +111,7 @@ func main() {
 	flag.StringVar(&o.groupsPrefix, "oidc-groups-prefix", env("FORGE_OIDC_GROUPS_PREFIX", "forge:"), "prefix for impersonated groups")
 	flag.StringVar(&o.allowedGroups, "oidc-allowed-groups", env("FORGE_OIDC_ALLOWED_GROUPS", ""), "comma-separated IdP groups passed through; empty passes all")
 
+	flag.StringVar(&o.accountsFile, "local-accounts-file", env("FORGE_LOCAL_ACCOUNTS_FILE", ""), "account file for local auth mode (ADR-0011)")
 	flag.StringVar(&o.devUser, "dev-user", env("FORGE_DEV_USER", ""), "dev mode username (before prefix)")
 	flag.StringVar(&o.devGroups, "dev-groups", env("FORGE_DEV_GROUPS", ""), "dev mode groups (before prefix)")
 
@@ -118,6 +121,13 @@ func main() {
 	flag.IntVar(&o.maxWatches, "max-watches-per-user", 32, "maximum concurrent watch streams per user")
 	flag.StringVar(&o.logLevel, "log-level", env("FORGE_LOG_LEVEL", "info"), "debug, info, warn or error")
 	showVersion := flag.Bool("version", false, "print the version and exit")
+	if len(os.Args) > 1 && os.Args[1] == "hash-password" {
+		if err := hashPasswordCommand(os.Stdin, os.Stdout, os.Stderr); err != nil {
+			fmt.Fprintln(os.Stderr, "hash-password:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	flag.Parse()
 
 	if *showVersion {
@@ -185,9 +195,21 @@ func run(o options, log *slog.Logger) error {
 		hosts = append(hosts, o.listen)
 	}
 
-	idpClient, err := idpHTTPClient(o.oidcCAFile)
-	if err != nil {
-		return err
+	var idpClient *http.Client
+	if mode == auth.ModeOIDC {
+		var err error
+		if idpClient, err = idpHTTPClient(o.oidcCAFile); err != nil {
+			return err
+		}
+	}
+	var accounts *localaccounts.Store
+	if mode == auth.ModeLocal {
+		var err error
+		if accounts, err = localaccounts.Open(o.accountsFile); err != nil {
+			return fmt.Errorf("local accounts: %w", err)
+		}
+	} else if o.accountsFile != "" {
+		return errors.New("--local-accounts-file is only used in local auth mode")
 	}
 	a, err := auth.New(ctx, auth.Config{
 		Mode:            mode,
@@ -198,6 +220,7 @@ func run(o options, log *slog.Logger) error {
 		Scopes:          splitList(o.scopes),
 		HTTPClient:      idpClient,
 		TokenAuthMethod: o.oidcTokenAuth,
+		Accounts:        localAccounts(accounts),
 		Mapping: auth.Mapping{
 			UsernameClaim:        o.usernameClaim,
 			UsernamePrefix:       o.usernamePrefix,
@@ -216,6 +239,11 @@ func run(o options, log *slog.Logger) error {
 	}, log)
 	if err != nil {
 		return fmt.Errorf("authentication setup: %w", err)
+	}
+	if accounts != nil {
+		go accounts.Watch(ctx.Done(), 10*time.Second, a.AccountsChanged, func(err error) {
+			log.Error("local account file rejected; previous accounts stay in force", "error", err)
+		})
 	}
 	if mode == auth.ModeDev {
 		log.Warn("DEV AUTH MODE: every login is the fixed development identity; never use this outside local development", "user", o.devUser)
@@ -321,4 +349,12 @@ func idpRedirectPolicy(req *http.Request, via []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
 	return nil
+}
+
+// localAccounts avoids a typed-nil interface when no store is configured.
+func localAccounts(s *localaccounts.Store) auth.LocalAccounts {
+	if s == nil {
+		return nil
+	}
+	return s
 }

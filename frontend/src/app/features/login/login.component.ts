@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
@@ -7,8 +7,10 @@ import { SessionService } from '../../core/session.service';
 import { ThemeService } from '../../core/theme.service';
 
 /**
- * Sign-in landing page. Authentication happens at the gateway (OIDC with
- * PKCE); this page only starts the redirect and explains failures.
+ * Sign-in page. With OIDC, authentication happens at the identity provider
+ * and this page only starts the redirect. With local accounts (ADR-0011) it
+ * posts the username and password to the gateway once; the password is not
+ * kept after the attempt.
  */
 @Component({
   selector: 'app-login',
@@ -46,8 +48,37 @@ export class LoginComponent {
     }
   }
 
+  protected readonly submitting = signal(false);
+  protected readonly localError = signal<string | null>(null);
+
   protected signIn(): void {
     this.session.login(this.target());
+  }
+
+  protected async signInLocal(event: Event): Promise<void> {
+    event.preventDefault();
+    const form = event.target as HTMLFormElement;
+    const username = (form.elements.namedItem('username') as HTMLInputElement).value.trim();
+    const passwordField = form.elements.namedItem('password') as HTMLInputElement;
+    const password = passwordField.value;
+    if (!username || !password || this.submitting()) {
+      return;
+    }
+    this.submitting.set(true);
+    this.localError.set(null);
+    const result = await this.session.loginLocal(username, password);
+    passwordField.value = '';
+    this.submitting.set(false);
+    if (result === 'ok') {
+      await this.router.navigateByUrl(this.target());
+      return;
+    }
+    this.localError.set(
+      result === 'refused'
+        ? 'Sign-in failed. Check your username and password. After repeated failures, sign-in is paused for a while.'
+        : 'Forge cannot reach its gateway. Try again.',
+    );
+    passwordField.focus();
   }
 
   protected async retry(): Promise<void> {
