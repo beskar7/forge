@@ -1,0 +1,111 @@
+# Beskar7 Forge
+
+SHELL := /bin/bash
+BIN := $(CURDIR)/bin
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
+GOLANGCI_LINT_VERSION := v2.14.0
+GOVULNCHECK_VERSION := v1.11.0
+LDFLAGS := -s -w -X github.com/beskar7/forge/gateway/internal/version.Version=$(VERSION) -X github.com/beskar7/forge/gateway/internal/version.Commit=$(COMMIT)
+
+.PHONY: help
+help: ## Show targets
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "%-22s %s\n", $$1, $$2}'
+
+## Tools
+
+$(BIN)/buf: tools/go.mod
+	cd tools && go build -o $(BIN)/buf github.com/bufbuild/buf/cmd/buf
+
+$(BIN)/protoc-gen-go: gateway/go.mod
+	cd gateway && go build -o $(BIN)/protoc-gen-go google.golang.org/protobuf/cmd/protoc-gen-go
+
+$(BIN)/protoc-gen-connect-go: gateway/go.mod
+	cd gateway && go build -o $(BIN)/protoc-gen-connect-go connectrpc.com/connect/cmd/protoc-gen-connect-go
+
+$(BIN)/golangci-lint:
+	GOTOOLCHAIN=go1.27.5 GOBIN=$(BIN) go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+
+frontend/node_modules: frontend/package-lock.json
+	cd frontend && npm ci
+	@touch $@
+
+## Contract
+
+.PHONY: proto-lint
+proto-lint: $(BIN)/buf ## Lint protobuf
+	$(BIN)/buf lint
+
+.PHONY: proto-breaking
+proto-breaking: $(BIN)/buf ## Check protobuf compatibility against origin/main
+	$(BIN)/buf breaking --against '.git#branch=origin/main'
+
+.PHONY: generate
+generate: $(BIN)/buf $(BIN)/protoc-gen-go $(BIN)/protoc-gen-connect-go frontend/node_modules ## Regenerate code from proto
+	$(BIN)/buf generate
+
+.PHONY: verify-generated
+verify-generated: generate ## Fail if generated code is stale
+	@git diff --exit-code -- gateway/gen frontend/src/app/gen || (echo "generated code is stale: run make generate"; exit 1)
+	@test -z "$$(git status --porcelain -- gateway/gen frontend/src/app/gen)" || (echo "untracked generated files"; exit 1)
+
+## Gateway
+
+.PHONY: gateway-build
+gateway-build: ## Build the gateway binary
+	cd gateway && CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN)/forge-gateway ./cmd/forge-gateway
+
+.PHONY: gateway-test
+gateway-test: ## Run gateway tests with the race detector
+	cd gateway && go test -race -coverprofile=cover.out ./...
+
+.PHONY: gateway-lint
+gateway-lint: $(BIN)/golangci-lint ## Lint the gateway
+	@test -z "$$(gofmt -l gateway)" || (gofmt -l gateway; exit 1)
+	cd gateway && go vet ./... && $(BIN)/golangci-lint run --timeout=5m
+
+.PHONY: gateway-vuln
+gateway-vuln: ## Scan gateway dependencies for known vulnerabilities
+	cd gateway && go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
+
+## Frontend
+
+.PHONY: frontend-build
+frontend-build: frontend/node_modules ## Production build of the frontend
+	cd frontend && npx ng build --configuration production
+	./scripts/check-csp-index.sh frontend/dist/frontend/browser/index.html
+
+.PHONY: frontend-test
+frontend-test: frontend/node_modules ## Frontend unit tests
+	cd frontend && npx ng test --watch=false
+
+.PHONY: frontend-lint
+frontend-lint: frontend/node_modules ## Frontend formatting and lint
+	cd frontend && npx prettier --check "src/**/*.{ts,html,scss}" && npx ng lint
+
+## Aggregate
+
+.PHONY: test
+test: gateway-test frontend-test ## All unit tests
+
+.PHONY: lint
+lint: proto-lint gateway-lint frontend-lint ## All linters
+
+.PHONY: verify
+verify: lint verify-generated test ## Everything CI checks locally
+
+## Development
+
+FORGE_DEV_USER ?= developer@example.com
+FORGE_DEV_GROUPS ?= forge-dev
+FORGE_KUBE_CONTEXT ?=
+
+.PHONY: dev-gateway
+dev-gateway: ## Gateway in dev auth mode on 127.0.0.1:8081 (loopback only)
+	cd gateway && go run ./cmd/forge-gateway --listen=127.0.0.1:8081 --auth-mode=dev \
+		--dev-user=$(FORGE_DEV_USER) --dev-groups=$(FORGE_DEV_GROUPS) \
+		--dev-insecure-cookies --allowed-origins=http://localhost:4200 --kube-context=$(FORGE_KUBE_CONTEXT)
+
+.PHONY: dev-frontend
+dev-frontend: frontend/node_modules ## Angular dev server proxying to the dev gateway
+	cd frontend && npx ng serve --proxy-config proxy.conf.json

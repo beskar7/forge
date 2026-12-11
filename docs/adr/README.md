@@ -1,0 +1,16 @@
+# Architecture Decision Records
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](0001-repository-layout.md) | Monorepo layout and component boundaries | Accepted |
+| [0002](0002-frontend-stack.md) | Frontend stack: Angular 20 LTS, Node 24, Vitest | Accepted |
+| [0003](0003-api-contract.md) | Connect RPC contract and generic allowlisted resource service | Accepted |
+| [0004](0004-kubernetes-authorization.md) | Kubernetes authorization through constrained impersonation | Accepted |
+| [0005](0005-sessions.md) | Backend-for-frontend OIDC sessions held in gateway memory | Accepted |
+| [0006](0006-mutation-semantics.md) | Mutations: diff-based JSON Patch with resourceVersion test | Accepted |
+| [0007](0007-design-system.md) | Vendoring the Beskar7 design system at a pinned commit | Accepted |
+| [0008](0008-console.md) | No interactive console until Beskar7 provides a backend | Accepted |
+| [0009](0009-no-database.md) | No database, broker or shared privileged cache | Accepted |
+| [0010](0010-license.md) | Proposed license: Apache-2.0 | Proposed |
+
+New ADRs use the next number and the template in [template.md](template.md).

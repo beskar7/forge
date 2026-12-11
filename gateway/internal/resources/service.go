@@ -1,0 +1,695 @@
+// Copyright 2026 The Beskar7 Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+package resources
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"sync"
+	"time"
+
+	"connectrpc.com/connect"
+	authorizationv1 "k8s.io/api/authorization/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/fields"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/watch"
+	"k8s.io/client-go/dynamic"
+
+	forgev1 "github.com/beskar7/forge/gateway/gen/forge/v1alpha1"
+	"github.com/beskar7/forge/gateway/gen/forge/v1alpha1/forgev1alpha1connect"
+	"github.com/beskar7/forge/gateway/internal/audit"
+	"github.com/beskar7/forge/gateway/internal/auth"
+	"github.com/beskar7/forge/gateway/internal/kube"
+)
+
+const (
+	maxPageSize       = 500
+	defaultPageSize   = 100
+	maxAccessChecks   = 100
+	maxObjectBytes    = 1 << 20 // 1 MiB, below the 1.5 MiB etcd object limit
+	requestTimeout    = 30 * time.Second
+	fieldManager      = "beskar7-forge"
+	watchMinTimeout   = 5 * time.Minute
+	watchTimeoutRange = 5 * time.Minute
+)
+
+// Clusters resolves a ClusterRef to a management cluster.
+type Clusters interface {
+	Resolve(ref *forgev1.ClusterRef) (*kube.Cluster, error)
+}
+
+// Service implements forgev1alpha1connect.ResourceServiceHandler.
+type Service struct {
+	clusters Clusters
+	policies map[schema.GroupKind]KindPolicy
+	order    []KindPolicy
+	audit    *audit.Logger
+
+	watchMu        sync.Mutex
+	watchesPerUser map[string]int
+	maxWatches     int
+}
+
+var _ forgev1alpha1connect.ResourceServiceHandler = (*Service)(nil)
+
+// NewService builds a Service over the given allowlist.
+func NewService(clusters Clusters, policies []KindPolicy, a *audit.Logger, maxWatchesPerUser int) *Service {
+	m := make(map[schema.GroupKind]KindPolicy, len(policies))
+	for _, p := range policies {
+		m[p.GroupKind] = p
+	}
+	if maxWatchesPerUser <= 0 {
+		maxWatchesPerUser = 32
+	}
+	return &Service{clusters: clusters, policies: m, order: policies, audit: a,
+		watchesPerUser: map[string]int{}, maxWatches: maxWatchesPerUser}
+}
+
+func invalid(format string, a ...any) error {
+	return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf(format, a...))
+}
+
+// resolved bundles the lookups every call needs.
+type resolved struct {
+	cluster *kube.Cluster
+	policy  KindPolicy
+	mapping *kube.Mapping
+}
+
+func (s *Service) resolve(ref *forgev1.ClusterRef, k *forgev1.KindRef, verb Verb) (*resolved, error) {
+	if k == nil || k.Kind == "" {
+		return nil, invalid("kind is required")
+	}
+	gk := schema.GroupKind{Group: k.Group, Kind: k.Kind}
+	p, ok := s.policies[gk]
+	if !ok {
+		return nil, invalid("kind %s is not available through Forge", gk.String())
+	}
+	if !p.Allows(verb) {
+		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("the gateway does not permit %s on %s", verb, gk.String()))
+	}
+	c, err := s.clusters.Resolve(ref)
+	if err != nil {
+		return nil, err
+	}
+	m, err := c.Mapping(gk, k.Version)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnimplemented, fmt.Errorf("the management cluster does not serve %s", gk.String()))
+	}
+	return &resolved{cluster: c, policy: p, mapping: m}, nil
+}
+
+func (r *resolved) client(ctx context.Context, namespace string) (dynamic.ResourceInterface, error) {
+	dc, err := r.cluster.Dynamic(ctx)
+	if err != nil {
+		return nil, err
+	}
+	nri := dc.Resource(r.mapping.GVR)
+	if r.mapping.Namespaced {
+		if namespace == "" {
+			return nri, nil // all namespaces, list/watch only
+		}
+		return nri.Namespace(namespace), nil
+	}
+	return nri, nil
+}
+
+func validateSelectors(label, field string) error {
+	if label != "" {
+		if _, err := labels.Parse(label); err != nil {
+			return invalid("invalid label selector: %v", err)
+		}
+	}
+	if field != "" {
+		if _, err := fields.ParseSelector(field); err != nil {
+			return invalid("invalid field selector: %v", err)
+		}
+	}
+	return nil
+}
+
+func encode(u *unstructured.Unstructured) (*forgev1.Object, error) {
+	Redact(u.Object)
+	b, err := json.Marshal(u.Object)
+	if err != nil {
+		return nil, err
+	}
+	return &forgev1.Object{Json: b}, nil
+}
+
+func decode(o *forgev1.Object) (*unstructured.Unstructured, error) {
+	if o == nil || len(o.Json) == 0 {
+		return nil, invalid("object is required")
+	}
+	if len(o.Json) > maxObjectBytes {
+		return nil, invalid("object exceeds %d bytes", maxObjectBytes)
+	}
+	m := map[string]any{}
+	if err := json.Unmarshal(o.Json, &m); err != nil {
+		return nil, invalid("object is not valid JSON: %v", err)
+	}
+	return &unstructured.Unstructured{Object: m}, nil
+}
+
+func (s *Service) kindFromObject(u *unstructured.Unstructured) *forgev1.KindRef {
+	gvk := u.GroupVersionKind()
+	return &forgev1.KindRef{Group: gvk.Group, Version: gvk.Version, Kind: gvk.Kind}
+}
+
+// ListKinds implements ResourceService.
+func (s *Service) ListKinds(ctx context.Context, req *connect.Request[forgev1.ListKindsRequest]) (*connect.Response[forgev1.ListKindsResponse], error) {
+	c, err := s.clusters.Resolve(req.Msg.Cluster)
+	if err != nil {
+		return nil, err
+	}
+	resp := &forgev1.ListKindsResponse{}
+	for _, p := range s.order {
+		m, err := c.Mapping(p.GroupKind, "")
+		if err != nil {
+			resp.Unavailable = append(resp.Unavailable, &forgev1.KindRef{Group: p.GroupKind.Group, Kind: p.GroupKind.Kind})
+			continue
+		}
+		verbs := make([]string, 0, len(p.Verbs))
+		for _, v := range p.Verbs {
+			verbs = append(verbs, string(v))
+		}
+		resp.Kinds = append(resp.Kinds, &forgev1.KindInfo{
+			Kind:           &forgev1.KindRef{Group: m.GVK.Group, Version: m.GVK.Version, Kind: m.GVK.Kind},
+			Resource:       m.GVR.Resource,
+			Namespaced:     m.Namespaced,
+			ServedVersions: []string{m.GVK.Version},
+			GatewayVerbs:   verbs,
+		})
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// GetSchema implements ResourceService.
+func (s *Service) GetSchema(ctx context.Context, req *connect.Request[forgev1.GetSchemaRequest]) (*connect.Response[forgev1.GetSchemaResponse], error) {
+	r, err := s.resolve(req.Msg.Cluster, req.Msg.Kind, VerbGet)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	doc, err := r.cluster.OpenAPIV3(ctx, r.mapping.GVK.GroupVersion())
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	schemaJSON, err := extractSchema(doc, r.mapping.GVK)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeNotFound, err)
+	}
+	return connect.NewResponse(&forgev1.GetSchemaResponse{
+		Kind:          &forgev1.KindRef{Group: r.mapping.GVK.Group, Version: r.mapping.GVK.Version, Kind: r.mapping.GVK.Kind},
+		OpenapiV3Json: schemaJSON,
+	}), nil
+}
+
+// List implements ResourceService.
+func (s *Service) List(ctx context.Context, req *connect.Request[forgev1.ListRequest]) (*connect.Response[forgev1.ListResponse], error) {
+	m := req.Msg
+	r, err := s.resolve(m.Cluster, m.Kind, VerbList)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateSelectors(m.LabelSelector, m.FieldSelector); err != nil {
+		return nil, err
+	}
+	limit := m.Limit
+	if limit <= 0 {
+		limit = defaultPageSize
+	}
+	if limit > maxPageSize {
+		limit = maxPageSize
+	}
+	ri, err := r.client(ctx, m.Namespace)
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	list, err := ri.List(ctx, metav1.ListOptions{
+		LabelSelector: m.LabelSelector,
+		FieldSelector: m.FieldSelector,
+		Limit:         limit,
+		Continue:      m.Continue,
+	})
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	resp := &forgev1.ListResponse{ResourceVersion: list.GetResourceVersion(), Continue: list.GetContinue()}
+	if rc := list.GetRemainingItemCount(); rc != nil {
+		v := *rc
+		resp.RemainingItemCount = &v
+	}
+	for i := range list.Items {
+		o, err := encode(&list.Items[i])
+		if err != nil {
+			return nil, ToConnect(err)
+		}
+		resp.Items = append(resp.Items, o)
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// Get implements ResourceService.
+func (s *Service) Get(ctx context.Context, req *connect.Request[forgev1.GetRequest]) (*connect.Response[forgev1.GetResponse], error) {
+	ref := req.Msg.Ref
+	if ref == nil || ref.Name == "" {
+		return nil, invalid("ref with name is required")
+	}
+	r, err := s.resolve(req.Msg.Cluster, ref.Kind, VerbGet)
+	if err != nil {
+		return nil, err
+	}
+	if r.mapping.Namespaced && ref.Namespace == "" {
+		return nil, invalid("namespace is required for %s", r.mapping.GVK.Kind)
+	}
+	ri, err := r.client(ctx, ref.Namespace)
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	u, err := ri.Get(ctx, ref.Name, metav1.GetOptions{})
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	if ref.Uid != "" && string(u.GetUID()) != ref.Uid {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the object was replaced (UID changed)"))
+	}
+	o, err := encode(u)
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	return connect.NewResponse(&forgev1.GetResponse{Object: o}), nil
+}
+
+func (s *Service) acquireWatch(user string) bool {
+	s.watchMu.Lock()
+	defer s.watchMu.Unlock()
+	if s.watchesPerUser[user] >= s.maxWatches {
+		return false
+	}
+	s.watchesPerUser[user]++
+	return true
+}
+
+func (s *Service) releaseWatch(user string) {
+	s.watchMu.Lock()
+	defer s.watchMu.Unlock()
+	s.watchesPerUser[user]--
+	if s.watchesPerUser[user] <= 0 {
+		delete(s.watchesPerUser, user)
+	}
+}
+
+// Watch implements ResourceService. Each stream is one impersonated watch on
+// the API server; there is no shared privileged cache.
+func (s *Service) Watch(ctx context.Context, req *connect.Request[forgev1.WatchRequest], stream *connect.ServerStream[forgev1.WatchResponse]) error {
+	m := req.Msg
+	r, err := s.resolve(m.Cluster, m.Kind, VerbWatch)
+	if err != nil {
+		return err
+	}
+	if err := validateSelectors(m.LabelSelector, m.FieldSelector); err != nil {
+		return err
+	}
+	id := auth.IdentityFrom(ctx)
+	if id == nil {
+		return ToConnect(kube.ErrNoIdentity)
+	}
+	if !s.acquireWatch(id.Username) {
+		return connect.NewError(connect.CodeResourceExhausted, errors.New("too many concurrent watches for this user"))
+	}
+	defer s.releaseWatch(id.Username)
+
+	ri, err := r.client(ctx, m.Namespace)
+	if err != nil {
+		return ToConnect(err)
+	}
+	timeout := int64((watchMinTimeout + time.Duration(rand.Int64N(int64(watchTimeoutRange)))).Seconds()) //nolint:gosec // jitter, not security relevant
+	w, err := ri.Watch(ctx, metav1.ListOptions{
+		LabelSelector:       m.LabelSelector,
+		FieldSelector:       m.FieldSelector,
+		ResourceVersion:     m.ResourceVersion,
+		AllowWatchBookmarks: true,
+		TimeoutSeconds:      &timeout,
+	})
+	if err != nil {
+		return ToConnect(err)
+	}
+	defer w.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case ev, ok := <-w.ResultChan():
+			if !ok {
+				return nil // server timeout; the client resumes from its last version
+			}
+			out, err := convertEvent(ev)
+			if err != nil {
+				return err
+			}
+			if out == nil {
+				continue
+			}
+			if err := stream.Send(out); err != nil {
+				return nil
+			}
+		}
+	}
+}
+
+func convertEvent(ev watch.Event) (*forgev1.WatchResponse, error) {
+	if ev.Type == watch.Error {
+		st, ok := ev.Object.(*metav1.Status)
+		if ok && (st.Code == 410 || st.Reason == metav1.StatusReasonExpired || st.Reason == metav1.StatusReasonGone) {
+			return nil, connect.NewError(connect.CodeOutOfRange, errors.New("resource version expired; relist"))
+		}
+		msg := "watch failed"
+		if ok {
+			msg = SanitizeText(st.Message)
+		}
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New(msg))
+	}
+	u, ok := ev.Object.(*unstructured.Unstructured)
+	if !ok {
+		return nil, nil
+	}
+	var t forgev1.WatchResponse_Type
+	switch ev.Type {
+	case watch.Added:
+		t = forgev1.WatchResponse_TYPE_ADDED
+	case watch.Modified:
+		t = forgev1.WatchResponse_TYPE_MODIFIED
+	case watch.Deleted:
+		t = forgev1.WatchResponse_TYPE_DELETED
+	case watch.Bookmark:
+		return &forgev1.WatchResponse{Type: forgev1.WatchResponse_TYPE_BOOKMARK, ResourceVersion: u.GetResourceVersion()}, nil
+	default:
+		return nil, nil
+	}
+	rv := u.GetResourceVersion()
+	o, err := encode(u)
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	return &forgev1.WatchResponse{Type: t, Object: o, ResourceVersion: rv}, nil
+}
+
+func dryRunOpt(dry bool) []string {
+	if dry {
+		return []string{metav1.DryRunAll}
+	}
+	return nil
+}
+
+func outcome(err error) string {
+	if err == nil {
+		return "success"
+	}
+	return connect.CodeOf(ToConnect(err)).String()
+}
+
+// Create implements ResourceService.
+func (s *Service) Create(ctx context.Context, req *connect.Request[forgev1.CreateRequest]) (*connect.Response[forgev1.CreateResponse], error) {
+	u, err := decode(req.Msg.Object)
+	if err != nil {
+		return nil, err
+	}
+	r, err := s.resolve(req.Msg.Cluster, s.kindFromObject(u), VerbCreate)
+	if err != nil {
+		return nil, err
+	}
+	if u.GetName() == "" && u.GetGenerateName() == "" {
+		return nil, invalid("metadata.name is required")
+	}
+	if r.mapping.Namespaced && u.GetNamespace() == "" {
+		return nil, invalid("metadata.namespace is required for %s", r.mapping.GVK.Kind)
+	}
+	if len(u.GetFinalizers()) > 0 || len(u.GetOwnerReferences()) > 0 {
+		return nil, invalid("finalizers and ownerReferences cannot be set through Forge")
+	}
+	for k := range u.GetAnnotations() {
+		if protectedAnnotation(k) {
+			return nil, invalid("annotation %q cannot be set through Forge", k)
+		}
+	}
+	for k := range u.GetLabels() {
+		if protectedLabel(k) {
+			return nil, invalid("label %q is managed by Cluster API", k)
+		}
+	}
+	delete(u.Object, "status")
+	if md, ok := u.Object["metadata"].(map[string]any); ok {
+		for _, k := range []string{"resourceVersion", "uid", "creationTimestamp", "managedFields", "generation", "selfLink", "deletionTimestamp"} {
+			delete(md, k)
+		}
+	}
+	ri, err := r.client(ctx, u.GetNamespace())
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	out, err := ri.Create(ctx, u, metav1.CreateOptions{DryRun: dryRunOpt(req.Msg.DryRun), FieldManager: fieldManager, FieldValidation: "Strict"})
+	s.audit.Write(ctx, audit.Record{Action: "create", Group: r.mapping.GVK.Group, Kind: r.mapping.GVK.Kind,
+		Namespace: u.GetNamespace(), Name: u.GetName(), DryRun: req.Msg.DryRun, Outcome: outcome(err)})
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	o, err := encode(out)
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	return connect.NewResponse(&forgev1.CreateResponse{Result: &forgev1.MutationResult{Object: o, DryRun: req.Msg.DryRun}}), nil
+}
+
+// Update implements ResourceService.
+func (s *Service) Update(ctx context.Context, req *connect.Request[forgev1.UpdateRequest]) (*connect.Response[forgev1.UpdateResponse], error) {
+	desired, err := decode(req.Msg.Object)
+	if err != nil {
+		return nil, err
+	}
+	r, err := s.resolve(req.Msg.Cluster, s.kindFromObject(desired), VerbUpdate)
+	if err != nil {
+		return nil, err
+	}
+	baseRV := desired.GetResourceVersion()
+	if baseRV == "" {
+		return nil, invalid("metadata.resourceVersion is required so that concurrent changes are detected")
+	}
+	if desired.GetName() == "" {
+		return nil, invalid("metadata.name is required")
+	}
+	ri, err := r.client(ctx, desired.GetNamespace())
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	live, err := ri.Get(ctx, desired.GetName(), metav1.GetOptions{})
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	if uid := desired.GetUID(); uid != "" && uid != live.GetUID() {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the object was deleted and recreated since it was loaded"))
+	}
+	if live.GetResourceVersion() != baseRV {
+		return nil, connect.NewError(connect.CodeAborted, errors.New("the object changed since it was loaded; reload it and reapply your edit"))
+	}
+	if live.GetDeletionTimestamp() != nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the object is being deleted"))
+	}
+
+	liveView := live.DeepCopy()
+	Redact(liveView.Object)
+	stripServerFields(liveView.Object)
+	want := desired.DeepCopy()
+	stripServerFields(want.Object)
+
+	ops := diff(liveView.Object, want.Object)
+	if err := checkOps(ops, liveView.Object, r.policy.ProtectedPaths); err != nil {
+		s.audit.Write(ctx, audit.Record{Action: "update", Group: r.mapping.GVK.Group, Kind: r.mapping.GVK.Kind,
+			Namespace: live.GetNamespace(), Name: live.GetName(), UID: string(live.GetUID()), DryRun: req.Msg.DryRun,
+			Outcome: "rejected", Detail: err.Error()})
+		return nil, ToConnect(err)
+	}
+	resp := &forgev1.UpdateResponse{Result: &forgev1.MutationResult{DryRun: req.Msg.DryRun}}
+	for _, op := range ops {
+		resp.Result.Operations = append(resp.Result.Operations, &forgev1.PatchOperation{Op: op.Op, Path: op.Path})
+	}
+	if len(ops) == 0 {
+		o, err := encode(live)
+		if err != nil {
+			return nil, ToConnect(err)
+		}
+		resp.Result.Object = o
+		return connect.NewResponse(resp), nil
+	}
+	patch := append([]Op{{Op: "test", Path: "/metadata/resourceVersion", Value: baseRV}}, ops...)
+	body, err := json.Marshal(patch)
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	out, err := ri.Patch(ctx, live.GetName(), types.JSONPatchType, body, metav1.PatchOptions{
+		DryRun: dryRunOpt(req.Msg.DryRun), FieldManager: fieldManager, FieldValidation: "Strict",
+	})
+	s.audit.Write(ctx, audit.Record{Action: "update", Group: r.mapping.GVK.Group, Kind: r.mapping.GVK.Kind,
+		Namespace: live.GetNamespace(), Name: live.GetName(), UID: string(live.GetUID()), DryRun: req.Msg.DryRun,
+		Outcome: outcome(err), Detail: fmt.Sprintf("%d operations", len(ops))})
+	if err != nil {
+		// A failed JSON Patch test means the object moved between our read and
+		// the patch.
+		if se := ToConnect(err); connect.CodeOf(se) == connect.CodeUnknown || connect.CodeOf(se) == connect.CodeInvalidArgument {
+			if live2, gerr := ri.Get(ctx, live.GetName(), metav1.GetOptions{}); gerr == nil && live2.GetResourceVersion() != baseRV {
+				return nil, connect.NewError(connect.CodeAborted, errors.New("the object changed since it was loaded; reload it and reapply your edit"))
+			}
+		}
+		return nil, ToConnect(err)
+	}
+	o, err := encode(out)
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	resp.Result.Object = o
+	return connect.NewResponse(resp), nil
+}
+
+// Delete implements ResourceService.
+func (s *Service) Delete(ctx context.Context, req *connect.Request[forgev1.DeleteRequest]) (*connect.Response[forgev1.DeleteResponse], error) {
+	ref := req.Msg.Ref
+	if ref == nil || ref.Name == "" || ref.Uid == "" {
+		return nil, invalid("delete requires name and uid")
+	}
+	r, err := s.resolve(req.Msg.Cluster, ref.Kind, VerbDelete)
+	if err != nil {
+		return nil, err
+	}
+	if r.mapping.Namespaced && ref.Namespace == "" {
+		return nil, invalid("namespace is required for %s", r.mapping.GVK.Kind)
+	}
+	ri, err := r.client(ctx, ref.Namespace)
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	uid := types.UID(ref.Uid)
+	pre := &metav1.Preconditions{UID: &uid}
+	if req.Msg.ResourceVersion != "" {
+		rv := req.Msg.ResourceVersion
+		pre.ResourceVersion = &rv
+	}
+	policy := metav1.DeletePropagationBackground
+	err = ri.Delete(ctx, ref.Name, metav1.DeleteOptions{Preconditions: pre, DryRun: dryRunOpt(req.Msg.DryRun), PropagationPolicy: &policy})
+	s.audit.Write(ctx, audit.Record{Action: "delete", Group: r.mapping.GVK.Group, Kind: r.mapping.GVK.Kind,
+		Namespace: ref.Namespace, Name: ref.Name, UID: ref.Uid, DryRun: req.Msg.DryRun, Outcome: outcome(err)})
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	return connect.NewResponse(&forgev1.DeleteResponse{Result: &forgev1.MutationResult{DryRun: req.Msg.DryRun}}), nil
+}
+
+// ListEvents implements ResourceService.
+func (s *Service) ListEvents(ctx context.Context, req *connect.Request[forgev1.ListEventsRequest]) (*connect.Response[forgev1.ListEventsResponse], error) {
+	m := req.Msg
+	r, err := s.resolve(m.Cluster, &forgev1.KindRef{Kind: "Event"}, VerbList)
+	if err != nil {
+		return nil, err
+	}
+	opts := metav1.ListOptions{Limit: maxPageSize, Continue: m.Continue}
+	if m.Limit > 0 && m.Limit < maxPageSize {
+		opts.Limit = m.Limit
+	}
+	ns := m.Namespace
+	if io := m.InvolvedObject; io != nil {
+		if io.Name == "" || io.Kind == nil {
+			return nil, invalid("involved object requires kind and name")
+		}
+		sel := fields.Set{"involvedObject.name": io.Name, "involvedObject.kind": io.Kind.Kind}
+		if io.Namespace != "" {
+			sel["involvedObject.namespace"] = io.Namespace
+			ns = io.Namespace
+		}
+		if io.Uid != "" {
+			sel["involvedObject.uid"] = io.Uid
+		}
+		opts.FieldSelector = fields.SelectorFromSet(sel).String()
+	}
+	ri, err := r.client(ctx, ns)
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	list, err := ri.List(ctx, opts)
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	resp := &forgev1.ListEventsResponse{Continue: list.GetContinue(), ResourceVersion: list.GetResourceVersion()}
+	for i := range list.Items {
+		o, err := encode(&list.Items[i])
+		if err != nil {
+			return nil, ToConnect(err)
+		}
+		resp.Items = append(resp.Items, o)
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// CheckAccess implements ResourceService.
+func (s *Service) CheckAccess(ctx context.Context, req *connect.Request[forgev1.CheckAccessRequest]) (*connect.Response[forgev1.CheckAccessResponse], error) {
+	if len(req.Msg.Checks) > maxAccessChecks {
+		return nil, invalid("at most %d checks per request", maxAccessChecks)
+	}
+	c, err := s.clusters.Resolve(req.Msg.Cluster)
+	if err != nil {
+		return nil, err
+	}
+	cs, err := c.Typed(ctx)
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	resp := &forgev1.CheckAccessResponse{}
+	for _, chk := range req.Msg.Checks {
+		res := &forgev1.AccessResult{Check: chk}
+		resp.Results = append(resp.Results, res)
+		if chk.Kind == nil {
+			continue
+		}
+		gk := schema.GroupKind{Group: chk.Kind.Group, Kind: chk.Kind.Kind}
+		if _, ok := s.policies[gk]; !ok {
+			continue
+		}
+		m, err := c.Mapping(gk, chk.Kind.Version)
+		if err != nil {
+			continue
+		}
+		ssar := &authorizationv1.SelfSubjectAccessReview{Spec: authorizationv1.SelfSubjectAccessReviewSpec{
+			ResourceAttributes: &authorizationv1.ResourceAttributes{
+				Namespace: chk.Namespace, Verb: chk.Verb, Group: m.GVR.Group, Version: m.GVR.Version,
+				Resource: m.GVR.Resource, Subresource: chk.Subresource, Name: chk.Name,
+			},
+		}}
+		out, err := cs.AuthorizationV1().SelfSubjectAccessReviews().Create(ctx, ssar, metav1.CreateOptions{})
+		if err != nil {
+			return nil, ToConnect(err)
+		}
+		res.Allowed = out.Status.Allowed
+	}
+	return connect.NewResponse(resp), nil
+}

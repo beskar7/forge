@@ -1,0 +1,538 @@
+// Copyright 2026 The Beskar7 Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+package auth
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+	"golang.org/x/oauth2"
+)
+
+const (
+	// CSRFHeader carries the session's CSRF token on every RPC.
+	CSRFHeader = "X-Forge-CSRF"
+
+	loginTTL       = 10 * time.Minute
+	maxPendingAuth = 10000
+)
+
+// Mode selects how users authenticate.
+type Mode string
+
+const (
+	ModeOIDC Mode = "oidc"
+	// ModeDev authenticates every login as a fixed identity. It exists for
+	// local development only and is refused unless the gateway listens on a
+	// loopback address.
+	ModeDev Mode = "dev"
+)
+
+// Config configures the Authenticator.
+type Config struct {
+	Mode Mode
+
+	IssuerURL    string
+	ClientID     string
+	ClientSecret string
+	// RedirectURL is the absolute callback URL registered with the IdP,
+	// for example https://forge.example.com/auth/callback.
+	RedirectURL string
+	Scopes      []string
+
+	Mapping Mapping
+
+	// DevIdentity is the raw identity used in dev mode, before mapping.
+	DevUsername string
+	DevGroups   []string
+
+	// AllowedOrigins lists origins (scheme://host[:port]) from which
+	// state-changing browser requests are accepted. Requests carrying an
+	// Origin header outside this list are refused.
+	AllowedOrigins []string
+
+	SessionMaxLifetime time.Duration
+	SessionIdleTimeout time.Duration
+	MaxSessions        int
+
+	// SecureCookies sets the Secure attribute and the __Host- prefix.
+	// Disabling it is permitted only in dev mode.
+	SecureCookies bool
+}
+
+type pendingLogin struct {
+	nonce    string
+	verifier string
+	redirect string
+	created  time.Time
+}
+
+// Authenticator owns sessions and the /auth/* endpoints.
+type Authenticator struct {
+	cfg      Config
+	store    *Store
+	log      *slog.Logger
+	provider *oidc.Provider
+	verifier *oidc.IDTokenVerifier
+	oauth    *oauth2.Config
+	endSess  string
+
+	mu      sync.Mutex
+	pending map[string]pendingLogin
+
+	refreshMu sync.Map // session id -> *sync.Mutex
+	now       func() time.Time
+}
+
+// New creates an Authenticator. In OIDC mode it performs provider discovery.
+func New(ctx context.Context, cfg Config, log *slog.Logger) (*Authenticator, error) {
+	if err := cfg.Mapping.Validate(); err != nil {
+		return nil, err
+	}
+	if cfg.MaxSessions <= 0 {
+		cfg.MaxSessions = 10000
+	}
+	if cfg.SessionMaxLifetime <= 0 {
+		cfg.SessionMaxLifetime = 12 * time.Hour
+	}
+	a := &Authenticator{
+		cfg:     cfg,
+		store:   NewStore(cfg.MaxSessions, cfg.SessionIdleTimeout),
+		log:     log,
+		pending: map[string]pendingLogin{},
+		now:     time.Now,
+	}
+	switch cfg.Mode {
+	case ModeOIDC:
+		if cfg.IssuerURL == "" || cfg.ClientID == "" || cfg.RedirectURL == "" {
+			return nil, errors.New("oidc mode requires issuer URL, client ID and redirect URL")
+		}
+		if !cfg.SecureCookies {
+			return nil, errors.New("oidc mode requires secure cookies")
+		}
+		p, err := oidc.NewProvider(ctx, cfg.IssuerURL)
+		if err != nil {
+			return nil, fmt.Errorf("oidc discovery: %w", err)
+		}
+		a.provider = p
+		a.verifier = p.Verifier(&oidc.Config{ClientID: cfg.ClientID})
+		scopes := cfg.Scopes
+		if len(scopes) == 0 {
+			scopes = []string{oidc.ScopeOpenID, "profile", "email", oidc.ScopeOfflineAccess}
+		}
+		a.oauth = &oauth2.Config{
+			ClientID:     cfg.ClientID,
+			ClientSecret: cfg.ClientSecret,
+			Endpoint:     p.Endpoint(),
+			RedirectURL:  cfg.RedirectURL,
+			Scopes:       scopes,
+		}
+		var meta struct {
+			EndSession string `json:"end_session_endpoint"`
+		}
+		if err := p.Claims(&meta); err == nil {
+			a.endSess = meta.EndSession
+		}
+	case ModeDev:
+		if cfg.DevUsername == "" {
+			return nil, errors.New("dev mode requires a dev username")
+		}
+		if _, err := cfg.Mapping.Map(a.devClaims()); err != nil {
+			return nil, err
+		}
+	default:
+		return nil, fmt.Errorf("unknown auth mode %q", cfg.Mode)
+	}
+	return a, nil
+}
+
+// Store exposes the session store for revocation tooling and tests.
+func (a *Authenticator) Store() *Store { return a.store }
+
+// Mode returns the configured auth mode.
+func (a *Authenticator) Mode() Mode { return a.cfg.Mode }
+
+func (a *Authenticator) devClaims() map[string]any {
+	groups := make([]any, 0, len(a.cfg.DevGroups))
+	for _, g := range a.cfg.DevGroups {
+		groups = append(groups, g)
+	}
+	return map[string]any{
+		a.cfg.Mapping.UsernameClaim: a.cfg.DevUsername,
+		a.cfg.Mapping.GroupsClaim:   groups,
+		"sub":                       "dev:" + a.cfg.DevUsername,
+		"name":                      a.cfg.DevUsername,
+		"email_verified":            true,
+	}
+}
+
+func (a *Authenticator) sessionCookieName() string {
+	if a.cfg.SecureCookies {
+		return "__Host-forge-session"
+	}
+	return "forge-session"
+}
+
+func (a *Authenticator) loginCookieName() string {
+	if a.cfg.SecureCookies {
+		return "__Host-forge-login"
+	}
+	return "forge-login"
+}
+
+func (a *Authenticator) setCookie(w http.ResponseWriter, name, value string, maxAge int) {
+	// Secure is false only in loopback dev mode (enforced in main and New).
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // see comment above
+		Name:     name,
+		Value:    value,
+		Path:     "/",
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   a.cfg.SecureCookies,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// Routes registers /auth/login, /auth/callback and /auth/logout.
+func (a *Authenticator) Routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /auth/login", a.handleLogin)
+	mux.HandleFunc("GET /auth/callback", a.handleCallback)
+	mux.HandleFunc("POST /auth/logout", a.handleLogout)
+}
+
+// SafeRedirect returns target if it is a same-origin relative path, else "/".
+func SafeRedirect(target string) string {
+	if target == "" || !strings.HasPrefix(target, "/") || strings.HasPrefix(target, "//") ||
+		strings.HasPrefix(target, "/\\") || strings.ContainsAny(target, "\r\n\t") {
+		return "/"
+	}
+	u, err := url.Parse(target)
+	if err != nil || u.IsAbs() || u.Host != "" {
+		return "/"
+	}
+	return target
+}
+
+func (a *Authenticator) handleLogin(w http.ResponseWriter, r *http.Request) {
+	redirect := SafeRedirect(r.URL.Query().Get("redirect"))
+	if a.cfg.Mode == ModeDev {
+		id, err := a.cfg.Mapping.Map(a.devClaims())
+		if err != nil {
+			http.Error(w, "dev identity rejected", http.StatusInternalServerError)
+			return
+		}
+		sess, err := a.store.Create(*id, nil, a.now().Add(a.cfg.SessionMaxLifetime))
+		if err != nil {
+			http.Error(w, "too many sessions", http.StatusServiceUnavailable)
+			return
+		}
+		a.log.Info("session created", "user", id.Username, "mode", "dev")
+		a.setCookie(w, a.sessionCookieName(), sess.ID, 0)
+		http.Redirect(w, r, redirect, http.StatusFound) //nolint:gosec // redirect passed SafeRedirect
+		return
+	}
+
+	state := randomToken(32)
+	p := pendingLogin{
+		nonce:    randomToken(32),
+		verifier: oauth2.GenerateVerifier(),
+		redirect: redirect,
+		created:  a.now(),
+	}
+	a.mu.Lock()
+	a.sweepPendingLocked()
+	if len(a.pending) >= maxPendingAuth {
+		a.mu.Unlock()
+		http.Error(w, "too many pending logins", http.StatusServiceUnavailable)
+		return
+	}
+	a.pending[state] = p
+	a.mu.Unlock()
+
+	a.setCookie(w, a.loginCookieName(), state, int(loginTTL.Seconds()))
+	u := a.oauth.AuthCodeURL(state, oidc.Nonce(p.nonce), oauth2.S256ChallengeOption(p.verifier))
+	http.Redirect(w, r, u, http.StatusFound)
+}
+
+func (a *Authenticator) sweepPendingLocked() {
+	now := a.now()
+	for k, v := range a.pending {
+		if now.Sub(v.created) > loginTTL {
+			delete(a.pending, k)
+		}
+	}
+}
+
+func (a *Authenticator) handleCallback(w http.ResponseWriter, r *http.Request) {
+	if a.cfg.Mode != ModeOIDC {
+		http.NotFound(w, r)
+		return
+	}
+	q := r.URL.Query()
+	state := q.Get("state")
+	c, err := r.Cookie(a.loginCookieName())
+	if state == "" || err != nil || subtle.ConstantTimeCompare([]byte(c.Value), []byte(state)) != 1 {
+		http.Error(w, "login state mismatch; start the login again", http.StatusBadRequest)
+		return
+	}
+	a.setCookie(w, a.loginCookieName(), "", -1)
+
+	a.mu.Lock()
+	p, ok := a.pending[state]
+	delete(a.pending, state)
+	a.mu.Unlock()
+	if !ok || a.now().Sub(p.created) > loginTTL {
+		http.Error(w, "login expired; start the login again", http.StatusBadRequest)
+		return
+	}
+	if e := q.Get("error"); e != "" {
+		a.log.Warn("identity provider returned an error", "error", e)
+		http.Error(w, "the identity provider refused the login", http.StatusUnauthorized)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	tok, err := a.oauth.Exchange(ctx, q.Get("code"), oauth2.VerifierOption(p.verifier))
+	if err != nil {
+		a.log.Warn("code exchange failed", "error", err)
+		http.Error(w, "login failed", http.StatusUnauthorized)
+		return
+	}
+	id, idTokExp, err := a.verify(ctx, tok, p.nonce)
+	if err != nil {
+		a.log.Warn("id token rejected", "error", err)
+		http.Error(w, "login failed", http.StatusUnauthorized)
+		return
+	}
+	expires := a.now().Add(a.cfg.SessionMaxLifetime)
+	if tok.RefreshToken == "" && idTokExp.Before(expires) {
+		expires = idTokExp
+	}
+	sess, err := a.store.Create(*id, tok, expires)
+	if err != nil {
+		http.Error(w, "too many sessions", http.StatusServiceUnavailable)
+		return
+	}
+	a.log.Info("session created", "user", id.Username, "subject", id.Subject, "mode", "oidc")
+	a.setCookie(w, a.sessionCookieName(), sess.ID, 0)
+	http.Redirect(w, r, p.redirect, http.StatusFound) //nolint:gosec // redirect passed SafeRedirect at login
+}
+
+// verify validates the ID token in tok. nonce is checked when non-empty
+// (refresh responses carry no nonce).
+func (a *Authenticator) verify(ctx context.Context, tok *oauth2.Token, nonce string) (*Identity, time.Time, error) {
+	raw, ok := tok.Extra("id_token").(string)
+	if !ok || raw == "" {
+		return nil, time.Time{}, errors.New("no id_token in token response")
+	}
+	idt, err := a.verifier.Verify(ctx, raw)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	if nonce != "" && subtle.ConstantTimeCompare([]byte(idt.Nonce), []byte(nonce)) != 1 {
+		return nil, time.Time{}, errors.New("nonce mismatch")
+	}
+	claims := map[string]any{}
+	if err := idt.Claims(&claims); err != nil {
+		return nil, time.Time{}, err
+	}
+	id, err := a.cfg.Mapping.Map(claims)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	return id, idt.Expiry, nil
+}
+
+func (a *Authenticator) handleLogout(w http.ResponseWriter, r *http.Request) {
+	sess, ok := a.sessionFrom(r)
+	if ok {
+		if err := a.checkRequest(r, sess); err != nil {
+			http.Error(w, err.Error(), http.StatusForbidden)
+			return
+		}
+		a.store.Delete(sess.ID)
+		a.log.Info("session ended", "user", sess.Identity.Username)
+	}
+	a.setCookie(w, a.sessionCookieName(), "", -1)
+	w.Header().Set("Content-Type", "application/json")
+	resp := map[string]string{}
+	if a.endSess != "" {
+		u, err := url.Parse(a.endSess)
+		if err == nil {
+			v := u.Query()
+			v.Set("client_id", a.cfg.ClientID)
+			u.RawQuery = v.Encode()
+			resp["endSessionUrl"] = u.String()
+		}
+	}
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
+func (a *Authenticator) sessionFrom(r *http.Request) (*Session, bool) {
+	c, err := r.Cookie(a.sessionCookieName())
+	if err != nil || c.Value == "" {
+		return nil, false
+	}
+	return a.store.Get(c.Value)
+}
+
+// checkRequest enforces origin and CSRF rules for state-changing requests.
+func (a *Authenticator) checkRequest(r *http.Request, sess *Session) error {
+	if o := r.Header.Get("Origin"); o != "" && !a.originAllowed(o, r) {
+		return errors.New("origin not allowed")
+	}
+	got := r.Header.Get(CSRFHeader)
+	if got == "" || subtle.ConstantTimeCompare([]byte(got), []byte(sess.CSRFToken)) != 1 {
+		return errors.New("missing or invalid CSRF token")
+	}
+	return nil
+}
+
+func (a *Authenticator) originAllowed(origin string, r *http.Request) bool {
+	for _, o := range a.cfg.AllowedOrigins {
+		if origin == o {
+			return true
+		}
+	}
+	return false
+}
+
+// refresh renews the session's tokens when the access token is close to
+// expiry. A failed refresh ends the session, so revoking the user at the IdP
+// revokes their Forge session.
+func (a *Authenticator) refresh(ctx context.Context, sess *Session) (*Session, error) {
+	tok := sess.Token()
+	if a.cfg.Mode != ModeOIDC || tok == nil || tok.RefreshToken == "" {
+		return sess, nil
+	}
+	if tok.Expiry.IsZero() || a.now().Add(30*time.Second).Before(tok.Expiry) {
+		return sess, nil
+	}
+	m, _ := a.refreshMu.LoadOrStore(sess.ID, &sync.Mutex{})
+	mu := m.(*sync.Mutex)
+	mu.Lock()
+	defer mu.Unlock()
+	// Another request may have refreshed while this one waited.
+	cur, ok := a.store.Get(sess.ID)
+	if !ok {
+		return nil, errors.New("session ended")
+	}
+	if ct := cur.Token(); ct != nil && a.now().Add(30*time.Second).Before(ct.Expiry) {
+		return cur, nil
+	}
+	rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	nt, err := a.oauth.TokenSource(rctx, &oauth2.Token{RefreshToken: tok.RefreshToken}).Token()
+	if err != nil {
+		a.store.Delete(sess.ID)
+		a.refreshMu.Delete(sess.ID)
+		a.log.Info("session ended: refresh failed", "user", sess.Identity.Username)
+		return nil, errors.New("session ended")
+	}
+	ident := cur.Identity
+	if _, ok := nt.Extra("id_token").(string); ok {
+		id, _, err := a.verify(rctx, nt, "")
+		if err != nil || id.Username != cur.Identity.Username {
+			a.store.Delete(sess.ID)
+			a.refreshMu.Delete(sess.ID)
+			return nil, errors.New("session ended")
+		}
+		ident = *id
+	}
+	if nt.RefreshToken == "" {
+		nt.RefreshToken = tok.RefreshToken
+	}
+	expires := cur.CreatedAt.Add(a.cfg.SessionMaxLifetime)
+	a.store.Update(sess.ID, ident, nt, expires)
+	out, ok := a.store.Get(sess.ID)
+	if !ok {
+		return nil, errors.New("session ended")
+	}
+	return out, nil
+}
+
+type sessionKey struct{}
+
+// SessionFrom returns the session attached by Middleware.
+func SessionFrom(ctx context.Context) *Session {
+	s, _ := ctx.Value(sessionKey{}).(*Session)
+	return s
+}
+
+// Middleware authenticates RPC requests. Requests without a valid session
+// receive 401; requests failing origin or CSRF checks receive 403. Identity
+// headers supplied by the client are never consulted.
+func (a *Authenticator) Middleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sess, ok := a.sessionFrom(r)
+		if !ok {
+			writeConnectError(w, http.StatusUnauthorized, "unauthenticated", "no valid session")
+			return
+		}
+		if err := a.checkRequest(r, sess); err != nil {
+			writeConnectError(w, http.StatusForbidden, "permission_denied", err.Error())
+			return
+		}
+		sess, err := a.refresh(r.Context(), sess)
+		if err != nil {
+			writeConnectError(w, http.StatusUnauthorized, "unauthenticated", "session ended")
+			return
+		}
+		ctx := WithIdentity(r.Context(), &sess.Identity)
+		ctx = context.WithValue(ctx, sessionKey{}, sess)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// SessionInfo returns a session's identity and CSRF token without requiring
+// the CSRF header, so a freshly loaded page can bootstrap. It still applies
+// the origin check.
+func (a *Authenticator) SessionInfoHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if o := r.Header.Get("Origin"); o != "" && !a.originAllowed(o, r) {
+			http.Error(w, "origin not allowed", http.StatusForbidden)
+			return
+		}
+		sess, ok := a.sessionFrom(r)
+		if ok {
+			var err error
+			sess, err = a.refresh(r.Context(), sess)
+			ok = err == nil
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if !ok {
+			w.WriteHeader(http.StatusUnauthorized)
+			_ = json.NewEncoder(w).Encode(map[string]any{"authenticated": false, "mode": a.cfg.Mode})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"authenticated": true,
+			"mode":          a.cfg.Mode,
+			"username":      sess.Identity.Username,
+			"groups":        sess.Identity.Groups,
+			"displayName":   sess.Identity.DisplayName,
+			"email":         sess.Identity.Email,
+			"expiresAt":     sess.ExpiresAt.Unix(),
+			"csrfToken":     sess.CSRFToken,
+		})
+	})
+}
+
+func writeConnectError(w http.ResponseWriter, status int, code, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"code": code, "message": msg})
+}

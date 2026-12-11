@@ -1,0 +1,49 @@
+// Copyright 2026 The Beskar7 Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package forge.v1alpha1;
+
+option go_package = "github.com/beskar7/forge/gateway/gen/forge/v1alpha1;forgev1alpha1";
+
+// ClusterRef identifies a management cluster known to the gateway. The
+// initial implementation serves exactly one management cluster whose name is
+// configured on the gateway; the field exists so that contracts and routes do
+// not need to change when more than one is supported.
+message ClusterRef {
+  // Management cluster name as configured on the gateway. Empty selects the
+  // gateway's default management cluster.
+  string name = 1;
+}
+
+// KindRef names a resource kind that the gateway allowlists. Kinds outside
+// the allowlist are rejected with InvalidArgument regardless of the caller's
+// Kubernetes permissions.
+message KindRef {
+  // API group, for example "infrastructure.cluster.x-k8s.io". Empty for the
+  // core group.
+  string group = 1;
+  // API version, for example "v1beta2". Empty selects the preferred served
+  // version discovered from the API server.
+  string version = 2;
+  // Kind, for example "PhysicalHost".
+  string kind = 3;
+}
+
+// ObjectRef identifies a single namespaced or cluster-scoped object.
+message ObjectRef {
+  KindRef kind = 1;
+  string namespace = 2;
+  string name = 3;
+  // Optional UID precondition. When set, the gateway rejects the request
+  // with FailedPrecondition if the live object's UID differs.
+  string uid = 4;
+}
+
+// Object carries a Kubernetes object encoded as JSON exactly as returned by
+// the API server, after gateway redaction. JSON is used instead of a
+// protobuf mapping so that unknown and future fields round-trip without loss.
+message Object {
+  bytes json = 1;
+}

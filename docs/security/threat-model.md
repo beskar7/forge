@@ -1,0 +1,76 @@
+# Forge threat model
+
+Status: initial (M0), revised at each milestone. Mitigation status is tracked in [risk-register.md](risk-register.md).
+
+## System boundaries and data flows
+
+```mermaid
+flowchart LR
+  B[Operator browser] -- HTTPS same origin --> N[nginx: static assets + proxy]
+  N -- /forge.v1alpha1.* /auth/* --> G[Forge gateway]
+  B -. redirect .-> I[OIDC provider]
+  G -- code exchange, refresh, JWKS --> I
+  G -- impersonated requests --> K[Kubernetes API server]
+  K --> C[Beskar7 controllers]
+  C -- Redfish --> M[BMCs]
+  C -- iPXE / callbacks --> H[Bare-metal hosts]
+```
+
+Trust boundaries: browser to nginx (internet or corporate network), nginx to gateway (pod network), gateway to IdP, gateway to API server. The browser never talks to the API server, BMCs or hosts. Forge never talks to BMCs or hosts.
+
+## Assets
+
+| Asset | Where | Sensitivity |
+|---|---|---|
+| OIDC access, refresh and ID tokens | Gateway memory only | High |
+| Session ID and CSRF token | Cookie (HttpOnly) and gateway memory; CSRF token in page memory | High |
+| Gateway service account token (can impersonate users) | Gateway pod | Critical |
+| BMC credentials (`username`, `password` Secrets) | Kubernetes Secrets; never read by Forge | Critical |
+| Per-host bootstrap tokens and boot nonces (`<host>-bootstrap-token` Secrets) | Kubernetes Secrets; never read by Forge | Critical |
+| Bootstrap data Secrets (cluster join material) | Kubernetes Secrets; never read by Forge | Critical |
+| Inventory and topology (BMC addresses, MACs, serials) | Beskar7 resources | Medium (tenant metadata) |
+| Audit records | Gateway logs | Integrity-sensitive |
+
+## Threat actors
+
+1. Unauthenticated network attacker reaching the Forge URL.
+2. Authenticated user of one tenant namespace trying to read or change another tenant's resources.
+3. Authenticated user trying to escalate to cluster-wide or controller privileges.
+4. Malicious website visited by an authenticated operator (CSRF, clickjacking).
+5. Script injection through data rendered in the UI (labels, annotations, event messages, condition messages from controllers or BMCs).
+6. Compromised dependency or build pipeline.
+7. Insider with access to gateway logs or the gateway pod.
+
+## Threats and mitigations
+
+| ID | Threat | Mitigation |
+|---|---|---|
+| T-01 | Session theft through XSS | Tokens never reach the browser. Session cookie HttpOnly. CSP `script-src 'self'` without `unsafe-inline`/`unsafe-eval`; Angular template sanitization; no `innerHTML` bindings of resource data; YAML shown as text. |
+| T-02 | CSRF | Per-session CSRF token header required on every RPC and on logout; `SameSite=Lax`; requests with a foreign `Origin` rejected. |
+| T-03 | Login CSRF and code injection | PKCE S256, state bound to a `__Host-` login cookie compared in constant time, nonce verified, pending logins expire after 10 minutes, open redirects prevented (`SafeRedirect`). |
+| T-04 | Identity forgery or privilege escalation through impersonation | Identity only from verified ID tokens; `system:` names rejected; prefixes enforced; inbound identity headers stripped; impersonation headers set only by the gateway; gateway service account holds `impersonate` and minimal read rights, not cluster-admin. Residual risk: the service account token can impersonate any non-system user (R-01). |
+| T-05 | Cross-namespace access | All reads and writes run as the user; no shared privileged cache; namespace selector is navigation only. |
+| T-06 | Shared-pool metadata disclosure | Pools are cluster-scoped; their status holds only counters. Forge computes pool membership views from hosts the user can list; it never aggregates hosts the user cannot read. Pool capacity shown to a tenant is limited to the pool's own status counters. |
+| T-07 | Secret disclosure | Secrets are not allowlisted for read. `Redact` removes Secret data defensively, replaces HMAC binding and retired secret-bearing annotations, strips `managedFields` and `last-applied-configuration`, and removes URL userinfo and bearer tokens from event, condition and error text. Logs never include objects or tokens. |
+| T-08 | Bypassing Beskar7 lifecycle safeguards | Signed annotations, controller-owned spec fields, finalizers and owner references are protected in the gateway. Forge issues no Redfish commands. High-impact actions use dedicated confirmed workflows (M7). |
+| T-09 | Stale or duplicate destructive operations | Update requires the base resourceVersion and patches with a `test` operation; delete requires a UID precondition; UI disables resubmission while a request is in flight. |
+| T-10 | Resource exhaustion | Request bodies capped at 4 MiB before decompression; objects capped at 1 MiB; list page size capped at 500; per-user watch cap; session and pending-login stores bounded; server header and read timeouts; API client QPS limits. |
+| T-11 | SSRF | The gateway contacts only the configured API server and IdP issuer. No user-supplied URLs are fetched (image digests are validated for format only). |
+| T-12 | Malicious YAML | YAML is parsed in the browser with a maintained parser with alias expansion limits; the gateway accepts JSON only and size-limits it; `fieldValidation=Strict`. |
+| T-13 | Clickjacking | `frame-ancestors 'none'` and `X-Frame-Options: DENY`. |
+| T-14 | Supply chain | Lockfiles, `npm ci`, npm install scripts not executed by default, Go module checksums, actions pinned to SHAs, dependency and image scanning, SBOMs. |
+| T-15 | Audit tampering or gaps | Every mutation (including dry runs and rejections) and every session start and end is logged with user, action, target and outcome on the gateway log stream; integrity depends on the cluster log pipeline (R-04). |
+| T-16 | Dev mode reaching production | Dev mode refused unless listening on loopback; insecure cookies refused outside dev mode; OIDC mode refuses non-secure cookies. |
+| T-17 | Lab data leaking into the repository | Lab addresses, credentials and evidence stay outside Git; CI secret scanning. |
+| T-18 | Terminal escape injection | Not applicable until a console exists (ADR-0008). |
+
+## Trust assumptions
+
+- The API server enforces RBAC and admission correctly; Beskar7 webhooks and CEL rules are authoritative.
+- The IdP is trusted to authenticate users and to assert group membership correctly.
+- TLS is terminated by the ingress or by nginx with a trusted certificate.
+- The cluster operator restricts who can read the gateway's service account token and the OIDC client secret.
+
+## Lab and production separation
+
+Validation uses dedicated namespaces and `forge-` prefixes on the lab management cluster, disposable VM hosts behind Redfish emulators, and a dedicated OIDC realm. Production contexts are never used.

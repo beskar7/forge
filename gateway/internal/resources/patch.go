@@ -1,0 +1,203 @@
+// Copyright 2026 The Beskar7 Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+package resources
+
+import (
+	"fmt"
+	"reflect"
+	"sort"
+	"strconv"
+)
+
+// Op is one RFC 6902 JSON Patch operation.
+type Op struct {
+	Op    string `json:"op"`
+	Path  string `json:"path"`
+	Value any    `json:"value,omitempty"`
+}
+
+// diff computes the JSON Patch that turns from into to. Maps are diffed by
+// key; lists and scalars are replaced whole when they differ, which keeps the
+// patch unambiguous against concurrent list changes (the resourceVersion test
+// guards the base anyway).
+func diff(from, to map[string]any) []Op {
+	var ops []Op
+	diffMap("", from, to, &ops)
+	return ops
+}
+
+func diffMap(prefix string, from, to map[string]any, ops *[]Op) {
+	keys := make([]string, 0, len(from)+len(to))
+	seen := map[string]bool{}
+	for k := range from {
+		keys = append(keys, k)
+		seen[k] = true
+	}
+	for k := range to {
+		if !seen[k] {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		p := prefix + "/" + escapePointer(k)
+		fv, fok := from[k]
+		tv, tok := to[k]
+		switch {
+		case fok && !tok:
+			*ops = append(*ops, Op{Op: "remove", Path: p})
+		case !fok && tok:
+			*ops = append(*ops, Op{Op: "add", Path: p, Value: tv})
+		default:
+			fm, fIsMap := fv.(map[string]any)
+			tm, tIsMap := tv.(map[string]any)
+			if fIsMap && tIsMap {
+				diffMap(p, fm, tm, ops)
+			} else if !jsonEqual(fv, tv) {
+				*ops = append(*ops, Op{Op: "replace", Path: p, Value: tv})
+			}
+		}
+	}
+}
+
+// jsonEqual compares decoded JSON values, treating numeric types by value.
+func jsonEqual(a, b any) bool {
+	return reflect.DeepEqual(normalizeNumbers(a), normalizeNumbers(b))
+}
+
+func normalizeNumbers(v any) any {
+	switch t := v.(type) {
+	case int64:
+		return float64(t)
+	case int:
+		return float64(t)
+	case int32:
+		return float64(t)
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, e := range t {
+			out[k] = normalizeNumbers(e)
+		}
+		return out
+	case []any:
+		out := make([]any, len(t))
+		for i, e := range t {
+			out[i] = normalizeNumbers(e)
+		}
+		return out
+	}
+	return v
+}
+
+// leafPaths expands an operation into every leaf path it touches, so that a
+// single "add /metadata/annotations {...}" is checked key by key.
+func leafPaths(op Op, before any) []string {
+	paths := []string{op.Path}
+	collect(op.Path, op.Value, &paths)
+	if op.Op != "add" {
+		// remove/replace also touch whatever was there before.
+		collect(op.Path, before, &paths)
+	}
+	return paths
+}
+
+func collect(prefix string, v any, out *[]string) {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, e := range t {
+			p := prefix + "/" + escapePointer(k)
+			*out = append(*out, p)
+			collect(p, e, out)
+		}
+	case []any:
+		for i, e := range t {
+			p := prefix + "/" + strconv.Itoa(i)
+			*out = append(*out, p)
+			collect(p, e, out)
+		}
+	}
+}
+
+// lookup returns the value at a JSON pointer within obj.
+func lookup(obj map[string]any, pointer string) any {
+	if pointer == "" {
+		return obj
+	}
+	var cur any = obj
+	for _, seg := range splitPointer(pointer) {
+		switch t := cur.(type) {
+		case map[string]any:
+			cur = t[seg]
+		case []any:
+			i, err := strconv.Atoi(seg)
+			if err != nil || i < 0 || i >= len(t) {
+				return nil
+			}
+			cur = t[i]
+		default:
+			return nil
+		}
+	}
+	return cur
+}
+
+func splitPointer(p string) []string {
+	if p == "" {
+		return nil
+	}
+	var out []string
+	start := 1
+	for i := 1; i <= len(p); i++ {
+		if i == len(p) || p[i] == '/' {
+			out = append(out, unescapePointer(p[start:i]))
+			start = i + 1
+		}
+	}
+	return out
+}
+
+// ProtectedChangeError lists the protected paths an edit tried to change.
+type ProtectedChangeError struct {
+	Paths []string
+}
+
+func (e *ProtectedChangeError) Error() string {
+	return fmt.Sprintf("the edit changes protected fields: %v", e.Paths)
+}
+
+// checkOps rejects operations touching protected paths.
+func checkOps(ops []Op, live map[string]any, extra []string) error {
+	var bad []string
+	seen := map[string]bool{}
+	for _, op := range ops {
+		for _, p := range leafPaths(op, lookup(live, op.Path)) {
+			if pathProtected(p, extra) && !seen[op.Path] {
+				seen[op.Path] = true
+				bad = append(bad, op.Path)
+			}
+		}
+	}
+	if len(bad) > 0 {
+		sort.Strings(bad)
+		return &ProtectedChangeError{Paths: bad}
+	}
+	return nil
+}
+
+// stripServerFields removes fields that never participate in an edit diff.
+// status is removed because the main resource endpoint ignores it; protected
+// metadata is kept so that changes to it are detected and rejected.
+func stripServerFields(obj map[string]any) {
+	delete(obj, "status")
+	if md, ok := obj["metadata"].(map[string]any); ok {
+		delete(md, "managedFields")
+		delete(md, "resourceVersion")
+		delete(md, "generation")
+		delete(md, "creationTimestamp")
+		delete(md, "selfLink")
+		delete(md, "deletionTimestamp")
+		delete(md, "deletionGracePeriodSeconds")
+		delete(md, "uid")
+	}
+}
