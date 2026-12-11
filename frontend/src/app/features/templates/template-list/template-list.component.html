@@ -1,0 +1,115 @@
+<section class="page">
+  <header class="page-head">
+    <div>
+      <h1>Beskar7 machine templates</h1>
+      <p>
+        What each Beskar7Machine is built from: image, host placement and hardware minimums. Cluster
+        API clones a template for every machine it creates.
+      </p>
+    </div>
+    <div class="head-actions">
+      <app-live-indicator [status]="templates.status()" [error]="templates.error()" />
+      @if (canCreate() !== false) {
+        <a class="b7-btn b7-btn--primary b7-btn--sm" routerLink="/templates/new">Create template</a>
+      }
+    </div>
+  </header>
+
+  <div class="toolbar" role="search">
+    <label class="b7-field">
+      <span class="b7-label">Search</span>
+      <input
+        class="b7-input"
+        type="search"
+        placeholder="Name, image, pool, selector"
+        [value]="text()"
+        (input)="onText($event)"
+      />
+    </label>
+    <span class="dim count" aria-live="polite">{{ visible().length }} of {{ rows().length }}</span>
+  </div>
+
+  @if (templates.truncated()) {
+    <div class="b7-alert b7-tone-warning" role="status">
+      <div class="b7-alert__body">
+        Showing the first {{ rows().length }} templates. Narrow the namespace to see the rest.
+      </div>
+    </div>
+  }
+
+  @if (templates.status() === 'loading' && rows().length === 0) {
+    <p class="dim">Loading templates…</p>
+  } @else if (templates.status() === 'error' && rows().length === 0) {
+    <div class="b7-alert b7-tone-error" role="alert">
+      <div class="b7-alert__title">Templates could not be loaded</div>
+      <div class="b7-alert__body">{{ templates.error() }}</div>
+    </div>
+  } @else if (rows().length === 0) {
+    <div class="b7-card empty">
+      <h2 class="b7-h3">No Beskar7 machine templates</h2>
+      <p class="sub">
+        @if (allNamespaces()) {
+          No Beskar7MachineTemplate objects are visible.
+        } @else {
+          No Beskar7MachineTemplate objects are visible in namespace
+          <span class="mono">{{ ns.selected() }}</span>.
+        }
+        A machine deployment or control plane names one in its infrastructure reference.
+      </p>
+    </div>
+  } @else if (visible().length === 0) {
+    <p class="dim">
+      No templates match the search.
+      <button type="button" class="b7-btn b7-btn--ghost b7-btn--sm" (click)="text.set('')">
+        Clear search
+      </button>
+    </p>
+  } @else {
+    <div class="b7-table-wrap">
+      <table class="b7-table">
+        <caption class="visually-hidden">
+          Beskar7 machine templates
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            @if (allNamespaces()) {
+              <th scope="col">Namespace</th>
+            }
+            <th scope="col">Image</th>
+            <th scope="col">Verified by</th>
+            <th scope="col">Pool</th>
+            <th scope="col">Host selector</th>
+            <th scope="col">Machines</th>
+            <th scope="col">Age</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of visible(); track r.key) {
+            <tr>
+              <td class="b7-mono">
+                <a [routerLink]="[r.namespace, r.name]">{{ r.name }}</a>
+              </td>
+              @if (allNamespaces()) {
+                <td class="b7-mono">{{ r.namespace }}</td>
+              }
+              <td
+                class="b7-mono image"
+                [title]="r.template.spec?.template?.spec?.targetImageURL ?? ''"
+              >
+                {{ r.image || '-' }}
+              </td>
+              <td>
+                {{ r.digest === 'digest' ? 'Digest' : r.digest === 'url' ? 'Digest URL' : '-' }}
+              </td>
+              <td class="b7-mono">{{ r.pool || '-' }}</td>
+              <td class="b7-mono">{{ r.selector || 'Any host' }}</td>
+              <td>{{ r.machines }}</td>
+              <td [title]="r.created | date: 'medium'">{{ r.created | age }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

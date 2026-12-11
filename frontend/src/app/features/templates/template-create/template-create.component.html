@@ -1,0 +1,388 @@
+<section class="page">
+  <header class="page-head">
+    <div>
+      <h1>{{ source() ? 'Clone a machine template' : 'Create a machine template' }}</h1>
+      <p>
+        Cluster API clones the template for every machine a machine deployment or control plane
+        creates from it. Templates are not changed in place: to change one, clone it.
+      </p>
+    </div>
+  </header>
+
+  @if (loading()) {
+    <p class="dim">Loading the template to clone…</p>
+  }
+  @if (loadError(); as err) {
+    <div class="b7-alert b7-tone-error" role="alert">
+      <div class="b7-alert__title">The template to clone could not be loaded</div>
+      <div class="b7-alert__body">{{ err }}</div>
+    </div>
+  }
+  @if (source(); as src) {
+    <div class="b7-alert b7-tone-idle" role="status">
+      <div class="b7-alert__body">
+        A copy of <span class="mono">{{ src }}</span>. Edit it and create it under a new name; the
+        original is not changed.
+        @if (carriedNote().length) {
+          Not editable here and copied unchanged: {{ carriedNote().join(' and ') }}.
+        }
+      </div>
+    </div>
+  }
+
+  @if (canCreate() === false) {
+    <div class="b7-alert b7-tone-warning" role="status">
+      <div class="b7-alert__body">
+        You are not permitted to create Beskar7MachineTemplates in namespace
+        <span class="mono">{{ form().namespace }}</span>. Creating one will be refused.
+      </div>
+    </div>
+  }
+
+  @if (error(); as err) {
+    <div id="create-error" class="b7-alert b7-tone-error" role="alert" tabindex="-1">
+      <div class="b7-alert__body">{{ err }}</div>
+    </div>
+  }
+
+  @if (step() === 'form') {
+    <form class="b7-card form" (submit)="$event.preventDefault(); toReview()" novalidate>
+      <fieldset>
+        <legend class="b7-h3">Template</legend>
+        <label class="b7-field" for="name">
+          <span class="b7-label">Name</span>
+          <input
+            id="name"
+            class="b7-input b7-input--mono"
+            [value]="form().name"
+            (input)="onInput('name', $event)"
+            autocomplete="off"
+            spellcheck="false"
+            [attr.aria-invalid]="invalid('name')"
+            [attr.aria-describedby]="describedBy('name', 'name-hint')"
+          />
+          <span class="dim" id="name-hint"
+            >Lowercase letters, digits, "-" and ".". Templates are usually versioned, for example
+            workers-v2.</span
+          >
+          @if (showErrors() && errors().name; as e) {
+            <span class="err" id="err-name">{{ e }}</span>
+          }
+        </label>
+        <label class="b7-field" for="namespace">
+          <span class="b7-label">Namespace</span>
+          <input
+            id="namespace"
+            class="b7-input b7-input--mono"
+            [value]="form().namespace"
+            (input)="onInput('namespace', $event)"
+            autocomplete="off"
+            spellcheck="false"
+            [attr.aria-invalid]="invalid('namespace')"
+            [attr.aria-describedby]="describedBy('namespace', 'namespace-hint')"
+          />
+          <span class="dim" id="namespace-hint"
+            >The namespace of the cluster that will use it.</span
+          >
+          @if (showErrors() && errors().namespace; as e) {
+            <span class="err" id="err-namespace">{{ e }}</span>
+          }
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend class="b7-h3">Image</legend>
+        <label class="b7-field" for="targetImageURL">
+          <span class="b7-label">Target image URL</span>
+          <input
+            id="targetImageURL"
+            class="b7-input b7-input--mono"
+            [value]="form().targetImageURL"
+            (input)="onInput('targetImageURL', $event)"
+            autocomplete="off"
+            spellcheck="false"
+            [attr.aria-invalid]="invalid('targetImageURL')"
+            [attr.aria-describedby]="describedBy('targetImageURL', 'targetImageURL-hint')"
+          />
+          <span class="dim" id="targetImageURL-hint"
+            >The disk image written to each host (http or https).</span
+          >
+          @if (showErrors() && errors().targetImageURL; as e) {
+            <span class="err" id="err-targetImageURL">{{ e }}</span>
+          }
+        </label>
+        <div class="b7-field" role="radiogroup" aria-labelledby="digest-label">
+          <span class="b7-label" id="digest-label">Verify the image with</span>
+          <label class="choice">
+            <input
+              type="radio"
+              name="digest-mode"
+              [checked]="form().digestMode === 'digest'"
+              (change)="setDigestMode('digest')"
+            />
+            A digest
+          </label>
+          <label class="choice">
+            <input
+              type="radio"
+              name="digest-mode"
+              [checked]="form().digestMode === 'url'"
+              (change)="setDigestMode('url')"
+            />
+            A digest URL (each machine reads it and pins what it finds)
+          </label>
+        </div>
+        @if (form().digestMode === 'digest') {
+          <label class="b7-field" for="targetImageDigest">
+            <span class="b7-label">Digest</span>
+            <input
+              id="targetImageDigest"
+              class="b7-input b7-input--mono"
+              [value]="form().targetImageDigest"
+              (input)="onInput('targetImageDigest', $event)"
+              autocomplete="off"
+              spellcheck="false"
+              [attr.aria-invalid]="invalid('targetImageDigest')"
+              [attr.aria-describedby]="describedBy('targetImageDigest', 'targetImageDigest-hint')"
+            />
+            <span class="dim" id="targetImageDigest-hint"
+              >sha256: followed by 64 lowercase hex characters.</span
+            >
+            @if (showErrors() && errors().targetImageDigest; as e) {
+              <span class="err" id="err-targetImageDigest">{{ e }}</span>
+            }
+          </label>
+        } @else {
+          <label class="b7-field" for="targetImageDigestURL">
+            <span class="b7-label">Digest URL</span>
+            <input
+              id="targetImageDigestURL"
+              class="b7-input b7-input--mono"
+              [value]="form().targetImageDigestURL"
+              (input)="onInput('targetImageDigestURL', $event)"
+              autocomplete="off"
+              spellcheck="false"
+              [attr.aria-invalid]="invalid('targetImageDigestURL')"
+              [attr.aria-describedby]="
+                describedBy('targetImageDigestURL', 'targetImageDigestURL-hint')
+              "
+            />
+            <span class="dim" id="targetImageDigestURL-hint"
+              >An https:// URL serving the image digest.</span
+            >
+            @if (showErrors() && errors().targetImageDigestURL; as e) {
+              <span class="err" id="err-targetImageDigestURL">{{ e }}</span>
+            }
+          </label>
+        }
+        <label class="b7-field" for="inspectionImageURL">
+          <span class="b7-label">Inspection image URL</span>
+          <input
+            id="inspectionImageURL"
+            class="b7-input b7-input--mono"
+            [value]="form().inspectionImageURL"
+            (input)="onInput('inspectionImageURL', $event)"
+            autocomplete="off"
+            spellcheck="false"
+            [attr.aria-invalid]="invalid('inspectionImageURL')"
+            [attr.aria-describedby]="describedBy('inspectionImageURL', 'inspectionImageURL-hint')"
+          />
+          <span class="dim" id="inspectionImageURL-hint"
+            >What hosts boot to be inspected before they are claimed (http or https).</span
+          >
+          @if (showErrors() && errors().inspectionImageURL; as e) {
+            <span class="err" id="err-inspectionImageURL">{{ e }}</span>
+          }
+        </label>
+        <label class="b7-field" for="targetDisk">
+          <span class="b7-label">Target disk (optional)</span>
+          <input
+            id="targetDisk"
+            class="b7-input b7-input--mono"
+            [value]="form().targetDisk"
+            (input)="onInput('targetDisk', $event)"
+            autocomplete="off"
+            spellcheck="false"
+            [attr.aria-invalid]="invalid('targetDisk')"
+            [attr.aria-describedby]="describedBy('targetDisk', 'targetDisk-hint')"
+          />
+          <span class="dim" id="targetDisk-hint"
+            >A device path or name, for example /dev/sda. Empty lets the provisioner choose.</span
+          >
+          @if (showErrors() && errors().targetDisk; as e) {
+            <span class="err" id="err-targetDisk">{{ e }}</span>
+          }
+        </label>
+        <label class="b7-field" for="staticIP">
+          <span class="b7-label">Static IP (optional)</span>
+          <input
+            id="staticIP"
+            class="b7-input b7-input--mono"
+            [value]="form().staticIP"
+            (input)="onInput('staticIP', $event)"
+            autocomplete="off"
+            spellcheck="false"
+            [attr.aria-invalid]="invalid('staticIP')"
+            [attr.aria-describedby]="describedBy('staticIP', 'staticIP-hint')"
+          />
+          <span class="dim" id="staticIP-hint"
+            >Kernel ip= form, for example 192.0.2.10::192.0.2.1:24. Empty uses DHCP.</span
+          >
+          @if (showErrors() && errors().staticIP; as e) {
+            <span class="err" id="err-staticIP">{{ e }}</span>
+          }
+        </label>
+        @if (form().staticIP.trim()) {
+          <div class="b7-alert b7-tone-warning" role="status">
+            <div class="b7-alert__body">
+              Every machine made from this template gets this IP. Use it only with one replica.
+            </div>
+          </div>
+        }
+      </fieldset>
+
+      <fieldset>
+        <legend class="b7-h3">Host placement</legend>
+        <label class="b7-field" for="poolRef">
+          <span class="b7-label">Pool (optional)</span>
+          <input
+            id="poolRef"
+            class="b7-input b7-input--mono"
+            [value]="form().poolRef"
+            (input)="onInput('poolRef', $event)"
+            autocomplete="off"
+            spellcheck="false"
+            list="pool-names"
+            [attr.aria-invalid]="invalid('poolRef')"
+            [attr.aria-describedby]="describedBy('poolRef', 'poolRef-hint')"
+          />
+          <span class="dim" id="poolRef-hint"
+            >Claim hosts through this pool. Empty claims hosts in the template namespace.</span
+          >
+          @if (showErrors() && errors().poolRef; as e) {
+            <span class="err" id="err-poolRef">{{ e }}</span>
+          }
+        </label>
+        <datalist id="pool-names">
+          @for (p of poolNames(); track p) {
+            <option [value]="p"></option>
+          }
+        </datalist>
+        <label class="b7-field" for="hostLabels">
+          <span class="b7-label">Host labels (optional)</span>
+          <textarea
+            id="hostLabels"
+            class="b7-input b7-input--mono"
+            rows="3"
+            [value]="form().hostLabels"
+            (input)="onInput('hostLabels', $event)"
+            autocomplete="off"
+            spellcheck="false"
+            [attr.aria-invalid]="invalid('hostLabels')"
+            [attr.aria-describedby]="describedBy('hostLabels', 'hostLabels-hint')"
+          ></textarea>
+          <span class="dim" id="hostLabels-hint"
+            >One key=value per line; a host must carry all of them.</span
+          >
+          @if (showErrors() && errors().hostLabels; as e) {
+            <span class="err" id="err-hostLabels">{{ e }}</span>
+          }
+        </label>
+        <div class="hw">
+          <label class="b7-field" for="minCPUCores">
+            <span class="b7-label">Min CPU cores</span>
+            <input
+              id="minCPUCores"
+              class="b7-input"
+              inputmode="numeric"
+              [value]="form().minCPUCores"
+              (input)="onInput('minCPUCores', $event)"
+              autocomplete="off"
+              spellcheck="false"
+              [attr.aria-invalid]="invalid('minCPUCores')"
+              [attr.aria-describedby]="describedBy('minCPUCores')"
+            />
+            @if (showErrors() && errors().minCPUCores; as e) {
+              <span class="err" id="err-minCPUCores">{{ e }}</span>
+            }
+          </label>
+          <label class="b7-field" for="minMemoryGB">
+            <span class="b7-label">Min memory (GB)</span>
+            <input
+              id="minMemoryGB"
+              class="b7-input"
+              inputmode="numeric"
+              [value]="form().minMemoryGB"
+              (input)="onInput('minMemoryGB', $event)"
+              autocomplete="off"
+              spellcheck="false"
+              [attr.aria-invalid]="invalid('minMemoryGB')"
+              [attr.aria-describedby]="describedBy('minMemoryGB')"
+            />
+            @if (showErrors() && errors().minMemoryGB; as e) {
+              <span class="err" id="err-minMemoryGB">{{ e }}</span>
+            }
+          </label>
+          <label class="b7-field" for="minDiskGB">
+            <span class="b7-label">Min disk (GB)</span>
+            <input
+              id="minDiskGB"
+              class="b7-input"
+              inputmode="numeric"
+              [value]="form().minDiskGB"
+              (input)="onInput('minDiskGB', $event)"
+              autocomplete="off"
+              spellcheck="false"
+              [attr.aria-invalid]="invalid('minDiskGB')"
+              [attr.aria-describedby]="describedBy('minDiskGB')"
+            />
+            @if (showErrors() && errors().minDiskGB; as e) {
+              <span class="err" id="err-minDiskGB">{{ e }}</span>
+            }
+          </label>
+        </div>
+        <label class="b7-field" for="match-at">
+          <span class="b7-label">Check hardware minimums at</span>
+          <select
+            id="match-at"
+            class="b7-select"
+            [value]="form().matchAt"
+            (change)="onMatchAt($event)"
+          >
+            <option value="" [selected]="form().matchAt === ''">Default (inspection)</option>
+            <option value="Inspection" [selected]="form().matchAt === 'Inspection'">
+              Inspection
+            </option>
+            <option value="Claim" [selected]="form().matchAt === 'Claim'">Claim</option>
+          </select>
+        </label>
+      </fieldset>
+
+      <div class="actions">
+        <button type="submit" class="b7-btn b7-btn--primary" [disabled]="loading()">Review</button>
+        <a class="b7-btn b7-btn--ghost" routerLink="/templates">Cancel</a>
+      </div>
+    </form>
+  } @else {
+    <div class="b7-card form">
+      <h2 class="b7-h3" id="review-title" tabindex="-1">Review</h2>
+      <pre class="code" tabindex="0" aria-label="Beskar7MachineTemplate YAML">{{ yaml() }}</pre>
+      <p class="dim">Checked with a server-side dry run before it is created.</p>
+      @if (source()) {
+        <p>
+          After it is created, point the machine deployment or control plane at
+          <span class="mono">{{ form().name }}</span> to roll machines over to it. Forge does not
+          change Cluster API objects.
+        </p>
+      }
+      <div class="actions">
+        <button type="button" class="b7-btn b7-btn--primary" (click)="create()" [disabled]="busy()">
+          {{ busy() ? 'Creating…' : 'Create template' }}
+        </button>
+        <button type="button" class="b7-btn b7-btn--secondary" (click)="back()" [disabled]="busy()">
+          Back
+        </button>
+      </div>
+    </div>
+  }
+</section>

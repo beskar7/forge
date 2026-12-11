@@ -1,0 +1,246 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { stringify } from 'yaml';
+
+import { RESOURCE_CLIENT, describeError } from '../../../core/api';
+import {
+  type Beskar7MachineTemplate,
+  type PhysicalHostPool,
+  decodeObject,
+  encodeObject,
+} from '../../../core/k8s';
+import { Kinds } from '../../../core/kinds';
+import { liveList } from '../../../core/live-list';
+import { NamespaceService } from '../../../core/namespace.service';
+import {
+  type TemplateForm,
+  type TemplateFormErrors,
+  emptyTemplateForm,
+  formFromTemplate,
+  templateObject,
+  validateTemplate,
+} from '../template-view';
+
+type Step = 'form' | 'review';
+type TextKey = Exclude<keyof TemplateForm, 'digestMode' | 'matchAt' | 'carried'>;
+
+/**
+ * Creates a Beskar7MachineTemplate after a server-side dry run, from scratch
+ * or as an editable clone of an existing one (?from=namespace/name).
+ */
+@Component({
+  selector: 'app-template-create',
+  imports: [RouterLink],
+  templateUrl: './template-create.component.html',
+  styleUrl: './template-create.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class TemplateCreateComponent {
+  /** namespace/name of the template to clone, from the query string. */
+  readonly from = input<string>();
+
+  private readonly resources = inject(RESOURCE_CLIENT);
+  private readonly router = inject(Router);
+  private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly ns = inject(NamespaceService);
+
+  /** Pool names for suggestions only; listing them may be denied. */
+  protected readonly pools = liveList<PhysicalHostPool>(Kinds.PhysicalHostPool, {});
+
+  protected readonly form = signal<TemplateForm>(emptyTemplateForm(this.ns.selected()));
+  protected readonly source = signal<string | null>(null);
+  protected readonly loadError = signal<string | null>(null);
+  protected readonly loading = signal(false);
+  protected readonly step = signal<Step>('form');
+  protected readonly showErrors = signal(false);
+  protected readonly busy = signal(false);
+  protected readonly error = signal<string | null>(null);
+  /** Permission hint; the gateway enforces RBAC either way. */
+  protected readonly canCreate = signal<boolean | null>(null);
+  private accessKey = '';
+  private loadKey = '';
+
+  protected readonly errors = computed<TemplateFormErrors>(() => validateTemplate(this.form()));
+  protected readonly valid = computed(() => Object.keys(this.errors()).length === 0);
+  protected readonly poolNames = computed(() =>
+    this.pools
+      .items()
+      .map((p) => p.metadata.name)
+      .sort(),
+  );
+  protected readonly yaml = computed(() =>
+    stringify(templateObject(this.form()), { lineWidth: 0, version: '1.1' }),
+  );
+  protected readonly carriedNote = computed(() => {
+    const c = this.form().carried;
+    return [
+      c.metadata ? 'the labels and annotations given to each machine' : '',
+      c.matchExpressions?.length ? 'set-based host selector rules' : '',
+    ].filter(Boolean);
+  });
+
+  constructor() {
+    effect(() => {
+      const from = this.from();
+      untracked(() => void this.loadSource(from));
+    });
+    effect(() => {
+      const namespace = this.form().namespace;
+      untracked(() => void this.checkAccess(namespace));
+    });
+  }
+
+  private async loadSource(from: string | undefined): Promise<void> {
+    this.loadKey = from ?? '';
+    this.source.set(null);
+    this.loadError.set(null);
+    if (!from) {
+      return;
+    }
+    const slash = from.indexOf('/');
+    const namespace = slash > 0 ? from.slice(0, slash) : '';
+    const name = slash > 0 ? from.slice(slash + 1) : '';
+    if (!namespace || !name) {
+      this.loadError.set(`"${from}" is not namespace/name.`);
+      return;
+    }
+    this.loading.set(true);
+    try {
+      const res = await this.resources.list({
+        kind: Kinds.Beskar7MachineTemplate,
+        namespace,
+        fieldSelector: `metadata.name=${name}`,
+      });
+      if (this.loadKey !== from || this.destroyRef.destroyed) {
+        return;
+      }
+      const item = res.items[0];
+      if (!item) {
+        this.loadError.set(`Template ${from} was not found, or you cannot read it.`);
+        return;
+      }
+      this.form.set(formFromTemplate(decodeObject<Beskar7MachineTemplate>(item.json)));
+      this.source.set(from);
+      this.step.set('form');
+    } catch (err) {
+      if (this.loadKey === from) {
+        this.loadError.set(describeError(err));
+      }
+    } finally {
+      if (this.loadKey === from) {
+        this.loading.set(false);
+      }
+    }
+  }
+
+  private async checkAccess(namespace: string): Promise<void> {
+    this.accessKey = namespace;
+    this.canCreate.set(null);
+    if (!namespace) {
+      return;
+    }
+    try {
+      const res = await this.resources.checkAccess({
+        checks: [{ kind: Kinds.Beskar7MachineTemplate, namespace, verb: 'create' }],
+      });
+      if (this.accessKey === namespace) {
+        this.canCreate.set(res.results[0]?.allowed ?? false);
+      }
+    } catch {
+      if (this.accessKey === namespace) {
+        this.canCreate.set(null);
+      }
+    }
+  }
+
+  protected onInput(key: TextKey, e: Event): void {
+    const value = (e.target as HTMLInputElement).value;
+    this.form.update((f) => ({ ...f, [key]: value }));
+  }
+
+  protected setDigestMode(mode: TemplateForm['digestMode']): void {
+    this.form.update((f) => ({ ...f, digestMode: mode }));
+  }
+
+  protected onMatchAt(e: Event): void {
+    const v = (e.target as HTMLSelectElement).value as TemplateForm['matchAt'];
+    this.form.update((f) => ({ ...f, matchAt: v }));
+  }
+
+  /** aria-describedby for a field: its hint, plus its error when shown. */
+  protected describedBy(key: keyof TemplateFormErrors, hint?: string): string | null {
+    const ids = [hint, this.showErrors() && this.errors()[key] ? `err-${key}` : '']
+      .filter(Boolean)
+      .join(' ');
+    return ids || null;
+  }
+
+  protected invalid(key: keyof TemplateFormErrors): true | null {
+    return this.showErrors() && this.errors()[key] ? true : null;
+  }
+
+  protected toReview(): void {
+    this.showErrors.set(true);
+    this.error.set(null);
+    if (!this.valid()) {
+      this.focus('[aria-invalid=true]');
+      return;
+    }
+    this.step.set('review');
+    this.focus('#review-title');
+  }
+
+  protected back(): void {
+    this.step.set('form');
+    this.error.set(null);
+    this.focus('#name');
+  }
+
+  protected async create(): Promise<void> {
+    if (!this.valid() || this.busy()) {
+      return;
+    }
+    const f = this.form();
+    const object = { json: encodeObject(templateObject(f)) };
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      await this.resources.create({ object, dryRun: true });
+      await this.resources.create({ object });
+      if (!this.destroyRef.destroyed) {
+        await this.router.navigate(['/templates', f.namespace, f.name]);
+      }
+    } catch (err) {
+      if (!this.destroyRef.destroyed) {
+        this.error.set(describeError(err));
+        this.focus('#create-error');
+      }
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private focus(selector: string): void {
+    if (this.destroyRef.destroyed) {
+      return;
+    }
+    afterNextRender(() => this.el.nativeElement.querySelector<HTMLElement>(selector)?.focus(), {
+      injector: this.injector,
+    });
+  }
+}

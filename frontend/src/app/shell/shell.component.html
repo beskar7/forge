@@ -84,6 +84,16 @@
         <span class="label">Beskar7 machines</span>
         <span class="count">{{ inventory.machines.items().length }}</span>
       </a>
+      <a
+        routerLink="/templates"
+        routerLinkActive="active"
+        ariaCurrentWhenActive="page"
+        [matTooltip]="collapsed ? 'Machine templates' : ''"
+        matTooltipPosition="right"
+      >
+        <lucide-icon [img]="icons.FileStack" [size]="20" aria-hidden="true" />
+        <span class="label">Machine templates</span>
+      </a>
     </nav>
 
     <div class="ctx">

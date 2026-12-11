@@ -16,7 +16,7 @@ Evidence levels: unit-tested, integration-tested, browser-tested, emulator-valid
 | B | Hardware inspection | Not yet validated |
 | C | Host pools | Console only, lab-checked on 2026-12-11 against Beskar7 v0.14.0: the gateway reported the pool capability degraded and the console warned that no controller acts on pools; a pool created through the form (dry run, then create) was accepted by the API server, shown with its grant and membership label, and deleted with the typed-name confirmation. Reconciliation (members, claims, `ClaimsValid`, the deletion finalizer) is not validated: the lab controller runs without `--enable-host-pools` |
 | D | Machine provisioning | Not yet validated. Machine pages lab-checked only with an ownerless (inert) Beskar7Machine: list, detail, read-only YAML and delete; the lab has no Cluster API clusters |
-| E | Configuration editing (form and YAML) | YAML editing of PhysicalHost implemented and unit-tested; gateway update path end-to-end tested; not yet validated in the lab |
+| E | Configuration editing (form and YAML) | YAML editing of PhysicalHost implemented and unit-tested; gateway update path end-to-end tested. Beskar7MachineTemplate create and clone-to-edit forms lab-checked on 2026-12-11 (dry run, create, delete of the clone); YAML edit not yet validated in the lab |
 | F | Failure and recovery | Not yet validated |
 | G | Authentication and authorization | End-to-end tested on kind with Keycloak 26.7 and with local accounts (`make e2e-oidc`); lab IdP not yet validated |
 | H | Terminal and console | Not applicable: no upstream console (ADR-0008) |

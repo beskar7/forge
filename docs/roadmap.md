@@ -8,7 +8,7 @@ Status as of 2026-12-11. Milestones follow the implementation mandate; each land
 | M1 | Angular app, design system, shell, theme, gateway, contract, containers, Helm, health | Done (PR #2, PR #3); in-cluster OIDC end to end moves to M2 |
 | M2 | OIDC sessions, impersonation, allowlists, read operations, watches, security tests | Done (PR #4, PR #5, PR #6 local accounts for installs without an IdP, ADR-0011) |
 | M3 | Overview, host inventory and detail, hardware, conditions, events, host registration, YAML editing | Done: overview, host list and detail (PR #2); YAML view and edit with dry-run diff (PR #7); host registration with write-only BMC credentials (PR #8, ADR-0012); lab fixes (PR #9); BMC credential rotation from the host page (PR #10); graceful gateway and frontend rollouts (PR #11). Registration and rotation emulator-validated in the lab (scenario A) over plain HTTP; TLS BMCs and the CA bundle path are not yet lab-validated |
-| M4 | PhysicalHostPool, machines, machine templates, safe mutations, field coverage | In progress: host pools and pool membership done; Beskar7Machine pages in review; next Beskar7MachineTemplates |
+| M4 | PhysicalHostPool, machines, machine templates, safe mutations, field coverage | In progress: host pools, pool membership and Beskar7Machine pages done; Beskar7MachineTemplate pages in review |
 | M5 | Cluster API inventory, topology, provisioning lifecycle views, guided provisioning | Not started |
 | M6 | Schema-derived forms, YAML workspace, multi-document import, diff, component configuration, Helm values export | Not started |
 | M7 | Events and diagnostics, component health, metrics, dangerous-operation workflows, audit | Not started |

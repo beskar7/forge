@@ -1,0 +1,316 @@
+<section class="page">
+  <header class="page-head">
+    <div>
+      <p class="b7-overline">
+        Beskar7MachineTemplate · <span class="mono">{{ namespace() }}</span>
+      </p>
+      <h1 class="mono">{{ name() }}</h1>
+    </div>
+    <div class="head-side">
+      @if (template()) {
+        <a
+          class="b7-btn b7-btn--secondary b7-btn--sm"
+          routerLink="/templates/new"
+          [queryParams]="cloneLink()"
+          >Clone to edit</a
+        >
+      }
+      <app-live-indicator [status]="live.status()" [error]="live.error()" />
+    </div>
+  </header>
+
+  @if (!template()) {
+    @if (live.status() === 'loading') {
+      <p class="dim">Loading template…</p>
+    } @else if (live.status() === 'error') {
+      <div class="b7-alert b7-tone-error" role="alert">
+        <div class="b7-alert__title">The template could not be loaded</div>
+        <div class="b7-alert__body">{{ live.error() }}</div>
+      </div>
+    } @else {
+      <div class="b7-alert b7-tone-warning" role="status">
+        <div class="b7-alert__title">Template not found</div>
+        <div class="b7-alert__body">
+          No Beskar7MachineTemplate <span class="mono">{{ name() }}</span> exists in namespace
+          <span class="mono">{{ namespace() }}</span>, or you cannot read it.
+          <a class="b7-link" routerLink="/templates">Back to machine templates</a>
+        </div>
+      </div>
+    }
+  } @else {
+    @let t = template()!;
+    @if (t.metadata.deletionTimestamp) {
+      <div class="b7-alert b7-tone-warning" role="status">
+        <div class="b7-alert__body">
+          This template is being deleted ({{ t.metadata.deletionTimestamp | age }} ago).
+        </div>
+      </div>
+    }
+
+    <div
+      class="b7-tabs"
+      role="tablist"
+      aria-label="Template sections"
+      tabindex="-1"
+      (keydown)="onTabKey($event)"
+    >
+      @for (x of tabs; track x.id) {
+        <button
+          type="button"
+          role="tab"
+          class="b7-tab"
+          [id]="'tab-' + x.id"
+          [attr.aria-selected]="tab() === x.id"
+          [attr.aria-controls]="tab() === x.id ? 'panel-' + x.id : null"
+          [tabindex]="tab() === x.id ? 0 : -1"
+          (click)="selectTab(x.id)"
+        >
+          {{ x.label }}
+        </button>
+      }
+    </div>
+
+    <div
+      role="tabpanel"
+      tabindex="0"
+      [id]="'panel-' + tab()"
+      [attr.aria-labelledby]="'tab-' + tab()"
+    >
+      @switch (tab()) {
+        @case ('summary') {
+          @let s = spec();
+          <div class="grid-2">
+            <section class="b7-card" aria-labelledby="h-image">
+              <h2 id="h-image" class="section-title">Image</h2>
+              <dl class="b7-kv">
+                <dt>Target image</dt>
+                <dd class="b7-mono wrap">{{ s?.targetImageURL || '-' }}</dd>
+                @if (s?.targetImageDigest) {
+                  <dt>Digest</dt>
+                  <dd class="b7-mono wrap">{{ s?.targetImageDigest }}</dd>
+                } @else {
+                  <dt>Digest URL</dt>
+                  <dd class="b7-mono wrap">
+                    {{ s?.targetImageDigestURL || '-' }}
+                    @if (s?.targetImageDigestURL) {
+                      <span class="dim">(each machine reads it and pins the digest it finds)</span>
+                    }
+                  </dd>
+                }
+                <dt>Inspection image</dt>
+                <dd class="b7-mono wrap">{{ s?.inspectionImageURL || '-' }}</dd>
+                <dt>Target disk</dt>
+                <dd class="b7-mono">{{ s?.targetDisk || 'Chosen by the provisioner' }}</dd>
+                <dt>Static IP</dt>
+                <dd class="b7-mono">{{ s?.staticIP || 'None (DHCP)' }}</dd>
+              </dl>
+              @if (s?.staticIP) {
+                <p class="b7-alert b7-tone-warning">
+                  Every machine made from this template gets the same static IP. Use it only with
+                  one replica.
+                </p>
+              }
+            </section>
+
+            <section class="b7-card" aria-labelledby="h-placement">
+              <h2 id="h-placement" class="section-title">Host placement</h2>
+              <dl class="b7-kv">
+                <dt>Pool</dt>
+                <dd class="b7-mono">
+                  @if (s?.poolRef) {
+                    <a [routerLink]="['/pools', s?.poolRef]">{{ s?.poolRef }}</a>
+                  } @else {
+                    None (hosts in namespace {{ t.metadata.namespace }})
+                  }
+                </dd>
+                <dt>Host selector</dt>
+                <dd class="b7-mono">{{ selector() || 'Any host' }}</dd>
+                <dt>Minimum CPU cores</dt>
+                <dd>{{ s?.hardwareRequirements?.minCPUCores ?? '-' }}</dd>
+                <dt>Minimum memory</dt>
+                <dd>
+                  {{
+                    s?.hardwareRequirements?.minMemoryGB
+                      ? s?.hardwareRequirements?.minMemoryGB + ' GB'
+                      : '-'
+                  }}
+                </dd>
+                <dt>Minimum disk</dt>
+                <dd>
+                  {{
+                    s?.hardwareRequirements?.minDiskGB
+                      ? s?.hardwareRequirements?.minDiskGB + ' GB'
+                      : '-'
+                  }}
+                </dd>
+                @if (s?.hardwareRequirements) {
+                  <dt>Checked at</dt>
+                  <dd>{{ s?.hardwareRequirements?.matchAt || 'Inspection' }}</dd>
+                }
+              </dl>
+            </section>
+
+            <section class="b7-card" aria-labelledby="h-users">
+              <h2 id="h-users" class="section-title">Used by</h2>
+              @if (usersLoading()) {
+                <p class="dim">Looking for machine deployments and control planes…</p>
+              } @else if (users().length) {
+                <ul class="plain">
+                  @for (u of users(); track u.kind + u.name) {
+                    <li>
+                      {{ u.kind }} <span class="mono">{{ u.name }}</span>
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <p>No machine deployment or control plane in this namespace names it.</p>
+              }
+              @if (usersUnknown(); as why) {
+                <p class="b7-alert b7-tone-warning">
+                  Not checked: {{ why }} could not be listed, so this may be incomplete.
+                </p>
+              }
+              <p class="dim">
+                ClusterClass definitions are not checked: a ClusterClass that names this template
+                has it cloned for every cluster that uses the class.
+              </p>
+              <div class="row">
+                <button
+                  type="button"
+                  class="b7-btn b7-btn--ghost b7-btn--sm"
+                  [disabled]="usersLoading()"
+                  (click)="refresh()"
+                >
+                  Refresh
+                </button>
+                <span class="dim">Read when the page opened; checked again before a delete.</span>
+              </div>
+            </section>
+
+            <section class="b7-card" aria-labelledby="h-machines">
+              <h2 id="h-machines" class="section-title">Machines made from it</h2>
+              @if (made().length) {
+                <ul class="plain">
+                  @for (r of made(); track r.key) {
+                    <li>
+                      <a class="mono" [routerLink]="['/machines', r.namespace, r.name]">{{
+                        r.name
+                      }}</a>
+                      <app-status-plate
+                        [label]="r.deleting ? 'Deleting' : r.phase || 'Not reported'"
+                      />
+                    </li>
+                  }
+                </ul>
+              } @else if (usersLoading()) {
+                <p class="dim">Looking for machines…</p>
+              } @else if (machinesUnknown(); as why) {
+                <p class="b7-alert b7-tone-warning">Machines could not be listed: {{ why }}</p>
+              } @else {
+                <p>No Beskar7Machine in this namespace was cloned from it.</p>
+              }
+            </section>
+          </div>
+
+          <section class="b7-card release" aria-labelledby="h-change">
+            <h2 id="h-change" class="section-title">Change or remove</h2>
+            <p>
+              To change what new machines get, clone this template, edit the clone, and point the
+              machine deployment or control plane at it. Cluster API then rolls machines over to the
+              new template. Forge does not change Cluster API objects.
+            </p>
+            @if (withdrawn(); as w) {
+              <p id="delete-withdrawn" class="b7-alert b7-tone-warning" role="status" tabindex="-1">
+                {{ w }}
+              </p>
+            }
+            @if (!confirming()) {
+              <p id="delete-explain">
+                @if (users().length) {
+                  It cannot be deleted while it is in use: Cluster API would fail to create or
+                  replace machines. Point the users above at another template first.
+                } @else {
+                  Deleting it does not affect machines already made from it.
+                  @if (usersUnknown()) {
+                    Forge could not check every user, so make sure nothing still names it.
+                  }
+                }
+              </p>
+              <div class="row">
+                <button
+                  id="delete-start"
+                  type="button"
+                  class="b7-btn b7-btn--danger b7-btn--sm"
+                  [disabled]="
+                    canDelete() === false ||
+                    users().length > 0 ||
+                    usersLoading() ||
+                    !!t.metadata.deletionTimestamp
+                  "
+                  [attr.aria-describedby]="
+                    'delete-explain' + (canDelete() === false ? ' delete-denied' : '')
+                  "
+                  (click)="startDelete()"
+                >
+                  Delete template
+                </button>
+                @if (canDelete() === false) {
+                  <span id="delete-denied" class="dim"
+                    >You are not permitted to delete this template.</span
+                  >
+                }
+              </div>
+            } @else {
+              <form
+                class="confirm"
+                (submit)="$event.preventDefault(); delete()"
+                aria-labelledby="h-change"
+              >
+                <p id="delete-consequence">
+                  Delete Beskar7MachineTemplate <span class="mono">{{ t.metadata.name }}</span>?
+                  Machines already made from it keep running.
+                </p>
+                @if (deleteError(); as err) {
+                  <div id="delete-error" class="b7-alert b7-tone-error" role="alert" tabindex="-1">
+                    <div class="b7-alert__body">{{ err }}</div>
+                  </div>
+                }
+                <label class="b7-field" for="delete-confirm">
+                  <span class="b7-label">Type the template name to confirm</span>
+                  <input
+                    id="delete-confirm"
+                    class="b7-input b7-input--mono"
+                    [value]="confirmText()"
+                    (input)="onConfirmText($event)"
+                    aria-describedby="delete-consequence"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                </label>
+                <div class="row">
+                  <button
+                    type="submit"
+                    class="b7-btn b7-btn--danger b7-btn--sm"
+                    [disabled]="deleting() || confirmText() !== t.metadata.name"
+                  >
+                    {{ deleting() ? 'Deleting…' : 'Delete ' + t.metadata.name }}
+                  </button>
+                  <button
+                    type="button"
+                    class="b7-btn b7-btn--ghost b7-btn--sm"
+                    (click)="cancelDelete()"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            }
+          </section>
+        }
+        @case ('yaml') {
+          <app-resource-yaml [kind]="kind" [object]="t" [readOnlyReason]="readOnly" />
+        }
+      }
+    </div>
+  }
+</section>
