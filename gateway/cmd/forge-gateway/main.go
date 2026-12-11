@@ -27,6 +27,7 @@ import (
 	"github.com/beskar7/forge/gateway/internal/credentials"
 	"github.com/beskar7/forge/gateway/internal/kube"
 	"github.com/beskar7/forge/gateway/internal/localaccounts"
+	"github.com/beskar7/forge/gateway/internal/provisioning"
 	"github.com/beskar7/forge/gateway/internal/resources"
 	"github.com/beskar7/forge/gateway/internal/server"
 	"github.com/beskar7/forge/gateway/internal/system"
@@ -277,6 +278,7 @@ func run(o options, log *slog.Logger) error {
 		Resources:    resources.NewService(reg, resources.DefaultPolicies(), al, o.maxWatches),
 		System:       system.New(reg, string(mode), o.beskar7NS),
 		Credentials:  credentials.NewService(reg, al),
+		Provisioning: provisioning.NewService(reg, al),
 		Log:          log,
 		AllowedHosts: hosts,
 	})

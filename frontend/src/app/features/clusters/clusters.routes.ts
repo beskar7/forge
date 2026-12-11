@@ -8,6 +8,13 @@ export const clusterRoutes: Routes = [
       import('./cluster-list/cluster-list.component').then((m) => m.ClusterListComponent),
   },
   {
+    path: 'provision',
+    title: 'Provision a node · Beskar7 Forge',
+    data: { breadcrumb: 'Provision a node' },
+    loadComponent: () =>
+      import('./provision/provision.component').then((m) => m.ProvisionComponent),
+  },
+  {
     path: ':namespace/:name',
     title: 'Cluster · Beskar7 Forge',
     data: { breadcrumbParam: 'name' },

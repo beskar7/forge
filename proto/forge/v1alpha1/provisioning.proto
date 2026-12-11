@@ -1,0 +1,92 @@
+// Copyright 2026 The Beskar7 Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package forge.v1alpha1;
+
+import "forge/v1alpha1/common.proto";
+
+option go_package = "github.com/beskar7/forge/gateway/gen/forge/v1alpha1;forgev1alpha1";
+
+// ProvisioningService runs guided provisioning flows (ADR-0013). Each flow
+// builds a fixed set of objects on the gateway from structured input, so the
+// browser never writes a CAPI Machine or a Secret directly. Requests run as
+// the signed-in user, whose Kubernetes RBAC decides every write.
+service ProvisioningService {
+  // ProvisionNode creates a single-node Kairos k3s cluster on one chosen
+  // PhysicalHost, following Beskar7's examples/kairos-k3s-node.yaml:
+  // pin the host (a Forge label plus a matching hostSelector), then create
+  // the Beskar7Cluster, the Cluster, the Beskar7Machine, the bootstrap
+  // Secret (owned by the Beskar7Machine) and the Machine. A real run is
+  // preceded by a dry run of every step; if a create then fails, the steps
+  // already done are undone in reverse. Invalid input is InvalidArgument; a host that
+  // is not Available, claimed, pinned or in a pool is FailedPrecondition.
+  // Write failures are reported per step in the response, not as an error.
+  rpc ProvisionNode(ProvisionNodeRequest) returns (ProvisionNodeResponse);
+}
+
+message HardwareMinimums {
+  int32 min_cpu_cores = 1;
+  int32 min_memory_gb = 2;
+  int32 min_disk_gb = 3;
+}
+
+message ProvisionNodeRequest {
+  ClusterRef cluster = 1;
+  // Namespace of the host; every object is created there.
+  string namespace = 2;
+  string cluster_name = 3;
+  // Name of the Machine and the Beskar7Machine, and the node's hostname.
+  string machine_name = 4;
+  // An Available, unclaimed PhysicalHost in the namespace, outside pools.
+  string host_name = 5;
+  // The node's provisioning-network address: control plane endpoint,
+  // k3s --tls-san and --node-ip.
+  string node_ip = 6;
+  // Base URL serving the inspector vmlinuz and initrd.img.
+  string inspection_image_url = 7;
+  // Kairos k3s whole-disk raw image with a bootstrap agent.
+  string target_image_url = 8;
+  // Exactly one of the digest ("sha256:<64 hex>") or an https:// URL of a
+  // sha256sum-style file.
+  string target_image_digest = 9;
+  string target_image_digest_url = 10;
+  // Optional install disk by kernel name, for example /dev/sda.
+  string target_disk = 11;
+  HardwareMinimums hardware = 12;
+  // Kubernetes version recorded on the Machine, for example v1.31.0.
+  string kubernetes_version = 13;
+  // Public keys for the "kairos" user. At least one; no password is set.
+  repeated string ssh_authorized_keys = 14;
+  // The image runs Beskar7's provider-id stage (examples/
+  // kairos-providerid-stage.yaml). When false, the cloud-config sets the
+  // kubelet provider ID for the pinned host itself; never both.
+  bool image_sets_provider_id = 15;
+  // Defaults 10.42.0.0/16 and 10.43.0.0/16.
+  string pod_cidr = 16;
+  string service_cidr = 17;
+  bool dry_run = 18;
+}
+
+message ProvisionStep {
+  // What the step does: "label" (pin the host) or "create".
+  string action = 1;
+  KindRef kind = 2;
+  string name = 3;
+  // "planned" (not attempted), "dry-run passed", "done", "failed",
+  // "undone" (rolled back), "undo failed".
+  string outcome = 4;
+  // The API server's message for a failed step or undo.
+  string message = 5;
+}
+
+message ProvisionNodeResponse {
+  bool dry_run = 1;
+  // True when every step passed (dry run) or was done (real run).
+  bool ok = 2;
+  repeated ProvisionStep steps = 3;
+  // The bootstrap Secret's value: the rendered Kairos cloud-config. It
+  // holds the public SSH keys and k3s arguments, and no credential.
+  string cloud_config = 4;
+}

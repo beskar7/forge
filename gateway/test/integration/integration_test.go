@@ -42,6 +42,7 @@ import (
 	"github.com/beskar7/forge/gateway/internal/clusters"
 	"github.com/beskar7/forge/gateway/internal/credentials"
 	"github.com/beskar7/forge/gateway/internal/kube"
+	"github.com/beskar7/forge/gateway/internal/provisioning"
 	"github.com/beskar7/forge/gateway/internal/resources"
 )
 
@@ -63,6 +64,7 @@ var (
 	gwConfig *rest.Config // the gateway's own identity
 	client   forgev1alpha1connect.ResourceServiceClient
 	creds    forgev1alpha1connect.CredentialsServiceClient
+	prov     forgev1alpha1connect.ProvisioningServiceClient
 )
 
 func TestMain(m *testing.M) {
@@ -113,10 +115,14 @@ func run(m *testing.M) int {
 	path, h = forgev1alpha1connect.NewCredentialsServiceHandler(credentials.NewService(clusters.NewRegistry(cluster),
 		audit.New(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})))))
 	mux.Handle(path, identityFromHeaders(h))
+	path, h = forgev1alpha1connect.NewProvisioningServiceHandler(provisioning.NewService(clusters.NewRegistry(cluster),
+		audit.New(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})))))
+	mux.Handle(path, identityFromHeaders(h))
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	client = forgev1alpha1connect.NewResourceServiceClient(srv.Client(), srv.URL)
 	creds = forgev1alpha1connect.NewCredentialsServiceClient(srv.Client(), srv.URL)
+	prov = forgev1alpha1connect.NewProvisioningServiceClient(srv.Client(), srv.URL)
 
 	return m.Run()
 }
