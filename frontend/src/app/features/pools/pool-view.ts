@@ -227,3 +227,42 @@ export function poolObject(f: PoolForm): PhysicalHostPool {
     },
   };
 }
+
+/** Names of the pools a host carries the membership label for. */
+export function hostPoolNames(host: PhysicalHost): string[] {
+  return Object.keys(host.metadata.labels ?? {})
+    .filter((k) => k.startsWith(Labels.poolPrefix))
+    .map((k) => k.slice(Labels.poolPrefix.length))
+    .sort();
+}
+
+/** The host with the membership label for a pool added or removed; other fields untouched. */
+export function withPoolLabel(host: PhysicalHost, pool: string, member: boolean): PhysicalHost {
+  const labels = { ...(host.metadata.labels ?? {}) };
+  if (member) {
+    labels[poolLabel(pool)] = '';
+  } else {
+    delete labels[poolLabel(pool)];
+  }
+  return { ...host, metadata: { ...host.metadata, labels } };
+}
+
+export type MembershipState =
+  /** Counted by the pool. */
+  | 'member'
+  /** Labelled, but the pool does not take hosts from this namespace. */
+  | 'ignored'
+  /** Labelled for a pool that does not exist or cannot be read. */
+  | 'unknown';
+
+export function membershipState(
+  host: PhysicalHost,
+  pool: PhysicalHostPool | undefined,
+): MembershipState {
+  if (!pool) {
+    return 'unknown';
+  }
+  return (pool.spec?.hostNamespaces ?? []).includes(host.metadata.namespace ?? '')
+    ? 'member'
+    : 'ignored';
+}

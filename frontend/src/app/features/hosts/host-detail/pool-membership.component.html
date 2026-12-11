@@ -1,0 +1,126 @@
+@if (memberships().length) {
+  <ul class="pools" aria-label="Pools this host is labelled for">
+    @for (m of memberships(); track m.pool) {
+      <li class="pool">
+        <a class="mono" [routerLink]="['/pools', m.pool]">{{ m.pool }}</a>
+        @switch (m.state) {
+          @case ('member') {
+            <span class="b7-badge b7-tone-ready">Member</span>
+          }
+          @case ('ignored') {
+            <span class="b7-badge b7-tone-warning">Ignored: namespace not listed by the pool</span>
+          }
+          @case ('unknown') {
+            <span class="b7-badge b7-tone-warning">No such pool</span>
+          }
+        }
+        @if (m.claimed) {
+          <span class="b7-badge b7-badge--outline">Claimed through this pool</span>
+        }
+        <button
+          type="button"
+          class="b7-btn b7-btn--ghost b7-btn--sm"
+          [attr.data-remove]="m.pool"
+          [attr.aria-label]="'Remove from ' + m.pool"
+          [disabled]="busy() || canUpdate() === false || confirming() !== null"
+          (click)="remove(m)"
+        >
+          Remove
+        </button>
+      </li>
+    }
+  </ul>
+} @else {
+  <p class="dim">Not in any pool.</p>
+}
+
+@if (confirming(); as pool) {
+  <div class="confirm b7-alert b7-tone-error" role="group" aria-labelledby="pool-confirm-title">
+    <div id="pool-confirm-title" class="b7-alert__title">
+      Revoke the claim made through {{ pool }}?
+    </div>
+    <p id="pool-confirm-desc" class="b7-alert__body">
+      This host is claimed by
+      <span class="mono"
+        >{{ host().spec?.consumerRef?.namespace }}/{{ host().spec?.consumerRef?.name }}</span
+      >
+      through {{ pool }}. Removing the label revokes that claim (PoolGrantRevoked): the host stays
+      claimed and its node keeps running, but Beskar7 refuses the host's callbacks until the label
+      is restored. Nothing is released.
+    </p>
+    <label for="pool-confirm"
+      >Type <span class="mono">{{ pool }}</span> to confirm</label
+    >
+    <input
+      id="pool-confirm"
+      class="b7-input mono"
+      autocomplete="off"
+      spellcheck="false"
+      aria-describedby="pool-confirm-desc"
+      [value]="confirmText()"
+      (input)="onConfirmInput($event)"
+    />
+    <div class="row">
+      <button
+        type="button"
+        class="b7-btn b7-btn--danger"
+        [disabled]="busy() || confirmText() !== pool"
+        (click)="confirmRemove()"
+      >
+        Remove from {{ pool }}
+      </button>
+      <button type="button" class="b7-btn b7-btn--ghost" (click)="cancelConfirm()">Cancel</button>
+    </div>
+  </div>
+}
+
+<form class="add" (submit)="$event.preventDefault(); add()" novalidate>
+  <label for="pool-add">Add to pool</label>
+  <div class="row">
+    <input
+      id="pool-add"
+      class="b7-input mono"
+      list="pool-candidates"
+      autocomplete="off"
+      spellcheck="false"
+      aria-describedby="pool-add-hint pool-add-error pool-add-warning"
+      [attr.aria-invalid]="showAddError() && !!addProblem()"
+      [value]="addName()"
+      [disabled]="canUpdate() === false"
+      (input)="onAddInput($event)"
+    />
+    <datalist id="pool-candidates">
+      @for (c of candidates(); track c) {
+        <option [value]="c"></option>
+      }
+    </datalist>
+    <button
+      type="submit"
+      class="b7-btn b7-btn--secondary"
+      [disabled]="busy() || canUpdate() === false || confirming() !== null"
+    >
+      Add
+    </button>
+  </div>
+  <p id="pool-add-hint" class="dim">
+    Adds the membership label. A pool counts the host only if it takes hosts from this namespace.
+  </p>
+  <p id="pool-add-error" class="err" [hidden]="!(showAddError() && addProblem())">
+    {{ showAddError() ? addProblem() : '' }}
+  </p>
+  <p id="pool-add-warning" class="b7-alert b7-tone-warning" [hidden]="!addWarning()">
+    {{ addWarning() }}
+  </p>
+</form>
+
+@if (canUpdate() === false) {
+  <p class="dim">You are not permitted to update this host.</p>
+}
+@if (error(); as e) {
+  <div id="pool-error" class="b7-alert b7-tone-error" role="alert" tabindex="-1">
+    <div class="b7-alert__body">{{ e }}</div>
+  </div>
+}
+@if (notice(); as n) {
+  <p id="pool-notice" role="status" tabindex="-1">{{ n }}</p>
+}

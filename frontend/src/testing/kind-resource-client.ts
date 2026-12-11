@@ -16,7 +16,7 @@ interface Req {
  * applied, as the API server would.
  */
 export class KindResourceClient {
-  readonly writes: { op: 'create' | 'delete'; dryRun: boolean; body: unknown }[] = [];
+  readonly writes: { op: 'create' | 'update' | 'delete'; dryRun: boolean; body: unknown }[] = [];
   readonly checks: { kind: { kind: string }; verb: string; name?: string }[] = [];
   allowed = true;
   /** Refuse non-dry-run writes with this code. */
@@ -98,6 +98,12 @@ export class KindResourceClient {
 
   async create(req: { object: { json: Uint8Array }; dryRun?: boolean }) {
     this.writes.push({ op: 'create', dryRun: !!req.dryRun, body: decodeObject(req.object.json) });
+    this.fail(!!req.dryRun);
+    return { result: { object: req.object, operations: [], warnings: [], dryRun: !!req.dryRun } };
+  }
+
+  async update(req: { object: { json: Uint8Array }; dryRun?: boolean }) {
+    this.writes.push({ op: 'update', dryRun: !!req.dryRun, body: decodeObject(req.object.json) });
     this.fail(!!req.dryRun);
     return { result: { object: req.object, operations: [], warnings: [], dryRun: !!req.dryRun } };
   }

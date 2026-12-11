@@ -12,6 +12,7 @@ import {
 import { RouterLink } from '@angular/router';
 
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
+import { CapabilitiesService } from '../../../core/capabilities.service';
 import { type KubeEvent, type PhysicalHost, decodeObject } from '../../../core/k8s';
 import { Kinds } from '../../../core/kinds';
 import { liveList } from '../../../core/live-list';
@@ -21,6 +22,7 @@ import { LiveIndicatorComponent } from '../../../shared/live-indicator.component
 import { ResourceYamlComponent } from '../../../shared/resource-yaml/resource-yaml.component';
 import { StatusPlateComponent } from '../../../shared/status-plate.component';
 import { hostRow } from '../host-view';
+import { PoolMembershipComponent } from './pool-membership.component';
 import { RotateCredentialsComponent } from './rotate-credentials.component';
 
 type Tab = 'summary' | 'hardware' | 'conditions' | 'events' | 'yaml';
@@ -35,6 +37,7 @@ type Tab = 'summary' | 'hardware' | 'conditions' | 'events' | 'yaml';
     ConditionsTableComponent,
     LiveIndicatorComponent,
     ResourceYamlComponent,
+    PoolMembershipComponent,
     RotateCredentialsComponent,
     StatusPlateComponent,
   ],
@@ -48,6 +51,7 @@ export class HostDetailComponent {
   readonly name = input.required<string>();
 
   private readonly client = inject(RESOURCE_CLIENT);
+  protected readonly caps = inject(CapabilitiesService);
 
   /** A one-item live list keeps the page current without polling. */
   protected readonly live = liveList<PhysicalHost>(Kinds.PhysicalHost, {
