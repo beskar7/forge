@@ -1,0 +1,137 @@
+{{- $publicUrl := include "forge.publicUrl" . -}}
+{{- $oidc := .Values.gateway.oidc -}}
+{{- $hosts := prepend .Values.gateway.allowedHosts (include "forge.publicHost" .) -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "forge.gatewayName" . }}
+  labels:
+    {{- include "forge.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  replicas: {{ .Values.gateway.replicas }}
+  selector:
+    matchLabels:
+      {{- include "forge.selector" (dict "root" . "component" "gateway") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "forge.labels" . | nindent 8 }}
+        app.kubernetes.io/component: gateway
+      {{- with .Values.gateway.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "forge.serviceAccountName" . }}
+      automountServiceAccountToken: true
+      securityContext:
+        {{- include "forge.podSecurityContext" . | nindent 8 }}
+        runAsUser: 65532
+        runAsGroup: 65532
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: gateway
+          image: {{ include "forge.image" (dict "root" . "image" .Values.gateway.image) }}
+          imagePullPolicy: {{ .Values.gateway.image.pullPolicy }}
+          args:
+            - --session-max-lifetime={{ .Values.gateway.sessions.maxLifetime }}
+            - --session-idle-timeout={{ .Values.gateway.sessions.idleTimeout }}
+            - --max-sessions={{ .Values.gateway.sessions.maxSessions }}
+            - --max-watches-per-user={{ .Values.gateway.maxWatchesPerUser }}
+          env:
+            - name: FORGE_LISTEN
+              value: ":8080"
+            - name: FORGE_AUTH_MODE
+              value: oidc
+            - name: FORGE_OIDC_ISSUER_URL
+              value: {{ required "gateway.oidc.issuerUrl is required" $oidc.issuerUrl | quote }}
+            - name: FORGE_OIDC_CLIENT_ID
+              value: {{ required "gateway.oidc.clientId is required" $oidc.clientId | quote }}
+            - name: FORGE_OIDC_REDIRECT_URL
+              value: {{ default (printf "%s/auth/callback" $publicUrl) $oidc.redirectUrl | quote }}
+            {{- with $oidc.scopes }}
+            - name: FORGE_OIDC_SCOPES
+              value: {{ . | quote }}
+            {{- end }}
+            - name: FORGE_OIDC_USERNAME_CLAIM
+              value: {{ $oidc.usernameClaim | quote }}
+            - name: FORGE_OIDC_USERNAME_PREFIX
+              value: {{ $oidc.usernamePrefix | quote }}
+            - name: FORGE_OIDC_GROUPS_CLAIM
+              value: {{ $oidc.groupsClaim | quote }}
+            - name: FORGE_OIDC_GROUPS_PREFIX
+              value: {{ $oidc.groupsPrefix | quote }}
+            {{- with $oidc.allowedGroups }}
+            - name: FORGE_OIDC_ALLOWED_GROUPS
+              value: {{ join "," . | quote }}
+            {{- end }}
+            {{- if $oidc.clientSecret.existingSecret }}
+            - name: FORGE_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $oidc.clientSecret.existingSecret }}
+                  key: {{ $oidc.clientSecret.key }}
+            {{- end }}
+            - name: FORGE_ALLOWED_ORIGINS
+              value: {{ $publicUrl | quote }}
+            - name: FORGE_ALLOWED_HOSTS
+              value: {{ join "," $hosts | quote }}
+            - name: FORGE_CLUSTER_NAME
+              value: {{ .Values.gateway.cluster.name | quote }}
+            - name: FORGE_CLUSTER_DISPLAY_NAME
+              value: {{ .Values.gateway.cluster.displayName | quote }}
+            - name: FORGE_BESKAR7_NAMESPACE
+              value: {{ .Values.gateway.beskar7Namespace | quote }}
+            - name: FORGE_LOG_LEVEL
+              value: {{ .Values.gateway.logLevel | quote }}
+            - name: GOMEMLIMIT
+              valueFrom:
+                resourceFieldRef:
+                  resource: limits.memory
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+            timeoutSeconds: 3
+          securityContext:
+            {{- include "forge.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.gateway.resources | nindent 12 }}
+      {{- with .Values.gateway.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.gateway.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.gateway.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "forge.gatewayName" . }}
+  labels:
+    {{- include "forge.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "forge.selector" (dict "root" . "component" "gateway") | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

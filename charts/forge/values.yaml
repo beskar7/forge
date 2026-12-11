@@ -1,0 +1,118 @@
+# Beskar7 Forge chart values. OIDC settings are required: the chart refuses
+# to render without them, and the gateway refuses to start without them.
+
+global:
+  # Registry prefix for both images, e.g. "registry.example.com/beskar7".
+  # Forge images are not published; build and push them to your registry.
+  imageRegistry: ""
+  imagePullSecrets: []
+
+# Public URL of the console, e.g. https://forge.example.com. Used for the
+# OIDC redirect URL, the allowed origin and the allowed Host header.
+publicUrl: ""
+
+gateway:
+  image:
+    repository: forge-gateway
+    tag: ""  # defaults to the chart appVersion
+    digest: ""  # sha256:..., preferred over tag when set
+    pullPolicy: IfNotPresent
+
+  oidc:
+    issuerUrl: ""
+    clientId: ""
+    # Confidential clients: Secret holding the client secret. Leave name
+    # empty for a public client using PKCE only.
+    clientSecret:
+      existingSecret: ""
+      key: client-secret
+    # Defaults to <publicUrl>/auth/callback.
+    redirectUrl: ""
+    # Comma-separated; empty uses openid,profile,email,offline_access.
+    scopes: ""
+    usernameClaim: email
+    # Prefixes keep Forge identities distinct from other authenticators.
+    # They must match the subjects in your RoleBindings.
+    usernamePrefix: "forge:"
+    groupsClaim: groups
+    groupsPrefix: "forge:"
+    # When set, only these IdP groups are passed to Kubernetes.
+    allowedGroups: []
+
+  cluster:
+    name: default
+    displayName: Management cluster
+  # Namespace of the Beskar7 controller, for version reporting.
+  beskar7Namespace: capb7-system
+  # Extra Host header values to accept besides the publicUrl host.
+  allowedHosts: []
+
+  sessions:
+    maxLifetime: 12h
+    idleTimeout: 1h
+    maxSessions: 10000
+  maxWatchesPerUser: 32
+  logLevel: info
+
+  # Sessions live in gateway memory (ADR-0005); more replicas need ingress
+  # session affinity.
+  replicas: 1
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 256Mi}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+  serviceAccount:
+    create: true
+    name: ""
+    annotations: {}
+
+frontend:
+  image:
+    repository: forge-frontend
+    tag: ""
+    digest: ""
+    pullPolicy: IfNotPresent
+  replicas: 2
+  resources:
+    requests: {cpu: 20m, memory: 32Mi}
+    limits: {memory: 128Mi}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  # TLS is expected: session cookies are Secure and __Host- prefixed.
+  tls:
+    secretName: ""
+
+networkPolicy:
+  enabled: true
+  # Selector for the ingress controller pods allowed to reach the frontend.
+  # Empty allows any pod in any namespace to reach port 8080 of the frontend.
+  ingressFrom: []
+  # Egress for the gateway: the API server and the IdP. Kubernetes cannot
+  # select the API server by label, so CIDRs are listed explicitly; empty
+  # allows all egress from the gateway on 443 and 6443.
+  gatewayEgressCIDRs: []
+
+# Example RBAC profiles (ClusterRoles only; bind them to your IdP groups).
+# See docs/architecture/authorization.md.
+rbacProfiles:
+  create: false
+  # Optional bindings: role -> list of groups (unprefixed IdP names; the
+  # groups prefix is added).
+  bindings:
+    viewer: []
+    operator: []

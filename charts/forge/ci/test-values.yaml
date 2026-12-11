@@ -1,0 +1,21 @@
+# Values used by CI to render and lint the chart. Synthetic, not a lab.
+publicUrl: https://forge.example.com
+global:
+  imageRegistry: registry.example.com/beskar7
+gateway:
+  oidc:
+    issuerUrl: https://idp.example.com/realms/forge
+    clientId: forge
+    clientSecret:
+      existingSecret: forge-oidc
+    allowedGroups: [platform-viewers, platform-operators]
+ingress:
+  enabled: true
+  className: nginx
+  tls:
+    secretName: forge-tls
+rbacProfiles:
+  create: true
+  bindings:
+    viewer: [platform-viewers]
+    operator: [platform-operators]

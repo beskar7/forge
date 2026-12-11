@@ -1,0 +1,86 @@
+{{- if .Values.rbacProfiles.create }}
+{{- $prefix := .Values.gateway.oidc.groupsPrefix -}}
+{{- $full := include "forge.fullname" . -}}
+# Example profiles. Secrets are never granted: Forge does not read them.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $full }}-viewer
+  labels:
+    {{- include "forge.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [infrastructure.cluster.x-k8s.io]
+    resources: [physicalhosts, physicalhostpools, beskar7machines, beskar7machinetemplates, beskar7clusters, beskar7clustertemplates]
+    verbs: [get, list, watch]
+  - apiGroups: [cluster.x-k8s.io]
+    resources: [clusters, machines, machinesets, machinedeployments, machinehealthchecks, clusterclasses]
+    verbs: [get, list, watch]
+  - apiGroups: [controlplane.cluster.x-k8s.io]
+    resources: [kubeadmcontrolplanes]
+    verbs: [get, list, watch]
+  - apiGroups: [bootstrap.cluster.x-k8s.io]
+    resources: [kubeadmconfigs, kubeadmconfigtemplates]
+    verbs: [get, list, watch]
+  - apiGroups: ["", events.k8s.io]
+    resources: [events]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get, list]
+---
+# Operator: viewer plus editing of machine-side resources. PhysicalHost and
+# pool writes choose BMC endpoints and boot images and are therefore left to
+# an infrastructure-admin role you define deliberately (risk R-05).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $full }}-operator
+  labels:
+    {{- include "forge.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [infrastructure.cluster.x-k8s.io]
+    resources: [physicalhosts, physicalhostpools, beskar7clusters, beskar7clustertemplates]
+    verbs: [get, list, watch]
+  - apiGroups: [infrastructure.cluster.x-k8s.io]
+    resources: [beskar7machines, beskar7machinetemplates]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [cluster.x-k8s.io]
+    resources: [clusters, machinedeployments, machinehealthchecks]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [cluster.x-k8s.io]
+    resources: [machines, machinesets, clusterclasses]
+    verbs: [get, list, watch]
+  - apiGroups: [controlplane.cluster.x-k8s.io]
+    resources: [kubeadmcontrolplanes]
+    verbs: [get, list, watch]
+  - apiGroups: [bootstrap.cluster.x-k8s.io]
+    resources: [kubeadmconfigs, kubeadmconfigtemplates]
+    verbs: [get, list, watch]
+  - apiGroups: ["", events.k8s.io]
+    resources: [events]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get, list]
+{{- range $role, $groups := .Values.rbacProfiles.bindings }}
+{{- if $groups }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $full }}-{{ $role }}
+  labels:
+    {{- include "forge.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $full }}-{{ $role }}
+subjects:
+  {{- range $groups }}
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: {{ printf "%s%s" $prefix . | quote }}
+  {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
