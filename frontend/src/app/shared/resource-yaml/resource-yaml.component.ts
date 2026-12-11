@@ -1,6 +1,9 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -9,7 +12,7 @@ import {
   untracked,
 } from '@angular/core';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { YAMLParseError, parse, stringify } from 'yaml';
+import { parseDocument, stringify } from 'yaml';
 
 import { RESOURCE_CLIENT, describeError } from '../../core/api';
 import { type KubeObject, decodeObject, encodeObject } from '../../core/k8s';
@@ -46,12 +49,19 @@ export class ResourceYamlComponent {
   readonly object = input.required<KubeObject | undefined>();
 
   private readonly client = inject(RESOURCE_CLIENT);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+
+  /** Unique per instance, so several editors can share a page. */
+  protected readonly uid = `yaml-${++instances}`;
 
   protected readonly mode = signal<Mode>('view');
   protected readonly draft = signal('');
   protected readonly base = signal<KubeObject | null>(null);
   protected readonly preview = signal<Preview | null>(null);
   protected readonly error = signal<string | null>(null);
+  /** The error is about the YAML text itself (marks the editor invalid). */
+  protected readonly errorInText = signal(false);
   protected readonly errorStale = signal(false);
   protected readonly notice = signal<string | null>(null);
   protected readonly busy = signal(false);
@@ -81,23 +91,34 @@ export class ResourceYamlComponent {
       }
       const key = `${kind.group}/${kind.kind}/${o.metadata.namespace ?? ''}/${o.metadata.name}`;
       if (key !== this.accessKey) {
+        const first = this.accessKey === '';
         this.accessKey = key;
-        untracked(() => void this.checkAccess(kind, o));
+        untracked(() => {
+          // Another object: an open edit belonged to the previous one.
+          if (!first && this.mode() !== 'view') {
+            this.cancel();
+          }
+          void this.checkAccess(kind, o, key);
+        });
       }
     });
   }
 
-  private async checkAccess(kind: KindId, o: KubeObject): Promise<void> {
+  private async checkAccess(kind: KindId, o: KubeObject, key: string): Promise<void> {
     this.canEdit.set(null);
+    let allowed = false;
     try {
       const res = await this.client.checkAccess({
         checks: [
           { kind, namespace: o.metadata.namespace ?? '', name: o.metadata.name, verb: 'update' },
         ],
       });
-      this.canEdit.set(res.results[0]?.allowed ?? false);
+      allowed = res.results[0]?.allowed ?? false;
     } catch {
-      this.canEdit.set(false);
+      allowed = false;
+    }
+    if (key === this.accessKey) {
+      this.canEdit.set(allowed);
     }
   }
 
@@ -106,11 +127,20 @@ export class ResourceYamlComponent {
     if (!o) {
       return;
     }
+    const unsafe = unsafeIntegerPath(o);
+    if (unsafe) {
+      this.clearMessages();
+      this.error.set(
+        `${unsafe} holds a number too large for a browser to edit exactly. Edit this object with kubectl.`,
+      );
+      return;
+    }
     this.base.set(structuredClone(o));
     this.draft.set(this.text());
     this.preview.set(null);
     this.clearMessages();
     this.mode.set('edit');
+    this.focus('textarea');
   }
 
   protected cancel(): void {
@@ -118,6 +148,7 @@ export class ResourceYamlComponent {
     this.preview.set(null);
     this.clearMessages();
     this.mode.set('view');
+    this.focus('[data-focus=view]');
   }
 
   /** Discards the draft and starts again from the live object. */
@@ -129,6 +160,7 @@ export class ResourceYamlComponent {
     this.preview.set(null);
     this.clearMessages();
     this.mode.set('edit');
+    this.focus('textarea');
   }
 
   protected onDraft(event: Event): void {
@@ -141,11 +173,13 @@ export class ResourceYamlComponent {
       return;
     }
     this.clearMessages();
+    const draft = this.draft();
     let desired: KubeObject;
     try {
-      desired = parseDraft(this.draft(), base);
+      desired = parseDraft(draft, base);
     } catch (err) {
       this.error.set(err instanceof Error ? err.message : String(err));
+      this.errorInText.set(true);
       return;
     }
     this.busy.set(true);
@@ -154,10 +188,14 @@ export class ResourceYamlComponent {
         object: { json: encodeObject(desired) },
         dryRun: true,
       });
+      // Ignore an answer to a request the user has since abandoned.
+      if (this.base() !== base || this.mode() !== 'edit' || this.draft() !== draft) {
+        return;
+      }
       const result = res.result?.object
         ? decodeObject<KubeObject>(res.result.object.json)
         : desired;
-      const lines = lineDiff(toYaml(editable(base)), toYaml(editable(result)));
+      const lines = lineDiff(toYaml(forDiff(base)), toYaml(forDiff(result)));
       this.preview.set({
         diff: withContext(lines),
         changed: hasChanges(lines),
@@ -166,8 +204,11 @@ export class ResourceYamlComponent {
         desired,
       });
       this.mode.set('review');
+      this.focus('[data-focus=review]');
     } catch (err) {
-      this.showError(err);
+      if (this.base() === base && this.mode() === 'edit') {
+        this.showError(err);
+      }
     } finally {
       this.busy.set(false);
     }
@@ -187,6 +228,7 @@ export class ResourceYamlComponent {
       this.preview.set(null);
       this.mode.set('view');
       this.notice.set(warnings.length ? `Saved, with warnings: ${warnings.join('; ')}` : 'Saved.');
+      this.focus('[data-focus=view]');
     } catch (err) {
       this.showError(err);
     } finally {
@@ -213,12 +255,22 @@ export class ResourceYamlComponent {
     );
   }
 
+  /** Moves focus after a mode switch removed the focused control. */
+  private focus(selector: string): void {
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), {
+      injector: this.injector,
+    });
+  }
+
   private clearMessages(): void {
+    this.errorInText.set(false);
     this.error.set(null);
     this.errorStale.set(false);
     this.notice.set(null);
   }
 }
+
+let instances = 0;
 
 /** The object without fields that are not edited through Forge. */
 export function editable(o: KubeObject): KubeObject {
@@ -228,8 +280,60 @@ export function editable(o: KubeObject): KubeObject {
   return c;
 }
 
+/** As editable, also without generation, which a spec change always bumps. */
+function forDiff(o: KubeObject): KubeObject {
+  const c = editable(o);
+  delete (c.metadata as { generation?: unknown }).generation;
+  return c;
+}
+
+/**
+ * YAML 1.1 output quotes values such as "on", "yes" and "2024-01-01", so
+ * kubectl (whose parser follows YAML 1.1) reads the copied text the same way.
+ */
 export function toYaml(o: unknown): string {
-  return stringify(o, { lineWidth: 0 });
+  return stringify(o, { lineWidth: 0, version: '1.1' });
+}
+
+/** The path of an integer JSON.parse may already have rounded, if any. */
+export function unsafeIntegerPath(v: unknown, path = ''): string | null {
+  if (typeof v === 'number') {
+    return Number.isInteger(v) && !Number.isSafeInteger(v) ? path || '/' : null;
+  }
+  if (v && typeof v === 'object') {
+    for (const [k, e] of Object.entries(v)) {
+      const p = unsafeIntegerPath(e, `${path}/${k}`);
+      if (p) {
+        return p;
+      }
+    }
+  }
+  return null;
+}
+
+/** Refuses values JSON cannot carry (binary, timestamps, infinities). */
+function plainJsonPath(v: unknown, path = ''): string | null {
+  if (v === null || typeof v === 'string' || typeof v === 'boolean') {
+    return null;
+  }
+  if (typeof v === 'number') {
+    return Number.isFinite(v) ? null : path || '/';
+  }
+  if (Array.isArray(v)) {
+    for (let i = 0; i < v.length; i++) {
+      const p = plainJsonPath(v[i], `${path}/${i}`);
+      if (p) return p;
+    }
+    return null;
+  }
+  if (typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) {
+    for (const [k, e] of Object.entries(v as Record<string, unknown>)) {
+      const p = plainJsonPath(e, `${path}/${k}`);
+      if (p) return p;
+    }
+    return null;
+  }
+  return path || '/';
 }
 
 /**
@@ -238,17 +342,20 @@ export function toYaml(o: unknown): string {
  * that was opened, whatever the text says.
  */
 export function parseDraft(text: string, base: KubeObject): KubeObject {
-  let value: unknown;
-  try {
-    value = parse(text, { uniqueKeys: true });
-  } catch (err) {
-    if (err instanceof YAMLParseError) {
-      const at = err.linePos?.[0];
-      throw new Error(
-        `YAML error${at ? ` on line ${at.line}` : ''}: ${err.message.split('\n')[0]}`,
-      );
-    }
-    throw err;
+  const doc = parseDocument(text, { uniqueKeys: true });
+  const problem = doc.errors[0] ?? doc.warnings[0];
+  if (problem) {
+    const at = problem.linePos?.[0];
+    throw new Error(
+      `YAML error${at ? ` on line ${at.line}` : ''}: ${problem.message.split('\n')[0]}`,
+    );
+  }
+  const value: unknown = doc.toJS();
+  const bad = plainJsonPath(value);
+  if (bad) {
+    throw new Error(
+      `${bad} is not a plain JSON value (binary, timestamp or infinite number). Quote it as a string.`,
+    );
   }
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('The YAML must be a single object.');

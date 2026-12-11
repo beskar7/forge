@@ -23,22 +23,34 @@ const host = (rv = '7'): KubeObject & { spec: unknown; status: unknown } => ({
 
 class StubClient {
   allowed = true;
+  accessCalls = 0;
   updates: { obj: KubeObject; dryRun: boolean }[] = [];
   failWith: Code | null = null;
+  /** Fails only the real (non-dry-run) update. */
+  failApplyWith: Code | null = null;
+  /** Holds dry runs until released, to test abandoned requests. */
+  gate: Promise<void> | null = null;
 
   async checkAccess() {
+    this.accessCalls++;
     return { results: [{ allowed: this.allowed }] };
   }
 
   async update(req: { object: { json: Uint8Array }; dryRun?: boolean }) {
     const obj = decodeObject<KubeObject>(req.object.json);
     this.updates.push({ obj, dryRun: !!req.dryRun });
-    if (this.failWith !== null) {
-      throw new ConnectError('scripted', this.failWith);
+    if (this.gate) {
+      await this.gate;
     }
+    if (this.failWith !== null || (!req.dryRun && this.failApplyWith !== null)) {
+      throw new ConnectError('scripted', (this.failWith ?? this.failApplyWith)!);
+    }
+    // Like the API server: the result carries server-side defaults.
+    const result = structuredClone(obj) as KubeObject & { spec: Record<string, unknown> };
+    result.spec = { ...result.spec, defaultedByServer: true };
     return {
       result: {
-        object: { json: encodeObject(obj) },
+        object: { json: encodeObject(result) },
         operations: [{ op: 'replace', path: '/metadata/labels/rack' }],
         warnings: [],
         dryRun: !!req.dryRun,
@@ -47,7 +59,7 @@ class StubClient {
   }
 }
 
-async function setup(client: StubClient, obj = host()) {
+async function setup(client: StubClient, obj: KubeObject = host()) {
   TestBed.configureTestingModule({
     imports: [ResourceYamlComponent],
     providers: [{ provide: RESOURCE_CLIENT, useValue: client }],
@@ -137,6 +149,105 @@ describe('ResourceYamlComponent', () => {
   });
 });
 
+describe('ResourceYamlComponent edge cases', () => {
+  async function editing(client = new StubClient(), obj: KubeObject = host()) {
+    const t = await setup(client, obj);
+    t.button('Edit')!.click();
+    await t.settle();
+    const ta = t.el.querySelector('textarea')!;
+    const type = (v: string) => {
+      ta.value = v;
+      ta.dispatchEvent(new Event('input'));
+    };
+    return { ...t, ta, type, client };
+  }
+
+  it('diffs against the server result, not the draft', async () => {
+    const { el, button, settle } = await editing();
+    button('Review changes')!.click();
+    await settle();
+    expect(el.querySelector('.line.add')!.textContent).toContain('defaultedByServer: true');
+  });
+
+  it('says when there is nothing to apply', async () => {
+    const client = new StubClient();
+    client.update = async (req) => ({
+      result: { object: req.object, operations: [], warnings: [], dryRun: true },
+    });
+    const { el, button, settle } = await editing(client);
+    button('Review changes')!.click();
+    await settle();
+    expect(el.textContent).toContain('No changes to apply');
+    expect(button('Apply')!.disabled).toBe(true);
+  });
+
+  it('warns when the live object changes mid-edit', async () => {
+    const { f, el, settle } = await editing();
+    f.componentRef.setInput('object', host('8'));
+    await settle();
+    expect(el.textContent).toContain('changed since you started editing');
+  });
+
+  it('checks access once per object, not per update', async () => {
+    const client = new StubClient();
+    const { f, settle } = await setup(client);
+    f.componentRef.setInput('object', host('8'));
+    f.componentRef.setInput('object', host('9'));
+    await settle();
+    expect(client.accessCalls).toBe(1);
+  });
+
+  it('keeps the review open and explains a failed apply', async () => {
+    const client = new StubClient();
+    client.failApplyWith = Code.InvalidArgument;
+    const { el, button, settle } = await editing(client);
+    button('Review changes')!.click();
+    await settle();
+    button('Apply')!.click();
+    await settle();
+    expect(el.querySelector('[role=alert]')).not.toBeNull();
+    expect(button('Apply')).toBeDefined();
+  });
+
+  it('ignores a dry run the user abandoned', async () => {
+    const client = new StubClient();
+    let release!: () => void;
+    client.gate = new Promise((r) => (release = r));
+    const { el, button, settle } = await editing(client);
+    button('Review changes')!.click();
+    await Promise.resolve();
+    button('Cancel')!.click();
+    release();
+    await settle();
+    expect(el.querySelector('.diff')).toBeNull();
+    expect(button('Edit')).toBeDefined();
+  });
+
+  it('refuses to edit numbers the browser cannot represent exactly', async () => {
+    const big = host() as KubeObject & { spec: Record<string, unknown> };
+    big.spec = { ...big.spec, counter: 2 ** 60 };
+    const { el, button, settle } = await setup(new StubClient(), big);
+    button('Edit')!.click();
+    await settle();
+    expect(el.querySelector('textarea')).toBeNull();
+    expect(el.querySelector('[role=alert]')!.textContent).toContain('/spec/counter');
+  });
+
+  it('marks the editor invalid for YAML errors only', async () => {
+    const client = new StubClient();
+    client.failWith = Code.PermissionDenied;
+    const { ta, button, settle } = await editing(client);
+    button('Review changes')!.click();
+    await settle();
+    expect(ta.getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('focuses the editor when editing starts', async () => {
+    const { ta } = await editing();
+    expect(document.activeElement).toBe(ta);
+  });
+});
+
 describe('parseDraft', () => {
   const base = host('9');
   it('pins the resourceVersion of the opened version', () => {
@@ -151,6 +262,25 @@ describe('parseDraft', () => {
       parseDraft(toYaml(editable(base)).replace('kind: PhysicalHost', 'kind: Secret'), base),
     ).toThrow(/must stay/);
     expect(() => parseDraft('- a\n- b\n', base)).toThrow(/single object/);
+    expect(() =>
+      parseDraft(toYaml(editable(base)).replace('namespace: lab', 'namespace: other'), base),
+    ).toThrow(/cannot change/);
     expect(() => parseDraft('a: 1\na: 2\n', base)).toThrow(/YAML error/);
+  });
+});
+
+describe('YAML text', () => {
+  it('quotes values YAML 1.1 parsers would misread', () => {
+    const text = toYaml({ a: 'on', b: 'yes', c: '2024-01-01' });
+    expect(text).toContain('a: "on"');
+    expect(text).toContain('b: "yes"');
+    expect(text).toContain('c: "2024-01-01"');
+  });
+  it('refuses values JSON cannot carry', () => {
+    const base = host('1');
+    const text = toYaml(editable(base));
+    expect(() => parseDraft(text + 'extra: !!binary aGVsbG8=\n', base)).toThrow(/plain JSON/);
+    expect(() => parseDraft(text + 'extra: .inf\n', base)).toThrow(/plain JSON/);
+    expect(() => parseDraft(text + 'extra: !custom x\n', base)).toThrow(/YAML error/);
   });
 });

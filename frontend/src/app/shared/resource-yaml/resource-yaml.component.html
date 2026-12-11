@@ -35,10 +35,20 @@
         >
           {{ busy() ? 'Saving…' : 'Apply' }}
         </button>
-        <button type="button" class="b7-btn b7-btn--secondary b7-btn--sm" (click)="backToEdit()">
+        <button
+          type="button"
+          class="b7-btn b7-btn--secondary b7-btn--sm"
+          (click)="backToEdit()"
+          [disabled]="busy()"
+        >
           Back to editing
         </button>
-        <button type="button" class="b7-btn b7-btn--ghost b7-btn--sm" (click)="cancel()">
+        <button
+          type="button"
+          class="b7-btn b7-btn--ghost b7-btn--sm"
+          (click)="cancel()"
+          [disabled]="busy()"
+        >
           Cancel
         </button>
       }
@@ -51,7 +61,7 @@
     </div>
   }
   @if (error(); as err) {
-    <div class="b7-alert b7-tone-error" role="alert" id="yaml-error">
+    <div class="b7-alert b7-tone-error" role="alert" [id]="uid + '-error'">
       <div class="b7-alert__body">
         {{ err }}
         @if (errorStale()) {
@@ -75,26 +85,26 @@
 
   @switch (mode()) {
     @case ('view') {
-      <pre class="code" tabindex="0" aria-label="Object YAML">{{ text() }}</pre>
+      <pre class="code" tabindex="0" aria-label="Object YAML" data-focus="view">{{ text() }}</pre>
       <p class="dim note">
         status and managedFields are not shown. Values Forge treats as sensitive appear as a
         placeholder.
       </p>
     }
     @case ('edit') {
-      <label class="b7-label" for="yaml-editor">Edit YAML</label>
+      <label class="b7-label" [for]="uid + '-editor'">Edit YAML</label>
       <textarea
-        id="yaml-editor"
+        [id]="uid + '-editor'"
         class="code editor"
         spellcheck="false"
         autocapitalize="off"
         autocomplete="off"
         [value]="draft()"
         (input)="onDraft($event)"
-        [attr.aria-invalid]="error() ? true : null"
-        [attr.aria-describedby]="error() ? 'yaml-error' : 'yaml-help'"
+        [attr.aria-invalid]="errorInText() ? true : null"
+        [attr.aria-describedby]="error() ? uid + '-error' : uid + '-help'"
       ></textarea>
-      <p class="dim note" id="yaml-help">
+      <p class="dim note" [id]="uid + '-help'">
         Leave placeholders for sensitive values as they are; Forge keeps the stored value. Fields
         the controller owns (claims, finalizers, signed annotations) cannot be changed here.
       </p>
@@ -102,9 +112,11 @@
     @case ('review') {
       @if (preview(); as p) {
         @if (!p.changed) {
-          <p>No changes to apply.</p>
+          <p tabindex="-1" data-focus="review">No changes to apply.</p>
         } @else {
-          <h3 class="b7-label">Result of a server-side dry run</h3>
+          <h3 class="b7-label" tabindex="-1" data-focus="review">
+            Result of a server-side dry run
+          </h3>
           <div class="code diff" role="region" tabindex="0" aria-label="Changes, as a diff">
             @for (l of p.diff; track $index) {
               @if (l.kind === 'skip') {
