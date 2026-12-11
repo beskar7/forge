@@ -16,7 +16,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
-import type { Beskar7Machine, PhysicalHost } from '../../../core/k8s';
+import { type Beskar7Machine, type PhysicalHost, condition } from '../../../core/k8s';
 import { Kinds } from '../../../core/kinds';
 import { liveList } from '../../../core/live-list';
 import { AgePipe } from '../../../shared/age.pipe';
@@ -98,6 +98,11 @@ export class MachineDetailComponent {
   protected readonly steps = computed(() => {
     const m = this.machine();
     return m ? machineLifecycle(m, this.host()) : [];
+  });
+  /** The machine claimed a host, but it is not among the hosts Forge can see. */
+  protected readonly hostHidden = computed(() => {
+    const m = this.machine();
+    return !!m && !this.host() && condition(m, 'PhysicalHostAssociated')?.status === 'True';
   });
   protected readonly host = computed(() => {
     const m = this.machine();

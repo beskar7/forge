@@ -150,7 +150,8 @@ describe('machineLifecycle', () => {
       machine('Failed', [
         claimedC,
         bootC,
-        cond('InfrastructureReady', 'False', T(9), 'HardwareRequirementsNotMet', '2 cores < 4'),
+        // Already False since the claim: the failure keeps that transition time.
+        cond('InfrastructureReady', 'False', T(1), 'HardwareRequirementsNotMet', '2 cores < 4'),
       ]),
       host({ state: 'Inspecting', inspectionPhase: 'Complete', inspectionTimestamp: T(3) }),
     );
@@ -162,24 +163,26 @@ describe('machineLifecycle', () => {
       deploy: 'pending',
       ready: 'pending',
     });
-    expect(at(hw, 'hardware')).toBe(T(9));
+    // Beskar7 records no failure time, and the claim time is not one.
+    expect(at(hw, 'hardware')).toBeUndefined();
     expect(detail(hw, 'hardware')).toBe('HardwareRequirementsNotMet: 2 cores < 4');
 
     const deploy = machineLifecycle(
       machine('Failed', [
         claimedC,
         bootC,
-        cond('InfrastructureReady', 'False', T(30), 'DeploymentTimedOut', 'over 20m'),
+        cond('InfrastructureReady', 'False', T(1), 'DeploymentTimedOut', 'over 20m'),
       ]),
       host({ state: 'Deploying', inspectionPhase: 'Complete', deployingTimestamp: T(8) }),
     );
     expect(states(deploy)).toMatchObject({ hardware: 'done', deploy: 'failed', ready: 'pending' });
+    expect(at(deploy, 'deploy')).toBeUndefined();
 
     const inspect = machineLifecycle(
       machine('Failed', [
         claimedC,
         bootC,
-        cond('InfrastructureReady', 'False', T(14), 'InspectionTimedOut'),
+        cond('InfrastructureReady', 'False', T(1), 'InspectionTimedOut'),
       ]),
     );
     expect(states(inspect)).toMatchObject({
@@ -187,6 +190,80 @@ describe('machineLifecycle', () => {
       inspect: 'failed',
       hardware: 'pending',
     });
+  });
+
+  it('fails the furthest step reached for a reason Forge does not know', () => {
+    const s = machineLifecycle(
+      machine('Failed', [
+        claimedC,
+        bootC,
+        cond('InfrastructureReady', 'False', T(1), 'SomethingNew', 'boom'),
+      ]),
+      host({
+        state: 'Error',
+        inspectionTimestamp: T(3),
+        deployingTimestamp: T(8),
+        inspectionPhase: 'Complete',
+      }),
+    );
+    expect(states(s)).toMatchObject({
+      inspect: 'done',
+      hardware: 'done',
+      deploy: 'failed',
+      ready: 'pending',
+    });
+    expect(detail(s, 'deploy')).toBe('SomethingNew: boom');
+    expect(s.some((x) => x.state === 'current')).toBe(false);
+
+    const early = machineLifecycle(machine('Failed', []));
+    expect(states(early)['claim']).toBe('failed');
+  });
+
+  it('shows what the machine waits for on the running step', () => {
+    const digest = machineLifecycle(
+      machine('Pending', [
+        cond(
+          'InfrastructureReady',
+          'False',
+          T(0),
+          'WaitingForTargetImageDigest',
+          'digest URL unreachable',
+        ),
+      ]),
+    );
+    expect(states(digest)['claim']).toBe('current');
+    expect(digest[0].note).toBe('WaitingForTargetImageDigest: digest URL unreachable');
+
+    const bmc = machineLifecycle(
+      machine('Inspecting', [
+        claimedC,
+        bootC,
+        cond('InfrastructureReady', 'False', T(1), 'WaitingForBMC', 'down'),
+      ]),
+      host({ state: 'Error', inspectionPhase: 'Booting', inspectionTimestamp: T(3) }),
+    );
+    expect(states(bmc)['inspect']).toBe('current');
+    expect(bmc.find((x) => x.id === 'inspect')?.note).toBe('WaitingForBMC: down');
+    expect(bmc.filter((x) => x.note)).toHaveLength(1);
+
+    // The generic claimed-not-provisioned reason is not a hold-up.
+    const plain = machineLifecycle(
+      machine('Inspecting', [
+        claimedC,
+        bootC,
+        cond('InfrastructureReady', 'False', T(1), 'PhysicalHostNotReady'),
+      ]),
+    );
+    expect(plain.some((x) => x.note)).toBe(false);
+  });
+
+  it('says whether each time is a start or a finish', () => {
+    const s = machineLifecycle(
+      machine('Inspecting', [claimedC, bootC]),
+      host({ state: 'Inspecting', inspectionPhase: 'InProgress', inspectionTimestamp: T(3) }),
+    );
+    expect(s.find((x) => x.id === 'claim')).toMatchObject({ at: T(1), atKind: 'finished' });
+    expect(s.find((x) => x.id === 'inspect')).toMatchObject({ at: T(3), atKind: 'started' });
   });
 
   it('does not take a report kept from an earlier claim as this run’s', () => {
@@ -209,6 +286,18 @@ describe('machineLifecycle', () => {
     m.metadata.deletionTimestamp = T(40);
     const s = machineLifecycle(m);
     expect(s.at(-1)).toMatchObject({ id: 'release', state: 'current', at: T(40) });
+    expect(s.at(-1)!.detail).toContain('then wipes');
+
+    // Deleted mid-run: the unfinished step is not reached, and only release runs.
+    const mid = machine('Provisioning', [claimedC, bootC]);
+    mid.metadata.deletionTimestamp = T(40);
+    const s2 = machineLifecycle(
+      mid,
+      host({ state: 'Deploying', inspectionPhase: 'Complete', deployingTimestamp: T(8) }),
+    );
+    expect(s2.filter((x) => x.state === 'current').map((x) => x.id)).toEqual(['release']);
+    expect(s2.find((x) => x.id === 'deploy')?.state).toBe('pending');
+    expect(at(s2, 'deploy')).toBeUndefined();
   });
 });
 
@@ -242,7 +331,30 @@ describe('hostLifecycle', () => {
       }),
     );
     expect(states(failed)['deploy']).toBe('failed');
-    expect(failed.find((x) => x.id === 'deploy')?.detail).toContain('digest mismatch');
+    expect(failed.find((x) => x.id === 'deploy')?.detail).toBe('digest mismatch');
+    expect(at(failed, 'deploy')).toBeUndefined();
+
+    // Error from a BMC outage holds the run; it is not the run's outcome.
+    const outage = hostLifecycle(
+      host({
+        state: 'Error',
+        errorMessage: 'Redfish connection failed',
+        inspectionPhase: 'Booting',
+        inspectionTimestamp: T(3),
+        deployingTimestamp: undefined,
+      }),
+    );
+    expect(states(outage)).toEqual({ claim: 'done', inspect: 'current' });
+    expect(outage.find((x) => x.id === 'inspect')?.note).toBe('Redfish connection failed');
+    const outageDeploy = hostLifecycle(
+      host({
+        state: 'Error',
+        errorMessage: 'Redfish connection failed',
+        inspectionPhase: 'Complete',
+        deployingTimestamp: T(8),
+      }),
+    );
+    expect(states(outageDeploy)['deploy']).toBe('current');
 
     const cleaning = hostLifecycle(
       host({ state: 'Cleaning', cleaning: { startedAt: T(50) } }, false),
@@ -258,5 +370,41 @@ describe('hostLifecycle', () => {
       ),
     );
     expect(cleaned).toEqual([expect.objectContaining({ id: 'clean', state: 'done', at: T(55) })]);
+
+    // Skipped cleaning is neither pending nor failed, even if the host later errs.
+    for (const st of ['Available', 'Error']) {
+      const skipped = hostLifecycle(
+        host(
+          {
+            state: st,
+            conditions: [cond('HostCleaned', 'False', T(55), 'CleaningSkipped', 'mode Disabled')],
+          },
+          false,
+        ),
+      );
+      expect(skipped).toEqual([expect.objectContaining({ id: 'clean', state: 'skipped' })]);
+      expect(at(skipped, 'clean')).toBeUndefined();
+    }
+    const timedOut = hostLifecycle(
+      host(
+        { state: 'Error', conditions: [cond('HostCleaned', 'False', T(55), 'CleaningTimedOut')] },
+        false,
+      ),
+    );
+    expect(states(timedOut)['clean']).toBe('failed');
+
+    const unconfigured = hostLifecycle(
+      host(
+        {
+          state: 'Cleaning',
+          conditions: [cond('HostCleaned', 'False', T(50), 'CleaningNotConfigured', 'no image')],
+        },
+        false,
+      ),
+    );
+    expect(unconfigured[0]).toMatchObject({
+      state: 'current',
+      note: 'CleaningNotConfigured: no image',
+    });
   });
 });

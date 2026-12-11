@@ -69,6 +69,9 @@ export class HostDetailComponent {
     const h = this.host();
     return h ? hostLifecycle(h) : [];
   });
+  protected readonly stepsTitle = computed(() =>
+    this.steps().some((s) => s.id === 'claim') ? 'Current run' : 'Cleaning',
+  );
   protected readonly row = computed(() => {
     const h = this.host();
     return h ? hostRow(h) : undefined;

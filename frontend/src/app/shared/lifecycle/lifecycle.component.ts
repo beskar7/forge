@@ -10,12 +10,14 @@ const TONE: Record<StepState, Tone> = {
   done: 'ready',
   current: 'progress',
   failed: 'error',
+  skipped: 'idle',
   pending: 'unknown',
 };
 const LABEL: Record<StepState, string> = {
   done: 'Done',
   current: 'In progress',
   failed: 'Failed',
+  skipped: 'Skipped',
   pending: 'Not reached',
 };
 

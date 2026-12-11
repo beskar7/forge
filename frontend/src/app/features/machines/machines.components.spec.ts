@@ -251,6 +251,42 @@ describe('MachineDetailComponent', () => {
     expect(el.textContent).not.toContain('Not claimed');
   });
 
+  it('builds the steps from the phase when the claimed host cannot be read', async () => {
+    const m = machine();
+    m.status = {
+      phase: 'Inspecting',
+      conditions: [
+        {
+          type: 'PhysicalHostAssociated',
+          status: 'True',
+          lastTransitionTime: '2026-12-11T10:01:00Z',
+        },
+        { type: 'BootstrapDataReady', status: 'True', lastTransitionTime: '2026-12-11T10:02:00Z' },
+      ],
+    };
+    const c = new KindResourceClient({ Beskar7Machine: [m] });
+    c.failList = { kinds: ['PhysicalHost'], code: Code.PermissionDenied };
+    const { el, settle } = await detail(m, [], c);
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.querySelector('ol.lifecycle li[aria-current=step] .title')?.textContent).toContain(
+        'Inspection',
+      );
+    });
+    // No host-side time without the host, and the page says why.
+    expect(el.querySelector('ol.lifecycle li[aria-current=step] time')).toBeNull();
+    expect(el.textContent).toContain('host-side times are missing');
+  });
+
+  it('does not call an unclaimed host hidden', async () => {
+    const m = machine();
+    delete m.spec!.providerID;
+    m.status = { phase: 'Pending', conditions: [] };
+    const { el } = await detail(m, []);
+    await vi.waitFor(() => expect(el.querySelector('ol.lifecycle')).not.toBeNull());
+    expect(el.textContent).not.toContain('host-side times are missing');
+  });
+
   it('flags only failed machines, not ones still provisioning', async () => {
     const provisioning = machine(
       {},

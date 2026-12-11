@@ -4,17 +4,22 @@ import { type Beskar7Machine, type PhysicalHost, condition } from '../../core/k8
  * Provisioning lifecycle, built only from what Beskar7 records: status
  * timestamps, condition transition times and phases. Beskar7 emits almost no
  * events, so they are not used. A step without a recorded time shows none;
- * Forge never estimates one.
+ * Forge never estimates one. Beskar7 records no failure time (a terminal
+ * failure re-uses a condition that was already False), so failed steps
+ * carry none.
  */
-export type StepState = 'done' | 'current' | 'failed' | 'pending';
+export type StepState = 'done' | 'current' | 'failed' | 'skipped' | 'pending';
 
 export interface LifecycleStep {
   id: string;
   title: string;
   state: StepState;
-  /** When the step finished (done), started (current) or failed, when Beskar7 recorded it. */
+  /** A time Beskar7 recorded for the step; `atKind` says whether it started or finished then. */
   at?: string;
+  atKind?: 'started' | 'finished';
   detail: string;
+  /** What Beskar7 currently reports as holding the step up, when it says. */
+  note?: string;
 }
 
 /** Terminal reasons on InfrastructureReady (Beskar7Machine phase Failed), by the step they fail. */
@@ -32,8 +37,15 @@ const FAILURE_STEP: Record<string, string> = {
 
 const ORDER = ['claim', 'bootstrap', 'inspect', 'hardware', 'deploy', 'ready'];
 
+/** Upstream marks a host's failed deploy with this errorMessage prefix (report_handlers.go). */
+const DEPLOY_FAILURE_PREFIX = 'inspector reported deploy failure: ';
+
 function why(c: { reason?: string; message?: string } | undefined): string {
   return [c?.reason, c?.message].filter(Boolean).join(': ');
+}
+
+function time(at: string | undefined, atKind: 'started' | 'finished') {
+  return at ? { at, atKind } : {};
 }
 
 /**
@@ -49,10 +61,9 @@ export function machineLifecycle(m: Beskar7Machine, host?: PhysicalHost): Lifecy
   const assoc = condition(m, 'PhysicalHostAssociated');
   const boot = condition(m, 'BootstrapDataReady');
   const hs = host?.status;
-  const failedStep = failed ? (FAILURE_STEP[infra?.reason ?? ''] ?? '') : '';
-  const failedIndex = failedStep ? ORDER.indexOf(failedStep) : -1;
-  // How far the run got, from the machine's phase (also without the host).
-  const reached =
+  // How far the run got: the machine's phase, and the host's own run
+  // timestamps (cleared on release, so they belong to this claim).
+  const reached = Math.max(
     phase === 'Provisioned'
       ? ORDER.indexOf('ready')
       : phase === 'Provisioning'
@@ -61,53 +72,66 @@ export function machineLifecycle(m: Beskar7Machine, host?: PhysicalHost): Lifecy
           ? ORDER.indexOf('inspect')
           : assoc?.status === 'True'
             ? ORDER.indexOf('bootstrap')
-            : ORDER.indexOf('claim');
+            : ORDER.indexOf('claim'),
+    hs?.deployingTimestamp
+      ? ORDER.indexOf('deploy')
+      : hs?.inspectionTimestamp || hs?.inspectionPhase
+        ? ORDER.indexOf('inspect')
+        : 0,
+  );
+  // A reason Forge does not know still fails a step: the furthest one reached.
+  const failedId = failed ? (FAILURE_STEP[infra?.reason ?? ''] ?? ORDER[reached]) : '';
+  const failedIndex = failedId ? ORDER.indexOf(failedId) : -1;
 
   const state = (id: string, doneWhen: boolean): StepState => {
     const i = ORDER.indexOf(id);
     if (failedIndex >= 0) {
-      return i < failedIndex || (doneWhen && i !== failedIndex)
-        ? 'done'
-        : i === failedIndex
-          ? 'failed'
-          : 'pending';
+      return i === failedIndex ? 'failed' : i < failedIndex || doneWhen ? 'done' : 'pending';
     }
     if (doneWhen) {
       return 'done';
     }
     return i === reached ? 'current' : i < reached ? 'done' : 'pending';
   };
-  const failure = why(infra);
+  const failure = why(infra) || 'The machine failed without a reason.';
+  // Non-terminal hold-ups the machine reports (WaitingForBMC,
+  // WaitingForTargetImageDigest, WaitingForNetworkData, ...).
+  const waiting =
+    !failed && infra?.status === 'False' && infra.reason?.startsWith('Waiting') ? why(infra) : '';
 
   const steps: LifecycleStep[] = [];
 
   const claimed = assoc?.status === 'True';
   const hostName = host ? `${host.metadata.namespace}/${host.metadata.name}` : '';
+  const claimState = state('claim', claimed);
   steps.push({
     id: 'claim',
     title: 'Host claimed',
-    state: state('claim', claimed),
-    at: claimed ? assoc?.lastTransitionTime : undefined,
-    detail: claimed
-      ? hostName
-        ? `Claimed ${hostName}.`
-        : 'A host is claimed.'
-      : failedStep === 'claim'
+    state: claimState,
+    ...(claimed ? time(assoc?.lastTransitionTime, 'finished') : {}),
+    detail:
+      claimState === 'failed'
         ? failure
-        : why(assoc) || 'Waiting for a matching Available host.',
+        : claimed
+          ? hostName
+            ? `Claimed ${hostName}.`
+            : 'A host is claimed.'
+          : why(assoc) || 'Looks for a matching Available host.',
   });
 
   const bootReady = boot?.status === 'True';
+  const bootState = state('bootstrap', bootReady);
   steps.push({
     id: 'bootstrap',
     title: 'Bootstrap data',
-    state: state('bootstrap', bootReady),
-    at: bootReady ? boot?.lastTransitionTime : undefined,
-    detail: bootReady
-      ? 'The bootstrap data Secret exists and the host has its bootstrap URL.'
-      : failedStep === 'bootstrap'
+    state: bootState,
+    ...(bootReady ? time(boot?.lastTransitionTime, 'finished') : {}),
+    detail:
+      bootState === 'failed'
         ? failure
-        : why(boot) || 'Waiting for the bootstrap provider to write the data Secret.',
+        : bootReady
+          ? 'The bootstrap data Secret exists and the host has its bootstrap URL.'
+          : why(boot) || 'Waits for the bootstrap provider to write the data Secret.',
   });
 
   // HostInspected is reset on release, so its True transition belongs to this
@@ -115,19 +139,16 @@ export function machineLifecycle(m: Beskar7Machine, host?: PhysicalHost): Lifecy
   const inspected = host ? condition(host, 'HostInspected') : undefined;
   const reportAt = inspected?.status === 'True' ? inspected.lastTransitionTime : undefined;
   const inspectDone = hs?.inspectionPhase === 'Complete' || reached > ORDER.indexOf('inspect');
-  const inspectState = state('inspect', inspectDone && failedStep !== 'inspect');
+  const inspectState = state('inspect', inspectDone && failedId !== 'inspect');
   steps.push({
     id: 'inspect',
     title: 'Inspection',
     state: inspectState,
-    at:
-      inspectState === 'done'
-        ? reportAt
-        : inspectState === 'current'
-          ? hs?.inspectionTimestamp
-          : inspectState === 'failed'
-            ? (infra?.lastTransitionTime ?? hs?.inspectionTimestamp)
-            : undefined,
+    ...(inspectState === 'done'
+      ? time(reportAt, 'finished')
+      : inspectState === 'current'
+        ? time(hs?.inspectionTimestamp, 'started')
+        : {}),
     detail:
       inspectState === 'failed'
         ? failure
@@ -138,19 +159,14 @@ export function machineLifecycle(m: Beskar7Machine, host?: PhysicalHost): Lifecy
             : 'The host boots the inspection image over the network and reports its hardware.',
   });
 
-  const deployStarted = !!hs?.deployingTimestamp || reached >= ORDER.indexOf('deploy');
-  const hwState = state('hardware', deployStarted && failedStep !== 'hardware');
+  const deployStarted = reached >= ORDER.indexOf('deploy');
+  const hwState = state('hardware', deployStarted && failedId !== 'hardware');
   steps.push({
     id: 'hardware',
     title: 'Hardware check',
     state: hwState,
     // The check passes the moment the machine sends the host to Deploying.
-    at:
-      hwState === 'done'
-        ? hs?.deployingTimestamp
-        : hwState === 'failed'
-          ? infra?.lastTransitionTime
-          : undefined,
+    ...(hwState === 'done' ? time(hs?.deployingTimestamp, 'finished') : {}),
     detail:
       hwState === 'failed'
         ? failure
@@ -165,16 +181,11 @@ export function machineLifecycle(m: Beskar7Machine, host?: PhysicalHost): Lifecy
     id: 'deploy',
     title: 'Image written',
     state: deployState,
-    at:
-      deployState === 'done'
-        ? infra?.status === 'True'
-          ? infra.lastTransitionTime
-          : undefined
-        : deployState === 'current'
-          ? hs?.deployingTimestamp
-          : deployState === 'failed'
-            ? infra?.lastTransitionTime
-            : undefined,
+    ...(deployState === 'done'
+      ? time(infra?.status === 'True' ? infra.lastTransitionTime : undefined, 'finished')
+      : deployState === 'current'
+        ? time(hs?.deployingTimestamp, 'started')
+        : {}),
     detail:
       deployState === 'failed'
         ? failure
@@ -187,7 +198,7 @@ export function machineLifecycle(m: Beskar7Machine, host?: PhysicalHost): Lifecy
     id: 'ready',
     title: 'Machine ready',
     state: ready ? 'done' : failed ? 'pending' : state('ready', false),
-    at: ready && infra?.status === 'True' ? infra.lastTransitionTime : undefined,
+    ...(ready && infra?.status === 'True' ? time(infra.lastTransitionTime, 'finished') : {}),
     detail: ready
       ? `Provider ID ${m.spec?.providerID ?? 'set'}. Cluster API now waits for the node to join.`
       : 'Set once the host reports the image written.',
@@ -199,28 +210,44 @@ export function machineLifecycle(m: Beskar7Machine, host?: PhysicalHost): Lifecy
       id: 'node',
       title: 'Node provider ID',
       state: node.status === 'True' ? 'done' : 'current',
-      at: node.lastTransitionTime,
+      ...(node.status === 'True' ? time(node.lastTransitionTime, 'finished') : {}),
       detail: node.status === 'True' ? "The node carries this machine's provider ID." : why(node),
     });
   }
 
+  if (waiting) {
+    const cur = steps.find((s) => s.state === 'current');
+    if (cur) {
+      cur.note = waiting;
+    }
+  }
+
   if (m.metadata.deletionTimestamp) {
+    // The run stops here: unfinished steps will not be reached.
+    for (const s of steps) {
+      if (s.state === 'current') {
+        s.state = 'pending';
+        delete s.at;
+        delete s.atKind;
+      }
+    }
     steps.push({
       id: 'release',
       title: 'Release',
       state: 'current',
-      at: m.metadata.deletionTimestamp,
+      ...time(m.metadata.deletionTimestamp, 'started'),
       detail:
-        'The machine is being deleted: Beskar7 powers the host off and releases it (with a metadata wipe first when the host has cleaning enabled).',
+        'The machine is being deleted: Beskar7 powers the host off and releases it. A host with cleaning enabled then wipes its disk metadata before it is Available.',
     });
   }
   return steps;
 }
 
 /**
- * What the host itself records about its current or last run, and about a
- * cleaning run after release. Only steps the host has evidence for are
- * listed; an Available host with no history yields an empty list.
+ * What the host itself records about its current run, and about a cleaning
+ * run after release. Only steps the host has evidence for are listed; an
+ * Available host with no history yields an empty list. Timeouts the machine
+ * enforces are not visible here: the machine's page has the run's outcome.
  */
 export function hostLifecycle(h: PhysicalHost): LifecycleStep[] {
   const s = h.status;
@@ -228,6 +255,9 @@ export function hostLifecycle(h: PhysicalHost): LifecycleStep[] {
   const steps: LifecycleStep[] = [];
   const claimed = !!h.spec?.consumerRef?.name;
   const errored = st === 'Error';
+  const deployFailed = errored && !!s?.errorMessage?.startsWith(DEPLOY_FAILURE_PREFIX);
+  // Error for another reason (a BMC outage, say) holds the run; it is not its outcome.
+  const errorNote = errored && !deployFailed ? s?.errorMessage || 'The host is in Error.' : '';
 
   if (claimed) {
     steps.push({
@@ -246,11 +276,11 @@ export function hostLifecycle(h: PhysicalHost): LifecycleStep[] {
       id: 'inspect',
       title: 'Inspection',
       state: failedRun ? 'failed' : done ? 'done' : 'current',
-      at: done
-        ? inspected?.status === 'True'
-          ? inspected.lastTransitionTime
-          : undefined
-        : s?.inspectionTimestamp,
+      ...(done
+        ? time(inspected?.status === 'True' ? inspected.lastTransitionTime : undefined, 'finished')
+        : failedRun
+          ? {}
+          : time(s?.inspectionTimestamp, 'started')),
       detail: failedRun
         ? `Inspection ${phase === 'Timeout' ? 'timed out' : 'failed'}.`
         : done
@@ -259,35 +289,53 @@ export function hostLifecycle(h: PhysicalHost): LifecycleStep[] {
     });
   }
   if (claimed && (s?.deployingTimestamp || st === 'Deploying' || st === 'Ready')) {
-    const deployFailed = errored && !!s?.deployingTimestamp;
     steps.push({
       id: 'deploy',
       title: 'Image written',
       state: st === 'Ready' ? 'done' : deployFailed ? 'failed' : 'current',
-      at: st === 'Ready' ? undefined : s?.deployingTimestamp,
+      ...(st === 'Ready' || deployFailed ? {} : time(s?.deployingTimestamp, 'started')),
       detail:
         st === 'Ready'
           ? 'The inspector reported the image written. The host is Ready.'
           : deployFailed
-            ? s?.errorMessage || 'The run failed.'
+            ? s!.errorMessage!.slice(DEPLOY_FAILURE_PREFIX.length) || 'The deploy failed.'
             : 'The inspector writes the image to disk.',
     });
   }
+  if (errorNote) {
+    const cur = steps.find((x) => x.state === 'current');
+    if (cur) {
+      cur.note = errorNote;
+    }
+  }
+
   const cleaned = condition(h, 'HostCleaned');
   if (st === 'Cleaning' || s?.cleaning?.startedAt) {
     steps.push({
       id: 'clean',
       title: 'Cleaning',
       state: 'current',
-      at: s?.cleaning?.startedAt,
+      ...time(s?.cleaning?.startedAt, 'started'),
       detail: 'The inspector wipes the disk metadata before the host is Available again.',
+      ...(cleaned?.status === 'False' && cleaned.reason ? { note: why(cleaned) } : {}),
     });
   } else if (cleaned && !claimed) {
+    const r = cleaned.reason ?? '';
+    // Upstream holds a host in Error only for these two (cleaningHeld).
+    const cleanFailed = r === 'CleaningFailed' || r === 'CleaningTimedOut';
+    const st2: StepState =
+      cleaned.status === 'True'
+        ? 'done'
+        : cleanFailed
+          ? 'failed'
+          : r === 'CleaningSkipped'
+            ? 'skipped'
+            : 'pending';
     steps.push({
       id: 'clean',
-      title: 'Cleaning',
-      state: cleaned.status === 'True' ? 'done' : errored ? 'failed' : 'pending',
-      at: cleaned.lastTransitionTime,
+      title: 'Last cleaning',
+      state: st2,
+      ...(st2 === 'done' ? time(cleaned.lastTransitionTime, 'finished') : {}),
       detail: why(cleaned),
     });
   }

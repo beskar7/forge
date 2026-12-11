@@ -182,11 +182,11 @@
 
           @if (steps().length) {
             <section class="b7-card steps" aria-labelledby="h-steps">
-              <h2 id="h-steps" class="section-title">Current run</h2>
-              <app-lifecycle [steps]="steps()" label="Current run of this host" />
+              <h2 id="h-steps" class="section-title">{{ stepsTitle() }}</h2>
+              <app-lifecycle [steps]="steps()" [label]="stepsTitle() + ' of this host'" />
               <p class="dim">
-                What this host recorded about its claim and any cleaning run. The full machine view
-                is on the claiming Beskar7 machine's page.
+                What this host recorded itself. Timeouts are enforced by the claiming Beskar7
+                machine: its page has the run's outcome.
               </p>
             </section>
           }
