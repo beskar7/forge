@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -95,6 +96,9 @@ type Authenticator struct {
 	oauth     *oauth2.Config
 	endSess   string
 	loginAEAD cipher.AEAD
+	// refreshBackoff maps session ID to the time until which a transient
+	// refresh failure is reused, so queued requests do not each retry.
+	refreshBackoff sync.Map
 
 	now func() time.Time
 }
@@ -465,6 +469,9 @@ func (a *Authenticator) originAllowed(origin string, r *http.Request) bool {
 	return false
 }
 
+// refreshBackoff is how long a transient refresh failure is reused.
+const refreshBackoff = 5 * time.Second
+
 var (
 	errSessionEnded       = errors.New("session ended")
 	errRefreshUnavailable = errors.New("identity provider unavailable")
@@ -512,6 +519,15 @@ func (a *Authenticator) refresh(ctx context.Context, sess *Session) (*Session, e
 	if !ct.Expiry.IsZero() && a.now().Add(30*time.Second).Before(ct.Expiry) {
 		return cur, nil
 	}
+	transient := func() (*Session, error) {
+		if a.now().Before(ct.Expiry) {
+			return cur, nil
+		}
+		return nil, errRefreshUnavailable
+	}
+	if until, ok := a.refreshBackoff.Load(sess.ID); ok && a.now().Before(until.(time.Time)) {
+		return transient()
+	}
 	// The refresh is detached from the request: a client aborting one RPC
 	// must not end the session for every tab.
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
@@ -527,11 +543,17 @@ func (a *Authenticator) refresh(ctx context.Context, sess *Session) (*Session, e
 		// while the access token is still valid, otherwise ask the client to
 		// retry.
 		a.log.Warn("token refresh failed; will retry", "user", sess.Identity.Username, "error", err)
-		if a.now().Before(ct.Expiry) {
-			return cur, nil
-		}
-		return nil, errRefreshUnavailable
+		now := a.now()
+		a.refreshBackoff.Range(func(k, v any) bool { // drop stale entries
+			if now.After(v.(time.Time)) {
+				a.refreshBackoff.Delete(k)
+			}
+			return true
+		})
+		a.refreshBackoff.Store(sess.ID, now.Add(refreshBackoff))
+		return transient()
 	}
+	a.refreshBackoff.Delete(sess.ID)
 	ident := cur.Identity
 	if _, ok := nt.Extra("id_token").(string); ok {
 		id, _, err := a.verify(rctx, nt, "")

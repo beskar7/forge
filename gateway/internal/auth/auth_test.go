@@ -464,3 +464,24 @@ func TestReloginEndsPreviousSession(t *testing.T) {
 		t.Fatal("previous session still valid after relogin")
 	}
 }
+
+func TestRefreshTransientFailureIsReused(t *testing.T) {
+	var calls atomic.Int32
+	a, sess := oidcRefreshAuth(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		http.Error(w, "down", http.StatusBadGateway)
+	})
+	for range 5 {
+		if _, err := a.refresh(context.Background(), sess); err != nil {
+			t.Fatalf("refresh during outage with valid token: %v", err)
+		}
+	}
+	if n := calls.Load(); n != 1 {
+		t.Fatalf("token endpoint called %d times during backoff, want 1", n)
+	}
+	a.now = func() time.Time { return time.Now().Add(refreshBackoff + time.Second) }
+	_, _ = a.refresh(context.Background(), sess)
+	if n := calls.Load(); n != 2 {
+		t.Fatalf("no retry after backoff: %d calls", n)
+	}
+}
