@@ -1,0 +1,400 @@
+<section class="page">
+  <header class="page-head">
+    <div>
+      <p class="b7-overline">
+        Cluster · <span class="mono">{{ namespace() }}</span>
+      </p>
+      <h1 class="mono">{{ name() }}</h1>
+    </div>
+    <div class="head-side">
+      @if (row(); as r) {
+        <app-status-plate [label]="r.deleting ? 'Deleting' : r.phase || 'Not reported'" />
+      }
+      <app-live-indicator [status]="live.status()" [error]="live.error()" />
+    </div>
+  </header>
+
+  @if (!cluster()) {
+    @if (live.status() === 'loading') {
+      <p class="dim">Loading cluster…</p>
+    } @else if (live.status() === 'error') {
+      <div class="b7-alert b7-tone-error" role="alert">
+        <div class="b7-alert__title">The cluster could not be loaded</div>
+        <div class="b7-alert__body">{{ live.error() }}</div>
+      </div>
+    } @else {
+      <div class="b7-alert b7-tone-warning" role="status">
+        <div class="b7-alert__title">Cluster not found</div>
+        <div class="b7-alert__body">
+          No Cluster <span class="mono">{{ name() }}</span> exists in namespace
+          <span class="mono">{{ namespace() }}</span>, or you cannot read it.
+          <a class="b7-link" routerLink="/clusters">Back to clusters</a>
+        </div>
+      </div>
+    }
+  } @else {
+    @let c = cluster()!;
+    @let r = row()!;
+    @if (r.problem) {
+      <div class="b7-alert b7-tone-error" role="status">
+        <div class="b7-alert__title">Cluster API reported a failure</div>
+        <div class="b7-alert__body">{{ r.problem }}</div>
+      </div>
+    }
+    @if (r.deleting) {
+      <div class="b7-alert b7-tone-warning" role="status">
+        <div class="b7-alert__body">
+          This cluster is being deleted ({{ c.metadata.deletionTimestamp | age }} ago). Cluster API
+          deletes its machines; Beskar7 powers off and releases each host.
+        </div>
+      </div>
+    }
+    @if (r.paused) {
+      <div class="b7-alert b7-tone-warning" role="status">
+        <div class="b7-alert__body">
+          Reconciliation is paused: Cluster API and Beskar7 do not act on this cluster or its
+          machines until it is resumed.
+        </div>
+      </div>
+    }
+    @if (!r.beskar7) {
+      <div class="b7-alert b7-tone-idle" role="status">
+        <div class="b7-alert__body">
+          This cluster's infrastructure is {{ r.infra?.kind || 'not set' }}, not Beskar7. Forge
+          shows its Cluster API objects only.
+        </div>
+      </div>
+    }
+
+    <div
+      class="b7-tabs"
+      role="tablist"
+      aria-label="Cluster sections"
+      tabindex="-1"
+      (keydown)="onTabKey($event)"
+    >
+      @for (x of tabs; track x.id) {
+        <button
+          type="button"
+          role="tab"
+          class="b7-tab"
+          [id]="'tab-' + x.id"
+          [attr.aria-selected]="tab() === x.id"
+          [attr.aria-controls]="tab() === x.id ? 'panel-' + x.id : null"
+          [tabindex]="tab() === x.id ? 0 : -1"
+          (click)="selectTab(x.id)"
+        >
+          {{ x.label }}
+        </button>
+      }
+    </div>
+
+    <div
+      class="tab-panel"
+      role="tabpanel"
+      tabindex="0"
+      [id]="'panel-' + tab()"
+      [attr.aria-labelledby]="'tab-' + tab()"
+    >
+      @switch (tab()) {
+        @case ('summary') {
+          <div class="grid-2">
+            <section class="b7-card" aria-labelledby="h-cluster">
+              <h2 id="h-cluster" class="section-title">Cluster</h2>
+              <dl class="b7-kv">
+                <dt>Phase</dt>
+                <dd>{{ r.phase || 'Not reported' }}</dd>
+                <dt>Infrastructure</dt>
+                <dd class="b7-mono">{{ r.infra ? r.infra.kind + ' ' + r.infra.name : '-' }}</dd>
+                <dt>Control plane</dt>
+                <dd class="b7-mono">
+                  {{ r.controlPlane ? r.controlPlane.kind + ' ' + r.controlPlane.name : '-' }}
+                </dd>
+                <dt>Control plane machines</dt>
+                <dd>{{ r.controlPlaneReplicas || '-' }}</dd>
+                <dt>Worker machines</dt>
+                <dd>{{ r.workerReplicas || '-' }}</dd>
+                <dt>API endpoint</dt>
+                <dd class="b7-mono">{{ r.endpoint || 'Not set yet' }}</dd>
+                @if (r.clusterClass) {
+                  <dt>ClusterClass</dt>
+                  <dd class="b7-mono">{{ r.clusterClass }}</dd>
+                  <dt>Version</dt>
+                  <dd class="b7-mono">{{ r.version || '-' }}</dd>
+                }
+                <dt>Infrastructure provisioned</dt>
+                <dd>{{ c.status?.initialization?.infrastructureProvisioned ? 'Yes' : 'No' }}</dd>
+                <dt>Control plane initialized</dt>
+                <dd>{{ c.status?.initialization?.controlPlaneInitialized ? 'Yes' : 'No' }}</dd>
+              </dl>
+            </section>
+
+            @if (r.beskar7) {
+              <section class="b7-card" aria-labelledby="h-infra">
+                <h2 id="h-infra" class="section-title">Beskar7 infrastructure</h2>
+                @if (!related()) {
+                  <p class="dim">Loading Beskar7Cluster…</p>
+                } @else if (related()?.infra?.error; as err) {
+                  <p class="b7-alert b7-tone-error">Could not read the Beskar7Cluster: {{ err }}</p>
+                } @else if (infra(); as b) {
+                  <dl class="b7-kv">
+                    <dt>Beskar7Cluster</dt>
+                    <dd class="b7-mono">{{ b.metadata.name }}</dd>
+                    <dt>Ready</dt>
+                    <dd>{{ b.status?.ready ? 'Yes' : 'No' }}</dd>
+                    <dt>API endpoint</dt>
+                    <dd class="b7-mono">{{ infraEndpoint() || 'Not set yet' }}</dd>
+                    <dt>Sets node provider IDs</dt>
+                    <dd>{{ b.spec?.setNodeProviderID ? 'Yes' : 'No (the image sets them)' }}</dd>
+                  </dl>
+                } @else {
+                  <p class="b7-alert b7-tone-warning">
+                    Beskar7Cluster <span class="mono">{{ r.infra?.name }}</span> does not exist in
+                    this namespace yet, or you cannot read it.
+                  </p>
+                }
+                @if (domains().length) {
+                  <h3 class="sub-title">Failure domains</h3>
+                  <ul class="plain">
+                    @for (d of domains(); track d.name) {
+                      <li>
+                        <span class="b7-mono">{{ d.name }}</span>
+                        @if (d.controlPlane) {
+                          <span class="b7-badge">control plane</span>
+                        }
+                      </li>
+                    }
+                  </ul>
+                  <p class="dim">
+                    From the <span class="mono">topology.kubernetes.io/zone</span> label on hosts.
+                  </p>
+                }
+              </section>
+            }
+
+            <section class="b7-card" aria-labelledby="h-cp">
+              <h2 id="h-cp" class="section-title">Control plane</h2>
+              @if (!r.controlPlane) {
+                <p>
+                  No control plane reference: the control plane machines are created directly, as
+                  standalone Machines.
+                </p>
+              } @else if (!cpKind()) {
+                <p>
+                  <span class="mono">{{ r.controlPlane.kind }}</span> is not a kind Forge reads. Its
+                  machines are listed below.
+                </p>
+              } @else if (!related()) {
+                <p class="dim">Loading {{ r.controlPlane.kind }}…</p>
+              } @else if (related()?.controlPlane?.error; as err) {
+                <p class="b7-alert b7-tone-error">
+                  Could not read the {{ r.controlPlane.kind }}: {{ err }}
+                </p>
+              } @else if (controlPlane(); as cp) {
+                <dl class="b7-kv">
+                  <dt>{{ r.controlPlane.kind }}</dt>
+                  <dd class="b7-mono">{{ cp.metadata.name }}</dd>
+                  <dt>Machines</dt>
+                  <dd>{{ cpReplicas() || '-' }}</dd>
+                  <dt>Version</dt>
+                  <dd class="b7-mono">{{ cp.spec?.version || cp.status?.version || '-' }}</dd>
+                  @if (cp.spec?.distribution) {
+                    <dt>Distribution</dt>
+                    <dd>{{ cp.spec?.distribution }}</dd>
+                  }
+                  <dt>Initialized</dt>
+                  <dd>{{ cpInitialized() ? 'Yes' : 'No' }}</dd>
+                  @if (
+                    cp.spec?.machineTemplate?.spec?.infrastructureRef ??
+                      cp.spec?.machineTemplate?.infrastructureRef;
+                    as t
+                  ) {
+                    <dt>Machine template</dt>
+                    <dd class="b7-mono">
+                      @if (t.kind === 'Beskar7MachineTemplate') {
+                        <a [routerLink]="['/templates', r.namespace, t.name]">{{ t.name }}</a>
+                      } @else {
+                        {{ t.kind }} {{ t.name }}
+                      }
+                    </dd>
+                  }
+                </dl>
+              } @else {
+                <p class="b7-alert b7-tone-warning">
+                  {{ r.controlPlane.kind }} <span class="mono">{{ r.controlPlane.name }}</span> does
+                  not exist yet, or you cannot read it.
+                </p>
+              }
+            </section>
+          </div>
+
+          <section class="b7-card machines" aria-labelledby="h-machines">
+            <div class="row between">
+              <h2 id="h-machines" class="section-title">Machines</h2>
+              <button
+                type="button"
+                class="b7-btn b7-btn--ghost b7-btn--sm"
+                [disabled]="!related()"
+                (click)="refresh()"
+              >
+                Refresh
+              </button>
+            </div>
+            <p class="dim">Read when the page opened; Refresh reads them again.</p>
+            @if (incomplete(); as why) {
+              <p class="b7-alert b7-tone-warning">
+                Could not be listed completely: {{ why }}. The tree may be incomplete.
+              </p>
+            }
+            @if (!topology()) {
+              <p class="dim">Loading machines…</p>
+            } @else {
+              @let t = topology()!;
+              @if (machineCount() === 0 && !t.deployments.length && !t.sets.length) {
+                <p>No machines belong to this cluster yet.</p>
+              }
+              @if (t.controlPlane.length) {
+                <h3 class="sub-title">Control plane</h3>
+                <ng-container
+                  *ngTemplateOutlet="machineTable; context: { $implicit: t.controlPlane }"
+                />
+              }
+              @for (d of t.deployments; track d.name) {
+                <h3 class="sub-title">
+                  MachineDeployment <span class="mono">{{ d.name }}</span>
+                  <span class="dim">· {{ d.replicas || 'no replica count yet' }}</span>
+                </h3>
+                @if (d.template; as tpl) {
+                  <p class="dim">
+                    Template:
+                    @if (isBeskar7Template(d)) {
+                      <a class="b7-mono" [routerLink]="['/templates', r.namespace, tpl.name]">{{
+                        tpl.name
+                      }}</a>
+                    } @else {
+                      <span class="b7-mono">{{ tpl.kind }} {{ tpl.name }}</span>
+                    }
+                  </p>
+                }
+                @if (d.machines.length) {
+                  <ng-container
+                    *ngTemplateOutlet="machineTable; context: { $implicit: d.machines }"
+                  />
+                } @else {
+                  <p class="dim">No machines.</p>
+                }
+              }
+              @for (s of t.sets; track s.name) {
+                <h3 class="sub-title">
+                  MachineSet <span class="mono">{{ s.name }}</span>
+                  <span class="dim">· {{ s.replicas || 'no replica count yet' }}</span>
+                </h3>
+                @if (s.machines.length) {
+                  <ng-container
+                    *ngTemplateOutlet="machineTable; context: { $implicit: s.machines }"
+                  />
+                } @else {
+                  <p class="dim">No machines.</p>
+                }
+              }
+              @if (t.standalone.length) {
+                <h3 class="sub-title">Standalone machines</h3>
+                <ng-container
+                  *ngTemplateOutlet="machineTable; context: { $implicit: t.standalone }"
+                />
+              }
+            }
+          </section>
+        }
+        @case ('conditions') {
+          <section class="b7-card" aria-labelledby="h-conditions">
+            <h2 id="h-conditions" class="section-title">Cluster conditions</h2>
+            @if (c.status?.conditions?.length) {
+              <app-conditions-table [conditions]="c.status?.conditions ?? []" />
+            } @else {
+              <p class="dim">Cluster API has not reported conditions.</p>
+            }
+          </section>
+          @if (infra()?.status?.conditions?.length) {
+            <section class="b7-card" aria-labelledby="h-infra-conditions">
+              <h2 id="h-infra-conditions" class="section-title">Beskar7Cluster conditions</h2>
+              <app-conditions-table [conditions]="infra()?.status?.conditions ?? []" />
+            </section>
+          }
+          @if (controlPlane()?.status?.conditions?.length) {
+            <section class="b7-card" aria-labelledby="h-cp-conditions">
+              <h2 id="h-cp-conditions" class="section-title">
+                {{ r.controlPlane?.kind }} conditions
+              </h2>
+              <app-conditions-table [conditions]="controlPlane()?.status?.conditions ?? []" />
+            </section>
+          }
+        }
+        @case ('yaml') {
+          <app-resource-yaml [kind]="kind" [object]="c" [readOnlyReason]="readOnly" />
+        }
+      }
+    </div>
+
+    <ng-template #machineTable let-list>
+      <div class="b7-table-wrap">
+        <table class="b7-table">
+          <thead>
+            <tr>
+              <th scope="col">Machine</th>
+              <th scope="col">Phase</th>
+              <th scope="col">Node</th>
+              <th scope="col">Beskar7 machine</th>
+              <th scope="col">Host</th>
+              <th scope="col">Version</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (m of $any(list); track m.name) {
+              <tr [class.deleting]="m.deleting">
+                <td class="b7-mono">{{ m.name }}</td>
+                <td>
+                  <app-status-plate [label]="machinePhase(m)" />
+                  @if (m.problem) {
+                    <div class="reason">{{ m.problem }}</div>
+                  }
+                </td>
+                <td class="b7-mono">{{ m.node || '-' }}</td>
+                <td>
+                  @if (m.beskar7; as b) {
+                    <a class="b7-mono" [routerLink]="['/machines', b.namespace, b.name]">{{
+                      b.name
+                    }}</a>
+                    <div class="dim">{{ b.phase || 'Not reported' }}</div>
+                    @if (b.problem) {
+                      <div class="reason">{{ b.problem }}</div>
+                    } @else if (b.progress) {
+                      <div class="dim">{{ b.progress }}</div>
+                    }
+                  } @else if (m.infra) {
+                    <span class="b7-mono">{{ m.infra.kind }} {{ m.infra.name }}</span>
+                    @if (m.infra.kind === 'Beskar7Machine') {
+                      <div class="dim">Not found</div>
+                    }
+                  } @else {
+                    -
+                  }
+                </td>
+                <td class="b7-mono">
+                  @if (m.beskar7?.host; as h) {
+                    <a [routerLink]="['/hosts', h.namespace, h.name]">{{
+                      h.namespace === m.beskar7.namespace ? h.name : h.namespace + '/' + h.name
+                    }}</a>
+                  } @else {
+                    -
+                  }
+                </td>
+                <td class="b7-mono">{{ m.version || '-' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </ng-template>
+  }
+</section>

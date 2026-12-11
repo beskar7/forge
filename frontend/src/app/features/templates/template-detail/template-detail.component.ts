@@ -59,6 +59,7 @@ const USER_KINDS: Record<keyof PossibleUsers, { kind: KindId; label: string }> =
   deployments: { kind: Kinds.MachineDeployment, label: 'MachineDeployments' },
   machineSets: { kind: Kinds.MachineSet, label: 'MachineSets' },
   controlPlanes: { kind: Kinds.KubeadmControlPlane, label: 'KubeadmControlPlanes' },
+  kairosControlPlanes: { kind: Kinds.KairosControlPlane, label: 'KairosControlPlanes' },
   clusterClasses: { kind: Kinds.ClusterClass, label: 'ClusterClasses' },
 };
 
@@ -67,6 +68,7 @@ function possible(u: UserLists): PossibleUsers {
     deployments: u.deployments.items,
     machineSets: u.machineSets.items,
     controlPlanes: u.controlPlanes.items,
+    kairosControlPlanes: u.kairosControlPlanes.items,
     clusterClasses: u.clusterClasses.items,
   };
 }

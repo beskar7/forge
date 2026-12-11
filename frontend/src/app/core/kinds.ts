@@ -20,6 +20,8 @@ export const Kinds = {
   MachineSet: { group: capi, kind: 'MachineSet' },
   ClusterClass: { group: capi, kind: 'ClusterClass' },
   KubeadmControlPlane: { group: 'controlplane.' + capi, kind: 'KubeadmControlPlane' },
+  KairosControlPlane: { group: 'controlplane.' + capi, kind: 'KairosControlPlane' },
+  KairosConfigTemplate: { group: 'bootstrap.' + capi, kind: 'KairosConfigTemplate' },
   Event: { group: '', kind: 'Event' },
   Namespace: { group: '', kind: 'Namespace' },
 } satisfies Record<string, KindId>;

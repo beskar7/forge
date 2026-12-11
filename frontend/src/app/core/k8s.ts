@@ -180,6 +180,19 @@ export interface CapiObjectRef {
   namespace?: string;
 }
 
+/** The API group of a reference in either form: apiGroup (v1beta2) or apiVersion (v1beta1). */
+export function refGroup(r: { apiGroup?: string; apiVersion?: string } | undefined): string {
+  if (!r) {
+    return '';
+  }
+  if (r.apiGroup !== undefined) {
+    return r.apiGroup;
+  }
+  const v = r.apiVersion ?? '';
+  const i = v.indexOf('/');
+  return i < 0 ? '' : v.slice(0, i);
+}
+
 export interface LabelSelectorRequirement {
   key: string;
   operator: 'In' | 'NotIn' | 'Exists' | 'DoesNotExist';

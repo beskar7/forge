@@ -298,3 +298,28 @@ func TestTemplateKindsDeclareMetadataRoots(t *testing.T) {
 		}
 	}
 }
+
+// Kairos control plane and bootstrap kinds are read-only: Forge shows them
+// in cluster topology and never writes them.
+func TestKairosKindsReadOnly(t *testing.T) {
+	want := map[string]bool{"KairosControlPlane": false, "KairosConfig": false, "KairosConfigTemplate": false}
+	for _, p := range DefaultPolicies() {
+		if _, ok := want[p.GroupKind.Kind]; !ok {
+			continue
+		}
+		want[p.GroupKind.Kind] = true
+		if !p.Allows(VerbList) || !p.Allows(VerbWatch) || !p.Allows(VerbGet) {
+			t.Fatalf("%s must be readable", p.GroupKind)
+		}
+		for _, v := range []Verb{VerbCreate, VerbUpdate, VerbDelete} {
+			if p.Allows(v) {
+				t.Fatalf("%s must not allow %s", p.GroupKind, v)
+			}
+		}
+	}
+	for k, found := range want {
+		if !found {
+			t.Fatalf("%s not allowlisted", k)
+		}
+	}
+}

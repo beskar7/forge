@@ -187,11 +187,22 @@ describe('template view', () => {
           },
         }),
       ],
+      // KairosControlPlane (v1beta2) uses the apiVersion form at this path.
+      kairosControlPlanes: [
+        kcp('kairos-cp', {
+          infrastructureRef: {
+            apiVersion: 'infrastructure.cluster.x-k8s.io/v1beta2',
+            kind: 'Beskar7MachineTemplate',
+            name: 'workers-v1',
+          },
+        }),
+      ],
     });
     expect(users).toEqual([
       { kind: 'ClusterClass', name: 'cc-cp' },
       { kind: 'ClusterClass', name: 'cc-old' },
       { kind: 'ClusterClass', name: 'cc-workers' },
+      { kind: 'KairosControlPlane', name: 'kairos-cp' },
       { kind: 'KubeadmControlPlane', name: 'cp-new' },
       { kind: 'KubeadmControlPlane', name: 'cp-old' },
       { kind: 'MachineDeployment', name: 'md-a' },

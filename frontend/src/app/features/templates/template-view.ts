@@ -5,6 +5,7 @@ import type {
   CapiObjectRef,
   KubeObject,
 } from '../../core/k8s';
+import { refGroup } from '../../core/k8s';
 import { imageName } from '../machines/machine-view';
 import { parseMatchLabels, poolNameProblem, selectorSummary } from '../pools/pool-view';
 
@@ -71,24 +72,17 @@ export function machinesFrom(
   );
 }
 
-function refGroup(r: { apiGroup?: string; apiVersion?: string } | undefined): string {
-  if (!r) {
-    return '';
-  }
-  if (r.apiGroup !== undefined) {
-    return r.apiGroup;
-  }
-  const v = r.apiVersion ?? '';
-  const i = v.indexOf('/');
-  return i < 0 ? '' : v.slice(0, i);
-}
-
 function namesTemplate(r: CapiObjectRef | undefined, name: string): boolean {
   return r?.kind === KIND && r.name === name && refGroup(r) === INFRA_GROUP;
 }
 
 export interface TemplateUser {
-  kind: 'ClusterClass' | 'KubeadmControlPlane' | 'MachineDeployment' | 'MachineSet';
+  kind:
+    | 'ClusterClass'
+    | 'KairosControlPlane'
+    | 'KubeadmControlPlane'
+    | 'MachineDeployment'
+    | 'MachineSet';
   name: string;
 }
 
@@ -97,6 +91,7 @@ export interface PossibleUsers {
   deployments: KubeObject[];
   machineSets: KubeObject[];
   controlPlanes: KubeObject[];
+  kairosControlPlanes: KubeObject[];
   clusterClasses: KubeObject[];
 }
 
@@ -133,7 +128,8 @@ function ownedByDeployment(o: KubeObject): boolean {
 /**
  * Objects in the template's namespace that create machines from it:
  * MachineDeployments, MachineSets no MachineDeployment owns,
- * KubeadmControlPlanes and ClusterClasses (v1beta2 and v1beta1 field paths).
+ * KubeadmControlPlanes, KairosControlPlanes (spec.machineTemplate.infrastructureRef)
+ * and ClusterClasses (v1beta2 and v1beta1 field paths).
  */
 export function templateUsers(t: Beskar7MachineTemplate, u: PossibleUsers): TemplateUser[] {
   const ns = t.metadata.namespace;
@@ -154,14 +150,20 @@ export function templateUsers(t: Beskar7MachineTemplate, u: PossibleUsers): Temp
       users.push({ kind: 'MachineSet', name: m.metadata.name });
     }
   }
-  for (const c of u.controlPlanes as WithInfraRef[]) {
-    const mt = c.spec?.machineTemplate;
-    if (
-      here(c) &&
-      (namesTemplate(mt?.spec?.infrastructureRef, name) ||
-        namesTemplate(mt?.infrastructureRef, name))
-    ) {
-      users.push({ kind: 'KubeadmControlPlane', name: c.metadata.name });
+  const planes: [KubeObject[], TemplateUser['kind']][] = [
+    [u.controlPlanes, 'KubeadmControlPlane'],
+    [u.kairosControlPlanes, 'KairosControlPlane'],
+  ];
+  for (const [list, kind] of planes) {
+    for (const c of list as WithInfraRef[]) {
+      const mt = c.spec?.machineTemplate;
+      if (
+        here(c) &&
+        (namesTemplate(mt?.spec?.infrastructureRef, name) ||
+          namesTemplate(mt?.infrastructureRef, name))
+      ) {
+        users.push({ kind, name: c.metadata.name });
+      }
     }
   }
   for (const c of u.clusterClasses as ClassRefs[]) {
