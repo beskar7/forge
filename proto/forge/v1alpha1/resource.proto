@@ -1,0 +1,239 @@
+// Copyright 2026 The Beskar7 Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package forge.v1alpha1;
+
+import "forge/v1alpha1/common.proto";
+
+option go_package = "github.com/beskar7/forge/gateway/gen/forge/v1alpha1;forgev1alpha1";
+
+// ResourceService provides schema-aware access to the allowlisted resource
+// kinds. Every call is executed against the Kubernetes API server with the
+// caller's own identity (see docs/architecture/authorization.md); the gateway
+// never answers from a cache populated with its own privileges.
+service ResourceService {
+  // ListKinds returns the allowlisted kinds that the API server actually
+  // serves, with the verbs the gateway permits for each.
+  rpc ListKinds(ListKindsRequest) returns (ListKindsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // GetSchema returns the OpenAPI v3 schema the API server publishes for a
+  // kind, used to render schema-derived forms and YAML validation.
+  rpc GetSchema(GetSchemaRequest) returns (GetSchemaResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  rpc List(ListRequest) returns (ListResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  rpc Get(GetRequest) returns (GetResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Watch streams changes for a kind starting after resource_version. When
+  // the API server reports the version as expired the stream ends with
+  // OutOfRange and the client must relist.
+  rpc Watch(WatchRequest) returns (stream WatchResponse);
+
+  // Create submits a new object. With dry_run the API server runs defaulting
+  // and admission without persisting.
+  rpc Create(CreateRequest) returns (CreateResponse);
+
+  // Update replaces the editable parts of an existing object. The gateway
+  // computes a JSON Patch from the live object to the desired object,
+  // rejects changes to protected paths, and applies it with a
+  // resourceVersion precondition. It never forces field ownership.
+  rpc Update(UpdateRequest) returns (UpdateResponse);
+
+  // Delete deletes an object with UID and resourceVersion preconditions.
+  rpc Delete(DeleteRequest) returns (DeleteResponse);
+
+  // ListEvents lists Kubernetes events, optionally for one involved object.
+  rpc ListEvents(ListEventsRequest) returns (ListEventsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // CheckAccess runs SelfSubjectAccessReviews for the caller. Results are
+  // hints for the UI only; every operation is authorized again by the API
+  // server when executed.
+  rpc CheckAccess(CheckAccessRequest) returns (CheckAccessResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+message KindInfo {
+  KindRef kind = 1;
+  // Plural resource name, for example "physicalhosts".
+  string resource = 2;
+  bool namespaced = 3;
+  // Served versions reported by discovery, preferred version first.
+  repeated string served_versions = 4;
+  // Verbs the gateway permits for this kind. The caller's RBAC may permit
+  // fewer.
+  repeated string gateway_verbs = 5;
+  repeated string short_names = 6;
+}
+
+message ListKindsRequest {
+  ClusterRef cluster = 1;
+}
+
+message ListKindsResponse {
+  repeated KindInfo kinds = 1;
+  // Allowlisted kinds that the API server does not serve.
+  repeated KindRef unavailable = 2;
+}
+
+message GetSchemaRequest {
+  ClusterRef cluster = 1;
+  KindRef kind = 2;
+}
+
+message GetSchemaResponse {
+  KindRef kind = 1;
+  // OpenAPI v3 schema of the kind as JSON.
+  bytes openapi_v3_json = 2;
+}
+
+message ListRequest {
+  ClusterRef cluster = 1;
+  KindRef kind = 2;
+  // Empty lists across all namespaces the caller may list.
+  string namespace = 3;
+  string label_selector = 4;
+  string field_selector = 5;
+  // Page size. The gateway caps it at 500.
+  int64 limit = 6;
+  string continue = 7;
+}
+
+message ListResponse {
+  repeated Object items = 1;
+  string resource_version = 2;
+  string continue = 3;
+  // Remaining item count reported by the API server, when available.
+  optional int64 remaining_item_count = 4;
+}
+
+message GetRequest {
+  ClusterRef cluster = 1;
+  ObjectRef ref = 2;
+}
+
+message GetResponse {
+  Object object = 1;
+}
+
+message WatchRequest {
+  ClusterRef cluster = 1;
+  KindRef kind = 2;
+  string namespace = 3;
+  string label_selector = 4;
+  string field_selector = 5;
+  string resource_version = 6;
+}
+
+message WatchResponse {
+  enum Type {
+    TYPE_UNSPECIFIED = 0;
+    TYPE_ADDED = 1;
+    TYPE_MODIFIED = 2;
+    TYPE_DELETED = 3;
+    // A bookmark carries only a resource version.
+    TYPE_BOOKMARK = 4;
+  }
+  Type type = 1;
+  Object object = 2;
+  string resource_version = 3;
+}
+
+message CreateRequest {
+  ClusterRef cluster = 1;
+  Object object = 2;
+  bool dry_run = 3;
+}
+
+message UpdateRequest {
+  ClusterRef cluster = 1;
+  // The full desired object. metadata.resourceVersion must be the version the
+  // edit was based on; a mismatch with the live object returns Aborted.
+  Object object = 2;
+  bool dry_run = 3;
+}
+
+message DeleteRequest {
+  ClusterRef cluster = 1;
+  // uid is required for deletes.
+  ObjectRef ref = 2;
+  // Required: the resourceVersion the operator confirmed.
+  string resource_version = 3;
+  bool dry_run = 4;
+}
+
+message PatchOperation {
+  string op = 1;
+  string path = 2;
+}
+
+message MutationResult {
+  // The object as returned by the API server (persisted, or the dry-run
+  // result).
+  Object object = 1;
+  // The JSON Patch operations the gateway sent, for update previews.
+  repeated PatchOperation operations = 2;
+  repeated string warnings = 3;
+  bool dry_run = 4;
+}
+
+message ListEventsRequest {
+  ClusterRef cluster = 1;
+  string namespace = 2;
+  // Optional involved object filter.
+  ObjectRef involved_object = 3;
+  int64 limit = 4;
+  string continue = 5;
+}
+
+message ListEventsResponse {
+  repeated Object items = 1;
+  string continue = 2;
+  string resource_version = 3;
+}
+
+message AccessCheck {
+  KindRef kind = 1;
+  string namespace = 2;
+  string verb = 3;
+  string name = 4;
+  string subresource = 5;
+}
+
+message AccessResult {
+  AccessCheck check = 1;
+  bool allowed = 2;
+}
+
+message CheckAccessRequest {
+  ClusterRef cluster = 1;
+  repeated AccessCheck checks = 2;
+}
+
+message CheckAccessResponse {
+  repeated AccessResult results = 1;
+}
+
+message CreateResponse {
+  MutationResult result = 1;
+}
+
+message UpdateResponse {
+  MutationResult result = 1;
+}
+
+message DeleteResponse {
+  MutationResult result = 1;
+}

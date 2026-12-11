@@ -1,0 +1,158 @@
+// Copyright 2026 The Beskar7 Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+// Package system implements SystemService.
+package system
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"connectrpc.com/connect"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+
+	forgev1 "github.com/beskar7/forge/gateway/gen/forge/v1alpha1"
+	"github.com/beskar7/forge/gateway/gen/forge/v1alpha1/forgev1alpha1connect"
+	"github.com/beskar7/forge/gateway/internal/auth"
+	"github.com/beskar7/forge/gateway/internal/clusters"
+	"github.com/beskar7/forge/gateway/internal/version"
+)
+
+// Service implements forgev1alpha1connect.SystemServiceHandler.
+type Service struct {
+	registry *clusters.Registry
+	authMode string
+	// Beskar7Namespace is where the Beskar7 controller Deployment runs; the
+	// gateway reads its image tag with its own narrowly scoped Role.
+	beskar7Namespace string
+}
+
+var _ forgev1alpha1connect.SystemServiceHandler = (*Service)(nil)
+
+// New returns a SystemService.
+func New(r *clusters.Registry, authMode, beskar7Namespace string) *Service {
+	return &Service{registry: r, authMode: authMode, beskar7Namespace: beskar7Namespace}
+}
+
+// GetInfo implements SystemService.
+func (s *Service) GetInfo(context.Context, *connect.Request[forgev1.GetInfoRequest]) (*connect.Response[forgev1.GetInfoResponse], error) {
+	resp := &forgev1.GetInfoResponse{
+		GatewayVersion: version.Version,
+		GitCommit:      version.Commit,
+		ApiVersion:     version.APIVersion,
+	}
+	for i, c := range s.registry.All() {
+		resp.Clusters = append(resp.Clusters, &forgev1.ManagementCluster{Name: c.Name, DisplayName: c.DisplayName, Default: i == 0})
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// GetSession implements SystemService.
+func (s *Service) GetSession(ctx context.Context, _ *connect.Request[forgev1.GetSessionRequest]) (*connect.Response[forgev1.GetSessionResponse], error) {
+	sess := auth.SessionFrom(ctx)
+	if sess == nil {
+		return nil, connect.NewError(connect.CodeUnauthenticated, nil)
+	}
+	return connect.NewResponse(&forgev1.GetSessionResponse{
+		Username:    sess.Identity.Username,
+		Groups:      sess.Identity.Groups,
+		DisplayName: sess.Identity.DisplayName,
+		Email:       sess.Identity.Email,
+		ExpiresAt:   sess.ExpiresAt.Unix(),
+		CsrfToken:   sess.CSRFToken,
+		AuthMode:    s.authMode,
+	}), nil
+}
+
+type capCheck struct {
+	id string
+	gk schema.GroupKind
+}
+
+var kindCapabilities = []capCheck{
+	{"beskar7.physicalhosts", schema.GroupKind{Group: "infrastructure.cluster.x-k8s.io", Kind: "PhysicalHost"}},
+	{"beskar7.machines", schema.GroupKind{Group: "infrastructure.cluster.x-k8s.io", Kind: "Beskar7Machine"}},
+	{"beskar7.machinetemplates", schema.GroupKind{Group: "infrastructure.cluster.x-k8s.io", Kind: "Beskar7MachineTemplate"}},
+	{"beskar7.clusters", schema.GroupKind{Group: "infrastructure.cluster.x-k8s.io", Kind: "Beskar7Cluster"}},
+	{"beskar7.hostpools", schema.GroupKind{Group: "infrastructure.cluster.x-k8s.io", Kind: "PhysicalHostPool"}},
+	{"beskar7.clustertemplates", schema.GroupKind{Group: "infrastructure.cluster.x-k8s.io", Kind: "Beskar7ClusterTemplate"}},
+	{"capi.clusters", schema.GroupKind{Group: "cluster.x-k8s.io", Kind: "Cluster"}},
+	{"capi.machines", schema.GroupKind{Group: "cluster.x-k8s.io", Kind: "Machine"}},
+	{"capi.machinedeployments", schema.GroupKind{Group: "cluster.x-k8s.io", Kind: "MachineDeployment"}},
+	{"capi.machinesets", schema.GroupKind{Group: "cluster.x-k8s.io", Kind: "MachineSet"}},
+	{"capi.clusterclasses", schema.GroupKind{Group: "cluster.x-k8s.io", Kind: "ClusterClass"}},
+	{"capi.machinehealthchecks", schema.GroupKind{Group: "cluster.x-k8s.io", Kind: "MachineHealthCheck"}},
+	{"capi.kubeadmconfigs", schema.GroupKind{Group: "bootstrap.cluster.x-k8s.io", Kind: "KubeadmConfig"}},
+	{"capi.kubeadmconfigtemplates", schema.GroupKind{Group: "bootstrap.cluster.x-k8s.io", Kind: "KubeadmConfigTemplate"}},
+	{"capi.kubeadmcontrolplanes", schema.GroupKind{Group: "controlplane.cluster.x-k8s.io", Kind: "KubeadmControlPlane"}},
+}
+
+// GetCapabilities implements SystemService. Capabilities that Beskar7 does
+// not provide are reported as unavailable with the reason, never simulated.
+func (s *Service) GetCapabilities(ctx context.Context, req *connect.Request[forgev1.GetCapabilitiesRequest]) (*connect.Response[forgev1.GetCapabilitiesResponse], error) {
+	c, err := s.registry.Resolve(req.Msg.Cluster)
+	if err != nil {
+		return nil, err
+	}
+	resp := &forgev1.GetCapabilitiesResponse{
+		Cluster:           &forgev1.ClusterRef{Name: c.Name},
+		KubernetesVersion: c.ServerVersion(),
+	}
+	for _, k := range kindCapabilities {
+		capb := &forgev1.Capability{Id: k.id, State: forgev1.Capability_STATE_AVAILABLE}
+		if m, err := c.Mapping(k.gk, ""); err != nil {
+			capb.State = forgev1.Capability_STATE_UNAVAILABLE
+			capb.Reason = "the management cluster does not serve " + k.gk.String()
+		} else {
+			resp.Components = appendCRDVersion(resp.Components, k, m.GVK.Version)
+		}
+		resp.Capabilities = append(resp.Capabilities, capb)
+	}
+	resp.Capabilities = append(resp.Capabilities, staticUnavailable...)
+
+	if s.beskar7Namespace != "" {
+		cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		deps, err := c.GatewayClient().AppsV1().Deployments(s.beskar7Namespace).List(cctx, metav1.ListOptions{
+			LabelSelector: "control-plane=controller-manager",
+		})
+		if err == nil {
+			for _, d := range deps.Items {
+				for _, ct := range d.Spec.Template.Spec.Containers {
+					if ct.Name == "manager" {
+						resp.Components = append(resp.Components, &forgev1.ComponentVersion{
+							Name: "beskar7-controller-manager", Version: imageTag(ct.Image), Source: "Deployment " + s.beskar7Namespace + "/" + d.Name,
+						})
+					}
+				}
+			}
+		}
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func appendCRDVersion(cs []*forgev1.ComponentVersion, k capCheck, v string) []*forgev1.ComponentVersion {
+	return append(cs, &forgev1.ComponentVersion{Name: k.gk.String(), Version: v, Source: "API discovery"})
+}
+
+func imageTag(image string) string {
+	if i := strings.Index(image, "@"); i >= 0 {
+		return image[i+1:]
+	}
+	if i := strings.LastIndex(image, ":"); i > strings.LastIndex(image, "/") {
+		return image[i+1:]
+	}
+	return "unknown"
+}
+
+// staticUnavailable records capabilities Beskar7 does not expose at the
+// analysed revision. See docs/feature-coverage.md.
+var staticUnavailable = []*forgev1.Capability{
+	{Id: "console.serial", State: forgev1.Capability_STATE_UNAVAILABLE, Reason: "Beskar7 provides no serial-over-LAN or Redfish console API"},
+	{Id: "console.graphical", State: forgev1.Capability_STATE_UNAVAILABLE, Reason: "Beskar7 provides no graphical console integration"},
+	{Id: "beskar7.power", State: forgev1.Capability_STATE_UNAVAILABLE, Reason: "Beskar7 exposes no operator power action; power is controller-owned"},
+	{Id: "beskar7.reinspect", State: forgev1.Capability_STATE_UNAVAILABLE, Reason: "Beskar7 inspects only when a machine claims a host"},
+	{Id: "beskar7.secure-erase", State: forgev1.Capability_STATE_UNAVAILABLE, Reason: "Beskar7 cleaning mode Metadata wipes disk metadata only; no secure erase"},
+}

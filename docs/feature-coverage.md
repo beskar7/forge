@@ -1,0 +1,424 @@
+# Feature coverage
+
+This document measures how much of Beskar7 functionality Forge covers. It lists every Beskar7 kind, every writable spec field, the read-only status Forge displays, the annotations Forge handles, and the operator lifecycle actions. For each item it records what the gateway, the frontend and the lab validation cover.
+
+## Baseline
+
+| Item | Value |
+|---|---|
+| Analysed Beskar7 revision (authoritative) | `origin/main` `c3156a8`, 2026-12-10 |
+| Latest Beskar7 release | `v0.14.0`, commit `6628678`, 2026-12-08 |
+| Local Beskar7 checkout | `f1a7e2a`, detached HEAD (about v0.10.2 plus 7 unreleased commits); older than the target, used only for the "Since" column |
+| Lab Beskar7 version | `v0.13.0` (does not serve `PhysicalHostPool`) |
+| API group / version | `infrastructure.cluster.x-k8s.io/v1beta2`, the only served and storage version |
+| Field source of truth | `config/crd/bases/*.yaml` in the Beskar7 tree at `c3156a8` |
+| Document date | 2026-12-11 |
+
+Fields marked `main` in the "Since" column are on `origin/main` only and are expected in v0.15. They are not in v0.14.0.
+
+### Status legend
+
+| Status | Meaning |
+|---|---|
+| Not started | No code exists. |
+| Planned (Mx) | Scheduled for milestone Mx. No code exists. |
+| Implemented | Code exists. Not covered by automated tests. |
+| Implemented (unit-tested) | Code exists and is covered by unit tests. No integration or end-to-end tests. |
+| Tested | Covered by integration or end-to-end tests against a real API server. |
+| Lab-validated | Exercised against the lab management cluster with real or emulated BMCs, with recorded evidence. |
+| Deliberately omitted (reason) | Forge will not offer this. The reason is given. |
+| Not validated | No lab run has covered this yet. |
+
+### Current state, all kinds
+
+- Gateway: the generic `ResourceService` (List, Get, Watch, Create, Update as a JSON Patch with a leading `resourceVersion` test, Delete with a UID precondition, protected-path enforcement, redaction) exists. It is covered by unit tests only (`gateway/internal/resources/policy_test.go`, `redact_test.go`: diff generation, protected paths, pointer escaping, allowlist, redaction). There are no handler-level, integration or end-to-end tests. Gateway status for allowlisted kinds is therefore "Implemented (unit-tested)" for generic CRUD.
+- Frontend: Not started for every kind, field and workflow.
+- Lab: Not validated for every kind, field and workflow.
+
+## Summary counts
+
+Writable spec fields, counted as one row per field in the field tables below. `metadata` and labels are counted separately in the annotations and labels table.
+
+| Kind | Fields | Form-covered | YAML-covered | Protected (controller-owned) | Omitted from forms | Planned for forms |
+|---|---|---|---|---|---|---|
+| PhysicalHost | 11 | 0 | Planned (M3/M4), 11 visible | 2 | 2 | 7 |
+| PhysicalHostPool | 3 | 0 | Planned (M3/M4), 3 visible | 0 | 0 | 3 |
+| Beskar7Machine | 14 | 0 | Planned (M3/M4), 14 visible | 1 | 0 | 13 (create only) |
+| Beskar7MachineTemplate | 16 | 0 | Planned (M3/M4), 16 visible | 0 | 1 | 15 |
+| Beskar7Cluster | 3 | 0 | Planned (M3/M4), 3 visible | 0 | 0 | 3 |
+| Beskar7ClusterTemplate | 5 | 0 | Planned (M3/M4), 5 visible | 0 | 2 | 3 |
+| **Total** | **52** | **0** | **Planned (M3/M4), 52 visible** | **3** | **5** | **44** |
+
+"YAML-covered" means the field is visible and, unless protected, editable in the planned YAML editor. Protected fields are visible and rejected on edit by the gateway.
+
+## Capability classification
+
+| Capability | Classification | Beskar7 mechanism | Forge plan |
+|---|---|---|---|
+| Host enrolment (BMC Secret plus PhysicalHost) | Supported and available | `PhysicalHost.spec.redfishConnection`, Secret with `username`/`password` and `bmc-addresses` annotation | Form plus write-only credentials workflow |
+| Host inventory (Redfish summary) | Read-only | `status.hardwareDetails`, `status.observedPowerState`, `status.addresses` | Host detail view |
+| Host inventory (inspector report) | Read-only | `status.inspectionReport`, written only after a claim; dropped when a wipe starts | Host hardware tab |
+| Inspection during a claim | Supported and available | Automatic on every claim (signed `inspection-request` annotation) | Display phase and timestamps only |
+| Standalone reinspection of an idle host | Unsupported | None at v0.14.0 | Unavailable, capability `beskar7.reinspect` reported unavailable |
+| Onboarding inspection (`spec.inspection`) | Planned but not implemented | API on `main` only; no controller reads it (#289) | Field omitted from forms; visible in YAML |
+| Host pools (`PhysicalHostPool`) | Supported behind a feature gate | Manager flag `--enable-host-pools` (Helm `hostPools.enabled`) plus pool ClusterRole; v0.14.0+ | CRUD when the kind is served; capability `beskar7.hostpools` |
+| Pool membership | Supported behind a feature gate | Label `pool.beskar7.infrastructure.cluster.x-k8s.io/<pool>` on PhysicalHost | Label editor on host |
+| Disk cleaning on release | Dependent on external infrastructure | `spec.cleaning.mode: Metadata` plus manager `--cleaning-image-url` (inspector image) | Form field; warn when not configured (`HostCleaned=False/CleaningNotConfigured`) |
+| Cleaning retry | Supported and available | New value in `spec.cleaning.request` while held in Error | Dedicated confirmation workflow |
+| Secure erase | Unsupported | Metadata wipe only (first and last 8 MiB of each disk and partition) | Unavailable, capability `beskar7.secure-erase` reported unavailable |
+| Power on, off, reset, cycle | Unsupported | Power is controller-owned; operator power annotation proposed in #388 | Unavailable, capability `beskar7.power` reported unavailable |
+| Serial or graphical console | Unsupported | No console API in Beskar7 (ADR 0008) | Unavailable, `console.serial` and `console.graphical` reported unavailable |
+| Maintenance mode / cordon | Unsupported | No maintenance state. `cluster.x-k8s.io/paused` on a PhysicalHost does not stop it being claimed | Unavailable; Forge will not present pause as maintenance |
+| Pause reconciliation | Supported and available | `cluster.x-k8s.io/paused` annotation, or `Cluster.spec.paused` | Dedicated confirmation workflow, with the claim caveat shown |
+| Force release (dead BMC) | Supported and available | `infrastructure.cluster.x-k8s.io/force-release: "true"` on Beskar7Machine, then delete | Dedicated dangerous-operation workflow (M7) |
+| Network data per host | Dependent on external infrastructure | `spec.networkDataSecretRef`, Secret annotated `network-data-host` | Form field; Secret content managed outside Forge |
+| Node providerID patching | Supported behind a feature gate | `Beskar7Cluster.spec.setNodeProviderID` plus manager `--enable-node-provider-id` | Form field with gate warning |
+| Image digest from URL | Supported and available | `spec.targetImageDigestURL` (HTTPS), pinned in status | Form field (exactly one of digest or digest URL) |
+| Failure domains | Read-only | `topology.kubernetes.io/zone` label on hosts, published in `Beskar7Cluster.status.failureDomains` | Display; label editable on host |
+| GPU / accelerator inventory | Unsupported | Not reported by the inspector (contract v4.5) | Not displayed |
+| PCI, RAID controller, TPM, sensor, PSU, SMART, BMC firmware inventory | Unsupported | Not reported by the inspector or Redfish client | Not displayed |
+| Firmware / BIOS settings, RAID, boot mode | Unsupported | None (boot mode proposed in #389) | Unavailable |
+| PXE boot service (MAC to host mapping) | Dependent on external infrastructure | Operator-supplied boot service; PhysicalHost has no MAC field | Out of scope |
+| Remote console from Forge directly to BMCs | Unsupported | Would bypass Beskar7 credential model (ADR 0008) | Deliberately omitted |
+| ClusterClass with Beskar7 templates | Experimental | `Beskar7ClusterTemplate` plus `Beskar7MachineTemplate`; blocked with CAPK KairosControlPlane (kairos#6293); no shipped ClusterClass (#397) | Read-only ClusterClass view |
+| Admission validation beyond CRD/CEL | Unsupported (except Beskar7Cluster webhook) | Webhooks proposed in #394 | Server-side dry run before apply |
+| Metrics | Supported and available (no Service shipped) | `beskar7_controller_*` on :8443 | Not consumed by Forge |
+
+## Resource sections
+
+Common to all Beskar7 kinds: group `infrastructure.cluster.x-k8s.io`, version `v1beta2`, category `cluster-api`, Beskar7 has no generic feature-gate mechanism (gates are manager flags). Source paths are relative to the Beskar7 tree root.
+
+### PhysicalHost
+
+| Item | Value |
+|---|---|
+| GVK / scope | `infrastructure.cluster.x-k8s.io/v1beta2`, `PhysicalHost`, Namespaced, short name `ph`, status subresource |
+| Source | `api/v1beta2/physicalhost_types.go`, `physicalhost_cleaning_types.go`, `physicalhost_inspection_types.go`; CRD `config/crd/bases/infrastructure.cluster.x-k8s.io_physicalhosts.yaml`; controller `controllers/physicalhost_controller.go`, `physicalhost_state.go`, `physicalhost_cleaning.go`, `physicalhost_callbacks.go` |
+| Supported operations | get, list, watch, create, update (patch), delete |
+| Required RBAC verbs | Read: get, list, watch on `physicalhosts`. Write: create, patch, update, delete. Never `physicalhosts/status`. Writing a PhysicalHost chooses the BMC address, inspector URL and network data: treat as admin-level. |
+| Feature gates | None for the kind. `spec.cleaning.mode: Metadata` needs `--cleaning-image-url`. Pool labels need `--enable-host-pools`. |
+| Safety implications | Delete removes the finalizer at once, does no power-off and no wipe, and is allowed while claimed. `consumerRef` and `consumerPool` record claims; editing them bypasses claim safety. Setting `cleaning.mode: Disabled` while Cleaning or in Error makes the host Available unwiped. No admission webhook; most errors appear only as conditions. |
+| Forge frontend status | Not started |
+| Gateway status | Implemented (unit-tested): generic CRUD; protected paths `/spec/consumerRef`, `/spec/consumerPool` plus signed annotations |
+| Automated tests | Gateway unit tests (`TestKindProtectedPaths`, `TestProtectedChanges`, `TestRedact`). No frontend tests. |
+| Lab validation | Not validated |
+| Known limitations | No MAC or boot NIC field. Exactly one ComputerSystem per BMC. No IPv6 literal in `address`. `status.addresses` often empty on real BMCs and sushy. No `status.observedGeneration`; only `conditions[].observedGeneration`. Inspector report exists only after a claim and is dropped by a wipe. |
+
+#### PhysicalHost writable spec fields
+
+| JSON path | Type | Constraints / immutability | Since | Form coverage | YAML coverage | Forge policy |
+|---|---|---|---|---|---|---|
+| `spec.redfishConnection.address` | string | Required. Pattern `^(https?://)[a-zA-Z0-9.-]+(:[0-9]+)?(/.*)?$`. Host must be listed in the credentials Secret's `bmc-addresses` annotation; `http://` also needs `bmc-insecure-transport: "true"` | v0.4 or earlier | Not started | Planned (M3/M4) | editable |
+| `spec.redfishConnection.credentialsSecretRef` | string | Required, minLength 1. Secret in the same namespace with keys `username`, `password` | v0.4 or earlier | Not started | Planned (M3/M4) | editable (Secret created through the write-only credentials workflow) |
+| `spec.redfishConnection.insecureSkipVerify` | boolean | Default `false`. Needs `bmc-insecure-transport: "true"` on the Secret. Conflicts with `caBundleSecretRef` (rejected at reconcile, `InsecureCABundleConflict`, not at admission) | v0.4 or earlier | Not started | Planned (M3/M4) | editable, with warning |
+| `spec.redfishConnection.caBundleSecretRef` | string | Optional. Secret with `ca.crt` (preferred) or `tls.crt`; credentials Secret must carry `bmc-ca-secret` naming it | v0.5 or earlier | Not started | Planned (M3/M4) | editable |
+| `spec.consumerRef` | ObjectReference (`apiVersion`, `kind`, `name`, `namespace`, `uid`, `resourceVersion`, `fieldPath`) | Written by the Beskar7Machine controller on claim, cleared on release | v0.4 or earlier | Deliberately omitted (controller-owned) | Planned (M3/M4), read-only | protected-controller-owned |
+| `spec.networkDataSecretRef` | string | maxLength 253, DNS-1123 subdomain pattern. Secret key `networkData` (64 KiB max), annotated `network-data-host: <host>` | v0.11.0 | Not started | Planned (M3/M4) | editable |
+| `spec.cleaning.mode` | enum `Disabled` \| `Metadata` | Default `Disabled`. Applies at the next release. `Metadata` needs manager `--cleaning-image-url` | v0.12.0 | Not started | Planned (M3/M4) | editable, with warning when set to `Disabled` during Cleaning or Error |
+| `spec.cleaning.request` | string | maxLength 253. Opaque retry token, acted on only while held in Error after a failed cleaning run | v0.12.0 | Not started (dedicated workflow) | Planned (M3/M4) | editable only through the cleaning-retry workflow |
+| `spec.inspection.imageURL` | string | Required inside `spec.inspection`. Pattern `^https?://[^\s]+$` | main | Deliberately omitted (unreleased; no controller acts on it) | Planned (M3/M4) | omitted: not acted upon at `c3156a8` |
+| `spec.inspection.request` | string | maxLength 253 | main | Deliberately omitted (unreleased; no controller acts on it) | Planned (M3/M4) | omitted: not acted upon at `c3156a8` |
+| `spec.consumerPool` | string | maxLength 63, DNS subdomain pattern. Set and cleared together with `consumerRef` | v0.14.0 | Deliberately omitted (controller-owned) | Planned (M3/M4), read-only | protected-controller-owned |
+
+There are no CEL rules and no immutable fields on PhysicalHost. `spec` itself is optional in the schema; `redfishConnection` is required within it.
+
+#### PhysicalHost read-only status
+
+| JSON path | Meaning | Forge display (planned) |
+|---|---|---|
+| `status.state` | `""`, `Available`, `InUse`, `Inspecting`, `Deploying`, `Ready`, `Error`, `Cleaning`, `Onboarding` (main, never entered). `Unknown`, `Enrolling` defined, never written. Free string in the CRD (no enum). | List column, detail header badge |
+| `status.ready` | True in Available/InUse | List column |
+| `status.observedPowerState` | Last Redfish power state | List column, detail header |
+| `status.errorMessage` | Last error; prefixes are meaningful (`inspector reported deploy failure:`, `inspector reported clean failure:`, `Inspection timed out`, `BMC unreachable`) | Detail error banner (sanitized) |
+| `status.hardwareDetails.{manufacturer,model,serialNumber}` | From Redfish `Systems[0]` | Detail summary |
+| `status.hardwareDetails.status.{health,healthRollup,state}` | Redfish system status | Detail summary, health badge |
+| `status.addresses[].{type,address}` | From Redfish EthernetInterfaces | Detail network tab |
+| `status.inspectionReport.timestamp` | When the report was accepted (required in the object) | List column "Inspected", hardware tab |
+| `status.inspectionReport.{manufacturer,model,serialNumber,bootModeDetected,firmwareVersion}` | Inspector-reported identity and firmware | Hardware tab |
+| `status.inspectionReport.cpus[].{id,vendor,model,cores,threads,frequency}` | One entry per package | Hardware tab |
+| `status.inspectionReport.memory[].{id,type,capacity,speed}` | One entry per DIMM | Hardware tab |
+| `status.inspectionReport.disks[].{name,model,sizeGB,type,serialNumber}` | Disks | Hardware tab |
+| `status.inspectionReport.nics[].{name,macAddress,driver,speed,ipAddresses[]}` | NICs | Hardware tab |
+| `status.inspectionReport.{contractVersion,systemUUID,bootMACAddress,targetDisk}` | v4.5 fields, recorded on main only | Hardware tab, shown when present |
+| `status.inspectionPhase` | `Booting`, `Complete`, `Timeout` written; others defined, unused | Provisioning timeline |
+| `status.inspectionTimestamp` | Claim inspection start | Provisioning timeline |
+| `status.deployingTimestamp` | Inspecting to Deploying edge | Provisioning timeline |
+| `status.cleaning.{observedRequest,startedAt}` | Cleaning run state | Cleaning panel |
+| `status.inspection.{phase,observedRequest,startedAt,completedAt,message,runID}` | Onboarding run state (main, unused) | Not displayed until onboarding ships |
+| `status.bootstrap.{url,issuedAt,expiresAt,bootNonceExpiresAt,bootNonceConsumedAt}` | Bootstrap endpoint and token lifetime | Provisioning panel |
+| `status.bootstrap.{tokenHash,bootNonceHash,bootNonceConsumedHash,bootNonceConsumedClientHash}` | Hash mirrors, informational | Advanced section only |
+| `status.conditions[]` | `RedfishConnectionReady`, `HostAvailable`, `HostInspected`, `NetworkDataReady`, `HostCleaned`, `HardwareInventoried` (main, never set); maxItems 32 | Conditions table (messages sanitized) |
+
+### PhysicalHostPool
+
+| Item | Value |
+|---|---|
+| GVK / scope | `infrastructure.cluster.x-k8s.io/v1beta2`, `PhysicalHostPool`, **Cluster-scoped**, short name `php`, status subresource |
+| Source | `api/v1beta2/physicalhostpool_types.go`; CRD `config/crd/bases/infrastructure.cluster.x-k8s.io_physicalhostpools.yaml`; controller `controllers/host_pool.go`; RBAC `config/host-pools/host_pool_role.yaml` |
+| Supported operations | get, list, watch, create, update (patch), delete |
+| Required RBAC verbs | ClusterRole: get, list, watch; create, patch, update, delete for operators. `namespaces` get, list to show grants. |
+| Feature gates | `--enable-host-pools` (Helm `hostPools.enabled`). Without it the CRD may be served but no controller acts; `poolRef` machines wait with `PoolNotAvailable`. Not present in v0.13.0 (lab). |
+| Safety implications | Not a tenant isolation boundary. Revoking a grant releases nothing (`PoolGrantRevoked`). Deletion waits on finalizer `physicalhostpool.infrastructure.cluster.x-k8s.io` until no host is claimed through the pool. Claims take only hosts whose last release ended in a wipe. |
+| Forge frontend status | Not started |
+| Gateway status | Implemented (unit-tested): generic CRUD; no kind-specific protected paths |
+| Automated tests | Gateway unit tests (allowlist). No frontend tests. |
+| Lab validation | Not validated (lab runs v0.13.0, kind not served) |
+| Known limitations | Pool name max 63 characters (CEL on `metadata.name`). No pool metrics, no pool events. A host in two pools counts in both `available` totals. |
+
+#### PhysicalHostPool writable spec fields
+
+| JSON path | Type | Constraints / immutability | Since | Form coverage | YAML coverage | Forge policy |
+|---|---|---|---|---|---|---|
+| `spec.hostNamespaces[]` | []string, listType set | Required. minItems 1, maxItems 32; items maxLength 63, pattern `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` | v0.14.0 | Not started | Planned (M3/M4) | editable |
+| `spec.namespaceSelector.matchLabels` | map[string]string | `namespaceSelector` required; `{}` selects every namespace | v0.14.0 | Not started | Planned (M3/M4) | editable, with warning on empty selector |
+| `spec.namespaceSelector.matchExpressions[].{key,operator,values[]}` | []LabelSelectorRequirement, listType atomic | `key`, `operator` required | v0.14.0 | Not started | Planned (M3/M4) | editable |
+
+Object-level CEL: `self.metadata.name.size() <= 63`.
+
+#### PhysicalHostPool read-only status
+
+| JSON path | Meaning | Forge display (planned) |
+|---|---|---|
+| `status.members` | Labelled hosts in `hostNamespaces` | List column |
+| `status.available` | Members claimable now (Available, unclaimed, wiped on release) | List column |
+| `status.claimed` | Hosts whose `spec.consumerPool` is this pool | List column |
+| `status.conditions[]` | `ClaimsValid` (no maxItems) | Conditions table |
+
+### Beskar7Machine
+
+| Item | Value |
+|---|---|
+| GVK / scope | `infrastructure.cluster.x-k8s.io/v1beta2`, `Beskar7Machine`, Namespaced, no short name, status subresource, CAPI contract label `cluster.x-k8s.io/v1beta2: v1beta2` |
+| Source | `api/v1beta2/beskar7machine_types.go`; CRD `config/crd/bases/infrastructure.cluster.x-k8s.io_beskar7machines.yaml`; controller `controllers/beskar7machine_controller.go`, `beskar7machine_host.go`, `beskar7machine_inspection.go`, `beskar7machine_provisioning.go`, `node_provider_id.go` |
+| Supported operations | get, list, watch; create (normally done by CAPI from a template); update; delete (releases the host) |
+| Required RBAC verbs | Read: get, list, watch. Release: delete. Annotate for force release: patch. |
+| Feature gates | `poolRef` needs `--enable-host-pools`. `NodeProviderIDReady` needs `--enable-node-provider-id`. |
+| Safety implications | Delete powers the host off and releases it (cleaning follows if configured). Spec edits during provisioning are not guarded by Beskar7. Terminal failures are not retryable in place. `force-release` skips power-off. |
+| Forge frontend status | Not started |
+| Gateway status | Implemented (unit-tested): generic CRUD; protected path `/spec/providerID`; `force-release` and `release-power-off-requested-at` annotations protected |
+| Automated tests | Gateway unit tests. No frontend tests. |
+| Lab validation | Not validated |
+| Known limitations | No `failureReason`/`failureMessage`; terminal failure is `phase=Failed` plus condition reason. No events emitted; UI relies on conditions. |
+
+#### Beskar7Machine writable spec fields
+
+Spec-level CEL: `has(self.targetImageDigest) != has(self.targetImageDigestURL)` (exactly one). Machine-only CEL on `spec`: `has(self.poolRef) == has(oldSelf.poolRef)` and `!has(self.poolRef) || !has(oldSelf.poolRef) || self.poolRef == oldSelf.poolRef`.
+
+Forge treats a Beskar7Machine spec as immutable after create, following the Cluster API convention for infrastructure machines. Beskar7 enforces immutability only for `poolRef`, and the gateway enforces only `providerID`; changes go through the template and a rollout.
+
+| JSON path | Type | Constraints / immutability | Since | Form coverage | YAML coverage | Forge policy |
+|---|---|---|---|---|---|---|
+| `spec.providerID` | string | minLength 1, maxLength 512. Written by the controller at Ready: `b7://<host-ns>/<host-name>` | v0.4 or earlier | Deliberately omitted (controller-owned) | Planned (M3/M4), read-only | protected-controller-owned |
+| `spec.inspectionImageURL` | string | Required. Pattern `^https?://[^\s]+$` | v0.4 or earlier | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
+| `spec.targetImageURL` | string | Required. Pattern `^https?://[^\s]+$`. Kairos whole-disk raw image | v0.4 | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
+| `spec.targetImageDigest` | string | Pattern `^sha256:[a-f0-9]{64}$`. Exactly one of digest or digest URL | v0.4 | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
+| `spec.targetImageDigestURL` | string | Pattern `^https://[^\s]+$`, maxLength 2048. Resolved once before claim, pinned in status | v0.10.1 | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
+| `spec.targetDisk` | string | Pattern `^[A-Za-z0-9._:/+-]+$`. Kernel name only; `/dev/disk/by-*` fails | v0.4.x | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
+| `spec.staticIP` | string | Pattern `<ip>::[<gw>]:<mask>[:<dns>]` (see CRD). Multi-NIC host needs BOOTIF | contract v3 (v0.10 or earlier) | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
+| `spec.hardwareRequirements.matchAt` | enum `Inspection` \| `Claim` | Default `Inspection`. `Claim` never matches hosts with cleaning `Metadata` | v0.11.0 | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
+| `spec.hardwareRequirements.minCPUCores` | int32 | minimum 1. Sum of `cpus[].cores` | v0.4 or earlier | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
+| `spec.hardwareRequirements.minMemoryGB` | int32 | minimum 1. Sum of DIMM capacities | v0.4 or earlier | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
+| `spec.hardwareRequirements.minDiskGB` | int32 | minimum 1. Sum of all disks | v0.4 or earlier | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
+| `spec.hostSelector.matchLabels` | map[string]string | ANDed with the failure-domain zone | v0.8.x | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
+| `spec.hostSelector.matchExpressions[].{key,operator,values[]}` | []LabelSelectorRequirement, listType atomic | `key`, `operator` required. Unparsable selector is terminal (`InvalidHostSelector`) | v0.8.x | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
+| `spec.poolRef` | string | maxLength 63, DNS subdomain pattern. Cannot be added, removed or changed (CEL) | v0.14.0 | Not started | Planned (M3/M4) | immutable after create (CEL-enforced) |
+
+#### Beskar7Machine read-only status
+
+| JSON path | Meaning | Forge display (planned) |
+|---|---|---|
+| `status.ready` | Provisioned | List, detail header |
+| `status.initialization.provisioned` | CAPI v1beta2 contract flag | Detail header |
+| `status.phase` | `Pending`, `Inspecting`, `Provisioning`, `Provisioned`, `Failed` (free string in the CRD) | List column, badge |
+| `status.addresses[].{type,address}` | Copied from the host at Ready | Detail network section |
+| `status.targetImageDigest` | Digest pinned from `targetImageDigestURL` | Image section |
+| `status.targetImageDigestURL` | URL the digest was resolved from | Image section |
+| `status.conditions[]` | `Ready`, `Paused`, `InfrastructureReady`, `PhysicalHostAssociated`, `BootstrapDataReady`, `NodeProviderIDReady`, `PoolClaimValid`; maxItems 32 | Conditions table, terminal reasons highlighted |
+
+### Beskar7MachineTemplate
+
+| Item | Value |
+|---|---|
+| GVK / scope | `infrastructure.cluster.x-k8s.io/v1beta2`, `Beskar7MachineTemplate`, Namespaced, short name `b7mt`, no status subresource, CAPI contract label |
+| Source | `api/v1beta2/beskar7machinetemplate_types.go`; CRD `config/crd/bases/infrastructure.cluster.x-k8s.io_beskar7machinetemplates.yaml`; no controller |
+| Supported operations | get, list, watch, create, update, delete |
+| Required RBAC verbs | Read: get, list, watch. Write: create, patch, update, delete. |
+| Feature gates | `poolRef` needs `--enable-host-pools` on the manager |
+| Safety implications | In-place edits do not roll existing machines and cause drift. Deleting a template referenced by a MachineDeployment or control plane blocks scale-up. |
+| Forge frontend status | Not started |
+| Gateway status | Implemented (unit-tested): generic CRUD. `spec.template.spec.providerID` is not a protected path (gap, see below). |
+| Automated tests | Gateway unit tests (allowlist). No frontend tests. |
+| Lab validation | Not validated |
+| Known limitations | No status. Exactly-one-digest CEL applies at `spec.template.spec`. `poolRef` is mutable here. |
+
+#### Beskar7MachineTemplate writable spec fields
+
+Forge policy for template spec fields: immutable after create, edited by cloning to a new template and repointing the MachineDeployment or control plane (Cluster API convention; not enforced by Beskar7 or the gateway).
+
+| JSON path | Type | Constraints / immutability | Since | Form coverage | YAML coverage | Forge policy |
+|---|---|---|---|---|---|---|
+| `spec.template.metadata.labels` | map[string]string | `metadata` minProperties 1. Copied onto generated machines | v0.8.0 | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
+| `spec.template.metadata.annotations` | map[string]string | Copied onto generated machines | v0.8.0 | Not started | Planned (M3/M4) | immutable after create (clone to edit); protected annotations rejected |
+| `spec.template.spec.providerID` | string | minLength 1, maxLength 512 | v0.4 or earlier | Deliberately omitted (controller-written per machine; must not be templated) | Planned (M3/M4) | omitted: controller-written on the machine |
+| `spec.template.spec.inspectionImageURL` | string | Required. `^https?://[^\s]+$` | v0.4 or earlier | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
+| `spec.template.spec.targetImageURL` | string | Required. `^https?://[^\s]+$` | v0.4 | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
+| `spec.template.spec.targetImageDigest` | string | `^sha256:[a-f0-9]{64}$`; exactly one of digest or digest URL | v0.4 | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
+| `spec.template.spec.targetImageDigestURL` | string | `^https://[^\s]+$`, maxLength 2048 | v0.10.1 | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
+| `spec.template.spec.targetDisk` | string | `^[A-Za-z0-9._:/+-]+$` | v0.4.x | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
+| `spec.template.spec.staticIP` | string | Static IP pattern (see CRD). A shared template gives every machine the same IP; useful only with one replica | contract v3 (v0.10 or earlier) | Not started | Planned (M3/M4) | immutable after create (clone to edit), with warning when replicas > 1 |
+| `spec.template.spec.hardwareRequirements.matchAt` | enum `Inspection` \| `Claim` | Default `Inspection` | v0.11.0 | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
+| `spec.template.spec.hardwareRequirements.minCPUCores` | int32 | minimum 1 | v0.4 or earlier | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
+| `spec.template.spec.hardwareRequirements.minMemoryGB` | int32 | minimum 1 | v0.4 or earlier | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
+| `spec.template.spec.hardwareRequirements.minDiskGB` | int32 | minimum 1 | v0.4 or earlier | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
+| `spec.template.spec.hostSelector.matchLabels` | map[string]string | | v0.8.x | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
+| `spec.template.spec.hostSelector.matchExpressions[].{key,operator,values[]}` | []LabelSelectorRequirement | `key`, `operator` required | v0.8.x | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
+| `spec.template.spec.poolRef` | string | maxLength 63, DNS subdomain pattern; mutable on the template (no CEL) | v0.14.0 | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
+
+No status fields.
+
+### Beskar7Cluster
+
+| Item | Value |
+|---|---|
+| GVK / scope | `infrastructure.cluster.x-k8s.io/v1beta2`, `Beskar7Cluster`, Namespaced, no short name, status subresource, CAPI contract label |
+| Source | `api/v1beta2/beskar7cluster_types.go`; webhook `api/v1beta2/webhooks/beskar7cluster_webhook.go`; CRD `config/crd/bases/infrastructure.cluster.x-k8s.io_beskar7clusters.yaml`; controller `controllers/beskar7cluster_controller.go` |
+| Supported operations | get, list, watch, create, update, delete |
+| Required RBAC verbs | Read: get, list, watch. Write: create, patch, update, delete. |
+| Feature gates | `setNodeProviderID` needs `--enable-node-provider-id`. Webhook needs `--enable-webhook=true` (chart default on). |
+| Safety implications | Only kind with admission webhooks (`failurePolicy: Fail`): if the manager is down, updates including finalizer removal fail and namespaces can stick in Terminating. Changing the endpoint of a running cluster breaks node joins. |
+| Forge frontend status | Not started |
+| Gateway status | Implemented (unit-tested): generic CRUD |
+| Automated tests | Gateway unit tests (allowlist). No frontend tests. |
+| Lab validation | Not validated |
+| Known limitations | Endpoint is user-supplied, never discovered. Failure domains come only from hosts in the same namespace. No events. |
+
+#### Beskar7Cluster writable spec fields
+
+| JSON path | Type | Constraints / immutability | Since | Form coverage | YAML coverage | Forge policy |
+|---|---|---|---|---|---|---|
+| `spec.controlPlaneEndpoint.host` | string | minLength 1, maxLength 512; `controlPlaneEndpoint` minProperties 1. Webhook: IP literal or DNS-1123 subdomain; host and port both required when either is set | v0.2.0 or earlier | Not started | Planned (M3/M4) | immutable after create (Forge policy; not enforced upstream) |
+| `spec.controlPlaneEndpoint.port` | int32 | minimum 1, maximum 65535. Webhook default 6443 when host is set (no CRD default) | v0.2.0 or earlier | Not started | Planned (M3/M4) | immutable after create (Forge policy; not enforced upstream) |
+| `spec.setNodeProviderID` | boolean | Optional, default false (Go zero value; no CRD default) | v0.12.0 | Not started | Planned (M3/M4) | editable, with gate warning |
+
+#### Beskar7Cluster read-only status
+
+| JSON path | Meaning | Forge display (planned) |
+|---|---|---|
+| `status.ready` | True when an endpoint is in effect (boolean; printer column declares `string`) | List column |
+| `status.initialization.provisioned` | CAPI contract flag | Detail header |
+| `status.controlPlaneEndpoint.{host,port}` | Endpoint in effect (`Cluster.spec.controlPlaneEndpoint` wins when valid) | List column "Endpoint", detail |
+| `status.failureDomains[].{name,controlPlane,attributes}` | One per zone label value on same-namespace hosts; `controlPlane` always true | Failure domains section |
+| `status.conditions[]` | `Ready`, `Paused`, `ControlPlaneEndpointReady`; maxItems 32 | Conditions table |
+
+### Beskar7ClusterTemplate
+
+| Item | Value |
+|---|---|
+| GVK / scope | `infrastructure.cluster.x-k8s.io/v1beta2`, `Beskar7ClusterTemplate`, Namespaced, short name `b7ct`, no status subresource, CAPI contract label |
+| Source | `api/v1beta2/beskar7clustertemplate_types.go`; CRD `config/crd/bases/infrastructure.cluster.x-k8s.io_beskar7clustertemplates.yaml`; no controller; manager has no RBAC on it |
+| Supported operations | get, list, watch, create, update, delete |
+| Required RBAC verbs | Read: get, list, watch. Write: create, patch, update, delete. |
+| Feature gates | None |
+| Safety implications | Used only through ClusterClass. A templated `controlPlaneEndpoint` would give every cluster the same endpoint. |
+| Forge frontend status | Not started |
+| Gateway status | Implemented (unit-tested): generic CRUD |
+| Automated tests | Gateway unit tests (allowlist). No frontend tests. |
+| Lab validation | Not validated |
+| Known limitations | ClusterClass with CAPK KairosControlPlane is blocked (kairos#6293). No status. |
+
+#### Beskar7ClusterTemplate writable spec fields
+
+| JSON path | Type | Constraints / immutability | Since | Form coverage | YAML coverage | Forge policy |
+|---|---|---|---|---|---|---|
+| `spec.template.metadata.labels` | map[string]string | `metadata` minProperties 1 | v0.7.0 | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
+| `spec.template.metadata.annotations` | map[string]string | | v0.7.0 | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
+| `spec.template.spec.controlPlaneEndpoint.host` | string | minLength 1, maxLength 512 | v0.7.0 | Deliberately omitted (must not be templated) | Planned (M3/M4) | omitted: per-cluster value |
+| `spec.template.spec.controlPlaneEndpoint.port` | int32 | 1 to 65535 | v0.7.0 | Deliberately omitted (must not be templated) | Planned (M3/M4) | omitted: per-cluster value |
+| `spec.template.spec.setNodeProviderID` | boolean | | v0.12.0 | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
+
+No status fields.
+
+### Cluster API and core kinds
+
+These kinds are defined outside Beskar7 (Cluster API v1.13.x, contract v1beta2; Kubernetes core). Forge does not provide field-level forms for them in the current plan, except the lifecycle actions listed below. Frontend status is Not started and lab is Not validated for all.
+
+| Kind | GVK / scope | Source | Gateway verbs | Required RBAC verbs | Feature gates | Safety implications | Gateway status | Known limitations |
+|---|---|---|---|---|---|---|---|---|
+| Cluster | `cluster.x-k8s.io/v1beta2`, Namespaced | Cluster API core | get, list, watch, create, update, delete | get, list, watch; patch for pause and scale-related edits; delete | None | Delete cascades to all machines and releases hosts. `spec.paused` stops Beskar7 reconciliation. | Implemented (unit-tested) | `beskar7.infrastructure.cluster.x-k8s.io/set-node-provider-id` annotation is controller-owned but not yet a protected path (gap) |
+| Machine | `cluster.x-k8s.io/v1beta2`, Namespaced | Cluster API core | get, list, watch | get, list, watch | None | Read-only in Forge | Implemented (unit-tested), read-only | Delete not offered; release goes through Beskar7Machine or scale-down |
+| MachineSet | `cluster.x-k8s.io/v1beta2`, Namespaced | Cluster API core | get, list, watch | get, list, watch | None | Read-only in Forge | Implemented (unit-tested), read-only | |
+| MachineDeployment | `cluster.x-k8s.io/v1beta2`, Namespaced | Cluster API core | get, list, watch, create, update, delete | get, list, watch, patch (scale, template ref) | None | Scale-down releases hosts | Implemented (unit-tested) | No `scale` subresource use; replicas via patch |
+| MachineHealthCheck | `cluster.x-k8s.io/v1beta2`, Namespaced | Cluster API core | get, list, watch, create, update, delete | get, list, watch, create, patch, delete | None | Remediation deletes machines and so releases hosts | Implemented (unit-tested) | Not in `GetCapabilities` kind checks (gap) |
+| ClusterClass | `cluster.x-k8s.io/v1beta2`, Namespaced | Cluster API core | get, list, watch | get, list, watch | CAPI ClusterTopology | Read-only in Forge | Implemented (unit-tested), read-only | Experimental with Beskar7 (see classification) |
+| KubeadmControlPlane | `controlplane.cluster.x-k8s.io/v1beta2`, Namespaced | CAPI kubeadm control plane provider | get, list, watch | get, list, watch | None | Read-only in Forge | Implemented (unit-tested), read-only | Stock kubeadm does not work with Beskar7 images (#330); lab uses k0s/Kairos providers. Reported unavailable when not served. |
+| KubeadmConfig, KubeadmConfigTemplate | `bootstrap.cluster.x-k8s.io/v1beta2`, Namespaced | CAPI kubeadm bootstrap provider | get, list, watch | get, list, watch | None | Read-only | Implemented (unit-tested), read-only | Not in `GetCapabilities` |
+| Event | `v1` and `events.k8s.io/v1`, Namespaced | Kubernetes core | get, list, watch | get, list, watch on `events` (both groups) | None | Messages sanitized by the gateway | Implemented (unit-tested), read-only | Only the PhysicalHost controller emits events (`events.k8s.io`) |
+| Namespace | `v1`, Cluster-scoped | Kubernetes core | get, list | get, list | None | Used to show pool grants | Implemented (unit-tested), read-only | |
+| Secret (BMC credentials, CA bundle, network data) | `v1`, Namespaced | Kubernetes core | none (not allowlisted) | create, patch in host namespaces for the planned write-only workflow; never get or list through Forge | None | Holds BMC passwords; `<host>-bootstrap-token` holds the plaintext bearer token and boot nonce | Deliberately omitted (never readable); write-only credentials workflow Not started | Required annotations: `bmc-addresses`, optional `bmc-insecure-transport`, `bmc-ca-secret`; label `clusterctl.cluster.x-k8s.io/move` for move |
+
+## Annotations and labels
+
+| Key | On | Owner | Forge policy |
+|---|---|---|---|
+| `infrastructure.cluster.x-k8s.io/inspection-request` | PhysicalHost | Beskar7Machine controller, HMAC-signed | protected, display only |
+| `infrastructure.cluster.x-k8s.io/inspection-request-binding` | PhysicalHost | Beskar7Machine controller (HMAC) | protected, value redacted |
+| `infrastructure.cluster.x-k8s.io/inspection-result-ref` | PhysicalHost | Callback handler, HMAC-signed | protected, display only |
+| `infrastructure.cluster.x-k8s.io/inspection-result-ref-binding` | PhysicalHost | Callback handler (HMAC) | protected, value redacted |
+| `infrastructure.cluster.x-k8s.io/provisioned-request` | PhysicalHost | Callback handler, HMAC-signed | protected, display only |
+| `infrastructure.cluster.x-k8s.io/provisioned-request-binding` | PhysicalHost | Callback handler (HMAC) | protected, value redacted |
+| `infrastructure.cluster.x-k8s.io/provision-failed-request` | PhysicalHost | Callback handler, HMAC-signed | protected, display only |
+| `infrastructure.cluster.x-k8s.io/provision-failed-request-binding` | PhysicalHost | Callback handler (HMAC) | protected, value redacted |
+| `infrastructure.cluster.x-k8s.io/cleaned-request` | PhysicalHost | Callback handler, HMAC-signed | protected, display only |
+| `infrastructure.cluster.x-k8s.io/cleaned-request-binding` | PhysicalHost | Callback handler (HMAC) | protected, value redacted |
+| `infrastructure.cluster.x-k8s.io/clean-failed-request` | PhysicalHost | Callback handler, HMAC-signed | protected, display only |
+| `infrastructure.cluster.x-k8s.io/clean-failed-request-binding` | PhysicalHost | Callback handler (HMAC) | protected, value redacted |
+| `infrastructure.cluster.x-k8s.io/release-power-off-requested-at` | Beskar7Machine | Beskar7Machine controller | protected, display only |
+| `infrastructure.cluster.x-k8s.io/force-release` | Beskar7Machine | Operator | protected from ordinary editing; settable only through the dangerous-operation workflow (Planned (M7)) |
+| `infrastructure.cluster.x-k8s.io/bootstrap-url`, `bootstrap-token`, `boot-nonce` | PhysicalHost | Retired, removed by the controller | protected, value redacted |
+| `beskar7.infrastructure.cluster.x-k8s.io/set-node-provider-id` | CAPI Cluster | Beskar7Cluster controller (mirror of `setNodeProviderID`) | should be protected; not yet in the gateway list (gap) |
+| `cluster.x-k8s.io/paused` | PhysicalHost, Beskar7Machine, Beskar7Cluster | Operator | editable through the pause workflow, with the "does not prevent claims" warning on PhysicalHost |
+| `clusterctl.cluster.x-k8s.io/*` (incl. `delete-for-move`) | Any | clusterctl | protected (prefix) |
+| `kubectl.kubernetes.io/last-applied-configuration` | Any | kubectl | protected, value redacted |
+| `beskar7.infrastructure.cluster.x-k8s.io/bmc-addresses` | BMC credentials Secret | Operator | set by the write-only credentials workflow (Not started) |
+| `beskar7.infrastructure.cluster.x-k8s.io/bmc-insecure-transport` | BMC credentials Secret | Operator | set by the credentials workflow, with warning |
+| `beskar7.infrastructure.cluster.x-k8s.io/bmc-ca-secret` | BMC credentials Secret | Operator | set by the credentials workflow |
+| `beskar7.infrastructure.cluster.x-k8s.io/network-data-host`, `network-data-consumer` | Network-data Secret | Operator | Deliberately omitted (network-data Secrets managed outside Forge) |
+| Label `pool.beskar7.infrastructure.cluster.x-k8s.io/<pool>` | PhysicalHost | Operator | editable (pool membership editor) |
+| Label `topology.kubernetes.io/zone` | PhysicalHost | Operator | editable (failure domain) |
+| Other labels | PhysicalHost | Operator | editable (used by `hostSelector`) |
+| Labels `cluster.x-k8s.io/cluster-name`, `control-plane`, `set-name`, `deployment-name` | CAPI-managed objects | Cluster API | protected |
+| Label `cluster.x-k8s.io/machine-name` | Beskar7Machine | Cluster API | should be protected; not yet in the gateway list (gap) |
+
+Signed annotations carry a sibling `-binding` holding an HMAC-SHA256 keyed by the per-host bearer token. Forge cannot produce a valid binding and must not try; the gateway rejects any add, change or removal of these keys and of any `infrastructure.cluster.x-k8s.io/*-binding` key.
+
+## Operator lifecycle actions
+
+| Action | Beskar7 mechanism | Forge plan |
+|---|---|---|
+| Enrol host | Create BMC Secret (`username`, `password`, `bmc-addresses`), then create PhysicalHost | Dedicated enrolment workflow: write-only Secret plus PhysicalHost form (Not started) |
+| Rotate BMC credentials | Update the Secret; Secret watch triggers reconcile | Write-only credentials workflow (Not started) |
+| Edit host BMC connection or cleaning mode | Patch `spec.redfishConnection.*`, `spec.cleaning.mode` | Form plus YAML with diff preview (Not started) |
+| Add or remove host from pool | Label `pool.beskar7.infrastructure.cluster.x-k8s.io/<pool>` | Label editor (Not started) |
+| Create, edit, delete pool | `PhysicalHostPool` CRUD; delete waits on finalizer | Form plus YAML; delete confirmation shows claimed count (Not started) |
+| Release host | Delete the Beskar7Machine, or scale down MachineDeployment or control plane | Dedicated confirmation workflow on Beskar7Machine delete (Not started) |
+| Force release (dead BMC) | Annotate Beskar7Machine `infrastructure.cluster.x-k8s.io/force-release: "true"`, then delete | Dedicated dangerous-operation workflow, Planned (M7) |
+| Retry failed cleaning | New non-empty `spec.cleaning.request` while host is held in Error | Dedicated confirmation workflow (Not started) |
+| Skip failed cleaning | Set `spec.cleaning.mode: Disabled` while Cleaning or in Error (host becomes Available unwiped) | Dedicated dangerous-operation workflow (Not started) |
+| Decommission host | Delete PhysicalHost (no power-off, no wipe, allowed while claimed) | Dedicated confirmation workflow; blocks or warns when claimed and recommends release with cleaning first (Not started) |
+| Pause / resume reconciliation | `cluster.x-k8s.io/paused` annotation, or `Cluster.spec.paused` | Dedicated confirmation workflow with claim caveat (Not started) |
+| Scale MachineDeployment | Patch `spec.replicas` | Dedicated scale workflow (Not started) |
+| Retry terminally failed machine | Delete the Beskar7Machine/Machine; CAPI replaces it | Delete workflow with explanation (Not started) |
+| Reinspect host | None (onboarding API not acted upon, #289) | Unavailable; upstream dependency #289 |
+| Power on / off / reset / cycle | None (#388 proposed) | Unavailable; upstream dependency #388 |
+| Secure erase | None | Unavailable; upstream dependency (no issue) |
+| Maintenance mode | None; pause does not prevent claims | Unavailable; upstream dependency (no issue). Workaround documented: label plus `hostSelector`, or pool membership |
+| Remote console | None | Unavailable; upstream dependency (ADR 0008) |
+| Firmware, BIOS, RAID, boot mode | None (#389 proposed for boot mode) | Unavailable; upstream dependency #389 |
+
+## Known gaps in the gateway policy
+
+| Gap | Effect | Status |
+|---|---|---|
+| `spec.inspection` on PhysicalHost is not blocked | A YAML edit can set an unreleased, unacted field | Open: frontend warning planned; gateway stays permissive so v0.15 works |
+
+Closed on 2026-12-11: `Beskar7MachineTemplate.spec.template.spec.providerID` protected; `set-node-provider-id` annotation and `cluster.x-k8s.io/machine-name` label protected; MachineHealthCheck, KubeadmConfig and KubeadmConfigTemplate added to `GetCapabilities`.

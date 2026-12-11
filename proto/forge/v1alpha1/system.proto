@@ -1,0 +1,93 @@
+// Copyright 2026 The Beskar7 Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package forge.v1alpha1;
+
+import "forge/v1alpha1/common.proto";
+
+option go_package = "github.com/beskar7/forge/gateway/gen/forge/v1alpha1;forgev1alpha1";
+
+// SystemService reports gateway identity, the signed-in user, and what the
+// connected management cluster supports.
+service SystemService {
+  rpc GetInfo(GetInfoRequest) returns (GetInfoResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  rpc GetSession(GetSessionRequest) returns (GetSessionResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  rpc GetCapabilities(GetCapabilitiesRequest) returns (GetCapabilitiesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+message GetInfoRequest {}
+
+message GetInfoResponse {
+  string gateway_version = 1;
+  string git_commit = 2;
+  string api_version = 3;
+  repeated ManagementCluster clusters = 4;
+}
+
+message ManagementCluster {
+  string name = 1;
+  string display_name = 2;
+  bool default = 3;
+}
+
+message GetSessionRequest {}
+
+message GetSessionResponse {
+  // Kubernetes username the gateway acts as for this session, including the
+  // configured prefix.
+  string username = 1;
+  repeated string groups = 2;
+  // Display attributes from the identity provider. Never used for
+  // authorization.
+  string display_name = 3;
+  string email = 4;
+  // Unix seconds at which the session ends unless refreshed.
+  int64 expires_at = 5;
+  // Token the client echoes in the X-Forge-CSRF header on every RPC.
+  string csrf_token = 6;
+  // Authentication mode: "oidc" or "dev".
+  string auth_mode = 7;
+}
+
+message GetCapabilitiesRequest {
+  ClusterRef cluster = 1;
+}
+
+message Capability {
+  // Stable identifier, for example "beskar7.physicalhosts" or
+  // "console.serial".
+  string id = 1;
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    STATE_AVAILABLE = 1;
+    STATE_UNAVAILABLE = 2;
+    STATE_FORBIDDEN = 3;
+    STATE_DEGRADED = 4;
+  }
+  State state = 2;
+  // Human readable reason when not available.
+  string reason = 3;
+}
+
+message ComponentVersion {
+  string name = 1;
+  string version = 2;
+  string source = 3;
+}
+
+message GetCapabilitiesResponse {
+  ClusterRef cluster = 1;
+  string kubernetes_version = 2;
+  repeated Capability capabilities = 3;
+  repeated ComponentVersion components = 4;
+}

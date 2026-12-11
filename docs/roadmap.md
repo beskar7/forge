@@ -1,0 +1,39 @@
+# Roadmap
+
+Status as of 2026-12-11. Milestones follow the implementation mandate; each lands as one or more reviewed pull requests.
+
+| Milestone | Scope | Status |
+|---|---|---|
+| M0 | Discovery, capability analysis, coverage matrix, ADRs, threat model, CI foundations | In progress |
+| M1 | Angular app, design system, shell, theme, gateway, contract, containers, Helm, health | In progress |
+| M2 | OIDC sessions, impersonation, allowlists, read operations, watches, security tests | In progress (gateway core implemented, unit-tested) |
+| M3 | Overview, host inventory and detail, hardware, conditions, events, host registration, YAML editing | Not started |
+| M4 | PhysicalHostPool, machines, machine templates, safe mutations, field coverage | Not started |
+| M5 | Cluster API inventory, topology, provisioning lifecycle views, guided provisioning | Not started |
+| M6 | Schema-derived forms, YAML workspace, multi-document import, diff, component configuration, Helm values export | Not started |
+| M7 | Events and diagnostics, component health, metrics, dangerous-operation workflows, audit | Not started |
+| M8 | Lab qualification, adversarial tests, browsers, accessibility, performance, Helm upgrade, disconnected install | Not started |
+| M9 | Release candidate readiness review (private; no tag or release) | Not started |
+
+## Discovery baseline
+
+- Beskar7 target: `origin/main` `c3156a8` (2026-12-10) and release v0.14.0 (`6628678`). The local checkout at `/home/wrkode/code/beskar7` is a detached HEAD at `f1a7e2a` (2026-11-01), older than v0.11; it was not modified.
+- Lab management cluster runs Beskar7 v0.13.0 (no `PhysicalHostPool`). Pool lab validation needs a v0.14 controller with `--enable-host-pools`.
+- Design system: `beskar7/design` `b7af127`.
+
+## Upstream dependencies (outside Forge)
+
+| Need | Upstream state | Forge behaviour |
+|---|---|---|
+| Interactive console (SOL, Redfish, KVM) | Not implemented | Reported unavailable (ADR-0008) |
+| Operator power actions | Proposed (beskar7#388) | Reported unavailable |
+| Standalone inspection / re-inspection | Onboarding API on `main`, controller does not act on it (beskar7#289) | Fields shown read-only and marked planned |
+| Maintenance mode | Pause does not prevent claims | Not presented as maintenance |
+| Secure erase | Only `cleaning.mode: Metadata` | Wipe workflow labelled as metadata wipe |
+| Accelerator inventory | Inspector does not report GPUs or PCI devices | Shown as not reported |
+| Published `@beskar7/design` package | Unpublished | Vendored at a pinned commit (ADR-0007) |
+
+## Open questions for the maintainer
+
+- Product name "Beskar7 Forge" does not appear in the design system naming guidelines; confirm with the design maintainers.
+- License: Apache-2.0 proposed (ADR-0010).

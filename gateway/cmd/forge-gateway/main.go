@@ -1,0 +1,263 @@
+// Copyright 2026 The Beskar7 Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+// Command forge-gateway serves the Beskar7 Forge API.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/beskar7/forge/gateway/internal/audit"
+	"github.com/beskar7/forge/gateway/internal/auth"
+	"github.com/beskar7/forge/gateway/internal/clusters"
+	"github.com/beskar7/forge/gateway/internal/kube"
+	"github.com/beskar7/forge/gateway/internal/resources"
+	"github.com/beskar7/forge/gateway/internal/server"
+	"github.com/beskar7/forge/gateway/internal/system"
+	"github.com/beskar7/forge/gateway/internal/version"
+)
+
+type options struct {
+	listen       string
+	kubeconfig   string
+	kubeContext  string
+	clusterName  string
+	clusterTitle string
+	beskar7NS    string
+
+	authMode       string
+	issuer         string
+	clientID       string
+	redirectURL    string
+	scopes         string
+	allowedOrigins string
+	allowedHosts   string
+	insecureCookie bool
+
+	usernameClaim  string
+	usernamePrefix string
+	groupsClaim    string
+	groupsPrefix   string
+	allowedGroups  string
+
+	devUser   string
+	devGroups string
+
+	sessionMax  time.Duration
+	sessionIdle time.Duration
+	maxSessions int
+	maxWatches  int
+	logLevel    string
+}
+
+func env(key, def string) string {
+	if v, ok := os.LookupEnv(key); ok {
+		return v
+	}
+	return def
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func main() {
+	var o options
+	flag.StringVar(&o.listen, "listen", env("FORGE_LISTEN", ":8080"), "HTTP listen address")
+	flag.StringVar(&o.kubeconfig, "kubeconfig", env("KUBECONFIG", ""), "kubeconfig path; empty uses the in-cluster service account")
+	flag.StringVar(&o.kubeContext, "kube-context", env("FORGE_KUBE_CONTEXT", ""), "kubeconfig context")
+	flag.StringVar(&o.clusterName, "cluster-name", env("FORGE_CLUSTER_NAME", "default"), "management cluster name")
+	flag.StringVar(&o.clusterTitle, "cluster-display-name", env("FORGE_CLUSTER_DISPLAY_NAME", "Management cluster"), "management cluster display name")
+	flag.StringVar(&o.beskar7NS, "beskar7-namespace", env("FORGE_BESKAR7_NAMESPACE", "capb7-system"), "namespace of the Beskar7 controller, for version reporting")
+
+	flag.StringVar(&o.authMode, "auth-mode", env("FORGE_AUTH_MODE", "oidc"), "oidc or dev")
+	flag.StringVar(&o.issuer, "oidc-issuer-url", env("FORGE_OIDC_ISSUER_URL", ""), "OIDC issuer URL")
+	flag.StringVar(&o.clientID, "oidc-client-id", env("FORGE_OIDC_CLIENT_ID", ""), "OIDC client ID")
+	flag.StringVar(&o.redirectURL, "oidc-redirect-url", env("FORGE_OIDC_REDIRECT_URL", ""), "absolute OIDC callback URL ending in /auth/callback")
+	flag.StringVar(&o.scopes, "oidc-scopes", env("FORGE_OIDC_SCOPES", ""), "comma-separated scopes (default openid,profile,email,offline_access)")
+	flag.StringVar(&o.allowedOrigins, "allowed-origins", env("FORGE_ALLOWED_ORIGINS", ""), "comma-separated browser origins; defaults to the redirect URL origin")
+	flag.StringVar(&o.allowedHosts, "allowed-hosts", env("FORGE_ALLOWED_HOSTS", ""), "comma-separated additional Host header values accepted (the allowed origins' hosts are always accepted)")
+	flag.BoolVar(&o.insecureCookie, "dev-insecure-cookies", false, "omit the Secure cookie attribute (dev mode only)")
+
+	flag.StringVar(&o.usernameClaim, "oidc-username-claim", env("FORGE_OIDC_USERNAME_CLAIM", "email"), "claim mapped to the Kubernetes username")
+	flag.StringVar(&o.usernamePrefix, "oidc-username-prefix", env("FORGE_OIDC_USERNAME_PREFIX", "forge:"), "prefix for impersonated usernames")
+	flag.StringVar(&o.groupsClaim, "oidc-groups-claim", env("FORGE_OIDC_GROUPS_CLAIM", "groups"), "claim mapped to Kubernetes groups")
+	flag.StringVar(&o.groupsPrefix, "oidc-groups-prefix", env("FORGE_OIDC_GROUPS_PREFIX", "forge:"), "prefix for impersonated groups")
+	flag.StringVar(&o.allowedGroups, "oidc-allowed-groups", env("FORGE_OIDC_ALLOWED_GROUPS", ""), "comma-separated IdP groups passed through; empty passes all")
+
+	flag.StringVar(&o.devUser, "dev-user", env("FORGE_DEV_USER", ""), "dev mode username (before prefix)")
+	flag.StringVar(&o.devGroups, "dev-groups", env("FORGE_DEV_GROUPS", ""), "dev mode groups (before prefix)")
+
+	flag.DurationVar(&o.sessionMax, "session-max-lifetime", 12*time.Hour, "absolute session lifetime")
+	flag.DurationVar(&o.sessionIdle, "session-idle-timeout", time.Hour, "idle session timeout")
+	flag.IntVar(&o.maxSessions, "max-sessions", 10000, "maximum concurrent sessions")
+	flag.IntVar(&o.maxWatches, "max-watches-per-user", 32, "maximum concurrent watch streams per user")
+	flag.StringVar(&o.logLevel, "log-level", env("FORGE_LOG_LEVEL", "info"), "debug, info, warn or error")
+	showVersion := flag.Bool("version", false, "print the version and exit")
+	flag.Parse()
+
+	if *showVersion {
+		fmt.Printf("forge-gateway %s (%s)\n", version.Version, version.Commit)
+		return
+	}
+
+	var lvl slog.Level
+	if err := lvl.UnmarshalText([]byte(o.logLevel)); err != nil {
+		lvl = slog.LevelInfo
+	}
+	log := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: lvl}))
+	if err := run(o, log); err != nil {
+		log.Error("gateway failed", "error", err)
+		os.Exit(1)
+	}
+}
+
+func isLoopback(listen string) bool {
+	host, _, err := net.SplitHostPort(listen)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return host == "localhost" || (ip != nil && ip.IsLoopback())
+}
+
+func run(o options, log *slog.Logger) error {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	mode := auth.Mode(o.authMode)
+	if mode == auth.ModeDev && !isLoopback(o.listen) {
+		return errors.New("dev auth mode is refused unless --listen is a loopback address")
+	}
+	if o.insecureCookie && mode != auth.ModeDev {
+		return errors.New("--dev-insecure-cookies is only permitted in dev auth mode")
+	}
+
+	origins := splitList(o.allowedOrigins)
+	if len(origins) == 0 && o.redirectURL != "" {
+		u, err := url.Parse(o.redirectURL)
+		if err != nil || u.Scheme == "" || u.Host == "" {
+			return fmt.Errorf("invalid --oidc-redirect-url")
+		}
+		origins = []string{u.Scheme + "://" + u.Host}
+	}
+	if len(origins) == 0 {
+		return errors.New("--allowed-origins is required")
+	}
+	hosts := splitList(o.allowedHosts)
+	for _, origin := range origins {
+		u, err := url.Parse(origin)
+		if err != nil || u.Host == "" {
+			return fmt.Errorf("invalid allowed origin %q", origin)
+		}
+		hosts = append(hosts, u.Host)
+	}
+	if mode == auth.ModeDev {
+		// The dev server proxy forwards the browser's Host; the gateway's own
+		// loopback address is accepted for direct local calls.
+		hosts = append(hosts, o.listen)
+	}
+
+	a, err := auth.New(ctx, auth.Config{
+		Mode:         mode,
+		IssuerURL:    o.issuer,
+		ClientID:     o.clientID,
+		ClientSecret: os.Getenv("FORGE_OIDC_CLIENT_SECRET"),
+		RedirectURL:  o.redirectURL,
+		Scopes:       splitList(o.scopes),
+		Mapping: auth.Mapping{
+			UsernameClaim:        o.usernameClaim,
+			UsernamePrefix:       o.usernamePrefix,
+			GroupsClaim:          o.groupsClaim,
+			GroupsPrefix:         o.groupsPrefix,
+			AllowedGroups:        splitList(o.allowedGroups),
+			RequireVerifiedEmail: true,
+		},
+		DevUsername:        o.devUser,
+		DevGroups:          splitList(o.devGroups),
+		AllowedOrigins:     origins,
+		SessionMaxLifetime: o.sessionMax,
+		SessionIdleTimeout: o.sessionIdle,
+		MaxSessions:        o.maxSessions,
+		SecureCookies:      !o.insecureCookie,
+	}, log)
+	if err != nil {
+		return fmt.Errorf("authentication setup: %w", err)
+	}
+	if mode == auth.ModeDev {
+		log.Warn("DEV AUTH MODE: every login is the fixed development identity; never use this outside local development", "user", o.devUser)
+	}
+
+	c, err := kube.Load(o.clusterName, o.clusterTitle, o.kubeconfig, o.kubeContext)
+	if err != nil {
+		return err
+	}
+	reg := clusters.NewRegistry(c)
+	al := audit.New(log)
+
+	h := server.Handler(server.Options{
+		Auth:         a,
+		Registry:     reg,
+		Resources:    resources.NewService(reg, resources.DefaultPolicies(), al, o.maxWatches),
+		System:       system.New(reg, string(mode), o.beskar7NS),
+		Log:          log,
+		AllowedHosts: hosts,
+	})
+
+	srv := &http.Server{
+		Addr:              o.listen,
+		Handler:           h,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    64 << 10,
+	}
+
+	go func() {
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				a.Store().Sweep()
+			}
+		}
+	}()
+
+	errCh := make(chan error, 1)
+	go func() {
+		log.Info("gateway listening", "addr", o.listen, "version", version.Version, "authMode", mode)
+		errCh <- srv.ListenAndServe()
+	}()
+	select {
+	case err := <-errCh:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+	case <-ctx.Done():
+		log.Info("shutting down")
+		sctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		return srv.Shutdown(sctx)
+	}
+	return nil
+}

@@ -1,0 +1,8 @@
+license:
+  forbidden:
+    - AGPL-1.0
+    - AGPL-3.0
+    - GPL-2.0
+    - GPL-3.0
+    - SSPL-1.0
+  full: false
