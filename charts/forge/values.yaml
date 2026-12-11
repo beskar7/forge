@@ -26,6 +26,16 @@ gateway:
     clientSecret:
       existingSecret: ""
       key: client-secret
+    # Token endpoint authentication for a confidential client: auto (from
+    # the IdP's discovery document), basic or post. Set it to the method the
+    # client is registered with if auto picks the wrong one.
+    tokenAuthMethod: auto
+    # Additional CAs trusted for the IdP only (a private CA), from a
+    # ConfigMap holding PEM certificates. The Kubernetes API connection is
+    # unaffected.
+    caBundle:
+      configMap: ""
+      key: ca.crt
     # Defaults to <publicUrl>/auth/callback.
     redirectUrl: ""
     # Comma-separated; empty uses openid,profile,email,offline_access.

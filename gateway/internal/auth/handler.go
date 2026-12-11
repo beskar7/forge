@@ -55,6 +55,14 @@ type Config struct {
 	// for example https://forge.example.com/auth/callback.
 	RedirectURL string
 	Scopes      []string
+	// HTTPClient is used for every request to the IdP (discovery, keys,
+	// code exchange, refresh). Nil means a client with a 15 s timeout and
+	// the system roots.
+	HTTPClient *http.Client
+	// TokenAuthMethod is how a confidential client authenticates at the
+	// token endpoint: "basic", "post", or "auto"/"" (from discovery).
+	// Public clients (no secret) send only client_id in the form.
+	TokenAuthMethod string
 
 	Mapping Mapping
 
@@ -94,6 +102,7 @@ type Authenticator struct {
 	provider  *oidc.Provider
 	verifier  *oidc.IDTokenVerifier
 	oauth     *oauth2.Config
+	idp       *http.Client
 	endSess   string
 	loginAEAD cipher.AEAD
 	// refreshBackoff maps session ID to the time until which a transient
@@ -141,7 +150,11 @@ func New(ctx context.Context, cfg Config, log *slog.Logger) (*Authenticator, err
 		if !cfg.SecureCookies {
 			return nil, errors.New("oidc mode requires secure cookies")
 		}
-		p, err := oidc.NewProvider(ctx, cfg.IssuerURL)
+		a.idp = cfg.HTTPClient
+		if a.idp == nil {
+			a.idp = &http.Client{Timeout: 15 * time.Second}
+		}
+		p, err := oidc.NewProvider(oidc.ClientContext(ctx, a.idp), cfg.IssuerURL)
 		if err != nil {
 			return nil, fmt.Errorf("oidc discovery: %w", err)
 		}
@@ -151,18 +164,25 @@ func New(ctx context.Context, cfg Config, log *slog.Logger) (*Authenticator, err
 		if len(scopes) == 0 {
 			scopes = []string{oidc.ScopeOpenID, "profile", "email", oidc.ScopeOfflineAccess}
 		}
-		a.oauth = &oauth2.Config{
-			ClientID:     cfg.ClientID,
-			ClientSecret: cfg.ClientSecret,
-			Endpoint:     p.Endpoint(),
-			RedirectURL:  cfg.RedirectURL,
-			Scopes:       scopes,
-		}
 		var meta struct {
-			EndSession string `json:"end_session_endpoint"`
+			EndSession  string   `json:"end_session_endpoint"`
+			AuthMethods []string `json:"token_endpoint_auth_methods_supported"`
 		}
 		if err := p.Claims(&meta); err == nil {
 			a.endSess = meta.EndSession
+		}
+		endpoint := p.Endpoint()
+		style, err := tokenAuthStyle(cfg.TokenAuthMethod, cfg.ClientSecret, meta.AuthMethods)
+		if err != nil {
+			return nil, err
+		}
+		endpoint.AuthStyle = style
+		a.oauth = &oauth2.Config{
+			ClientID:     cfg.ClientID,
+			ClientSecret: cfg.ClientSecret,
+			Endpoint:     endpoint,
+			RedirectURL:  cfg.RedirectURL,
+			Scopes:       scopes,
 		}
 	case ModeDev:
 		if cfg.DevUsername == "" {
@@ -363,7 +383,7 @@ func (a *Authenticator) handleCallback(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	tok, err := a.oauth.Exchange(ctx, q.Get("code"), oauth2.VerifierOption(p.Verifier))
+	tok, err := a.oauth.Exchange(a.idpContext(ctx), q.Get("code"), oauth2.VerifierOption(p.Verifier))
 	if err != nil {
 		a.log.Warn("code exchange failed", "error", err)
 		http.Error(w, "login failed", http.StatusUnauthorized)
@@ -532,7 +552,7 @@ func (a *Authenticator) refresh(ctx context.Context, sess *Session) (*Session, e
 	// must not end the session for every tab.
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 	defer cancel()
-	nt, err := a.oauth.TokenSource(rctx, &oauth2.Token{RefreshToken: ct.RefreshToken}).Token()
+	nt, err := a.oauth.TokenSource(a.idpContext(rctx), &oauth2.Token{RefreshToken: ct.RefreshToken}).Token()
 	if err != nil {
 		if refreshRejected(err) {
 			a.store.Delete(sess.ID)
@@ -666,4 +686,51 @@ func writeConnectError(w http.ResponseWriter, status int, code, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]string{"code": code, "message": msg})
+}
+
+// idpContext makes the oauth2 package use the IdP client.
+func (a *Authenticator) idpContext(ctx context.Context) context.Context {
+	if a.idp == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, oauth2.HTTPClient, a.idp)
+}
+
+// tokenAuthStyle picks how the client authenticates at the token endpoint.
+// The oauth2 default (auto-detect) retries a failed request with the other
+// style, which sends a single-use authorization code, and the client secret,
+// twice; the style is therefore fixed up front. A public client (no secret)
+// sends client_id in the form, never an Authorization header. In "auto" mode
+// a confidential client follows the provider's discovery document; operators
+// whose client is registered for a specific method set it explicitly.
+func tokenAuthStyle(method, secret string, supported []string) (oauth2.AuthStyle, error) {
+	switch method {
+	case "", "auto":
+	case "basic":
+		if secret == "" {
+			return 0, errors.New("token auth method basic requires a client secret")
+		}
+		return oauth2.AuthStyleInHeader, nil
+	case "post":
+		return oauth2.AuthStyleInParams, nil
+	default:
+		return 0, fmt.Errorf("unknown token auth method %q (want auto, basic or post)", method)
+	}
+	if secret == "" {
+		return oauth2.AuthStyleInParams, nil
+	}
+	post := false
+	for _, m := range supported {
+		switch m {
+		case "client_secret_basic":
+			return oauth2.AuthStyleInHeader, nil
+		case "client_secret_post":
+			post = true
+		}
+	}
+	if post {
+		return oauth2.AuthStyleInParams, nil
+	}
+	// OpenID Connect Discovery: the default is client_secret_basic.
+	return oauth2.AuthStyleInHeader, nil
 }

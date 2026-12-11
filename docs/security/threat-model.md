@@ -64,7 +64,7 @@ Trust boundaries: browser to nginx (internet or corporate network), nginx to gat
 | T-17 | Lab data leaking into the repository | Lab addresses, credentials and evidence stay outside Git; CI secret scanning. |
 | T-18 | Terminal escape injection | Not applicable until a console exists (ADR-0008). |
 | T-19 | Host header and DNS rebinding | Requests are refused (421) unless `Host` is in the allowlist (configured hosts plus allowed-origin hosts); health endpoints exempt. |
-| T-20 | Revoked session keeps working | Ending a session cancels its in-flight requests and watch streams; refreshes are serialized per session. |
+| T-20 | Revoked session keeps working | Ending a session cancels its in-flight requests and watch streams; refreshes are serialized per session. End-to-end tested with Keycloak 26.7: disabling the user makes the next refresh fail and ends the Forge session. An IdP sign-out alone does not reliably revoke offline tokens, so the documented procedure is disabling the user. Residual: open watches continue until their 5 to 10 minute reconnect. |
 
 ## Trust assumptions
 

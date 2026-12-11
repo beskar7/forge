@@ -1,0 +1,103 @@
+# TLS edge for the e2e test: terminates TLS with the test CA certificate and
+# routes forge.forge.test to the Forge frontend and keycloak.forge.test to
+# Keycloak. Both names resolve to this Service inside the cluster (CoreDNS
+# rewrite) and to 127.0.0.1:28443 for the test driver, so the issuer URL is
+# identical for the browser side and the gateway.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: edge
+  namespace: forge-e2e-edge
+data:
+  default.conf: |
+    # Upstreams are resolved per request, so the edge starts before Forge
+    # is installed.
+    resolver kube-dns.kube-system.svc.cluster.local ipv6=off valid=10s;
+    server {
+        listen 8443 ssl;
+        server_name forge.forge.test;
+        ssl_certificate /etc/edge-tls/tls.crt;
+        ssl_certificate_key /etc/edge-tls/tls.key;
+        location / {
+            set $forge http://forge.forge-e2e.svc.cluster.local:80;
+            proxy_pass $forge;
+            proxy_http_version 1.1;
+            proxy_set_header Host $http_host;
+            proxy_set_header Connection "";
+            proxy_buffering off;
+            proxy_read_timeout 1h;
+        }
+    }
+    server {
+        listen 8443 ssl;
+        server_name keycloak.forge.test;
+        ssl_certificate /etc/edge-tls/tls.crt;
+        ssl_certificate_key /etc/edge-tls/tls.key;
+        location / {
+            set $keycloak http://keycloak.forge-e2e-idp.svc.cluster.local:8080;
+            proxy_pass $keycloak;
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-Host $http_host;
+            proxy_set_header X-Forwarded-Port 28443;
+            proxy_buffer_size 64k;
+            proxy_buffers 8 64k;
+        }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge
+  namespace: forge-e2e-edge
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: edge}
+  template:
+    metadata:
+      labels: {app: edge}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: nginx
+          image: nginxinc/nginx-unprivileged:1.31-alpine-slim@sha256:a8cb0f33d51fa107c96fd2bd3a71aaf564ec131e9d2bdf8700944f0ed8b170d7
+          ports:
+            - containerPort: 8443
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: cache, mountPath: /var/cache/nginx}
+            - {name: conf, mountPath: /etc/nginx/conf.d}
+            - {name: tls, mountPath: /etc/edge-tls, readOnly: true}
+          readinessProbe:
+            tcpSocket: {port: 8443}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: cache
+          emptyDir: {}
+        - name: conf
+          configMap: {name: edge}
+        - name: tls
+          secret: {secretName: edge-tls}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge
+  namespace: forge-e2e-edge
+spec:
+  type: NodePort
+  selector: {app: edge}
+  ports:
+    - name: https
+      port: 28443
+      targetPort: 8443
+      nodePort: 30443

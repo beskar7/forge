@@ -71,11 +71,16 @@ gateway-integration: $(SETUP_ENVTEST) ## Run gateway integration tests against a
 	cd gateway/test/integration && KUBEBUILDER_ASSETS="$$($(SETUP_ENVTEST) use $(ENVTEST_K8S_VERSION) -p path --bin-dir $(BIN)/envtest)" \
 		go test -race -tags integration -count=1 ./...
 
+.PHONY: e2e-oidc
+e2e-oidc: ## OIDC end-to-end test on a disposable kind cluster with Keycloak
+	./scripts/e2e-oidc.sh
+
 .PHONY: gateway-lint
 gateway-lint: $(BIN)/golangci-lint ## Lint the gateway
 	@test -z "$$(gofmt -l gateway)" || (gofmt -l gateway; exit 1)
 	cd gateway && go vet ./... && $(BIN)/golangci-lint run --timeout=5m
 	cd gateway/test/integration && go vet -tags integration ./... && $(BIN)/golangci-lint run --timeout=5m --config ../../.golangci.yml
+	cd gateway && go vet -tags e2e ./test/e2e/...
 
 .PHONY: gateway-vuln
 gateway-vuln: ## Scan gateway dependencies for known vulnerabilities

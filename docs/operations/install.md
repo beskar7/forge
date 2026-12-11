@@ -28,12 +28,39 @@ Create a client in your IdP:
 - Redirect URI: `https://<forge-host>/auth/callback`
 - Grant: authorization code with PKCE (S256)
 - Scopes: `openid profile email offline_access`, plus a `groups` claim in the
-  ID token
+  ID token. The IdP must allow `offline_access` for the client and its users
+  (in Keycloak, the realm's default roles); otherwise sign-in fails at the
+  code exchange. To run without it, set `gateway.oidc.scopes` to
+  `openid,profile,email` if your IdP still issues refresh tokens.
+- Users need a verified email address: Forge refuses unverified ones.
 - Confidential or public. For a confidential client, store the secret:
 
 ```bash
 kubectl -n forge create secret generic forge-oidc --from-literal=client-secret='<secret>'
 ```
+
+If the IdP's certificate is issued by a private CA, put the CA certificate
+in a ConfigMap and reference it; it is trusted for IdP requests only:
+
+```bash
+kubectl -n forge create configmap forge-oidc-ca --from-file=ca.crt=corp-ca.pem
+```
+
+```yaml
+gateway:
+  oidc:
+    caBundle:
+      configMap: forge-oidc-ca
+      key: ca.crt
+```
+
+To revoke a user, disable them at the IdP. Signing them out there is not
+enough: with `offline_access`, an offline refresh token can survive the
+sign-out. Forge checks with the IdP when it refreshes, which happens on the
+first request after the access token nears expiry. The session therefore
+ends with the first request after one access token lifetime. An open live
+view (watch) keeps streaming until it reconnects, which happens every 5 to
+10 minutes; an idle session ends when it is next used or times out.
 
 ## 3. Install the chart
 
