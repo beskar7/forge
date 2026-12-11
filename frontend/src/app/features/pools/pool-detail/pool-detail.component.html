@@ -195,7 +195,7 @@
                     >
                     (last reported count): Beskar7 keeps the pool, marked as deleting, until those
                     machines release their hosts.
-                  } @else {
+                  } @else if (!deletionStuck()) {
                     The last reported count of hosts claimed through it is 0, so Beskar7 removes it
                     once its controller processes the deletion.
                   }

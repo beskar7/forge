@@ -230,9 +230,12 @@ describe('PoolDetailComponent', () => {
     const { el, settle } = await render(PoolDetailComponent, { name: 'a,b' });
     await settle();
     expect(el.textContent).toContain('Not a valid pool name');
+    expect(list.mock.calls.length).toBeGreaterThan(0);
     for (const [req] of list.mock.calls) {
       expect(req.fieldSelector ?? '').not.toContain('a,b');
       expect(req.labelSelector ?? '').not.toContain('a,b');
+      // Every list is scoped to match nothing, never an unscoped list of all hosts.
+      expect(req.fieldSelector).toBe('metadata.name=');
     }
   });
 

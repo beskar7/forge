@@ -66,6 +66,8 @@ export class PoolDetailComponent {
   /** Hosts carrying the membership label, in any namespace the user may list. */
   protected readonly labelled = liveList<PhysicalHost>(Kinds.PhysicalHost, {
     labelSelector: () => (this.invalidName() ? '' : poolLabel(this.name())),
+    // An empty label selector matches every host: for an invalid name, match none instead.
+    fieldSelector: () => (this.invalidName() ? 'metadata.name=' : ''),
   });
 
   protected readonly pool = computed(() =>
