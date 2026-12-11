@@ -1,0 +1,133 @@
+.source {
+  display: grid;
+  gap: var(--space-12);
+  padding: var(--space-24);
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.load {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.file {
+  position: relative;
+  overflow: hidden;
+}
+
+.file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.file:focus-within {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 2px;
+}
+
+.editor {
+  width: 100%;
+  min-height: 24rem;
+  padding: var(--space-12) var(--space-16);
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  line-height: 1.5;
+  background: var(--code);
+  color: var(--code-ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-base);
+  tab-size: 2;
+  resize: vertical;
+}
+
+.editor:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 1px;
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.summary {
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-24);
+}
+
+.summary p {
+  margin: 0;
+}
+
+.docs {
+  display: grid;
+  gap: var(--space-16);
+  margin: var(--space-16) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doc {
+  display: grid;
+  gap: var(--space-12);
+  padding: var(--space-16) var(--space-24);
+}
+
+.doc h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-8);
+  margin: 0;
+}
+
+.where {
+  font-weight: normal;
+}
+
+.badge {
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-base);
+  border: 1px solid var(--line);
+  font-size: var(--text-small, 0.85em);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.badge[data-action='create'],
+.badge[data-action='update'] {
+  border-color: var(--accent-line);
+}
+
+.badge[data-action='refused'] {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.outcome {
+  margin: 0;
+}
+
+.outcome.failed {
+  color: var(--danger);
+}
+
+.paths {
+  margin: var(--space-8) 0 0;
+  padding-left: var(--space-24);
+}
+
+.foot {
+  margin-top: var(--space-24);
+}

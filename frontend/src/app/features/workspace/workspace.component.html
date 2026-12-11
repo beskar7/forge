@@ -1,0 +1,186 @@
+<section class="page">
+  <header class="page-head">
+    <div>
+      <h1>YAML workspace</h1>
+      <p>
+        Review and apply several objects at once. Each document is checked against the live object
+        with a server-side dry run, then applied in order with your permissions.
+      </p>
+    </div>
+  </header>
+
+  @if (kindsError(); as e) {
+    <div class="b7-alert b7-tone-error" role="alert">
+      <div class="b7-alert__body">The kinds Forge manages could not be read: {{ e }}</div>
+    </div>
+  }
+  @if (error(); as e) {
+    <div class="b7-alert b7-tone-error" role="alert">
+      <div class="b7-alert__body">{{ e }}</div>
+    </div>
+  }
+  @if (notice(); as n) {
+    <div class="b7-alert b7-tone-ready" role="status">
+      <div class="b7-alert__body">{{ n }}</div>
+    </div>
+  }
+
+  @if (stage() === 'edit') {
+    <div class="b7-card source">
+      <div class="tools">
+        <label class="b7-btn b7-btn--secondary file">
+          Read a file
+          <input type="file" accept=".yaml,.yml,.json,text/yaml" (change)="onFile($event)" />
+        </label>
+        <span class="load">
+          <label class="b7-label" for="load-kind">Load from the cluster</label>
+          <select
+            id="load-kind"
+            class="b7-select"
+            [value]="loadKind()"
+            (change)="loadKind.set($any($event.target).value)"
+            aria-describedby="load-hint"
+          >
+            <option value="">Choose a kind…</option>
+            @for (k of loadable(); track k.group + '/' + k.kind) {
+              <option [value]="k.group + '/' + k.kind">{{ k.kind }}</option>
+            }
+          </select>
+          <button
+            type="button"
+            class="b7-btn b7-btn--secondary"
+            [disabled]="!loadKind() || busy()"
+            (click)="loadFromCluster()"
+          >
+            Load
+          </button>
+          <span class="dim" id="load-hint">
+            From {{ ns.selected() || 'all namespaces' }}. Replaces the text.
+          </span>
+        </span>
+      </div>
+
+      <label class="b7-label" for="yaml">Documents</label>
+      <textarea
+        id="yaml"
+        class="editor b7-input--mono"
+        spellcheck="false"
+        autocomplete="off"
+        rows="24"
+        aria-describedby="yaml-hint"
+        [value]="text()"
+        (input)="onText($event)"
+      ></textarea>
+      <p class="dim" id="yaml-hint">
+        Separate documents with <span class="b7-mono">---</span>. Objects without a namespace go to
+        {{ ns.selected() || 'no namespace: choose one in the namespace filter' }}. An existing
+        object is replaced by its document: fields the document leaves out are removed, and the
+        review shows each removal. Secrets are not accepted here.
+      </p>
+      <div class="actions">
+        <button
+          type="button"
+          class="b7-btn b7-btn--primary"
+          [disabled]="busy() || !kinds() || !text().trim()"
+          (click)="review()"
+        >
+          {{ busy() ? 'Reviewing…' : 'Review' }}
+        </button>
+      </div>
+    </div>
+  } @else {
+    <div
+      class="b7-card summary"
+      tabindex="-1"
+      [attr.data-focus]="stage() === 'review' ? 'review' : 'done'"
+    >
+      @if (stage() === 'review') {
+        <h2 class="b7-h3">Review</h2>
+        <p>
+          {{ counts().create }} to create, {{ counts().update }} to update,
+          {{ counts().unchanged }} unchanged, {{ counts().refused }} refused. Nothing has been
+          written.
+        </p>
+        @if (counts().refused) {
+          <p>Fix the refused documents and review again. Apply needs every document to pass.</p>
+        }
+      } @else {
+        <h2 class="b7-h3">Result</h2>
+        @if (failedOne(); as f) {
+          <p role="alert">
+            Applying stopped at {{ f.name }}. {{ applied().length }} document{{
+              applied().length === 1 ? ' was' : 's were'
+            }}
+            applied before it and stay applied; the documents after it were not attempted.
+          </p>
+        } @else {
+          <p role="status">{{ applied().length }} applied; the others needed no change.</p>
+        }
+      }
+      <div class="actions">
+        @if (stage() === 'review') {
+          <button
+            type="button"
+            class="b7-btn b7-btn--primary"
+            [disabled]="!canApply() || busy()"
+            (click)="apply()"
+          >
+            {{ busy() ? 'Applying…' : 'Apply in order' }}
+          </button>
+        }
+        <button
+          type="button"
+          class="b7-btn b7-btn--secondary"
+          [disabled]="busy()"
+          (click)="backToEdit()"
+        >
+          Back to the text
+        </button>
+      </div>
+    </div>
+
+    <ol class="docs">
+      @for (r of reviewed(); track r.entry.index) {
+        <li class="b7-card doc">
+          <h3 class="b7-h3">
+            <span class="badge" [attr.data-action]="r.action">{{ r.action }}</span>
+            {{ r.name }}
+            <span class="dim where">document {{ r.entry.index }}, line {{ r.entry.line }}</span>
+          </h3>
+          @if (r.outcome) {
+            <p [class]="'outcome ' + r.outcome">
+              <strong>{{ r.outcome }}</strong>
+              @if (r.outcomeMessage) {
+                : {{ r.outcomeMessage }}
+              }
+            </p>
+          }
+          @if (r.error) {
+            <p class="b7-alert b7-tone-error">{{ r.error }}</p>
+          }
+          @for (w of r.warnings; track $index) {
+            <p class="b7-alert b7-tone-warning">Warning: {{ w }}</p>
+          }
+          @if (r.action === 'create' || r.action === 'update') {
+            <app-diff-view [diff]="r.diff" [label]="'Changes to ' + r.name + ', as a diff'" />
+            @if (r.paths.length) {
+              <details>
+                <summary>Fields changed ({{ r.paths.length }})</summary>
+                <ul class="paths">
+                  @for (p of r.paths; track $index) {
+                    <li class="b7-mono">{{ p }}</li>
+                  }
+                </ul>
+              </details>
+            }
+          }
+        </li>
+      }
+    </ol>
+  }
+
+  <p class="dim foot">
+    Applying is not a transaction: objects applied before a failure stay. To edit one object, open
+    it from its list, for example <a routerLink="/hosts">physical hosts</a>.
+  </p>
+</section>
