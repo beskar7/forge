@@ -1,0 +1,34 @@
+.b7-card {
+  display: grid;
+  gap: var(--space-12);
+  align-content: start;
+
+  p {
+    margin: 0;
+  }
+}
+
+.counts {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .n {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+td.message {
+  white-space: normal;
+  min-width: 280px;
+  color: var(--sub);
+}

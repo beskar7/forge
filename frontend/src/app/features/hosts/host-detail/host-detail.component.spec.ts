@@ -1,0 +1,119 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+
+import { RESOURCE_CLIENT } from '../../../core/api';
+import type { KubeEvent } from '../../../core/k8s';
+import { FakeResourceClient } from '../../../../testing/fake-resource-client';
+import { inspectedHost } from '../../../../testing/fixtures';
+import { HostDetailComponent } from './host-detail.component';
+
+function event(name: string, reason: string, last: string): KubeEvent {
+  return {
+    apiVersion: 'v1',
+    kind: 'Event',
+    metadata: { name, namespace: 'lab', uid: `ev-${name}`, resourceVersion: '1' },
+    type: 'Normal',
+    reason,
+    message: `${reason} message`,
+    lastTimestamp: last,
+  };
+}
+
+async function setup(client: FakeResourceClient) {
+  TestBed.configureTestingModule({
+    imports: [HostDetailComponent],
+    providers: [provideRouter([]), { provide: RESOURCE_CLIENT, useValue: client.asClient() }],
+  });
+  const f = TestBed.createComponent(HostDetailComponent);
+  f.componentRef.setInput('namespace', 'lab');
+  f.componentRef.setInput('name', 'cp0');
+  f.detectChanges();
+  await vi.waitFor(() => {
+    f.detectChanges();
+    expect((f.nativeElement as HTMLElement).querySelector('[role=tablist]')).not.toBeNull();
+  });
+  return { f, el: f.nativeElement as HTMLElement };
+}
+
+describe('HostDetailComponent', () => {
+  it('watches the named host only and shows its summary', async () => {
+    const client = new FakeResourceClient([[inspectedHost('cp0', 'Available')]], [[]]);
+    const { el } = await setup(client);
+    expect(client.listCalls[0]).toMatchObject({
+      namespace: 'lab',
+      fieldSelector: 'metadata.name=cp0',
+    });
+    expect(el.querySelector('h1')?.textContent).toContain('cp0');
+    expect(el.textContent).toContain('bmc.example.invalid');
+  });
+
+  it('loads events once per host UID, not on every status update', async () => {
+    const h = inspectedHost('cp0', 'Inspecting');
+    const client = new FakeResourceClient(
+      [[h]],
+      [
+        [
+          { type: 'MODIFIED', object: { ...h, metadata: { ...h.metadata, resourceVersion: '2' } } },
+          { type: 'MODIFIED', object: { ...h, metadata: { ...h.metadata, resourceVersion: '3' } } },
+        ],
+      ],
+    );
+    client.events = [
+      event('a', 'Older', '2026-01-01T00:00:00Z'),
+      event('b', 'Newer', '2026-01-02T00:00:00Z'),
+    ];
+    const { f, el } = await setup(client);
+    await vi.waitFor(() => expect(client.eventCalls.length).toBe(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(client.eventCalls).toEqual([{ uid: h.metadata.uid }]);
+
+    el.querySelector<HTMLButtonElement>('#tab-events')!.click();
+    f.detectChanges();
+    const reasons = [...el.querySelectorAll('tbody tr td:nth-child(2)')].map((td) =>
+      td.textContent?.trim(),
+    );
+    expect(reasons).toEqual(['Newer', 'Older']);
+  });
+
+  it('supports arrow, Home and End keys across tabs', async () => {
+    const { f, el } = await setup(new FakeResourceClient([[inspectedHost('cp0')]], [[]]));
+    const list = el.querySelector<HTMLElement>('[role=tablist]')!;
+    const selected = () => el.querySelector('[role=tab][aria-selected=true]')?.id;
+    const press = (key: string) => {
+      list.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      f.detectChanges();
+    };
+    expect(selected()).toBe('tab-summary');
+    press('ArrowRight');
+    expect(selected()).toBe('tab-hardware');
+    press('End');
+    expect(selected()).toBe('tab-events');
+    press('ArrowRight');
+    expect(selected()).toBe('tab-summary');
+    press('ArrowLeft');
+    expect(selected()).toBe('tab-events');
+    press('Home');
+    expect(selected()).toBe('tab-summary');
+    const panel = el.querySelector('[role=tabpanel]')!;
+    expect(panel.getAttribute('aria-labelledby')).toBe('tab-summary');
+    expect(el.querySelector('#tab-hardware')?.getAttribute('aria-controls')).toBeNull();
+  });
+
+  it('reports a missing host', async () => {
+    TestBed.configureTestingModule({
+      imports: [HostDetailComponent],
+      providers: [
+        provideRouter([]),
+        { provide: RESOURCE_CLIENT, useValue: new FakeResourceClient([[]], [[]]).asClient() },
+      ],
+    });
+    const f = TestBed.createComponent(HostDetailComponent);
+    f.componentRef.setInput('namespace', 'lab');
+    f.componentRef.setInput('name', 'gone');
+    f.detectChanges();
+    await vi.waitFor(() => {
+      f.detectChanges();
+      expect((f.nativeElement as HTMLElement).textContent).toContain('Host not found');
+    });
+  });
+});

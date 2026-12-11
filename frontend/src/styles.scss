@@ -1,1 +1,23 @@
-/* You can add global styles to this file, and also import other style files */
+// Global styles. Load order (angular.json): vendored fonts, tokens and
+// components from the Beskar7 design system, then this file.
+@use '@angular/material' as mat;
+@use 'styles/material-bridge';
+@use 'styles/base';
+@use 'styles/layout';
+
+html {
+  @include mat.theme(
+    (
+      color: (
+        theme-type: light,
+        primary: mat.$orange-palette,
+        tertiary: mat.$blue-palette,
+      ),
+      typography: (
+        plain-family: var(--font-sans),
+        brand-family: var(--font-sans),
+      ),
+      density: -2,
+    )
+  );
+}

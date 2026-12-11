@@ -1,0 +1,263 @@
+/**
+ * Minimal Kubernetes object shapes. Objects are kept as the JSON the API
+ * server returned, so unknown fields survive edits; these interfaces only
+ * describe what the UI reads.
+ */
+export interface ObjectMeta {
+  name: string;
+  namespace?: string;
+  uid: string;
+  resourceVersion: string;
+  generation?: number;
+  creationTimestamp?: string;
+  deletionTimestamp?: string;
+  labels?: Record<string, string>;
+  annotations?: Record<string, string>;
+  finalizers?: string[];
+  ownerReferences?: {
+    apiVersion: string;
+    kind: string;
+    name: string;
+    uid: string;
+    controller?: boolean;
+  }[];
+}
+
+export interface KubeObject {
+  apiVersion: string;
+  kind: string;
+  metadata: ObjectMeta;
+  spec?: unknown;
+  status?: unknown;
+}
+
+export interface Condition {
+  type: string;
+  status: 'True' | 'False' | 'Unknown';
+  reason?: string;
+  message?: string;
+  lastTransitionTime?: string;
+  observedGeneration?: number;
+  severity?: string;
+}
+
+export interface ObjectReference {
+  apiVersion?: string;
+  kind?: string;
+  name?: string;
+  namespace?: string;
+  uid?: string;
+}
+
+export interface PhysicalHostSpec {
+  redfishConnection?: {
+    address?: string;
+    credentialsSecretRef?: string;
+    caBundleSecretRef?: string;
+    insecureSkipVerify?: boolean;
+  };
+  consumerRef?: ObjectReference;
+  consumerPool?: string;
+  networkDataSecretRef?: string;
+  cleaning?: { mode?: string; request?: string };
+  inspection?: { imageURL?: string; request?: string };
+}
+
+export interface InspectionReport {
+  timestamp?: string;
+  manufacturer?: string;
+  model?: string;
+  serialNumber?: string;
+  systemUUID?: string;
+  firmwareVersion?: string;
+  bootModeDetected?: string;
+  bootMACAddress?: string;
+  targetDisk?: string;
+  contractVersion?: string;
+  cpus?: {
+    id?: string;
+    vendor?: string;
+    model?: string;
+    cores?: number;
+    threads?: number;
+    frequency?: string;
+  }[];
+  memory?: { id?: string; type?: string; capacity?: string; speed?: string }[];
+  disks?: {
+    name?: string;
+    model?: string;
+    serialNumber?: string;
+    sizeGB?: number;
+    type?: string;
+  }[];
+  nics?: {
+    name?: string;
+    macAddress?: string;
+    driver?: string;
+    speed?: string;
+    ipAddresses?: string[];
+  }[];
+}
+
+export interface PhysicalHostStatus {
+  state?: string;
+  ready?: boolean;
+  errorMessage?: string;
+  observedPowerState?: string;
+  addresses?: { type: string; address: string }[];
+  hardwareDetails?: {
+    manufacturer?: string;
+    model?: string;
+    serialNumber?: string;
+    status?: { health?: string; healthRollup?: string; state?: string };
+  };
+  inspectionPhase?: string;
+  inspectionTimestamp?: string;
+  inspectionReport?: InspectionReport;
+  deployingTimestamp?: string;
+  cleaning?: { observedRequest?: string; startedAt?: string };
+  inspection?: {
+    phase?: string;
+    message?: string;
+    startedAt?: string;
+    completedAt?: string;
+    runID?: string;
+  };
+  conditions?: Condition[];
+}
+
+export interface PhysicalHost extends KubeObject {
+  spec?: PhysicalHostSpec;
+  status?: PhysicalHostStatus;
+}
+
+export interface Beskar7Machine extends KubeObject {
+  spec?: {
+    providerID?: string;
+    poolRef?: string;
+    targetImageURL?: string;
+    targetImageDigest?: string;
+    targetImageDigestURL?: string;
+    inspectionImageURL?: string;
+    targetDisk?: string;
+    staticIP?: string;
+    hostSelector?: { matchLabels?: Record<string, string> };
+    hardwareRequirements?: {
+      minCPUCores?: number;
+      minMemoryGB?: number;
+      minDiskGB?: number;
+      matchAt?: string;
+    };
+  };
+  status?: {
+    phase?: string;
+    ready?: boolean;
+    conditions?: Condition[];
+    initialization?: { provisioned?: boolean };
+  };
+}
+
+export interface KubeEvent extends KubeObject {
+  type?: string;
+  reason?: string;
+  message?: string;
+  count?: number;
+  firstTimestamp?: string;
+  lastTimestamp?: string;
+  eventTime?: string;
+  involvedObject?: ObjectReference;
+  source?: { component?: string };
+  reportingComponent?: string;
+}
+
+export const Labels = {
+  zone: 'topology.kubernetes.io/zone',
+  clusterName: 'cluster.x-k8s.io/cluster-name',
+  poolPrefix: 'pool.beskar7.infrastructure.cluster.x-k8s.io/',
+} as const;
+
+export function decodeObject<T extends KubeObject>(json: Uint8Array): T {
+  return JSON.parse(new TextDecoder().decode(json)) as T;
+}
+
+export function encodeObject(obj: KubeObject): Uint8Array {
+  return new TextEncoder().encode(JSON.stringify(obj));
+}
+
+export function condition(obj: { status?: unknown }, type: string): Condition | undefined {
+  const conds = (obj.status as { conditions?: Condition[] } | undefined)?.conditions;
+  return conds?.find((c) => c.type === type);
+}
+
+/** Sum of DIMM capacities in GiB, or undefined when no DIMM reports a parsable size. */
+export function totalMemoryGiB(report: InspectionReport | undefined): number | undefined {
+  if (!report?.memory?.length) {
+    return undefined;
+  }
+  let total = 0;
+  let any = false;
+  for (const m of report.memory) {
+    const gib = parseCapacityGiB(m.capacity);
+    if (gib !== undefined) {
+      total += gib;
+      any = true;
+    }
+  }
+  return any ? total : undefined;
+}
+
+/** Parses capacity strings such as "16GB", "16 GiB", "16384MB", "17179869184". */
+export function parseCapacityGiB(v: string | undefined): number | undefined {
+  if (!v) {
+    return undefined;
+  }
+  const m = /^\s*([0-9]+(?:\.[0-9]+)?)\s*([KMGT]i?B?|B)?\s*$/i.exec(v);
+  if (!m) {
+    return undefined;
+  }
+  const n = parseFloat(m[1]);
+  const unit = (m[2] ?? 'B').toUpperCase().replace('IB', 'B');
+  const factor: Record<string, number> = {
+    B: 1 / 1024 ** 3,
+    K: 1 / 1024 ** 2,
+    KB: 1 / 1024 ** 2,
+    M: 1 / 1024,
+    MB: 1 / 1024,
+    G: 1,
+    GB: 1,
+    T: 1024,
+    TB: 1024,
+  };
+  const f = factor[unit];
+  return f === undefined ? undefined : n * f;
+}
+
+export function totalCores(report: InspectionReport | undefined): number | undefined {
+  if (!report?.cpus?.length) {
+    return undefined;
+  }
+  let total = 0;
+  let any = false;
+  for (const c of report.cpus) {
+    if (typeof c.cores === 'number') {
+      total += c.cores;
+      any = true;
+    }
+  }
+  return any ? total : undefined;
+}
+
+export function totalDiskGB(report: InspectionReport | undefined): number | undefined {
+  if (!report?.disks?.length) {
+    return undefined;
+  }
+  let total = 0;
+  let any = false;
+  for (const d of report.disks) {
+    if (typeof d.sizeGB === 'number') {
+      total += d.sizeGB;
+      any = true;
+    }
+  }
+  return any ? total : undefined;
+}

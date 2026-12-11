@@ -1,0 +1,117 @@
+// Forge base styles on top of the Beskar7 tokens. Never edit the vendored
+// design system files; extend here.
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-label);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.mono,
+code,
+kbd {
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+}
+
+.dim {
+  color: var(--muted);
+}
+
+.sub {
+  color: var(--sub);
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+a {
+  color: var(--link);
+}
+
+// Tables are dense: the console shows many rows.
+.b7-table td,
+.b7-table th {
+  white-space: nowrap;
+}
+
+.b7-table a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.b7-table a:hover {
+  text-decoration: underline;
+}
+
+.b7-table th button.sort {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  gap: var(--space-4);
+  align-items: center;
+}
+
+.b7-table th button.sort:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.b7-table td.num,
+.b7-table th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+// Show an element only in one theme (logos have light and dark variants).
+// "system" leaves data-theme unset and follows the OS preference.
+.only-dark {
+  display: none !important;
+}
+
+[data-theme='dark'] {
+  .only-dark {
+    display: revert !important;
+  }
+  .only-light {
+    display: none !important;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme='light']) {
+    .only-dark {
+      display: revert !important;
+    }
+    .only-light {
+      display: none !important;
+    }
+  }
+}

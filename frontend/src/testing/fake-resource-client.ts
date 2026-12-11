@@ -1,0 +1,98 @@
+import { Code, ConnectError, type Client } from '@connectrpc/connect';
+
+import type { ResourceService } from '../app/gen/forge/v1alpha1/resource_pb';
+import { WatchResponse_Type } from '../app/gen/forge/v1alpha1/resource_pb';
+import { encodeObject, type KubeObject } from '../app/core/k8s';
+
+export type WatchStep =
+  | { type: 'ADDED' | 'MODIFIED' | 'DELETED'; object: KubeObject; rv?: string }
+  | { type: 'BOOKMARK'; rv: string }
+  | { error: Code }
+  | { end: true };
+
+export interface ListCall {
+  namespace: string;
+  fieldSelector: string;
+  continue: string;
+}
+
+/**
+ * Scripted ResourceService client for live-list tests. Each list call takes
+ * the next entry of `lists` (objects, a promise of objects, or an error code); each
+ * watch call takes the next script of `watches`. A watch whose script has no
+ * terminal step stays open until aborted.
+ */
+export class FakeResourceClient {
+  readonly listCalls: ListCall[] = [];
+  readonly watchCalls: { resourceVersion: string }[] = [];
+  readonly eventCalls: { uid: string }[] = [];
+  /** Events returned by listEvents. */
+  events: KubeObject[] = [];
+
+  constructor(
+    private readonly lists: (KubeObject[] | Code | Promise<KubeObject[]>)[],
+    private readonly watches: WatchStep[][] = [],
+  ) {}
+
+  asClient(): Client<typeof ResourceService> {
+    return this as unknown as Client<typeof ResourceService>;
+  }
+
+  async list(req: { namespace?: string; fieldSelector?: string; continue?: string }) {
+    this.listCalls.push({
+      namespace: req.namespace ?? '',
+      fieldSelector: req.fieldSelector ?? '',
+      continue: req.continue ?? '',
+    });
+    const entry = this.lists.shift() ?? [];
+    const next = entry instanceof Promise ? await entry : entry;
+    if (typeof next === 'number') {
+      throw new ConnectError('scripted', next);
+    }
+    return {
+      items: next.map((o) => ({ json: encodeObject(o) })),
+      continue: '',
+      resourceVersion: '100',
+    };
+  }
+
+  async listEvents(req: { involvedObject?: { uid?: string } }) {
+    this.eventCalls.push({ uid: req.involvedObject?.uid ?? '' });
+    return {
+      items: this.events.map((o) => ({ json: encodeObject(o) })),
+      continue: '',
+      resourceVersion: '1',
+    };
+  }
+
+  async *watch(req: { resourceVersion?: string }, opts: { signal?: AbortSignal } = {}) {
+    this.watchCalls.push({ resourceVersion: req.resourceVersion ?? '' });
+    const script = this.watches.shift() ?? [];
+    for (const step of script) {
+      await Promise.resolve();
+      if ('error' in step) {
+        throw new ConnectError('scripted', step.error);
+      }
+      if ('end' in step) {
+        return;
+      }
+      if (step.type === 'BOOKMARK') {
+        yield { type: WatchResponse_Type.BOOKMARK, resourceVersion: step.rv };
+        continue;
+      }
+      yield {
+        type: WatchResponse_Type[step.type],
+        object: { json: encodeObject(step.object) },
+        resourceVersion: step.rv ?? step.object.metadata.resourceVersion,
+      };
+    }
+    // Stay open until the consumer aborts.
+    await new Promise<void>((resolve) => {
+      if (opts.signal?.aborted) {
+        resolve();
+      }
+      opts.signal?.addEventListener('abort', () => resolve(), { once: true });
+    });
+    throw new ConnectError('aborted', Code.Canceled);
+  }
+}

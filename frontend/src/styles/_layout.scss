@@ -1,0 +1,109 @@
+// Page building blocks shared by feature pages.
+.page {
+  padding: var(--space-24) var(--space-32);
+  display: grid;
+  gap: var(--space-24);
+  align-content: start;
+  min-width: 0;
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-16);
+
+  h1 {
+    margin: 0;
+    font-size: var(--text-h2);
+    font-weight: var(--text-h2-weight);
+    font-stretch: var(--text-h2-stretch);
+    letter-spacing: var(--text-h2-tracking);
+    line-height: var(--text-h2-line-height);
+  }
+
+  p {
+    margin: var(--space-4) 0 0;
+    color: var(--sub);
+  }
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  align-items: end;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--space-16);
+}
+
+.tile {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-base);
+  padding: var(--space-16) var(--space-24);
+  display: grid;
+  gap: var(--space-4);
+  text-decoration: none;
+  color: var(--ink);
+
+  strong {
+    font-size: var(--text-h2);
+    font-weight: var(--text-h2-weight);
+    font-stretch: var(--text-h2-stretch);
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  small {
+    color: var(--muted);
+    font-size: var(--text-min);
+  }
+}
+
+a.tile:hover {
+  background: var(--hover);
+  border-color: var(--line-strong);
+}
+
+.section-title {
+  margin: 0 0 var(--space-12);
+  font-family: var(--font-mono);
+  font-size: var(--text-overline);
+  font-weight: var(--text-overline-weight);
+  letter-spacing: var(--text-overline-tracking);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-16);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-12);
+  color: var(--muted);
+  font-size: var(--text-min);
+}
+
+@media (max-width: 1080px) {
+  .grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 820px) {
+  .page {
+    padding: var(--space-16);
+  }
+}

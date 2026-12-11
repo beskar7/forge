@@ -1,0 +1,178 @@
+<div class="app b7" [class.collapsed]="collapsed">
+  <aside class="side" aria-label="Primary">
+    <div class="brand">
+      <a routerLink="/overview" class="logo" aria-label="Beskar7 Forge overview">
+        <span class="full">
+          <img
+            class="only-light"
+            src="logos/beskar7-horizontal-color-light.svg"
+            alt=""
+            width="128"
+            height="28"
+          />
+          <img
+            class="only-dark"
+            src="logos/beskar7-horizontal-color-dark.svg"
+            alt=""
+            width="128"
+            height="28"
+          />
+        </span>
+        <span class="mark">
+          <img
+            class="only-light"
+            src="logos/beskar7-mark-color-light.svg"
+            alt=""
+            width="24"
+            height="24"
+          />
+          <img
+            class="only-dark"
+            src="logos/beskar7-mark-color-dark.svg"
+            alt=""
+            width="24"
+            height="24"
+          />
+        </span>
+      </a>
+      <span class="product">Forge</span>
+    </div>
+
+    <nav aria-label="Main navigation">
+      <a
+        routerLink="/overview"
+        routerLinkActive="active"
+        ariaCurrentWhenActive="page"
+        [matTooltip]="collapsed ? 'Overview' : ''"
+        matTooltipPosition="right"
+      >
+        <lucide-icon [img]="icons.LayoutDashboard" [size]="20" aria-hidden="true" />
+        <span class="label">Overview</span>
+      </a>
+      <p class="group">Infrastructure</p>
+      <a
+        routerLink="/hosts"
+        routerLinkActive="active"
+        ariaCurrentWhenActive="page"
+        [matTooltip]="collapsed ? 'Physical hosts' : ''"
+        matTooltipPosition="right"
+      >
+        <lucide-icon [img]="icons.Server" [size]="20" aria-hidden="true" />
+        <span class="label">Physical hosts</span>
+        <span class="count">{{ inventory.hosts.items().length }}</span>
+      </a>
+    </nav>
+
+    <div class="ctx">
+      <div class="b7-field">
+        <label class="b7-label" for="ns-filter">Namespace</label>
+        @if (ns.listable()) {
+          <select
+            id="ns-filter"
+            class="b7-select"
+            [value]="ns.selected()"
+            (change)="onNamespace($event)"
+          >
+            <option value="">All namespaces</option>
+            @for (n of ns.known(); track n) {
+              <option [value]="n" [selected]="n === ns.selected()">{{ n }}</option>
+            }
+          </select>
+        } @else {
+          <input
+            id="ns-filter"
+            class="b7-input b7-input--mono"
+            [value]="ns.selected()"
+            placeholder="All namespaces"
+            (change)="onNamespace($event)"
+          />
+        }
+      </div>
+      <p class="note">
+        <span class="b7-overline">Management cluster</span><br />
+        <span class="mono">{{ caps.clusterName() || 'connecting' }}</span>
+      </p>
+      <button
+        type="button"
+        class="b7-btn b7-btn--ghost b7-btn--sm collapse"
+        (click)="toggleSidebar()"
+        [attr.aria-expanded]="!collapsed"
+        aria-label="Toggle sidebar"
+      >
+        <lucide-icon
+          [img]="collapsed ? icons.PanelLeftOpen : icons.PanelLeftClose"
+          [size]="16"
+          aria-hidden="true"
+        />
+      </button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="top">
+      <nav aria-label="Breadcrumb" class="crumbs">
+        <ol>
+          @for (c of crumbs(); track c.url; let last = $last) {
+            <li>
+              @if (last) {
+                <span aria-current="page">{{ c.label }}</span>
+              } @else {
+                <a [routerLink]="c.url">{{ c.label }}</a>
+              }
+            </li>
+          }
+        </ol>
+      </nav>
+      <div class="actions">
+        @if (caps.error()) {
+          <span class="b7-status b7-tone-error" role="status" [title]="caps.error()"
+            >Gateway unreachable<span class="visually-hidden">: {{ caps.error() }}</span></span
+          >
+        }
+        <button
+          type="button"
+          class="b7-btn b7-btn--ghost b7-btn--sm"
+          (click)="theme.cycle()"
+          [attr.aria-label]="'Theme: ' + theme.preference()"
+          [matTooltip]="'Theme: ' + theme.preference()"
+        >
+          <lucide-icon [img]="themeIcon()" [size]="16" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          class="b7-btn b7-btn--secondary b7-btn--sm user"
+          [matMenuTriggerFor]="userMenu"
+          aria-label="Account"
+        >
+          <lucide-icon [img]="icons.UserRound" [size]="16" aria-hidden="true" />
+          <span class="mono">{{ session.user()?.displayName }}</span>
+        </button>
+        <mat-menu #userMenu="matMenu" xPosition="before">
+          <div class="who" role="presentation">
+            <div class="mono">{{ session.user()?.username }}</div>
+            @if (session.user()?.groups?.length) {
+              <div class="dim groups">{{ session.user()?.groups?.join(', ') }}</div>
+            }
+            @if (session.authMode() === 'dev') {
+              <div class="b7-badge">dev auth</div>
+            }
+          </div>
+          <button mat-menu-item type="button" (click)="logout()">
+            <lucide-icon [img]="icons.LogOut" [size]="16" aria-hidden="true" />
+            <span>Sign out</span>
+          </button>
+        </mat-menu>
+      </div>
+    </header>
+    <app-session-banner />
+    @if (logoutError()) {
+      <div class="b7-alert b7-tone-error logout-error" role="alert">
+        <div class="b7-alert__title">Not signed out</div>
+        <div class="b7-alert__body">{{ logoutError() }}</div>
+      </div>
+    }
+    <main id="main">
+      <router-outlet />
+    </main>
+  </div>
+</div>

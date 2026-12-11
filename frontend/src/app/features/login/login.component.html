@@ -1,0 +1,51 @@
+<main class="login b7">
+  <section class="b7-card panel" aria-labelledby="login-title">
+    <div class="brand">
+      <img
+        class="only-light"
+        src="logos/beskar7-horizontal-color-light.svg"
+        alt="Beskar7"
+        width="160"
+        height="35"
+      />
+      <img
+        class="only-dark"
+        src="logos/beskar7-horizontal-color-dark.svg"
+        alt="Beskar7"
+        width="160"
+        height="35"
+      />
+      <span class="b7-overline">Forge</span>
+    </div>
+    <h1 id="login-title" class="b7-h3">Sign in</h1>
+    <p class="sub">
+      Use your organisation account. Forge acts on the management cluster with your own Kubernetes
+      permissions.
+    </p>
+
+    @switch (session.state()) {
+      @case ('unreachable') {
+        <div class="b7-alert b7-tone-error" role="alert">
+          <div class="b7-alert__title">Gateway unreachable</div>
+          <div class="b7-alert__body">
+            Forge cannot reach its gateway. Check that it is running, then try again.
+          </div>
+        </div>
+        <button type="button" class="b7-btn b7-btn--secondary" (click)="retry()">Try again</button>
+      }
+      @case ('expired') {
+        <div class="b7-alert b7-tone-warning" role="status">
+          <div class="b7-alert__body">Your session ended. Sign in again to continue.</div>
+        </div>
+        <button type="button" class="b7-btn b7-btn--primary" (click)="signIn()">Sign in</button>
+      }
+      @default {
+        <button type="button" class="b7-btn b7-btn--primary" (click)="signIn()">Sign in</button>
+      }
+    }
+
+    @if (session.authMode() === 'dev') {
+      <p class="dim note">Development authentication is enabled on this gateway.</p>
+    }
+  </section>
+</main>

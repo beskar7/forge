@@ -1,0 +1,158 @@
+import { DatePipe, DecimalPipe } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
+import { RouterLink } from '@angular/router';
+
+import { RESOURCE_CLIENT, describeError } from '../../../core/api';
+import { type KubeEvent, type PhysicalHost, decodeObject } from '../../../core/k8s';
+import { Kinds } from '../../../core/kinds';
+import { liveList } from '../../../core/live-list';
+import { AgePipe } from '../../../shared/age.pipe';
+import { ConditionsTableComponent } from '../../../shared/conditions-table.component';
+import { LiveIndicatorComponent } from '../../../shared/live-indicator.component';
+import { StatusPlateComponent } from '../../../shared/status-plate.component';
+import { hostRow } from '../host-view';
+
+type Tab = 'summary' | 'hardware' | 'conditions' | 'events';
+
+@Component({
+  selector: 'app-host-detail',
+  imports: [
+    RouterLink,
+    AgePipe,
+    DatePipe,
+    DecimalPipe,
+    ConditionsTableComponent,
+    LiveIndicatorComponent,
+    StatusPlateComponent,
+  ],
+  templateUrl: './host-detail.component.html',
+  styleUrl: './host-detail.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class HostDetailComponent {
+  /** Route parameters (component input binding). */
+  readonly namespace = input.required<string>();
+  readonly name = input.required<string>();
+
+  private readonly client = inject(RESOURCE_CLIENT);
+
+  /** A one-item live list keeps the page current without polling. */
+  protected readonly live = liveList<PhysicalHost>(Kinds.PhysicalHost, {
+    namespace: () => this.namespace(),
+    fieldSelector: () => `metadata.name=${this.name()}`,
+  });
+
+  protected readonly host = computed(() =>
+    this.live.items().find((h) => h.metadata.name === this.name()),
+  );
+  protected readonly row = computed(() => {
+    const h = this.host();
+    return h ? hostRow(h) : undefined;
+  });
+  protected readonly report = computed(() => this.host()?.status?.inspectionReport);
+  protected readonly labels = computed(() =>
+    Object.entries(this.host()?.metadata.labels ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+  );
+
+  protected readonly tab = signal<Tab>('summary');
+  protected readonly tabs: { id: Tab; label: string }[] = [
+    { id: 'summary', label: 'Summary' },
+    { id: 'hardware', label: 'Hardware' },
+    { id: 'conditions', label: 'Conditions' },
+    { id: 'events', label: 'Events' },
+  ];
+
+  protected readonly events = signal<KubeEvent[]>([]);
+  protected readonly eventsError = signal<string | null>(null);
+  protected readonly eventsLoading = signal(false);
+
+  private readonly uid = computed(() => this.host()?.metadata.uid);
+  private eventsRequest = 0;
+
+  constructor() {
+    // Load events once the host's UID is known, and again if the host is
+    // recreated under the same name; ordinary status updates do not refetch.
+    effect(() => {
+      const uid = this.uid();
+      if (uid) {
+        untracked(() => void this.loadEvents(uid));
+      }
+    });
+  }
+
+  protected selectTab(t: Tab): void {
+    this.tab.set(t);
+  }
+
+  /** Arrow-key navigation between tabs (WAI-ARIA tabs pattern). */
+  protected onTabKey(e: KeyboardEvent): void {
+    const i = this.tabs.findIndex((t) => t.id === this.tab());
+    let next = i;
+    if (e.key === 'ArrowRight') {
+      next = (i + 1) % this.tabs.length;
+    } else if (e.key === 'ArrowLeft') {
+      next = (i - 1 + this.tabs.length) % this.tabs.length;
+    } else if (e.key === 'Home') {
+      next = 0;
+    } else if (e.key === 'End') {
+      next = this.tabs.length - 1;
+    } else {
+      return;
+    }
+    e.preventDefault();
+    this.tab.set(this.tabs[next].id);
+    (e.currentTarget as HTMLElement)
+      .querySelector<HTMLElement>(`#tab-${this.tabs[next].id}`)
+      ?.focus();
+  }
+
+  protected async loadEvents(uid = this.host()?.metadata.uid): Promise<void> {
+    if (!uid) {
+      return;
+    }
+    const request = ++this.eventsRequest;
+    this.eventsLoading.set(true);
+    try {
+      const res = await this.client.listEvents({
+        namespace: this.namespace(),
+        involvedObject: {
+          kind: Kinds.PhysicalHost,
+          namespace: this.namespace(),
+          name: this.name(),
+          uid,
+        },
+        limit: 200n,
+      });
+      const items = res.items.map((o) => decodeObject<KubeEvent>(o.json));
+      if (request !== this.eventsRequest) {
+        return; // a newer request superseded this one
+      }
+      items.sort((a, b) => eventTime(b).localeCompare(eventTime(a)));
+      this.events.set(items);
+      this.eventsError.set(null);
+    } catch (err) {
+      if (request === this.eventsRequest) {
+        this.eventsError.set(describeError(err));
+      }
+    } finally {
+      if (request === this.eventsRequest) {
+        this.eventsLoading.set(false);
+      }
+    }
+  }
+
+  protected eventTime = eventTime;
+}
+
+export function eventTime(e: KubeEvent): string {
+  return e.lastTimestamp || e.eventTime || e.firstTimestamp || e.metadata.creationTimestamp || '';
+}

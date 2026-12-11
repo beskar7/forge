@@ -147,6 +147,9 @@ func run(o options, log *slog.Logger) error {
 	if mode == auth.ModeDev && !isLoopback(o.listen) {
 		return errors.New("dev auth mode is refused unless --listen is a loopback address")
 	}
+	if o.kubeContext != "" && o.kubeconfig == "" {
+		return errors.New("--kube-context requires --kubeconfig (an empty kubeconfig selects the in-cluster service account)")
+	}
 	if o.insecureCookie && mode != auth.ModeDev {
 		return errors.New("--dev-insecure-cookies is only permitted in dev auth mode")
 	}

@@ -35,6 +35,7 @@
     "@bufbuild/protobuf": "^2.17.0",
     "@connectrpc/connect": "^2.4.0",
     "@connectrpc/connect-web": "^2.4.0",
+    "lucide-angular": "^1.0.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
     "yaml": "^2.9.1",
@@ -55,5 +56,9 @@
   },
   "engines": {
     "node": "^24.11.0"
+  },
+  "overrides": {
+    "tinypool": "2.2.0",
+    "tar": "8.1.7"
   }
 }

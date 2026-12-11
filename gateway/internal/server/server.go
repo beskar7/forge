@@ -45,12 +45,12 @@ func Handler(o Options) http.Handler {
 		connect.WithReadMaxBytes(MaxRequestBytes),
 		connect.WithSendMaxBytes(64 << 20),
 	}
-	rpc := http.NewServeMux()
+	// Each service is mounted at its own "/<package>.<Service>/" prefix; every
+	// RPC goes through the session middleware.
 	path, h := forgev1alpha1connect.NewResourceServiceHandler(o.Resources, connectOpts...)
-	rpc.Handle(path, h)
+	mux.Handle(path, o.Auth.Middleware(h))
 	path, h = forgev1alpha1connect.NewSystemServiceHandler(o.System, connectOpts...)
-	rpc.Handle(path, h)
-	mux.Handle("/forge.v1alpha1.", o.Auth.Middleware(rpc))
+	mux.Handle(path, o.Auth.Middleware(h))
 
 	o.Auth.Routes(mux)
 	mux.Handle("GET /auth/session", o.Auth.SessionInfoHandler())
