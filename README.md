@@ -1,0 +1,37 @@
+# Beskar7 Forge
+
+Web console for [Beskar7](https://github.com/beskar7/beskar7), the Cluster API infrastructure provider for bare-metal hosts.
+
+Forge shows and edits Beskar7 and Cluster API resources on a management cluster: physical hosts, host pools, machines, templates and clusters, with live status, conditions and events. Kubernetes stays the source of truth and Beskar7 controllers stay in charge of provisioning. Forge acts as the signed-in user through Kubernetes RBAC and never talks to BMCs.
+
+> Status: early development. See [docs/roadmap.md](docs/roadmap.md) and [docs/feature-coverage.md](docs/feature-coverage.md) for what works today.
+
+## Components
+
+| Path | Component |
+|---|---|
+| `frontend/` | Angular 20 application using the Beskar7 design system |
+| `gateway/` | Go gateway: OIDC sessions, impersonated Kubernetes access, Connect RPC API |
+| `proto/` | API contract `forge.v1alpha1` |
+| `charts/forge/` | Helm chart |
+| `docs/` | Architecture, decisions, security, operations |
+
+## Development
+
+Requirements: Go 1.27, Node 24, make, access to a Kubernetes cluster with Beskar7 CRDs.
+
+```bash
+make generate   # regenerate protobuf code
+make test       # gateway and frontend unit tests
+make dev        # gateway in dev auth mode on 127.0.0.1:8081 and the Angular dev server
+```
+
+See [docs/development/getting-started.md](docs/development/getting-started.md).
+
+## Security
+
+Report vulnerabilities as described in [SECURITY.md](SECURITY.md). The threat model is in [docs/security/threat-model.md](docs/security/threat-model.md).
+
+## License
+
+Apache-2.0 (proposed, see [ADR-0010](docs/adr/0010-license.md)). The Beskar7 design system assets in `frontend/src/styles/vendor/beskar7-design/` are Apache-2.0; its fonts are SIL OFL 1.1.

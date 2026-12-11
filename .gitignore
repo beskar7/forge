@@ -1,0 +1,16 @@
+/bin/
+/dist/
+*.out
+*.test
+coverage/
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+frontend/out-tsc/
+tests/e2e/node_modules/
+tests/e2e/test-results/
+tests/e2e/playwright-report/
+.env
+*.kubeconfig
+kubeconfig*
+.DS_Store
