@@ -104,14 +104,20 @@
             </option>
             @for (h of hosts(); track h.metadata.uid) {
               <option [value]="h.metadata.name">
-                {{ h.metadata.name }}{{ stale(h) ? ' (pin from an earlier run, replaced)' : '' }}
+                {{ h.metadata.name }}{{ stale(h) ? ' (earlier pin, will be replaced)' : '' }}
               </option>
             }
           </select>
           <span class="dim" id="hint-host">
             Available, unclaimed hosts. Forge labels the chosen one
-            <span class="b7-mono">{{ pinLabel }}</span> so this machine can claim only it, replacing
-            a label left by an earlier run.
+            <span class="b7-mono">{{ pinLabel }}</span> so this machine can claim only it{{
+              pinsError() ? '.' : ', replacing a label left by an earlier run.'
+            }}
+            @if (pinsError(); as e) {
+              Hosts pinned by an earlier run are hidden: Beskar7Machines could not be listed ({{
+                e
+              }}).
+            }
           </span>
           @if (hostsError(); as he) {
             <span class="err">Hosts could not be listed: {{ he }}</span>

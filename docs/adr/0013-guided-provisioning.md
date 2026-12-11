@@ -28,17 +28,19 @@ A separate `ProvisioningService.ProvisionNode` builds the example's objects on t
   - The label patch tests the host's `resourceVersion` from the checks, so a host that changed in between is refused.
   - A host pinned for a Beskar7Machine that still exists, or that carries a pool membership label, is refused. A pin that no Beskar7Machine in the namespace selects (none with that `matchLabels` value, none with a `matchExpressions` entry on the label, counting machines being deleted) was left by an earlier run, and the pin step replaces it. The form offers such hosts with a note, and offers no pinned host when it cannot read the machines. A pool may lend its hosts to machines of other namespaces, which could claim the host first. (Beskar7 searches only the machine's own namespace when it has no `poolRef`, so other namespaces' plain machines cannot match.)
 - **Order keeps every intermediate state inert:**
-  1. Pin the host.
-  2. Create the Beskar7Cluster.
-  3. Create the Cluster.
-  4. Create the Beskar7Machine, which waits for its owner Machine.
+  1. Create the Beskar7Cluster.
+  2. Create the Cluster.
+  3. Create the Beskar7Machine, which waits for its owner Machine.
+  4. Pin the host.
   5. Create the bootstrap Secret, owned by the Beskar7Machine, so it is deleted when Cluster API deletes that.
   6. Create the Machine.
+
+  The Beskar7Machine comes before the pin. Once the host carries this request's pin, a machine selecting it already exists, so a concurrent request sees the pin as live and never mistakes it for one left by an earlier run. If two requests check the same unpinned host at once, the second pin fails its `resourceVersion` test and that run is undone. The pin still comes before the Machine, so nothing can claim the host before it is pinned.
 
   The Secret must exist before the Machine. Once the Machine owns the Beskar7Machine, Beskar7 claims the host and then reads the Secret. A missing Secret is a terminal `BootstrapDataUnavailable` failure, not a wait, so creating it after the Machine would race the controller.
 - **Dry run first, then undo on failure.** Every request first runs all six writes as a server-side dry run, and stops at the first failure. A real run starts only if every dry run passes. If a real write still fails, the steps already done are undone newest first:
   - created objects are deleted, pinned to their UID;
-  - the label is removed after a JSON Patch test of its value.
+  - the label is removed after a JSON Patch test of its value. A pin left by an earlier run that this request replaced is removed, not restored: no machine selects it, so the host is pinnable either way.
   - The undo runs even if the browser disconnects. Each step's outcome (done, failed, undone, undo failed) is returned and audited.
 - **As the user.** Every read and write is impersonated. The flow needs:
   - get, list and patch on PhysicalHosts;

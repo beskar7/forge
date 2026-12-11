@@ -292,8 +292,8 @@ func (s *Service) ProvisionNode(ctx context.Context, req *connect.Request[forgev
 }
 
 // checkHost reads the host as the user and refuses one that cannot be
-// pinned: not Available, claimed, or already pinned; and refuses a machine
-// name another host is already pinned to.
+// pinned: being deleted, claimed, not Available, in a host pool, or pinned
+// for a Beskar7Machine that could still select it.
 func (s *Service) checkHost(ctx context.Context, ss *session, in *input) (*unstructured.Unstructured, error) {
 	rc, err := ss.client(gkHost)
 	if err != nil {
@@ -324,7 +324,7 @@ func (s *Service) checkHost(ctx context.Context, ss *session, in *input) (*unstr
 			return nil, err
 		}
 		if owner != "" {
-			return nil, precondition("host %s is pinned for Beskar7Machine %s", in.hostName, owner)
+			return nil, precondition("host %s is pinned, and Beskar7Machine %s selects the pin", in.hostName, owner)
 		}
 	}
 	for k := range host.GetLabels() {
@@ -349,7 +349,9 @@ func pinSelectedBy(ctx context.Context, ss *session, value string) (string, erro
 	}
 	list, err := rc.List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return "", resources.ToConnect(err)
+		ce := resources.ToConnect(err)
+		return "", connect.NewError(connect.CodeOf(ce), fmt.Errorf(
+			"the host is pinned; checking whether a Beskar7Machine still selects the pin: %s", connect.NewError(connect.CodeOf(ce), err).Message()))
 	}
 	for _, m := range list.Items {
 		if selectsPin(m.Object, value) {
@@ -403,11 +405,16 @@ func pinValue(machine string) (string, error) {
 }
 
 // plan builds the steps of examples/kairos-k3s-node.yaml in an order that
-// keeps every intermediate state safe: the host is pinned before any machine
-// could claim it; the Beskar7Machine waits for its owner Machine; and the
-// bootstrap Secret exists before the Machine, because a Beskar7Machine that
-// finds its bootstrap Secret missing fails terminally. The Secret is owned
-// by the Beskar7Machine, so it goes when Cluster API deletes that.
+// keeps every intermediate state safe:
+//   - The Beskar7Machine comes before the pin. It does nothing until its
+//     owner Machine exists, and once the host carries this request's pin a
+//     machine selecting it already exists, so a concurrent request's
+//     checkHost sees the pin as live, never as left over.
+//   - The pin comes before the Machine, so no machine can claim the host
+//     before it is pinned.
+//   - The bootstrap Secret exists before the Machine, because a
+//     Beskar7Machine that finds it missing fails terminally. It is owned by
+//     the Beskar7Machine, so it goes when Cluster API deletes that.
 func (s *Service) plan(ss *session, in *input, host *unstructured.Unstructured, cloud, pin string) []step {
 	ns, cl, mn := in.namespace, in.clusterName, in.machineName
 	withCluster := map[string]string{clusterLabel: cl}
@@ -448,7 +455,6 @@ func (s *Service) plan(ss *session, in *input, host *unstructured.Unstructured, 
 	}
 
 	return []step{
-		ss.pin(host, pin),
 		ss.create(gkB7Cluster, func(bool) map[string]any {
 			return map[string]any{
 				"apiVersion": infraGroup + "/" + apiVersion, "kind": "Beskar7Cluster",
@@ -474,6 +480,7 @@ func (s *Service) plan(ss *session, in *input, host *unstructured.Unstructured, 
 			}
 		}),
 		b7machine,
+		ss.pin(host, pin),
 		ss.create(gkSecret, func(dry bool) map[string]any {
 			uid := b7mUID
 			if dry || uid == "" {

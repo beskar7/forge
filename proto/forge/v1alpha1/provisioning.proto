@@ -15,14 +15,15 @@ option go_package = "github.com/beskar7/forge/gateway/gen/forge/v1alpha1;forgev1
 // the signed-in user, whose Kubernetes RBAC decides every write.
 service ProvisioningService {
   // ProvisionNode creates a single-node Kairos k3s cluster on one chosen
-  // PhysicalHost, following Beskar7's examples/kairos-k3s-node.yaml:
-  // pin the host (a Forge label plus a matching hostSelector), then create
-  // the Beskar7Cluster, the Cluster, the Beskar7Machine, the bootstrap
-  // Secret (owned by the Beskar7Machine) and the Machine. A real run is
-  // preceded by a dry run of every step; if a create then fails, the steps
-  // already done are undone in reverse. Invalid input is InvalidArgument; a host that
-  // is not Available, claimed, in a pool, or pinned for a Beskar7Machine
-  // that still exists is FailedPrecondition. A pin left by an earlier run,
+  // PhysicalHost, following Beskar7's examples/kairos-k3s-node.yaml. In
+  // order: create the Beskar7Cluster, the Cluster and the Beskar7Machine
+  // (whose hostSelector matches the pin), pin the host with a Forge label,
+  // then create the bootstrap Secret (owned by the Beskar7Machine) and the
+  // Machine. A real run is preceded by a dry run of every step; if a write
+  // then fails, the steps already done are undone in reverse. Invalid input
+  // is InvalidArgument; a host that is not Available, claimed, in a pool, or
+  // pinned for a Beskar7Machine that still selects the pin is
+  // FailedPrecondition. A pin left by an earlier run,
   // which no Beskar7Machine selects any more, is replaced.
   // Write failures are reported per step in the response, not as an error.
   rpc ProvisionNode(ProvisionNodeRequest) returns (ProvisionNodeResponse);

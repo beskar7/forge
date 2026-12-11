@@ -108,6 +108,8 @@ export class ProvisionComponent {
   /** Pin values Beskar7Machines select; null when they could not be read. */
   private readonly pins = signal<Set<string> | null>(null);
   protected readonly stale = (h: PhysicalHost) => stalePin(h, this.pins());
+  /** Why pinned hosts are hidden: the Beskar7Machines could not be read. */
+  protected readonly pinsError = signal<string | null>(null);
   protected readonly hostsLoading = signal(false);
   protected readonly hostsError = signal<string | null>(null);
 
@@ -137,6 +139,7 @@ export class ProvisionComponent {
     this.hostsKey = namespace;
     this.hosts.set([]);
     this.pins.set(null);
+    this.pinsError.set(null);
     this.hostsError.set(null);
     if (!namespace) {
       return;
@@ -147,7 +150,12 @@ export class ProvisionComponent {
       // cannot be read, pinned hosts are simply not offered.
       const [res, machines] = await Promise.all([
         this.resources.list({ kind: Kinds.PhysicalHost, namespace }),
-        this.resources.list({ kind: Kinds.Beskar7Machine, namespace }).catch(() => null),
+        this.resources.list({ kind: Kinds.Beskar7Machine, namespace }).catch((err: unknown) => {
+          if (this.hostsKey === namespace) {
+            this.pinsError.set(describeError(err));
+          }
+          return null;
+        }),
       ]);
       if (this.hostsKey !== namespace) {
         return;

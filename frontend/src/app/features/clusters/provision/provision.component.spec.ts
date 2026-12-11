@@ -14,7 +14,7 @@ import { TEST_SSH_KEY } from '../../../../testing/provision-fixtures';
 import { PIN_LABEL } from './provision';
 import { ProvisionComponent } from './provision.component';
 
-const KINDS = ['PhysicalHost', 'Beskar7Cluster', 'Cluster', 'Beskar7Machine', 'Machine', 'Secret'];
+const KINDS = ['Beskar7Cluster', 'Cluster', 'Beskar7Machine', 'PhysicalHost', 'Secret', 'Machine'];
 
 function host(name: string, state = 'Available', labels?: Record<string, string>): PhysicalHost {
   return {
@@ -62,9 +62,10 @@ class Clients {
         ok: outcomes.every((o) => o === (req['dryRun'] ? 'dry-run passed' : 'done')),
         cloudConfig: '#cloud-config\nhostname: edge-cp-0\n',
         steps: KINDS.map((kind, i) => ({
-          action: i === 0 ? 'label' : 'create',
+          action: kind === 'PhysicalHost' ? 'label' : 'create',
           kind: { group: '', kind },
-          name: i === 0 ? 'node-1' : kind.includes('Cluster') ? 'edge' : 'edge-cp-0',
+          name:
+            kind === 'PhysicalHost' ? 'node-1' : kind.includes('Cluster') ? 'edge' : 'edge-cp-0',
           outcome: outcomes[i],
           message: outcomes[i] === 'failed' ? 'admission webhook said no' : '',
         })),
@@ -224,7 +225,7 @@ describe('ProvisionComponent', () => {
     ];
     const t = await setup(c);
     const opts = [...t.el.querySelectorAll('#host option')].map((o) => o.textContent!.trim());
-    expect(opts).toContain('old (pin from an earlier run, replaced)');
+    expect(opts).toContain('old (earlier pin, will be replaced)');
     expect(opts).toContain('node-1');
     expect(opts.some((o) => o.startsWith('live'))).toBe(false);
   });
@@ -237,6 +238,9 @@ describe('ProvisionComponent', () => {
     const opts = [...t.el.querySelectorAll('#host option')].map((o) => o.textContent!.trim());
     expect(opts).toContain('node-1');
     expect(opts.some((o) => o.startsWith('old'))).toBe(false);
+    const hint = t.el.querySelector('#hint-host')!.textContent!;
+    expect(hint).toContain('Hosts pinned by an earlier run are hidden');
+    expect(hint).not.toContain('replacing a label');
   });
 
   it('does not claim nothing was created when a real run is cut off', async () => {
