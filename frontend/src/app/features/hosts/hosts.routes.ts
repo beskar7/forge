@@ -7,6 +7,12 @@ export const hostRoutes: Routes = [
     loadComponent: () => import('./host-list/host-list.component').then((m) => m.HostListComponent),
   },
   {
+    path: 'register',
+    title: 'Register a host · Beskar7 Forge',
+    loadComponent: () =>
+      import('./host-register/host-register.component').then((m) => m.HostRegisterComponent),
+  },
+  {
     path: ':namespace/:name',
     title: 'Physical host · Beskar7 Forge',
     data: { breadcrumbParam: 'name' },

@@ -4,7 +4,10 @@
       <h1>Physical hosts</h1>
       <p>Bare-metal servers enrolled with Beskar7, as reported by the controller.</p>
     </div>
-    <app-live-indicator [status]="hosts.status()" [error]="hosts.error()" />
+    <div class="head-actions">
+      <app-live-indicator [status]="hosts.status()" [error]="hosts.error()" />
+      <a class="b7-btn b7-btn--primary b7-btn--sm" routerLink="/hosts/register">Register host</a>
+    </div>
   </header>
 
   <div class="toolbar" role="search">

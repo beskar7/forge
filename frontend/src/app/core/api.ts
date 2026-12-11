@@ -9,6 +9,7 @@ import {
 } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-web';
 
+import { CredentialsService } from '../gen/forge/v1alpha1/credentials_pb';
 import { ResourceService } from '../gen/forge/v1alpha1/resource_pb';
 import { SystemService } from '../gen/forge/v1alpha1/system_pb';
 import { SessionService } from './session.service';
@@ -49,6 +50,15 @@ export const RESOURCE_CLIENT = new InjectionToken<Client<typeof ResourceService>
   {
     providedIn: 'root',
     factory: () => createClient(ResourceService, inject(TRANSPORT)),
+  },
+);
+
+/** Write-only BMC credentials (ADR-0012). */
+export const CREDENTIALS_CLIENT = new InjectionToken<Client<typeof CredentialsService>>(
+  'credentials client',
+  {
+    providedIn: 'root',
+    factory: () => createClient(CredentialsService, inject(TRANSPORT)),
   },
 );
 

@@ -55,7 +55,7 @@ Writable spec fields, counted as one row per field in the field tables below. `m
 
 | Capability | Classification | Beskar7 mechanism | Forge plan |
 |---|---|---|---|
-| Host enrolment (BMC Secret plus PhysicalHost) | Supported and available | `PhysicalHost.spec.redfishConnection`, Secret with `username`/`password` and `bmc-addresses` annotation | Form plus write-only credentials workflow |
+| Host enrolment (BMC Secret plus PhysicalHost) | Supported and available | `PhysicalHost.spec.redfishConnection`, Secret with `username`/`password` and `bmc-addresses` annotation | Implemented: registration wizard (`/hosts/register`) with the write-only credentials service (ADR-0012) |
 | Host inventory (Redfish summary) | Read-only | `status.hardwareDetails`, `status.observedPowerState`, `status.addresses` | Host detail view |
 | Host inventory (inspector report) | Read-only | `status.inspectionReport`, written only after a claim; dropped when a wipe starts | Host hardware tab |
 | Inspection during a claim | Supported and available | Automatic on every claim (signed `inspection-request` annotation) | Display phase and timestamps only |
@@ -354,7 +354,7 @@ These kinds are defined outside Beskar7 (Cluster API v1.13.x, contract v1beta2; 
 | KubeadmConfig, KubeadmConfigTemplate | `bootstrap.cluster.x-k8s.io/v1beta2`, Namespaced | CAPI kubeadm bootstrap provider | get, list, watch | get, list, watch | None | Read-only | Implemented (unit-tested), read-only | Not in `GetCapabilities` |
 | Event | `v1` and `events.k8s.io/v1`, Namespaced | Kubernetes core | get, list, watch | get, list, watch on `events` (both groups) | None | Messages sanitized by the gateway | Implemented (unit-tested), read-only | Only the PhysicalHost controller emits events (`events.k8s.io`) |
 | Namespace | `v1`, Cluster-scoped | Kubernetes core | get, list | get, list | None | Used to show pool grants | Implemented (unit-tested), read-only | |
-| Secret (BMC credentials, CA bundle, network data) | `v1`, Namespaced | Kubernetes core | none (not allowlisted) | create, patch in host namespaces for the planned write-only workflow; never get or list through Forge | None | Holds BMC passwords; `<host>-bootstrap-token` holds the plaintext bearer token and boot nonce | Deliberately omitted (never readable); write-only credentials workflow Not started | Required annotations: `bmc-addresses`, optional `bmc-insecure-transport`, `bmc-ca-secret`; label `clusterctl.cluster.x-k8s.io/move` for move |
+| Secret (BMC credentials, CA bundle, network data) | `v1`, Namespaced | Kubernetes core | none (not allowlisted) | create, patch in host namespaces through the write-only credentials service (ADR-0012); never get or list through Forge | None | Holds BMC passwords; `<host>-bootstrap-token` holds the plaintext bearer token and boot nonce | Deliberately omitted (never readable); write-only credentials workflow implemented (ADR-0012) | Required annotations: `bmc-addresses`, optional `bmc-insecure-transport`, `bmc-ca-secret`; label `clusterctl.cluster.x-k8s.io/move` for move |
 
 ## Annotations and labels
 
@@ -379,8 +379,8 @@ These kinds are defined outside Beskar7 (Cluster API v1.13.x, contract v1beta2; 
 | `cluster.x-k8s.io/paused` | PhysicalHost, Beskar7Machine, Beskar7Cluster | Operator | editable through the pause workflow, with the "does not prevent claims" warning on PhysicalHost |
 | `clusterctl.cluster.x-k8s.io/*` (incl. `delete-for-move`) | Any | clusterctl | protected (prefix) |
 | `kubectl.kubernetes.io/last-applied-configuration` | Any | kubectl | protected, value redacted |
-| `beskar7.infrastructure.cluster.x-k8s.io/bmc-addresses` | BMC credentials Secret | Operator | set by the write-only credentials workflow (Not started) |
-| `beskar7.infrastructure.cluster.x-k8s.io/bmc-insecure-transport` | BMC credentials Secret | Operator | set by the credentials workflow, with warning |
+| `beskar7.infrastructure.cluster.x-k8s.io/bmc-addresses` | BMC credentials Secret | Operator | set by the write-only credentials service from the registration form |
+| `beskar7.infrastructure.cluster.x-k8s.io/bmc-insecure-transport` | BMC credentials Secret | Operator | set by the credentials service for http:// or unverified TLS; the form warns |
 | `beskar7.infrastructure.cluster.x-k8s.io/bmc-ca-secret` | BMC credentials Secret | Operator | set by the credentials workflow |
 | `beskar7.infrastructure.cluster.x-k8s.io/network-data-host`, `network-data-consumer` | Network-data Secret | Operator | Deliberately omitted (network-data Secrets managed outside Forge) |
 | Label `pool.beskar7.infrastructure.cluster.x-k8s.io/<pool>` | PhysicalHost | Operator | editable (pool membership editor) |
@@ -395,8 +395,8 @@ Signed annotations carry a sibling `-binding` holding an HMAC-SHA256 keyed by th
 
 | Action | Beskar7 mechanism | Forge plan |
 |---|---|---|
-| Enrol host | Create BMC Secret (`username`, `password`, `bmc-addresses`), then create PhysicalHost | Dedicated enrolment workflow: write-only Secret plus PhysicalHost form (Not started) |
-| Rotate BMC credentials | Update the Secret; Secret watch triggers reconcile | Write-only credentials workflow (Not started) |
+| Enrol host | Create BMC Secret (`username`, `password`, `bmc-addresses`), then create PhysicalHost | Registration wizard: dry runs, then write-only Secret, then PhysicalHost (implemented) |
+| Rotate BMC credentials | Update the Secret; Secret watch triggers reconcile | `RotateBMCCredentials` implemented in the gateway for Forge-created Secrets; console form not started |
 | Edit host BMC connection or cleaning mode | Patch `spec.redfishConnection.*`, `spec.cleaning.mode` | Form plus YAML with diff preview (Not started) |
 | Add or remove host from pool | Label `pool.beskar7.infrastructure.cluster.x-k8s.io/<pool>` | Label editor (Not started) |
 | Create, edit, delete pool | `PhysicalHostPool` CRUD; delete waits on finalizer | Form plus YAML; delete confirmation shows claimed count (Not started) |
