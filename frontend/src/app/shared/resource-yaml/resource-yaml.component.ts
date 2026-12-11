@@ -128,10 +128,13 @@ export class ResourceYamlComponent {
       return;
     }
     const unsafe = unsafeIntegerPath(o);
-    if (unsafe) {
+    const merge = mergeKeyPath(o);
+    if (unsafe || merge) {
       this.clearMessages();
       this.error.set(
-        `${unsafe} holds a number too large for a browser to edit exactly. Edit this object with kubectl.`,
+        unsafe
+          ? `${unsafe} holds a number too large for a browser to edit exactly. Edit this object with kubectl.`
+          : `${merge} is a key named "<<", which YAML reads as a merge. Edit this object with kubectl.`,
       );
       return;
     }
@@ -311,6 +314,23 @@ export function unsafeIntegerPath(v: unknown, path = ''): string | null {
   return null;
 }
 
+/** The path of a literal "<<" key, which YAML 1.1 would read as a merge. */
+export function mergeKeyPath(v: unknown, path = ''): string | null {
+  if (v && typeof v === 'object') {
+    for (const [k, e] of Object.entries(v)) {
+      const p = `${path}/${k}`;
+      if (k === '<<' && !Array.isArray(v)) {
+        return p;
+      }
+      const inner = mergeKeyPath(e, p);
+      if (inner) {
+        return inner;
+      }
+    }
+  }
+  return null;
+}
+
 /** Refuses values JSON cannot carry (binary, timestamps, infinities). */
 function plainJsonPath(v: unknown, path = ''): string | null {
   if (v === null || typeof v === 'string' || typeof v === 'boolean') {
@@ -350,7 +370,12 @@ export function parseDraft(text: string, base: KubeObject): KubeObject {
       `YAML error${at ? ` on line ${at.line}` : ''}: ${problem.message.split('\n')[0]}`,
     );
   }
-  const value: unknown = doc.toJS();
+  let value: unknown;
+  try {
+    value = doc.toJS();
+  } catch (err) {
+    throw new Error(`YAML error: ${err instanceof Error ? err.message : String(err)}`);
+  }
   const bad = plainJsonPath(value);
   if (bad) {
     throw new Error(

@@ -223,6 +223,16 @@ describe('ResourceYamlComponent edge cases', () => {
     expect(button('Edit')).toBeDefined();
   });
 
+  it('refuses to edit objects with a literal "<<" key', async () => {
+    const odd = host() as KubeObject & { spec: Record<string, unknown> };
+    odd.spec = { ...odd.spec, extra: { '<<': { a: 1 } } };
+    const { el, button, settle } = await setup(new StubClient(), odd);
+    button('Edit')!.click();
+    await settle();
+    expect(el.querySelector('textarea')).toBeNull();
+    expect(el.querySelector('[role=alert]')!.textContent).toContain('/spec/extra/<<');
+  });
+
   it('refuses to edit numbers the browser cannot represent exactly', async () => {
     const big = host() as KubeObject & { spec: Record<string, unknown> };
     big.spec = { ...big.spec, counter: 2 ** 60 };
@@ -282,6 +292,7 @@ describe('YAML text', () => {
     expect(() => parseDraft(text + 'extra: !!binary aGVsbG8=\n', base)).toThrow(/plain JSON/);
     expect(() => parseDraft(text + 'extra: .inf\n', base)).toThrow(/plain JSON/);
     expect(() => parseDraft(text + 'extra: !custom x\n', base)).toThrow(/YAML error/);
+    expect(() => parseDraft(text + 'extra:\n  <<: x\n', base)).toThrow(/YAML error/);
   });
   it('reads back every string it writes unchanged', () => {
     const base = host('1');
