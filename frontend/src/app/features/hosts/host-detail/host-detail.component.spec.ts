@@ -47,6 +47,33 @@ describe('HostDetailComponent', () => {
     expect(el.textContent).toContain('bmc.example.invalid');
   });
 
+  it('describes the TLS state of the BMC connection', async () => {
+    const tls = (address: string, extra: Record<string, unknown> = {}) => {
+      const h = inspectedHost('cp0', 'Available');
+      h.spec = {
+        ...h.spec,
+        redfishConnection: { ...h.spec!.redfishConnection!, address, ...extra },
+      };
+      return h;
+    };
+    const text = async (h: ReturnType<typeof inspectedHost>) => {
+      TestBed.resetTestingModule();
+      const { el } = await setup(new FakeResourceClient([[h]], [[]]));
+      const dt = [...el.querySelectorAll('dt')].find(
+        (d) => d.textContent?.trim() === 'TLS verification',
+      )!;
+      return dt.nextElementSibling!.textContent!.replace(/\s+/g, ' ').trim();
+    };
+    expect(await text(tls('http://10.0.0.5', { insecureSkipVerify: false }))).toBe(
+      'None (plain HTTP)',
+    );
+    expect(await text(tls('https://10.0.0.5', { insecureSkipVerify: true }))).toBe('Disabled');
+    expect(await text(tls('https://10.0.0.5', { caBundleSecretRef: 'bmc-ca' }))).toBe(
+      'Enabled (CA bundle bmc-ca)',
+    );
+    expect(await text(tls('https://10.0.0.5'))).toBe('Enabled');
+  });
+
   it('loads events once per host UID, not on every status update', async () => {
     const h = inspectedHost('cp0', 'Inspecting');
     const client = new FakeResourceClient(

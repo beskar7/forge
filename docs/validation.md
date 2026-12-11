@@ -4,7 +4,7 @@ Evidence levels: unit-tested, integration-tested, browser-tested, emulator-valid
 
 ## Lab environment (sanitized)
 
-- Management cluster: k0s v1.34, Cluster API v1.13 core with kubeadm, k0s and Kairos providers, Beskar7 v0.13.0 controller.
+- Management cluster: k0s v1.34, Cluster API v1.13 core with kubeadm, k0s and Kairos providers, Beskar7 v0.14.0 controller (upgraded from v0.13.0).
 - Hosts: disposable libvirt VMs registered as PhysicalHosts, each behind a sushy Redfish emulator; dedicated PXE network and boot service.
 - Forge validation uses dedicated `forge-` namespaces and resource prefixes and removes what it creates.
 
@@ -12,9 +12,9 @@ Evidence levels: unit-tested, integration-tested, browser-tested, emulator-valid
 
 | Scenario | Description | Status |
 |---|---|---|
-| A | Inventory and registration | Registration implemented; credentials service integration-tested against a real API server; not yet validated in the lab |
+| A | Inventory and registration | Emulator-validated in the lab on 2026-12-11 against the Beskar7 v0.14.0 controller. A user with create on PhysicalHosts and create/patch on Secrets in a `forge-` namespace, and no Secret read, completed the wizard in a headless browser (Playwright) through the dev gateway. The calls ran in order: host dry run, Secret dry run, Secret create, host create. The Secret carried the expected labels and the `bmc-addresses` and `bmc-insecure-transport` annotations. Beskar7 authenticated to a sushy fake-driver Redfish BMC that requires basic auth, using the credentials Forge wrote, and reported `RedfishConnectionReady=True` and `Available`. The password appeared in no HTTP response, page or gateway log; audit records carried names only. Objects were removed afterwards. Not covered: TLS BMCs, the CA bundle path and rotation from the console |
 | B | Hardware inspection | Not yet validated |
-| C | Host pools | Blocked: lab controller is v0.13.0 (no PhysicalHostPool) |
+| C | Host pools | Not yet validated (the earlier blocker, a v0.13.0 controller, is gone) |
 | D | Machine provisioning | Not yet validated |
 | E | Configuration editing (form and YAML) | YAML editing of PhysicalHost implemented and unit-tested; gateway update path end-to-end tested; not yet validated in the lab |
 | F | Failure and recovery | Not yet validated |
