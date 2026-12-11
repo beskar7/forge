@@ -41,6 +41,20 @@ export class CapabilitiesService {
     );
   }
 
+  /** Reported as not served. False until capabilities have loaded. */
+  unavailable(id: string): boolean {
+    return this.stateOf(id) === Capability_State.UNAVAILABLE;
+  }
+
+  /** Served, but not fully working (the reason says why). */
+  degraded(id: string): boolean {
+    return this.stateOf(id) === Capability_State.DEGRADED;
+  }
+
+  private stateOf(id: string): Capability_State | undefined {
+    return this.capabilities()?.capabilities.find((c) => c.id === id)?.state;
+  }
+
   reason(id: string): string {
     return this.capabilities()?.capabilities.find((c) => c.id === id)?.reason ?? '';
   }

@@ -6,10 +6,13 @@ package system
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"time"
 
 	"connectrpc.com/connect"
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
@@ -128,9 +131,89 @@ func (s *Service) GetCapabilities(ctx context.Context, req *connect.Request[forg
 					}
 				}
 			}
+			if hostPoolsOff(deps.Items) {
+				degradeHostPools(resp.Capabilities)
+			}
 		}
 	}
 	return connect.NewResponse(resp), nil
+}
+
+// hostPoolsReason explains a served PhysicalHostPool kind that no controller
+// acts on.
+const hostPoolsReason = "PhysicalHostPool is served, but the Beskar7 controller runs without --enable-host-pools: pools are not reconciled and machines with poolRef wait with PoolNotAvailable"
+
+// degradeHostPools marks an available beskar7.hostpools capability degraded.
+func degradeHostPools(caps []*forgev1.Capability) {
+	for _, c := range caps {
+		if c.Id == "beskar7.hostpools" && c.State == forgev1.Capability_STATE_AVAILABLE {
+			c.State = forgev1.Capability_STATE_DEGRADED
+			c.Reason = hostPoolsReason
+		}
+	}
+}
+
+// hostPoolsOff reports whether Beskar7 manager containers were found and
+// none of them turns host pools on. It errs towards "not off": a value it
+// cannot read (an unexpanded $(VAR)) counts as on, so the console never
+// claims pools are disabled when they may not be.
+func hostPoolsOff(deps []appsv1.Deployment) bool {
+	managers := 0
+	for _, d := range deps {
+		for _, ct := range d.Spec.Template.Spec.Containers {
+			if ct.Name != "manager" {
+				continue
+			}
+			managers++
+			if on, known := hostPoolsFlag(managerArgs(ct)); on || !known {
+				return false
+			}
+		}
+	}
+	return managers > 0
+}
+
+// managerArgs returns the flags a container passes: command after the binary,
+// then args (Kubernetes accepts flags in either).
+func managerArgs(ct corev1.Container) []string {
+	var out []string
+	if len(ct.Command) > 1 {
+		out = append(out, ct.Command[1:]...)
+	}
+	return append(out, ct.Args...)
+}
+
+// hostPoolsFlag reads --enable-host-pools as Go's flag package does: -flag,
+// --flag or --flag=<bool>, the last one wins, and parsing stops at "--".
+// Unlike the flag package it does not stop at the first positional argument,
+// because without the manager's flag types a value such as ":8080" after
+// --metrics-bind-address cannot be told apart from one. known is false when
+// the value is a $(VAR) reference Kubernetes expands at runtime.
+func hostPoolsFlag(args []string) (on, known bool) {
+	known = true
+	for _, a := range args {
+		if a == "--" {
+			break
+		}
+		trimmed := strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-")
+		if trimmed == a || strings.HasPrefix(trimmed, "-") {
+			continue // not a flag, or bad syntax the manager would reject
+		}
+		name, value, hasValue := strings.Cut(trimmed, "=")
+		if name != "enable-host-pools" {
+			continue
+		}
+		switch {
+		case !hasValue:
+			on, known = true, true
+		case strings.Contains(value, "$("):
+			on, known = false, false
+		default:
+			b, err := strconv.ParseBool(value)
+			on, known = err == nil && b, true
+		}
+	}
+	return on, known
 }
 
 func appendCRDVersion(cs []*forgev1.ComponentVersion, k capCheck, v string) []*forgev1.ComponentVersion {

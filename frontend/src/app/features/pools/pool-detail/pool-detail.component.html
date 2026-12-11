@@ -1,0 +1,332 @@
+<section class="page">
+  <header class="page-head">
+    <div>
+      <p class="b7-overline">PhysicalHostPool · cluster-scoped</p>
+      <h1 class="mono">{{ name() }}</h1>
+    </div>
+    <div class="head-side">
+      @if (row(); as r) {
+        @if (r.deleting) {
+          <app-status-plate label="Deleting" />
+        }
+      }
+      <app-live-indicator [status]="live.status()" [error]="live.error()" />
+    </div>
+  </header>
+
+  <app-pools-availability />
+
+  @if (invalidName()) {
+    <div class="b7-alert b7-tone-warning" role="status">
+      <div class="b7-alert__title">Not a valid pool name</div>
+      <div class="b7-alert__body">
+        <a class="b7-link" routerLink="/pools">Back to host pools</a>
+      </div>
+    </div>
+  } @else if (!pool()) {
+    @if (live.status() === 'loading') {
+      <p class="dim">Loading pool…</p>
+    } @else if (live.status() === 'error') {
+      <div class="b7-alert b7-tone-error" role="alert">
+        <div class="b7-alert__title">The pool could not be loaded</div>
+        <div class="b7-alert__body">{{ live.error() }}</div>
+      </div>
+    } @else {
+      <div class="b7-alert b7-tone-warning" role="status">
+        <div class="b7-alert__title">Pool not found</div>
+        <div class="b7-alert__body">
+          No PhysicalHostPool <span class="mono">{{ name() }}</span> exists, or you cannot read it.
+          <a class="b7-link" routerLink="/pools">Back to host pools</a>
+        </div>
+      </div>
+    }
+  } @else {
+    @let p = pool()!;
+    @let r = row()!;
+    @if (r.deleting) {
+      <div class="b7-alert b7-tone-warning" role="status">
+        <div class="b7-alert__body">
+          This pool is being deleted ({{ p.metadata.deletionTimestamp | age }} ago).
+          @if (deletionStuck()) {
+            Deletion cannot finish while no controller runs with
+            <span class="mono">--enable-host-pools</span>: the pool keeps its finalizer.
+          } @else {
+            Beskar7 removes it once no host is claimed through it; the last reported count is
+            {{ r.claimed }}.
+          }
+        </div>
+      </div>
+    }
+
+    <div
+      class="b7-tabs"
+      role="tablist"
+      aria-label="Pool sections"
+      tabindex="-1"
+      (keydown)="onTabKey($event)"
+    >
+      @for (t of tabs; track t.id) {
+        <button
+          type="button"
+          role="tab"
+          class="b7-tab"
+          [id]="'tab-' + t.id"
+          [attr.aria-selected]="tab() === t.id"
+          [attr.aria-controls]="tab() === t.id ? 'panel-' + t.id : null"
+          [tabindex]="tab() === t.id ? 0 : -1"
+          (click)="selectTab(t.id)"
+        >
+          {{ t.label }}
+          @if (t.id === 'members' && countedCount()) {
+            <span class="b7-badge b7-badge--outline">{{ countedCount() }}</span>
+          }
+        </button>
+      }
+    </div>
+
+    <div
+      role="tabpanel"
+      tabindex="0"
+      [id]="'panel-' + tab()"
+      [attr.aria-labelledby]="'tab-' + tab()"
+    >
+      @switch (tab()) {
+        @case ('summary') {
+          <div class="grid-2">
+            <section class="b7-card" aria-labelledby="h-members">
+              <h2 id="h-members" class="section-title">Hosts</h2>
+              <dl class="b7-kv">
+                <dt>Members</dt>
+                <dd>{{ r.members }}</dd>
+                <dt>Available</dt>
+                <dd>{{ r.available }}</dd>
+                <dt>Claimed</dt>
+                <dd>{{ r.claimed }}</dd>
+                <dt>Host namespaces</dt>
+                <dd>{{ r.hostNamespaces.join(', ') }}</dd>
+                <dt>Membership label</dt>
+                <dd>{{ label() }}</dd>
+              </dl>
+              <p class="dim">
+                A host joins by carrying the membership label (any value) in one of the host
+                namespaces. Available counts members that are Available, unclaimed and were wiped on
+                their last release.
+              </p>
+            </section>
+
+            <section class="b7-card" aria-labelledby="h-grant">
+              <h2 id="h-grant" class="section-title">Who may claim</h2>
+              <dl class="b7-kv">
+                <dt>Namespaces</dt>
+                <dd>
+                  @if (r.grantsAll) {
+                    <span class="b7-status b7-tone-warning">All namespaces</span>
+                  } @else {
+                    {{ r.grant }}
+                  }
+                </dd>
+                <dt>Claims</dt>
+                <dd>
+                  @if (r.claimsValid; as c) {
+                    <app-status-plate
+                      [label]="c.status === 'True' ? 'Valid' : c.reason || 'Invalid'"
+                    />
+                    @if (c.status !== 'True' && c.message) {
+                      <div class="sub">{{ c.message }}</div>
+                    }
+                  } @else {
+                    <span class="dim">Not reported</span>
+                  }
+                </dd>
+                <dt>Created</dt>
+                <dd [title]="p.metadata.creationTimestamp | date: 'medium'">
+                  {{ p.metadata.creationTimestamp | age }} ago
+                </dd>
+              </dl>
+              <p class="dim">
+                Beskar7Machines in namespaces whose labels match may claim members by naming this
+                pool in <span class="mono">spec.poolRef</span>. A pool is not a tenant isolation
+                boundary, and revoking a grant releases nothing.
+              </p>
+            </section>
+          </div>
+
+          <section class="b7-card danger" aria-labelledby="h-delete">
+            <h2 id="h-delete" class="section-title">Delete pool</h2>
+            @if (!confirming()) {
+              <div class="row">
+                <button
+                  id="delete-start"
+                  type="button"
+                  class="b7-btn b7-btn--danger b7-btn--sm"
+                  [disabled]="canDelete() === false || r.deleting"
+                  [attr.aria-describedby]="canDelete() === false ? 'delete-denied' : null"
+                  (click)="startDelete()"
+                >
+                  Delete pool
+                </button>
+                @if (canDelete() === false) {
+                  <span id="delete-denied" class="dim"
+                    >You are not permitted to delete this pool.</span
+                  >
+                }
+              </div>
+              @if (withdrawn(); as w) {
+                <p class="b7-alert b7-tone-warning" role="status">{{ w }}</p>
+              }
+              @if (requested()) {
+                <p id="delete-requested" role="status" tabindex="-1">
+                  Deletion requested. The pool stays, marked as deleting, until its finalizer is
+                  removed.
+                </p>
+              }
+            } @else {
+              <form
+                class="confirm"
+                (submit)="$event.preventDefault(); delete()"
+                aria-labelledby="h-delete"
+              >
+                <p id="delete-consequence">
+                  Hosts stay labelled and keep running; they stop being claimable through this pool.
+                  @if (r.claimed > 0) {
+                    <strong
+                      >{{ r.claimed }} {{ r.claimed === 1 ? 'host is' : 'hosts are' }} claimed
+                      through this pool</strong
+                    >
+                    (last reported count): Beskar7 keeps the pool, marked as deleting, until those
+                    machines release their hosts.
+                  } @else if (!deletionStuck()) {
+                    The last reported count of hosts claimed through it is 0, so Beskar7 removes it
+                    once its controller processes the deletion.
+                  }
+                  @if (deletionStuck()) {
+                    <strong
+                      >No controller runs with
+                      <span class="mono">--enable-host-pools</span>:</strong
+                    >
+                    the pool keeps its finalizer and stays in deletion until one does.
+                  }
+                </p>
+                @if (deleteError(); as err) {
+                  <div id="delete-error" class="b7-alert b7-tone-error" role="alert" tabindex="-1">
+                    <div class="b7-alert__body">{{ err }}</div>
+                  </div>
+                }
+                <label class="b7-field" for="delete-confirm">
+                  <span class="b7-label">Type the pool name to confirm</span>
+                  <input
+                    id="delete-confirm"
+                    class="b7-input b7-input--mono"
+                    [value]="confirmText()"
+                    (input)="onConfirmText($event)"
+                    aria-describedby="delete-consequence"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                </label>
+                <div class="row">
+                  <button
+                    type="submit"
+                    class="b7-btn b7-btn--danger b7-btn--sm"
+                    [disabled]="deleting() || confirmText() !== p.metadata.name"
+                  >
+                    {{ deleting() ? 'Deleting…' : 'Delete ' + p.metadata.name }}
+                  </button>
+                  <button
+                    type="button"
+                    class="b7-btn b7-btn--ghost b7-btn--sm"
+                    [disabled]="deleting()"
+                    (click)="cancelDelete()"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            }
+          </section>
+        }
+
+        @case ('members') {
+          @if (ignoredCount()) {
+            <div class="b7-alert b7-tone-warning" role="status">
+              <div class="b7-alert__body">
+                {{ ignoredCount() }}
+                {{ ignoredCount() === 1 ? 'host carries' : 'hosts carry' }} the membership label in
+                a namespace the pool does not take hosts from; Beskar7 ignores
+                {{ ignoredCount() === 1 ? 'it' : 'them' }}.
+              </div>
+            </div>
+          }
+          @if (labelled.status() === 'error' && !members().length) {
+            <div class="b7-alert b7-tone-error" role="alert">
+              <div class="b7-alert__title">Members could not be listed</div>
+              <div class="b7-alert__body">{{ labelled.error() }}</div>
+            </div>
+          } @else if (!members().length) {
+            <p class="dim">
+              @if (labelled.status() === 'loading') {
+                Loading members…
+              } @else {
+                No visible host carries <span class="mono">{{ label() }}</span>. Hosts in namespaces
+                you cannot list are not shown.
+              }
+            </p>
+          } @else {
+            <div class="b7-table-wrap">
+              <table class="b7-table">
+                <caption class="visually-hidden">
+                  Pool members
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Host</th>
+                    <th scope="col">Namespace</th>
+                    <th scope="col">State</th>
+                    <th scope="col">Consumer</th>
+                    <th scope="col">Membership</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (m of members(); track m.view.key) {
+                    <tr [class.ignored]="m.ignored">
+                      <td class="b7-mono">
+                        <a [routerLink]="['/hosts', m.view.namespace, m.view.name]">{{
+                          m.view.name
+                        }}</a>
+                      </td>
+                      <td class="b7-mono">{{ m.view.namespace }}</td>
+                      <td><app-status-plate [label]="m.view.state" /></td>
+                      <td class="b7-mono">
+                        {{ m.view.consumer || '-' }}
+                        @if (m.claimedHere) {
+                          <span class="dim">(through this pool)</span>
+                        }
+                      </td>
+                      <td>
+                        @if (m.ignored) {
+                          <span class="b7-status b7-tone-warning"
+                            >Ignored: namespace not listed</span
+                          >
+                        } @else {
+                          Member
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        }
+
+        @case ('conditions') {
+          <app-conditions-table [conditions]="p.status?.conditions ?? []" />
+        }
+
+        @case ('yaml') {
+          <app-resource-yaml [kind]="kind" [object]="p" />
+        }
+      }
+    </div>
+  }
+</section>

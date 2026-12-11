@@ -33,6 +33,10 @@ const tones: Record<string, Tone> = {
   complete: 'ready',
   completed: 'ready',
   timeout: 'error',
+  // Pool claims (ClaimsValid)
+  valid: 'ready',
+  invalid: 'error',
+  poolgrantrevoked: 'error',
   // Generic
   claimed: 'claimed',
   degraded: 'warning',
