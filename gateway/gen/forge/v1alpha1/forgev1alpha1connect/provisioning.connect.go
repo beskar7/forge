@@ -44,13 +44,16 @@ const (
 // ProvisioningServiceClient is a client for the forge.v1alpha1.ProvisioningService service.
 type ProvisioningServiceClient interface {
 	// ProvisionNode creates a single-node Kairos k3s cluster on one chosen
-	// PhysicalHost, following Beskar7's examples/kairos-k3s-node.yaml:
-	// pin the host (a Forge label plus a matching hostSelector), then create
-	// the Beskar7Cluster, the Cluster, the Beskar7Machine, the bootstrap
-	// Secret (owned by the Beskar7Machine) and the Machine. A real run is
-	// preceded by a dry run of every step; if a create then fails, the steps
-	// already done are undone in reverse. Invalid input is InvalidArgument; a host that
-	// is not Available, claimed, pinned or in a pool is FailedPrecondition.
+	// PhysicalHost, following Beskar7's examples/kairos-k3s-node.yaml. In
+	// order: create the Beskar7Cluster, the Cluster and the Beskar7Machine
+	// (whose hostSelector matches the pin), pin the host with a Forge label,
+	// then create the bootstrap Secret (owned by the Beskar7Machine) and the
+	// Machine. A real run is preceded by a dry run of every step; if a write
+	// then fails, the steps already done are undone in reverse. Invalid input
+	// is InvalidArgument; a host that is not Available, claimed, in a pool, or
+	// pinned for a Beskar7Machine that still selects the pin is
+	// FailedPrecondition. A pin left by an earlier run,
+	// which no Beskar7Machine selects any more, is replaced.
 	// Write failures are reported per step in the response, not as an error.
 	ProvisionNode(context.Context, *connect.Request[v1alpha1.ProvisionNodeRequest]) (*connect.Response[v1alpha1.ProvisionNodeResponse], error)
 }
@@ -89,13 +92,16 @@ func (c *provisioningServiceClient) ProvisionNode(ctx context.Context, req *conn
 // service.
 type ProvisioningServiceHandler interface {
 	// ProvisionNode creates a single-node Kairos k3s cluster on one chosen
-	// PhysicalHost, following Beskar7's examples/kairos-k3s-node.yaml:
-	// pin the host (a Forge label plus a matching hostSelector), then create
-	// the Beskar7Cluster, the Cluster, the Beskar7Machine, the bootstrap
-	// Secret (owned by the Beskar7Machine) and the Machine. A real run is
-	// preceded by a dry run of every step; if a create then fails, the steps
-	// already done are undone in reverse. Invalid input is InvalidArgument; a host that
-	// is not Available, claimed, pinned or in a pool is FailedPrecondition.
+	// PhysicalHost, following Beskar7's examples/kairos-k3s-node.yaml. In
+	// order: create the Beskar7Cluster, the Cluster and the Beskar7Machine
+	// (whose hostSelector matches the pin), pin the host with a Forge label,
+	// then create the bootstrap Secret (owned by the Beskar7Machine) and the
+	// Machine. A real run is preceded by a dry run of every step; if a write
+	// then fails, the steps already done are undone in reverse. Invalid input
+	// is InvalidArgument; a host that is not Available, claimed, in a pool, or
+	// pinned for a Beskar7Machine that still selects the pin is
+	// FailedPrecondition. A pin left by an earlier run,
+	// which no Beskar7Machine selects any more, is replaced.
 	// Write failures are reported per step in the response, not as an error.
 	ProvisionNode(context.Context, *connect.Request[v1alpha1.ProvisionNodeRequest]) (*connect.Response[v1alpha1.ProvisionNodeResponse], error)
 }

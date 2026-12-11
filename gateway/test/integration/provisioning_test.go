@@ -18,6 +18,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 
@@ -128,7 +129,7 @@ func TestProvisionNode(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !res.Msg.Ok || !res.Msg.DryRun || outcomes(res.Msg.Steps) !=
-			"PhysicalHost:dry-run passed Beskar7Cluster:dry-run passed Cluster:dry-run passed Beskar7Machine:dry-run passed Secret:dry-run passed Machine:dry-run passed" {
+			"Beskar7Cluster:dry-run passed Cluster:dry-run passed Beskar7Machine:dry-run passed PhysicalHost:dry-run passed Secret:dry-run passed Machine:dry-run passed" {
 			t.Fatalf("response %v %s", res.Msg.Ok, outcomes(res.Msg.Steps))
 		}
 		if _, ok := liveHost(t, nsA, "pv-dry").GetLabels()[pinLabel]; ok {
@@ -202,9 +203,12 @@ func TestProvisionNode(t *testing.T) {
 	})
 
 	t.Run("refuses a host that cannot be pinned", func(t *testing.T) {
-		// pv-1 is pinned to edge-0 now.
+		// pv-1 is pinned for edge-0, which still exists.
 		_, err := prov.ProvisionNode(ctx, as("pia", prv, provisionReq("edge-1", "pv-1", true)))
 		wantCode(t, err, connect.CodeFailedPrecondition)
+		if !strings.Contains(err.Error(), "Beskar7Machine edge-0 selects the pin") {
+			t.Fatalf("got %v", err)
+		}
 		// A claimed host.
 		availableHost(parent, "pv-claimed")
 		h := liveHost(t, nsA, "pv-claimed")
@@ -242,6 +246,119 @@ func TestProvisionNode(t *testing.T) {
 		wantCode(t, err, connect.CodeFailedPrecondition)
 	})
 
+	t.Run("replaces a pin no Beskar7Machine selects", func(t *testing.T) {
+		availableHost(parent, "pv-stale")
+		h := liveHost(t, nsA, "pv-stale")
+		h.SetLabels(map[string]string{pinLabel: "gone-0-0123456789ab", "rack": "r1"})
+		if _, err := dc.Resource(hostGVR).Namespace(nsA).Update(ctx, h, metav1.UpdateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		res, err := prov.ProvisionNode(ctx, as("pia", prv, provisionReq("stale-0", "pv-stale", false)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		labels := liveHost(t, nsA, "pv-stale").GetLabels()
+		if !res.Msg.Ok || !strings.HasPrefix(labels[pinLabel], "stale-0-") || labels["rack"] != "r1" {
+			t.Fatalf("got %s, labels %v", outcomes(res.Msg.Steps), labels)
+		}
+		// A machine whose selector uses the pin label in an expression keeps
+		// any pin live.
+		availableHost(parent, "pv-expr")
+		h = liveHost(t, nsA, "pv-expr")
+		h.SetLabels(map[string]string{pinLabel: "other-0-0123456789ab"})
+		if _, err := dc.Resource(hostGVR).Namespace(nsA).Update(ctx, h, metav1.UpdateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		expr := &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "infrastructure.cluster.x-k8s.io/v1beta2", "kind": "Beskar7Machine",
+			"metadata": map[string]any{"name": "expr-0", "namespace": nsA},
+			"spec": map[string]any{
+				"inspectionImageURL": "http://192.0.2.1/i", "targetImageURL": "http://192.0.2.1/t.raw",
+				"targetImageDigest": "sha256:" + strings.Repeat("b", 64),
+				"hostSelector": map[string]any{"matchExpressions": []any{
+					map[string]any{"key": pinLabel, "operator": "Exists"},
+				}},
+			},
+		}}
+		if _, err := dc.Resource(gvrB7Machine).Namespace(nsA).Create(ctx, expr, metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = dc.Resource(gvrB7Machine).Namespace(nsA).Delete(ctx, "expr-0", metav1.DeleteOptions{}) })
+		_, err = prov.ProvisionNode(ctx, as("pia", prv, provisionReq("expr-1", "pv-expr", true)))
+		wantCode(t, err, connect.CodeFailedPrecondition)
+		if !strings.Contains(err.Error(), "Beskar7Machine expr-0 selects the pin") {
+			t.Fatalf("got %v", err)
+		}
+	})
+
+	t.Run("a machine being deleted keeps its pin live", func(t *testing.T) {
+		availableHost(parent, "pv-going")
+		h := liveHost(t, nsA, "pv-going")
+		h.SetLabels(map[string]string{pinLabel: "going-0-0123456789ab"})
+		if _, err := dc.Resource(hostGVR).Namespace(nsA).Update(ctx, h, metav1.UpdateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		going := &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "infrastructure.cluster.x-k8s.io/v1beta2", "kind": "Beskar7Machine",
+			"metadata": map[string]any{"name": "going-0", "namespace": nsA, "finalizers": []any{"forge.test/hold"}},
+			"spec": map[string]any{
+				"inspectionImageURL": "http://192.0.2.1/i", "targetImageURL": "http://192.0.2.1/t.raw",
+				"targetImageDigest": "sha256:" + strings.Repeat("b", 64),
+				"hostSelector":      map[string]any{"matchLabels": map[string]any{pinLabel: "going-0-0123456789ab"}},
+			},
+		}}
+		if _, err := dc.Resource(gvrB7Machine).Namespace(nsA).Create(ctx, going, metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = dc.Resource(gvrB7Machine).Namespace(nsA).Patch(ctx, "going-0", types.JSONPatchType,
+				[]byte(`[{"op":"remove","path":"/metadata/finalizers"}]`), metav1.PatchOptions{})
+		})
+		if err := dc.Resource(gvrB7Machine).Namespace(nsA).Delete(ctx, "going-0", metav1.DeleteOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		_, err := prov.ProvisionNode(ctx, as("pia", prv, provisionReq("going-1", "pv-going", true)))
+		wantCode(t, err, connect.CodeFailedPrecondition)
+		if !strings.Contains(err.Error(), "Beskar7Machine going-0 selects the pin") {
+			t.Fatalf("got %v", err)
+		}
+	})
+
+	t.Run("a pin cannot be judged without listing machines", func(t *testing.T) {
+		// A user who can patch hosts but not list Beskar7Machines: a pinned
+		// host is refused (fail closed), an unpinned one is checked as before.
+		const group = "forge:no-machine-list"
+		if _, err := cs.RbacV1().Roles(nsA).Create(ctx, &rbacv1.Role{
+			ObjectMeta: metav1.ObjectMeta{Name: "forge-it-no-machine-list"},
+			Rules:      []rbacv1.PolicyRule{{APIGroups: []string{"infrastructure.cluster.x-k8s.io"}, Resources: []string{"physicalhosts"}, Verbs: []string{"get", "list", "patch"}}},
+		}, metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := cs.RbacV1().RoleBindings(nsA).Create(ctx, &rbacv1.RoleBinding{
+			ObjectMeta: metav1.ObjectMeta{Name: "forge-it-no-machine-list"},
+			RoleRef:    rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "Role", Name: "forge-it-no-machine-list"},
+			Subjects:   []rbacv1.Subject{{Kind: rbacv1.GroupKind, APIGroup: rbacv1.GroupName, Name: group}},
+		}, metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		availableHost(parent, "pv-nolist")
+		h := liveHost(t, nsA, "pv-nolist")
+		h.SetLabels(map[string]string{pinLabel: "old-0-0123456789ab"})
+		if _, err := dc.Resource(hostGVR).Namespace(nsA).Update(ctx, h, metav1.UpdateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		_, err := prov.ProvisionNode(ctx, as("nils", []string{group}, provisionReq("nl-0", "pv-nolist", true)))
+		wantCode(t, err, connect.CodePermissionDenied)
+		if !strings.Contains(err.Error(), "checking whether a Beskar7Machine still selects the pin") {
+			t.Fatalf("got %v", err)
+		}
+		availableHost(parent, "pv-nolist-free")
+		res, err := prov.ProvisionNode(ctx, as("nils", []string{group}, provisionReq("nl-1", "pv-nolist-free", true)))
+		if err != nil || res.Msg.Ok || res.Msg.Steps[0].Outcome != "failed" {
+			t.Fatalf("unpinned host: %v %v", err, res)
+		}
+	})
+
 	t.Run("pins a host without labels", func(t *testing.T) {
 		availableHost(parent, "pv-bare")
 		h := liveHost(t, nsA, "pv-bare")
@@ -260,7 +377,8 @@ func TestProvisionNode(t *testing.T) {
 
 	t.Run("RBAC decides every write", func(t *testing.T) {
 		availableHost(parent, "pv-rbac")
-		// Viewers can read the host but not pin it: the dry run stops there.
+		// Viewers can read the host but write nothing: the dry run stops at
+		// the first write.
 		res, err := prov.ProvisionNode(ctx, as("vera", viewer, provisionReq("rb-0", "pv-rbac", false)))
 		if err != nil {
 			t.Fatal(err)
@@ -366,7 +484,7 @@ func TestProvisionNode(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := "PhysicalHost:undone Beskar7Cluster:undone Cluster:undone Beskar7Machine:undone Secret:undone Machine:failed"
+		want := "Beskar7Cluster:undone Cluster:undone Beskar7Machine:undone PhysicalHost:undone Secret:undone Machine:failed"
 		if outcomes(res.Msg.Steps) != want || !strings.Contains(res.Msg.Steps[5].Message, "refused by test policy") {
 			t.Fatalf("got %s %q", outcomes(res.Msg.Steps), res.Msg.Steps[5].Message)
 		}
@@ -384,8 +502,8 @@ func TestProvisionNode(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res.Msg.Steps[0].Outcome != "failed" || !strings.Contains(res.Msg.Steps[0].Message, "host patch refused by test policy") {
-			t.Fatalf("got %s %q", outcomes(res.Msg.Steps), res.Msg.Steps[0].Message)
+		if res.Msg.Steps[3].Outcome != "failed" || !strings.Contains(res.Msg.Steps[3].Message, "host patch refused by test policy") {
+			t.Fatalf("got %s %q", outcomes(res.Msg.Steps), res.Msg.Steps[3].Message)
 		}
 
 		// An undo that fails is reported, and the undo goes on past it.
@@ -394,9 +512,9 @@ func TestProvisionNode(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want = "PhysicalHost:undone Beskar7Cluster:undo failed Cluster:undone Beskar7Machine:undone Secret:undone Machine:failed"
-		if outcomes(res.Msg.Steps) != want || !strings.Contains(res.Msg.Steps[1].Message, "delete refused by test policy") {
-			t.Fatalf("got %s %q", outcomes(res.Msg.Steps), res.Msg.Steps[1].Message)
+		want = "Beskar7Cluster:undo failed Cluster:undone Beskar7Machine:undone PhysicalHost:undone Secret:undone Machine:failed"
+		if outcomes(res.Msg.Steps) != want || !strings.Contains(res.Msg.Steps[0].Message, "delete refused by test policy") {
+			t.Fatalf("got %s %q", outcomes(res.Msg.Steps), res.Msg.Steps[0].Message)
 		}
 		if !exists(t, gvrB7Cluster, "rollback-1-cl") || exists(t, gvrCluster, "rollback-1-cl") {
 			t.Fatal("undo did not continue past the failed step")

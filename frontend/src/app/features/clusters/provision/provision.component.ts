@@ -17,7 +17,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Code, ConnectError } from '@connectrpc/connect';
 
 import { PROVISIONING_CLIENT, RESOURCE_CLIENT, describeError } from '../../../core/api';
-import { type PhysicalHost, decodeObject } from '../../../core/k8s';
+import { type Beskar7Machine, type PhysicalHost, decodeObject } from '../../../core/k8s';
 import { Kinds } from '../../../core/kinds';
 import { NamespaceService } from '../../../core/namespace.service';
 import type { ProvisionStep } from '../../../gen/forge/v1alpha1/provisioning_pb';
@@ -30,6 +30,8 @@ import {
   emptyProvisionForm,
   pinnableHosts,
   provisionRequest,
+  selectedPins,
+  stalePin,
   validateProvision,
 } from './provision';
 
@@ -103,6 +105,11 @@ export class ProvisionComponent {
   protected readonly reviewOk = signal(false);
 
   protected readonly hosts = signal<PhysicalHost[]>([]);
+  /** Pin values Beskar7Machines select; null when they could not be read. */
+  private readonly pins = signal<Set<string> | null>(null);
+  protected readonly stale = (h: PhysicalHost) => stalePin(h, this.pins());
+  /** Why pinned hosts are hidden: the Beskar7Machines could not be read. */
+  protected readonly pinsError = signal<string | null>(null);
   protected readonly hostsLoading = signal(false);
   protected readonly hostsError = signal<string | null>(null);
 
@@ -131,17 +138,36 @@ export class ProvisionComponent {
     }
     this.hostsKey = namespace;
     this.hosts.set([]);
+    this.pins.set(null);
+    this.pinsError.set(null);
     this.hostsError.set(null);
     if (!namespace) {
       return;
     }
     this.hostsLoading.set(true);
     try {
-      const res = await this.resources.list({ kind: Kinds.PhysicalHost, namespace });
+      // Machines tell a pin left by an earlier run from a live one. If they
+      // cannot be read, pinned hosts are simply not offered.
+      const [res, machines] = await Promise.all([
+        this.resources.list({ kind: Kinds.PhysicalHost, namespace }),
+        this.resources.list({ kind: Kinds.Beskar7Machine, namespace }).catch((err: unknown) => {
+          if (this.hostsKey === namespace) {
+            this.pinsError.set(describeError(err));
+          }
+          return null;
+        }),
+      ]);
       if (this.hostsKey !== namespace) {
         return;
       }
-      const hosts = pinnableHosts(res.items.map((i) => decodeObject<PhysicalHost>(i.json)));
+      const pins = machines
+        ? selectedPins(machines.items.map((i) => decodeObject<Beskar7Machine>(i.json)))
+        : null;
+      this.pins.set(pins);
+      const hosts = pinnableHosts(
+        res.items.map((i) => decodeObject<PhysicalHost>(i.json)),
+        pins,
+      );
       this.hosts.set(hosts);
       if (!hosts.some((h) => h.metadata.name === this.form().host)) {
         this.form.update((f) => ({ ...f, host: '' }));

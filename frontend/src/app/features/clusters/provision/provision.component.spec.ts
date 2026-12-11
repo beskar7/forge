@@ -3,18 +3,24 @@ import { Router, provideRouter } from '@angular/router';
 import { Code, ConnectError } from '@connectrpc/connect';
 
 import { PROVISIONING_CLIENT, RESOURCE_CLIENT } from '../../../core/api';
-import { type PhysicalHost, encodeObject } from '../../../core/k8s';
+import {
+  type Beskar7Machine,
+  type KubeObject,
+  type PhysicalHost,
+  encodeObject,
+} from '../../../core/k8s';
 import { NamespaceService } from '../../../core/namespace.service';
 import { TEST_SSH_KEY } from '../../../../testing/provision-fixtures';
+import { PIN_LABEL } from './provision';
 import { ProvisionComponent } from './provision.component';
 
-const KINDS = ['PhysicalHost', 'Beskar7Cluster', 'Cluster', 'Beskar7Machine', 'Machine', 'Secret'];
+const KINDS = ['Beskar7Cluster', 'Cluster', 'Beskar7Machine', 'PhysicalHost', 'Secret', 'Machine'];
 
-function host(name: string, state = 'Available'): PhysicalHost {
+function host(name: string, state = 'Available', labels?: Record<string, string>): PhysicalHost {
   return {
     apiVersion: 'infrastructure.cluster.x-k8s.io/v1beta2',
     kind: 'PhysicalHost',
-    metadata: { name, namespace: 'lab', uid: name, resourceVersion: '1' },
+    metadata: { name, namespace: 'lab', uid: name, resourceVersion: '1', labels },
     spec: {},
     status: { state },
   };
@@ -27,13 +33,21 @@ class Clients {
   real: string[] = KINDS.map(() => 'done');
   refuse: ConnectError | null = null;
   hosts = [host('node-2'), host('node-1'), host('busy', 'InUse')];
+  machines: Beskar7Machine[] | null = [];
 
   resources = {
-    list: async () => ({
-      items: this.hosts.map((h) => ({ json: encodeObject(h) })),
-      continue: '',
-      resourceVersion: '1',
-    }),
+    list: async (req: { kind?: { kind: string } }) => {
+      const machines = req.kind?.kind === 'Beskar7Machine';
+      if (machines && this.machines === null) {
+        throw new ConnectError('forbidden', Code.PermissionDenied);
+      }
+      const items: KubeObject[] = machines ? this.machines! : this.hosts;
+      return {
+        items: items.map((o) => ({ json: encodeObject(o) })),
+        continue: '',
+        resourceVersion: '1',
+      };
+    },
   };
 
   provisioning = {
@@ -48,9 +62,10 @@ class Clients {
         ok: outcomes.every((o) => o === (req['dryRun'] ? 'dry-run passed' : 'done')),
         cloudConfig: '#cloud-config\nhostname: edge-cp-0\n',
         steps: KINDS.map((kind, i) => ({
-          action: i === 0 ? 'label' : 'create',
+          action: kind === 'PhysicalHost' ? 'label' : 'create',
           kind: { group: '', kind },
-          name: i === 0 ? 'node-1' : kind.includes('Cluster') ? 'edge' : 'edge-cp-0',
+          name:
+            kind === 'PhysicalHost' ? 'node-1' : kind.includes('Cluster') ? 'edge' : 'edge-cp-0',
           outcome: outcomes[i],
           message: outcomes[i] === 'failed' ? 'admission webhook said no' : '',
         })),
@@ -191,6 +206,41 @@ describe('ProvisionComponent', () => {
     expect(t.el.querySelector('#review-title')?.textContent).toContain('Provisioning failed');
     expect(t.steps()).toEqual(c.real);
     expect(t.button('Create')).toBeUndefined();
+  });
+
+  it('offers a host pinned by an earlier run, but not one a machine still selects', async () => {
+    const c = new Clients();
+    c.hosts = [
+      host('node-1'),
+      host('old', 'Available', { [PIN_LABEL]: 'gone-0-abc' }),
+      host('live', 'Available', { [PIN_LABEL]: 'edge-0-def' }),
+    ];
+    c.machines = [
+      {
+        apiVersion: 'infrastructure.cluster.x-k8s.io/v1beta2',
+        kind: 'Beskar7Machine',
+        metadata: { name: 'edge-0', namespace: 'lab', uid: 'm', resourceVersion: '1' },
+        spec: { hostSelector: { matchLabels: { [PIN_LABEL]: 'edge-0-def' } } },
+      },
+    ];
+    const t = await setup(c);
+    const opts = [...t.el.querySelectorAll('#host option')].map((o) => o.textContent!.trim());
+    expect(opts).toContain('old (earlier pin, will be replaced)');
+    expect(opts).toContain('node-1');
+    expect(opts.some((o) => o.startsWith('live'))).toBe(false);
+  });
+
+  it('offers no pinned host when the machines cannot be read', async () => {
+    const c = new Clients();
+    c.hosts = [host('node-1'), host('old', 'Available', { [PIN_LABEL]: 'gone-0-abc' })];
+    c.machines = null;
+    const t = await setup(c);
+    const opts = [...t.el.querySelectorAll('#host option')].map((o) => o.textContent!.trim());
+    expect(opts).toContain('node-1');
+    expect(opts.some((o) => o.startsWith('old'))).toBe(false);
+    const hint = t.el.querySelector('#hint-host')!.textContent!;
+    expect(hint).toContain('Hosts pinned by an earlier run are hidden');
+    expect(hint).not.toContain('replacing a label');
   });
 
   it('does not claim nothing was created when a real run is cut off', async () => {

@@ -26,19 +26,21 @@ A separate `ProvisioningService.ProvisionNode` builds the example's objects on t
 - **The host is pinned.** The user picks an Available, unclaimed PhysicalHost outside any host pool. Forge labels it `forge.beskar7.io/provision-target=<machine>-<random>`, and the Beskar7Machine's `hostSelector` matches that value. So the machine can claim only that host, and the provider ID in the cloud-config is the one Beskar7 stamps.
   - The random suffix makes the value unique to the request. Two concurrent requests for the same machine name can never pin two hosts that one selector would match.
   - The label patch tests the host's `resourceVersion` from the checks, so a host that changed in between is refused.
-  - A host that is already pinned, or that carries a pool membership label, is refused. A pool may lend its hosts to machines of other namespaces, which could claim the host first. (Beskar7 searches only the machine's own namespace when it has no `poolRef`, so other namespaces' plain machines cannot match.)
+  - A host pinned for a Beskar7Machine that still exists, or that carries a pool membership label, is refused. A pin that no Beskar7Machine in the namespace selects (none with that `matchLabels` value, none with a `matchExpressions` entry on the label, counting machines being deleted) was left by an earlier run, and the pin step replaces it. The form offers such hosts with a note, and offers no pinned host when it cannot read the machines. A pool may lend its hosts to machines of other namespaces, which could claim the host first. (Beskar7 searches only the machine's own namespace when it has no `poolRef`, so other namespaces' plain machines cannot match.)
 - **Order keeps every intermediate state inert:**
-  1. Pin the host.
-  2. Create the Beskar7Cluster.
-  3. Create the Cluster.
-  4. Create the Beskar7Machine, which waits for its owner Machine.
+  1. Create the Beskar7Cluster.
+  2. Create the Cluster.
+  3. Create the Beskar7Machine, which waits for its owner Machine.
+  4. Pin the host.
   5. Create the bootstrap Secret, owned by the Beskar7Machine, so it is deleted when Cluster API deletes that.
   6. Create the Machine.
+
+  The Beskar7Machine comes before the pin. Once the host carries this request's pin, a machine selecting it already exists, so a concurrent request sees the pin as live and never mistakes it for one left by an earlier run. If two requests check the same unpinned host at once, the second pin fails its `resourceVersion` test and that run is undone. The pin still comes before the Machine, so nothing can claim the host before it is pinned.
 
   The Secret must exist before the Machine. Once the Machine owns the Beskar7Machine, Beskar7 claims the host and then reads the Secret. A missing Secret is a terminal `BootstrapDataUnavailable` failure, not a wait, so creating it after the Machine would race the controller.
 - **Dry run first, then undo on failure.** Every request first runs all six writes as a server-side dry run, and stops at the first failure. A real run starts only if every dry run passes. If a real write still fails, the steps already done are undone newest first:
   - created objects are deleted, pinned to their UID;
-  - the label is removed after a JSON Patch test of its value.
+  - the label is removed after a JSON Patch test of its value. A pin left by an earlier run that this request replaced is removed, not restored: no machine selects it, so the host is pinnable either way.
   - The undo runs even if the browser disconnects. Each step's outcome (done, failed, undone, undo failed) is returned and audited.
 - **As the user.** Every read and write is impersonated. The flow needs:
   - get, list and patch on PhysicalHosts;
@@ -55,7 +57,7 @@ A separate `ProvisioningService.ProvisionNode` builds the example's objects on t
 - The Secret holds no credential: only public keys and k3s arguments. The rendered value is returned so the user can review it before creating.
   - The API server's answer to the Secret create is decoded by the gateway and discarded.
 - **Leftovers that are not undone:**
-  - The pin label stays on the host after a successful run and is visible on the host page. It means nothing to Beskar7 beyond the selector match. After the cluster is deleted and the host released, the label still marks it pinned, so the flow refuses the host until the label is removed by hand (seen in the M5d lab run). A follow-up should let the flow, or the host page, clear a pin that no live Beskar7Machine selects.
+  - The pin label stays on the host after a successful run and is visible on the host page. It means nothing to Beskar7 beyond the selector match. Once the cluster is deleted and no Beskar7Machine selects the label, a later run may replace it. Beskar7MachineTemplates are not checked: a template selecting a Forge pin value would be hand-written, and a machine made from it is seen as soon as it exists.
   - Releasing the node is the Machine's delete, through Cluster API. The Cluster and Beskar7Cluster are removed with the Cluster.
 - **Undo limits:**
   - An undo that the API server refuses (RBAC changed mid-run, a finalizer) is reported, not retried.
