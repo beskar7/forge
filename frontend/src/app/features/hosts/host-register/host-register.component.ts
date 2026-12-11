@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -51,6 +52,7 @@ export class HostRegisterComponent {
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly ns = inject(NamespaceService);
 
   protected readonly form = signal<RegistrationForm>(emptyForm(this.ns.selected()));
@@ -200,6 +202,9 @@ export class HostRegisterComponent {
   }
 
   private focus(selector: string): void {
+    if (this.destroyRef.destroyed) {
+      return; // e.g. the user navigated away while a request was in flight
+    }
     afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), {
       injector: this.injector,
     });

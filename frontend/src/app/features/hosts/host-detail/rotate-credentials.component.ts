@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -24,13 +25,14 @@ type FieldErrors = Partial<Record<keyof Fields, string>>;
 
 const empty: Fields = { username: '', password: '', confirm: '' };
 
-/** Validates the rotation form; the keys match the input fields. */
+/**
+ * Validates the rotation form; the keys match the input fields. The rules
+ * match registration's, so any username Forge wrote can be written again.
+ */
 export function rotationErrors(f: Fields): FieldErrors {
   const e: FieldErrors = {};
   if (!f.username.trim()) {
     e.username = 'Enter the BMC username.';
-  } else if (f.username !== f.username.trim()) {
-    e.username = 'Remove the leading or trailing spaces.';
   }
   if (!f.password) {
     e.password = 'Enter the new BMC password.';
@@ -61,6 +63,7 @@ export class RotateCredentialsComponent {
   private readonly credentials = inject(CREDENTIALS_CLIENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly open = signal(false);
   protected readonly fields = signal<Fields>({ ...empty });
@@ -75,17 +78,25 @@ export class RotateCredentialsComponent {
   protected readonly valid = computed(() => Object.keys(this.errors()).length === 0);
 
   private accessKey = '';
+  /** Bumped when the Secret changes or the page goes away; a request from an older generation is abandoned. */
+  private generation = 0;
 
   constructor() {
     effect(() => {
       const ns = this.namespace();
       const name = this.secretName();
       untracked(() => {
-        // A different Secret: anything typed for the previous one is dropped.
+        // A different Secret: anything typed or in flight for the previous one is dropped.
+        this.generation++;
+        this.busy.set(false);
         this.cancel(false);
         this.done.set(false);
         void this.checkAccess(ns, name);
       });
+    });
+    this.destroyRef.onDestroy(() => {
+      this.generation++;
+      this.fields.set({ ...empty });
     });
   }
 
@@ -140,7 +151,7 @@ export class RotateCredentialsComponent {
       return;
     }
     const f = this.fields();
-    const key = this.accessKey;
+    const gen = this.generation;
     const req = {
       namespace: this.namespace(),
       name: this.secretName(),
@@ -149,25 +160,33 @@ export class RotateCredentialsComponent {
     this.busy.set(true);
     try {
       await this.credentials.rotateBMCCredentials({ ...req, dryRun: true });
+      if (gen !== this.generation) {
+        return; // the user left this Secret: do not write what they can no longer see
+      }
       await this.credentials.rotateBMCCredentials(req);
-      if (key !== this.accessKey) {
-        return; // the page moved to another host meanwhile
+      if (gen !== this.generation) {
+        return;
       }
       this.cancel(false);
       this.done.set(true);
       this.focus('#rotate-done');
     } catch (err) {
-      if (key !== this.accessKey) {
+      if (gen !== this.generation) {
         return;
       }
       this.error.set(describeError(err));
       this.focus('#rotate-error');
     } finally {
-      this.busy.set(false);
+      if (gen === this.generation) {
+        this.busy.set(false);
+      }
     }
   }
 
   private focus(selector: string): void {
+    if (this.destroyRef.destroyed) {
+      return;
+    }
     afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), {
       injector: this.injector,
     });
