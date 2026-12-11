@@ -215,6 +215,16 @@ describe('machineLifecycle', () => {
     expect(detail(s, 'deploy')).toBe('SomethingNew: boom');
     expect(s.some((x) => x.state === 'current')).toBe(false);
 
+    // Without the host: never fail a step the machine's conditions show done.
+    const hidden = machineLifecycle(
+      machine('Failed', [
+        claimedC,
+        bootC,
+        cond('InfrastructureReady', 'False', T(1), 'SomethingNew'),
+      ]),
+    );
+    expect(states(hidden)).toMatchObject({ claim: 'done', bootstrap: 'done', inspect: 'failed' });
+
     const early = machineLifecycle(machine('Failed', []));
     expect(states(early)['claim']).toBe('failed');
   });
@@ -245,6 +255,15 @@ describe('machineLifecycle', () => {
     expect(states(bmc)['inspect']).toBe('current');
     expect(bmc.find((x) => x.id === 'inspect')?.note).toBe('WaitingForBMC: down');
     expect(bmc.filter((x) => x.note)).toHaveLength(1);
+
+    // Deleted while waiting: the hold-up no longer applies.
+    const gone = machine('Inspecting', [
+      claimedC,
+      bootC,
+      cond('InfrastructureReady', 'False', T(1), 'WaitingForBMC', 'down'),
+    ]);
+    gone.metadata.deletionTimestamp = T(40);
+    expect(machineLifecycle(gone).some((x) => x.note)).toBe(false);
 
     // The generic claimed-not-provisioned reason is not a hold-up.
     const plain = machineLifecycle(

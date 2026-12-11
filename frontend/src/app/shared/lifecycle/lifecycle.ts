@@ -79,8 +79,17 @@ export function machineLifecycle(m: Beskar7Machine, host?: PhysicalHost): Lifecy
         ? ORDER.indexOf('inspect')
         : 0,
   );
-  // A reason Forge does not know still fails a step: the furthest one reached.
-  const failedId = failed ? (FAILURE_STEP[infra?.reason ?? ''] ?? ORDER[reached]) : '';
+  // A reason Forge does not know still fails a step: the first one reached
+  // that the machine's own conditions do not show finished.
+  const firstOpen =
+    reached <= ORDER.indexOf('claim') && assoc?.status === 'True'
+      ? boot?.status === 'True'
+        ? ORDER.indexOf('inspect')
+        : ORDER.indexOf('bootstrap')
+      : reached <= ORDER.indexOf('bootstrap') && boot?.status === 'True' && assoc?.status === 'True'
+        ? ORDER.indexOf('inspect')
+        : reached;
+  const failedId = failed ? (FAILURE_STEP[infra?.reason ?? ''] ?? ORDER[firstOpen]) : '';
   const failedIndex = failedId ? ORDER.indexOf(failedId) : -1;
 
   const state = (id: string, doneWhen: boolean): StepState => {
@@ -229,6 +238,7 @@ export function machineLifecycle(m: Beskar7Machine, host?: PhysicalHost): Lifecy
         s.state = 'pending';
         delete s.at;
         delete s.atKind;
+        delete s.note;
       }
     }
     steps.push({
