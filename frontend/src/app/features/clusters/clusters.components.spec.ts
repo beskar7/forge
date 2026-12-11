@@ -150,6 +150,7 @@ describe('ClusterDetailComponent', () => {
     expect(t).toContain('Beskar7 infrastructure');
     expect(t).toContain('192.0.2.10:6443');
     expect(t).toContain('rack-a');
+    expect(t).toMatch(/Sets node provider IDs\s*Yes/);
     expect(t).toContain('KairosControlPlane');
     expect(t).toContain('k3s');
     expect(t).not.toContain('other');
@@ -161,6 +162,20 @@ describe('ClusterDetailComponent', () => {
     // md-0's Beskar7Machine is not visible: named, marked not found.
     expect(t).toContain('Beskar7Machine md-0-b7');
     expect(t).toContain('Not found');
+  });
+
+  it('says the node sets its own provider ID when Beskar7 does not', async () => {
+    const client = full();
+    client.objects['Beskar7Cluster'] = [{ ...b7cluster, spec: {} } as KubeObject];
+    configure(client);
+    const { settle, text } = await render(ClusterDetailComponent, {
+      namespace: 'team-a',
+      name: 'prod',
+    });
+    await vi.waitFor(async () => {
+      await settle();
+      expect(text()).toContain('No: the node sets its own (in its image or cloud-config)');
+    });
   });
 
   it('says when lists could not be read and the tree may be incomplete', async () => {

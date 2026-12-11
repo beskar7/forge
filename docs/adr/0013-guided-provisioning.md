@@ -55,7 +55,7 @@ A separate `ProvisioningService.ProvisionNode` builds the example's objects on t
 - The Secret holds no credential: only public keys and k3s arguments. The rendered value is returned so the user can review it before creating.
   - The API server's answer to the Secret create is decoded by the gateway and discarded.
 - **Leftovers that are not undone:**
-  - The pin label stays on the host after a successful run and is visible on the host page. It means nothing to Beskar7 beyond the selector match.
+  - The pin label stays on the host after a successful run and is visible on the host page. It means nothing to Beskar7 beyond the selector match. After the cluster is deleted and the host released, the label still marks it pinned, so the flow refuses the host until the label is removed by hand (seen in the M5d lab run). A follow-up should let the flow, or the host page, clear a pin that no live Beskar7Machine selects.
   - Releasing the node is the Machine's delete, through Cluster API. The Cluster and Beskar7Cluster are removed with the Cluster.
 - **Undo limits:**
   - An undo that the API server refuses (RBAC changed mid-run, a finalizer) is reported, not retried.
