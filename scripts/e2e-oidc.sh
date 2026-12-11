@@ -23,8 +23,9 @@ done
 command -v flock >/dev/null || { echo "missing tool: flock" >&2; exit 1; }
 
 mkdir -p "$root/build"
-# One run at a time: a second run would share the cluster name and work dir.
-exec 9>"$root/build/e2e-oidc.lock"
+# One run at a time on this machine, across checkouts: runs share the kind
+# cluster name and the e2e image tags.
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/forge-e2e-oidc.lock"
 flock -n 9 || { echo "another e2e-oidc run is in progress" >&2; exit 1; }
 
 if kind get clusters 2>/dev/null | grep -qx "$cluster"; then
@@ -45,8 +46,8 @@ cleanup() {
   fi
   if [[ "$created" == true ]]; then
     kind delete cluster --name "$cluster" --kubeconfig "$KUBECONFIG" >/dev/null 2>&1 || true
+    docker image rm forge-gateway:e2e forge-frontend:e2e >/dev/null 2>&1 || true
   fi
-  docker image rm forge-gateway:e2e forge-frontend:e2e >/dev/null 2>&1 || true
   find "$work" -mindepth 1 -delete
 }
 trap cleanup EXIT
@@ -79,8 +80,8 @@ for name, content in (("credentials.json", json.dumps(creds)), ("realm.json", re
 PY
 
 echo "==> kind cluster $cluster"
-created=true
 kind create cluster --name "$cluster" --config test/e2e/oidc/kind.yaml --kubeconfig "$KUBECONFIG" --wait 120s >/dev/null
+created=true
 
 echo "==> images"
 version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)

@@ -458,7 +458,7 @@ func TestOIDC(t *testing.T) {
 		// offline tokens; her result is recorded, not relied on. Olivia is
 		// untouched and proves that refresh works.
 		kc := keycloakAdmin(t, e)
-		kc.put(t, "/admin/realms/forge/users/"+kc.userID(t, "alice"), `{"enabled":false}`)
+		kc.disable(t, kc.userID(t, "alice"))
 		kc.post(t, "/admin/realms/forge/users/"+kc.userID(t, "eve")+"/logout")
 
 		t.Logf("waiting %s for access tokens to expire", pastTokenExpiry)
@@ -561,4 +561,20 @@ func (k *kcAdmin) userID(t *testing.T, username string) string {
 		t.Fatalf("user %s: %v", username, err)
 	}
 	return users[0].ID
+}
+
+// disable sets enabled=false on the full user representation (read, modify,
+// write), which Keycloak's user profile validation accepts.
+func (k *kcAdmin) disable(t *testing.T, id string) {
+	t.Helper()
+	var user map[string]any
+	if err := json.Unmarshal(k.do(t, http.MethodGet, "/admin/realms/forge/users/"+id), &user); err != nil {
+		t.Fatal(err)
+	}
+	user["enabled"] = false
+	body, err := json.Marshal(user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k.put(t, "/admin/realms/forge/users/"+id, string(body))
 }
