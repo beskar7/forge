@@ -396,7 +396,7 @@ Signed annotations carry a sibling `-binding` holding an HMAC-SHA256 keyed by th
 | Action | Beskar7 mechanism | Forge plan |
 |---|---|---|
 | Enrol host | Create BMC Secret (`username`, `password`, `bmc-addresses`), then create PhysicalHost | Registration wizard: dry runs, then write-only Secret, then PhysicalHost (implemented) |
-| Rotate BMC credentials | Update the Secret; Secret watch triggers reconcile | `RotateBMCCredentials` implemented in the gateway for Forge-created Secrets; console form not started |
+| Rotate BMC credentials | Update the Secret; Secret watch triggers reconcile | Host page "Rotate credentials" form (username, password, confirmation): dry run, then `RotateBMCCredentials`; current values never read; only Forge-labelled Secrets; action disabled when patch on the Secret is denied (implemented) |
 | Edit host BMC connection or cleaning mode | Patch `spec.redfishConnection.*`, `spec.cleaning.mode` | Form plus YAML with diff preview (Not started) |
 | Add or remove host from pool | Label `pool.beskar7.infrastructure.cluster.x-k8s.io/<pool>` | Label editor (Not started) |
 | Create, edit, delete pool | `PhysicalHostPool` CRUD; delete waits on finalizer | Form plus YAML; delete confirmation shows claimed count (Not started) |

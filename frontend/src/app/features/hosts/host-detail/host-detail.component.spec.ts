@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import { RESOURCE_CLIENT } from '../../../core/api';
+import { CREDENTIALS_CLIENT, RESOURCE_CLIENT } from '../../../core/api';
 import type { KubeEvent } from '../../../core/k8s';
 import { FakeResourceClient } from '../../../../testing/fake-resource-client';
 import { inspectedHost } from '../../../../testing/fixtures';
@@ -22,7 +22,11 @@ function event(name: string, reason: string, last: string): KubeEvent {
 async function setup(client: FakeResourceClient) {
   TestBed.configureTestingModule({
     imports: [HostDetailComponent],
-    providers: [provideRouter([]), { provide: RESOURCE_CLIENT, useValue: client.asClient() }],
+    providers: [
+      provideRouter([]),
+      { provide: RESOURCE_CLIENT, useValue: client.asClient() },
+      { provide: CREDENTIALS_CLIENT, useValue: {} },
+    ],
   });
   const f = TestBed.createComponent(HostDetailComponent);
   f.componentRef.setInput('namespace', 'lab');
@@ -45,6 +49,9 @@ describe('HostDetailComponent', () => {
     });
     expect(el.querySelector('h1')?.textContent).toContain('cp0');
     expect(el.textContent).toContain('bmc.example.invalid');
+    // The credentials Secret offers rotation, never its values.
+    expect(el.querySelector('app-rotate-credentials')).not.toBeNull();
+    expect(el.textContent).toContain('cp0-bmc');
   });
 
   it('describes the TLS state of the BMC connection', async () => {
