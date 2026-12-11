@@ -34,12 +34,13 @@ import (
 )
 
 type options struct {
-	listen       string
-	kubeconfig   string
-	kubeContext  string
-	clusterName  string
-	clusterTitle string
-	beskar7NS    string
+	listen        string
+	shutdownDelay time.Duration
+	kubeconfig    string
+	kubeContext   string
+	clusterName   string
+	clusterTitle  string
+	beskar7NS     string
 
 	authMode       string
 	issuer         string
@@ -89,6 +90,7 @@ func splitList(s string) []string {
 func main() {
 	var o options
 	flag.StringVar(&o.listen, "listen", env("FORGE_LISTEN", ":8080"), "HTTP listen address")
+	flag.DurationVar(&o.shutdownDelay, "shutdown-delay", 0, "keep serving this long after SIGTERM before shutting down, so load balancers stop routing to the pod first (the Helm chart sets 5s)")
 	flag.StringVar(&o.kubeconfig, "kubeconfig", env("KUBECONFIG", ""), "kubeconfig path; empty uses the in-cluster service account")
 	flag.StringVar(&o.kubeContext, "kube-context", env("FORGE_KUBE_CONTEXT", ""), "kubeconfig context")
 	flag.StringVar(&o.clusterName, "cluster-name", env("FORGE_CLUSTER_NAME", "default"), "management cluster name")
@@ -157,8 +159,12 @@ func isLoopback(listen string) bool {
 }
 
 func run(o options, log *slog.Logger) error {
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	// sig ends on the first signal; ctx, which the gateway's own work runs
+	// under, ends only once draining is over.
+	sig, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 
 	mode := auth.Mode(o.authMode)
 	if mode == auth.ModeDev && !isLoopback(o.listen) {
@@ -303,10 +309,26 @@ func run(o options, log *slog.Logger) error {
 		if !errors.Is(err, http.ErrServerClosed) {
 			return err
 		}
-	case <-ctx.Done():
+	case <-sig.Done():
+		// A second signal now ends the process at once.
+		stop()
+		if o.shutdownDelay > 0 {
+			// Endpoint removal reaches kube-proxy and proxies some time after
+			// SIGTERM; until then new requests still arrive and are served.
+			log.Info("draining before shutdown", "delay", o.shutdownDelay.String())
+			select {
+			case <-time.After(o.shutdownDelay):
+			case err := <-errCh:
+				if !errors.Is(err, http.ErrServerClosed) {
+					return err
+				}
+				return nil
+			}
+		}
 		log.Info("shutting down")
-		sctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
+		cancel()
+		sctx, cancelShutdown := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancelShutdown()
 		return srv.Shutdown(sctx)
 	}
 	return nil

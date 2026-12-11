@@ -119,6 +119,10 @@
           "type": "integer",
           "minimum": 1
         },
+        "shutdownDelay": {
+          "type": "string",
+          "pattern": "^([0-9]+(ms|s))+$"
+        },
         "sessions": {
           "type": "object",
           "properties": {

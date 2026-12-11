@@ -33,6 +33,8 @@ server {
     # through because the gateway checks it against its allowlist.
     location ^~ /auth/ {
         proxy_pass http://forge_gateway;
+        # Fail fast (502) rather than wait 60s on a pod that has gone.
+        proxy_connect_timeout 5s;
         proxy_http_version 1.1;
         proxy_set_header Host $http_host;
         proxy_set_header X-Request-Id $request_id;
@@ -44,6 +46,8 @@ server {
 
     location ^~ /forge.v1alpha1. {
         proxy_pass http://forge_gateway;
+        # Fail fast (502) rather than wait 60s on a pod that has gone.
+        proxy_connect_timeout 5s;
         proxy_http_version 1.1;
         proxy_set_header Host $http_host;
         proxy_set_header X-Request-Id $request_id;

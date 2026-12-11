@@ -51,6 +51,7 @@ spec:
             - --session-idle-timeout={{ .Values.gateway.sessions.idleTimeout }}
             - --max-sessions={{ .Values.gateway.sessions.maxSessions }}
             - --max-watches-per-user={{ .Values.gateway.maxWatchesPerUser }}
+            - --shutdown-delay={{ .Values.gateway.shutdownDelay }}
           env:
             - name: FORGE_LISTEN
               value: ":8080"

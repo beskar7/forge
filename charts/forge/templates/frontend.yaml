@@ -45,6 +45,12 @@ spec:
           readinessProbe:
             httpGet: {path: /nginx-healthz, port: http}
             periodSeconds: 10
+          lifecycle:
+            # nginx stops accepting at once on SIGQUIT; keep serving until
+            # the Service has dropped this pod.
+            preStop:
+              exec:
+                command: ["sleep", "5"]
           livenessProbe:
             httpGet: {path: /nginx-healthz, port: http}
             periodSeconds: 20
