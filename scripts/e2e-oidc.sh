@@ -170,10 +170,12 @@ PY
   # rollout status returns once the new pod is ready; the old one still
   # drains (gateway.shutdownDelaySeconds) and answers in OIDC mode. Wait
   # until it is gone so the tests only reach the local-accounts gateway.
+  gateway_pods() { kubectl -n forge-e2e get pods -l app.kubernetes.io/component=gateway --no-headers | wc -l; }
   for _ in $(seq 1 90); do
-    [[ $(kubectl -n forge-e2e get pods -l app.kubernetes.io/component=gateway --no-headers | wc -l) -eq 1 ]] && break
+    [[ $(gateway_pods) -eq 1 ]] && break
     sleep 1
   done
+  [[ $(gateway_pods) -eq 1 ]] || echo "warning: old gateway pod still present after 90s" >&2
   echo "==> e2e tests: local accounts"
   (cd gateway && FORGE_E2E_DIR="$work" FORGE_E2E_PHASE=local go test -tags e2e -count=1 -v -timeout 10m -run TestLocalAccounts ./test/e2e/...) || status=$?
 fi
