@@ -6,6 +6,8 @@ package resources
 import (
 	"encoding/json"
 	"errors"
+	"math"
+	"strings"
 	"testing"
 )
 
@@ -142,5 +144,87 @@ func TestLargeIntegersCompareExactly(t *testing.T) {
 	want := map[string]any{"spec": map[string]any{"n": int64(9007199254740996)}}
 	if ops := diff(live, want); len(ops) != 1 {
 		t.Fatalf("ops %+v", ops)
+	}
+}
+
+// updateOps mirrors Service.Update: the client edits the redacted view, the
+// gateway diffs against the redacted live object and restores secrets.
+func updateOps(t *testing.T, live string, edit func(m map[string]any)) ([]Op, error) {
+	t.Helper()
+	l := obj(t, live)
+	view := obj(t, live)
+	Redact(view)
+	want := obj(t, live)
+	Redact(want)
+	edit(want)
+	ops := diff(view, want)
+	return ops, restoreRedacted(ops, view, l)
+}
+
+const clusterWithFiles = `{"spec":{"topology":{"variables":[
+ {"name":"files","value":{"files":[{"path":"/etc/x","content":"REAL-SECRET"}]}},
+ {"name":"replicas","value":1}]}}}`
+
+func TestUpdateRestoresRedactedListElements(t *testing.T) {
+	ops, err := updateOps(t, clusterWithFiles, func(m map[string]any) {
+		vars := m["spec"].(map[string]any)["topology"].(map[string]any)["variables"].([]any)
+		vars[1].(map[string]any)["value"] = float64(2)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(ops)
+	s := string(b)
+	if strings.Contains(s, RedactedValue) || !strings.Contains(s, "REAL-SECRET") || !strings.Contains(s, `"value":2`) {
+		t.Fatalf("patch: %s", s)
+	}
+}
+
+func TestUpdateRejectsChangedRedactedElement(t *testing.T) {
+	_, err := updateOps(t, clusterWithFiles, func(m map[string]any) {
+		vars := m["spec"].(map[string]any)["topology"].(map[string]any)["variables"].([]any)
+		f := vars[0].(map[string]any)["value"].(map[string]any)["files"].([]any)[0].(map[string]any)
+		f["path"] = "/etc/y" // same element, different identity: secret must not follow it
+	})
+	if err == nil {
+		t.Fatal("changed element holding a redacted value was accepted")
+	}
+}
+
+func TestUpdateRejectsReorderedRedactedElements(t *testing.T) {
+	live := `{"spec":{"files":[{"path":"/a","content":"A"},{"path":"/b","content":"B"}]}}`
+	_, err := updateOps(t, live, func(m map[string]any) {
+		f := m["spec"].(map[string]any)["files"].([]any)
+		f[0], f[1] = f[1], f[0]
+	})
+	if err == nil {
+		t.Fatal("reordered redacted elements were accepted")
+	}
+}
+
+func TestUpdateRejectsPlaceholderAsValue(t *testing.T) {
+	_, err := updateOps(t, `{"spec":{"note":"x"}}`, func(m map[string]any) {
+		m["spec"].(map[string]any)["note"] = RedactedValue
+	})
+	if err == nil {
+		t.Fatal("redaction placeholder written as a value")
+	}
+}
+
+func TestPatchKeepsExplicitNull(t *testing.T) {
+	ops := diff(obj(t, `{"a":1}`), obj(t, `{"a":null,"b":null}`))
+	b, _ := json.Marshal(ops)
+	if string(b) != `[{"op":"replace","path":"/a","value":null},{"op":"add","path":"/b","value":null}]` {
+		t.Fatalf("patch: %s", b)
+	}
+	b, _ = json.Marshal([]Op{{Op: "remove", Path: "/a"}})
+	if string(b) != `[{"op":"remove","path":"/a"}]` {
+		t.Fatalf("remove: %s", b)
+	}
+}
+
+func TestMinInt64ComparesEqual(t *testing.T) {
+	if !jsonEqual(int64(math.MinInt64), float64(math.MinInt64)) {
+		t.Fatal("-2^63 compared unequal")
 	}
 }

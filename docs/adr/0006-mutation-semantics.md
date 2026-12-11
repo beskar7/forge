@@ -22,6 +22,8 @@ Edits must preserve fields the form does not represent, never take ownership of 
 
 `Create` rejects protected annotations, labels, finalizers, owner references and the per-kind protected spec paths (for example `spec.consumerRef` on PhysicalHost and `spec.providerID` on Beskar7Machine), strips status and server metadata, and supports dry run. `Delete` requires a UID precondition and accepts a resourceVersion precondition.
 
+Clients edit the redacted view of an object, and the diff runs against the redacted live object. Because lists are replaced whole, an edit next to a redacted element would otherwise send the redaction placeholder to the cluster. Before patching, the gateway restores the live value for every placeholder whose enclosing object is unchanged (same element at the same position) and rejects the edit if a placeholder appears anywhere else, so redacted text never overwrites real data. Patch operations always carry `value` for `add`, `replace` and `test`, including an explicit `null`.
+
 Objects are decoded with the Kubernetes JSON decoder so integers stay `int64`, and both sides of the diff are normalized to `int64` before comparison, so values above 2^53 never produce spurious or lossy patch operations.
 
 ## Consequences

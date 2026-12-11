@@ -532,6 +532,12 @@ func (s *Service) Update(ctx context.Context, req *connect.Request[forgev1.Updat
 			Outcome: "rejected", Detail: err.Error()})
 		return nil, ToConnect(err)
 	}
+	if err := restoreRedacted(ops, liveView.Object, live.Object); err != nil {
+		s.audit.Write(ctx, audit.Record{Action: "update", Group: r.mapping.GVK.Group, Kind: r.mapping.GVK.Kind,
+			Namespace: live.GetNamespace(), Name: live.GetName(), UID: string(live.GetUID()), DryRun: req.Msg.DryRun,
+			Outcome: "rejected", Detail: err.Error()})
+		return nil, err
+	}
 	resp := &forgev1.UpdateResponse{Result: &forgev1.MutationResult{DryRun: req.Msg.DryRun}}
 	for _, op := range ops {
 		resp.Result.Operations = append(resp.Result.Operations, &forgev1.PatchOperation{Op: op.Op, Path: op.Path})

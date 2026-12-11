@@ -5,14 +5,20 @@ package auth
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"golang.org/x/oauth2"
 )
 
 func testMapping() Mapping {
@@ -276,10 +282,16 @@ func TestSealedLoginCookie(t *testing.T) {
 	if err != nil || *got != p {
 		t.Fatalf("round trip: %+v %v", got, err)
 	}
-	tampered := []byte(v)
-	tampered[len(tampered)-2] ^= 1
-	if _, err := a.open(string(tampered)); err == nil {
-		t.Fatal("tampered cookie accepted")
+	raw, err := base64.RawURLEncoding.DecodeString(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range []int{0, len(raw) / 2, len(raw) - 1} { // nonce, ciphertext, tag
+		tampered := append([]byte(nil), raw...)
+		tampered[i] ^= 1
+		if _, err := a.open(base64.RawURLEncoding.EncodeToString(tampered)); err == nil || err.Error() != "invalid login cookie" {
+			t.Fatalf("tampered byte %d: %v", i, err)
+		}
 	}
 	other := newDevAuth(t)
 	if _, err := other.open(v); err == nil {
@@ -333,5 +345,122 @@ func TestRevocationCancelsRequests(t *testing.T) {
 	case <-ended:
 	case <-time.After(2 * time.Second):
 		t.Fatal("request survived session revocation")
+	}
+}
+
+// oidcRefreshAuth returns an OIDC-mode authenticator whose token endpoint is
+// handled by h, plus a session whose access token is about to expire.
+func oidcRefreshAuth(t *testing.T, h http.HandlerFunc) (*Authenticator, *Session) {
+	t.Helper()
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	a := newDevAuth(t)
+	a.cfg.Mode = ModeOIDC
+	a.cfg.SessionMaxLifetime = time.Hour
+	a.oauth = &oauth2.Config{ClientID: "forge", Endpoint: oauth2.Endpoint{TokenURL: srv.URL, AuthStyle: oauth2.AuthStyleInParams}}
+	tok := &oauth2.Token{AccessToken: "old", RefreshToken: "r1", Expiry: time.Now().Add(10 * time.Second)}
+	sess, err := a.store.Create(Identity{Username: "alice"}, tok, time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a, sess
+}
+
+func tokenOK(w http.ResponseWriter, access string) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"access_token": access, "token_type": "Bearer", "refresh_token": "r2", "expires_in": 300})
+}
+
+func TestRefreshDetachedFromRequest(t *testing.T) {
+	a, sess := oidcRefreshAuth(t, func(w http.ResponseWriter, r *http.Request) { tokenOK(w, "new") })
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // the client aborted its RPC
+	got, err := a.refresh(ctx, sess)
+	if err != nil || got.Token().AccessToken != "new" {
+		t.Fatalf("refresh with cancelled request: %v", err)
+	}
+}
+
+func TestRefreshTransientKeepsSession(t *testing.T) {
+	a, sess := oidcRefreshAuth(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "down", http.StatusBadGateway)
+	})
+	got, err := a.refresh(context.Background(), sess)
+	if err != nil || got.ID != sess.ID {
+		t.Fatalf("transient failure with valid token: %v", err)
+	}
+	// Once the access token has expired the client is asked to retry, and the
+	// session survives.
+	a.now = func() time.Time { return time.Now().Add(time.Minute) }
+	if _, err := a.refresh(context.Background(), sess); !errors.Is(err, errRefreshUnavailable) {
+		t.Fatalf("want errRefreshUnavailable, got %v", err)
+	}
+	if _, ok := a.store.Get(sess.ID); !ok {
+		t.Fatal("session deleted on transient failure")
+	}
+}
+
+func TestRefreshRejectedEndsSession(t *testing.T) {
+	a, sess := oidcRefreshAuth(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"error":"invalid_grant"}`)
+	})
+	if _, err := a.refresh(context.Background(), sess); !errors.Is(err, errSessionEnded) {
+		t.Fatalf("want errSessionEnded, got %v", err)
+	}
+	if _, ok := a.store.Get(sess.ID); ok {
+		t.Fatal("session survived invalid_grant")
+	}
+}
+
+func TestRefreshSerialized(t *testing.T) {
+	var calls atomic.Int32
+	a, sess := oidcRefreshAuth(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		_ = r.ParseForm()
+		if r.Form.Get("refresh_token") != "r1" {
+			http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+		tokenOK(w, "new")
+	})
+	var wg sync.WaitGroup
+	errs := make(chan error, 8)
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := a.refresh(context.Background(), sess)
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent refresh: %v", err)
+		}
+	}
+	if n := calls.Load(); n != 1 {
+		t.Fatalf("token endpoint called %d times, want 1", n)
+	}
+}
+
+func TestReloginEndsPreviousSession(t *testing.T) {
+	a := newDevAuth(t)
+	old, _ := login(t, a)
+	mux := http.NewServeMux()
+	a.Routes(mux)
+	req := httptest.NewRequest("GET", "/auth/login", nil)
+	req.AddCookie(old)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusFound {
+		t.Fatalf("relogin: %d", rec.Code)
+	}
+	if _, ok := a.Store().Get(old.Value); ok {
+		t.Fatal("previous session still valid after relogin")
 	}
 }

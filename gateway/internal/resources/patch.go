@@ -15,9 +15,25 @@ import (
 
 // Op is one RFC 6902 JSON Patch operation.
 type Op struct {
-	Op    string `json:"op"`
-	Path  string `json:"path"`
-	Value any    `json:"value,omitempty"`
+	Op    string
+	Path  string
+	Value any
+}
+
+// MarshalJSON always emits "value" for add, replace and test, including an
+// explicit null, which RFC 6902 requires; remove carries no value.
+func (o Op) MarshalJSON() ([]byte, error) {
+	if o.Op == "remove" {
+		return json.Marshal(struct {
+			Op   string `json:"op"`
+			Path string `json:"path"`
+		}{o.Op, o.Path})
+	}
+	return json.Marshal(struct {
+		Op    string `json:"op"`
+		Path  string `json:"path"`
+		Value any    `json:"value"`
+	}{o.Op, o.Path, o.Value})
 }
 
 // diff computes the JSON Patch that turns from into to. Maps are diffed by
@@ -78,7 +94,7 @@ func normalizeNumbers(v any) any {
 	case int32:
 		return int64(t)
 	case float64:
-		if t == math.Trunc(t) && math.Abs(t) < 1<<63 {
+		if t == math.Trunc(t) && t >= -(1<<63) && t < 1<<63 {
 			return int64(t)
 		}
 		return t
@@ -234,4 +250,81 @@ func stripServerFields(obj map[string]any) {
 		delete(md, "deletionGracePeriodSeconds")
 		delete(md, "uid")
 	}
+}
+
+// restoreRedacted puts live values back where an operation would otherwise
+// write the redaction marker. The diff runs against a redacted view of the
+// live object, and lists are replaced whole, so an edit elsewhere in a list
+// carries the marker for unchanged elements. A marker is restored only when
+// the enclosing object is otherwise identical to the live one (same element,
+// same position); any other marker is rejected so redacted text never
+// reaches the cluster.
+func restoreRedacted(ops []Op, redacted, live map[string]any) error {
+	for i := range ops {
+		if ops[i].Op == "remove" {
+			continue
+		}
+		v, err := restoreValue(ops[i].Path, ops[i].Value, redacted, live)
+		if err != nil {
+			return err
+		}
+		ops[i].Value = v
+	}
+	return nil
+}
+
+func restoreValue(path string, v any, redacted, live map[string]any) (any, error) {
+	switch t := v.(type) {
+	case string:
+		if t != RedactedValue {
+			return t, nil
+		}
+		parent := path[:strings.LastIndex(path, "/")]
+		if lookup(redacted, path) != RedactedValue {
+			return nil, invalid("%s contains the redaction placeholder; set a real value", path)
+		}
+		return nil, invalid("%s is redacted and cannot be changed with this edit", parent)
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		var markers []string
+		for k, e := range t {
+			if e == RedactedValue {
+				markers = append(markers, k)
+				continue
+			}
+			r, err := restoreValue(path+"/"+escapePointer(k), e, redacted, live)
+			if err != nil {
+				return nil, err
+			}
+			out[k] = r
+		}
+		if len(markers) > 0 {
+			if !jsonEqual(t, lookup(redacted, path)) {
+				return nil, invalid("%s holds redacted values and was changed; edit it with direct cluster access or source it from a Secret", path)
+			}
+			lm, ok := lookup(live, path).(map[string]any)
+			if !ok {
+				return nil, invalid("%s holds redacted values that cannot be restored", path)
+			}
+			for _, k := range markers {
+				lv, ok := lm[k]
+				if !ok {
+					return nil, invalid("%s holds redacted values that cannot be restored", path)
+				}
+				out[k] = lv
+			}
+		}
+		return out, nil
+	case []any:
+		out := make([]any, len(t))
+		for i, e := range t {
+			r, err := restoreValue(path+"/"+strconv.Itoa(i), e, redacted, live)
+			if err != nil {
+				return nil, err
+			}
+			out[i] = r
+		}
+		return out, nil
+	}
+	return v, nil
 }

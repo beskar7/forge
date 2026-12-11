@@ -15,7 +15,8 @@ Browser-stored tokens (the KubeSwift UI model keeps them in localStorage and ses
 - Pending logins are not held server side. State, nonce, PKCE verifier, post-login redirect and creation time are sealed with AES-GCM (per-process random key, fixed additional data) into the short-lived `__Host-forge-login` cookie, so unauthenticated clients cannot exhaust gateway memory by starting logins. The cookie is single use and expires after 10 minutes.
 - Post-login redirects are relative paths only, validated after `path.Clean`; backslashes (raw or percent-encoded), userinfo, schemes and opaque URLs are rejected, and the `Location` header is written verbatim rather than through `http.Redirect`.
 - The store is bounded (default 10 000 sessions, at most 10 per user, oldest evicted) and swept every minute.
-- Refreshes are serialized per session so concurrent requests cannot replay a rotated refresh token.
+- Refreshes are serialized per session so concurrent requests cannot replay a rotated refresh token, and run on a context detached from the triggering request, so an aborted RPC cannot end the session. Only a definitive IdP rejection (`invalid_grant`, `invalid_client`, `unauthorized_client`, or a bare 400/401) ends the session; transient failures keep it, continuing while the access token is valid and answering 503 afterwards.
+- A new login ends the session named by the browser's existing cookie, if any.
 - Ending a session (logout, refresh failure, eviction, expiry) cancels the contexts of that session's in-flight requests, including open watch streams.
 - Requests whose `Host` is not in the allowlist (configured hosts plus the hosts of allowed origins) are refused with 421, except the health endpoints.
 - Development mode (`--auth-mode=dev`) logs in a fixed identity, goes through the same claim mapping, and is refused unless the gateway listens on a loopback address. `--dev-insecure-cookies` is refused outside dev mode.

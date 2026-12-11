@@ -293,6 +293,7 @@ func (a *Authenticator) handleLogin(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "dev identity rejected", http.StatusInternalServerError)
 			return
 		}
+		a.endPrevious(r)
 		sess, err := a.store.Create(*id, nil, a.now().Add(a.cfg.SessionMaxLifetime))
 		if err != nil {
 			http.Error(w, "too many sessions", http.StatusServiceUnavailable)
@@ -318,6 +319,14 @@ func (a *Authenticator) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	a.setCookie(w, a.loginCookieName(), sealed, int(loginTTL.Seconds()))
 	redirect(w, a.oauth.AuthCodeURL(p.State, oidc.Nonce(p.Nonce), oauth2.S256ChallengeOption(p.Verifier)))
+}
+
+// endPrevious ends the session named by the request's cookie, if any, so a
+// fresh login never leaves an older session usable.
+func (a *Authenticator) endPrevious(r *http.Request) {
+	if old, ok := a.sessionFrom(r); ok {
+		a.store.Delete(old.ID)
+	}
 }
 
 func (a *Authenticator) handleCallback(w http.ResponseWriter, r *http.Request) {
@@ -366,6 +375,7 @@ func (a *Authenticator) handleCallback(w http.ResponseWriter, r *http.Request) {
 	if tok.RefreshToken == "" && idTokExp.Before(expires) {
 		expires = idTokExp
 	}
+	a.endPrevious(r)
 	sess, err := a.store.Create(*id, tok, expires)
 	if err != nil {
 		http.Error(w, "too many sessions", http.StatusServiceUnavailable)
@@ -455,6 +465,28 @@ func (a *Authenticator) originAllowed(origin string, r *http.Request) bool {
 	return false
 }
 
+var (
+	errSessionEnded       = errors.New("session ended")
+	errRefreshUnavailable = errors.New("identity provider unavailable")
+)
+
+// refreshRejected reports whether the IdP definitively refused the refresh
+// token (RFC 6749 section 5.2), as opposed to a transient failure.
+func refreshRejected(err error) bool {
+	var re *oauth2.RetrieveError
+	if !errors.As(err, &re) {
+		return false
+	}
+	switch re.ErrorCode {
+	case "invalid_grant", "invalid_client", "unauthorized_client":
+		return true
+	}
+	if re.ErrorCode == "" && re.Response != nil {
+		return re.Response.StatusCode == http.StatusBadRequest || re.Response.StatusCode == http.StatusUnauthorized
+	}
+	return false
+}
+
 // refresh renews the session's tokens when the access token is close to
 // expiry. A failed refresh ends the session, so revoking the user at the IdP
 // revokes their Forge session.
@@ -471,7 +503,7 @@ func (a *Authenticator) refresh(ctx context.Context, sess *Session) (*Session, e
 	// Another request may have refreshed while this one waited.
 	cur, ok := a.store.Get(sess.ID)
 	if !ok {
-		return nil, errors.New("session ended")
+		return nil, errSessionEnded
 	}
 	ct := cur.Token()
 	if ct == nil || ct.RefreshToken == "" {
@@ -480,20 +512,32 @@ func (a *Authenticator) refresh(ctx context.Context, sess *Session) (*Session, e
 	if !ct.Expiry.IsZero() && a.now().Add(30*time.Second).Before(ct.Expiry) {
 		return cur, nil
 	}
-	rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	// The refresh is detached from the request: a client aborting one RPC
+	// must not end the session for every tab.
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 	defer cancel()
 	nt, err := a.oauth.TokenSource(rctx, &oauth2.Token{RefreshToken: ct.RefreshToken}).Token()
 	if err != nil {
-		a.store.Delete(sess.ID)
-		a.log.Info("session ended: refresh failed", "user", sess.Identity.Username)
-		return nil, errors.New("session ended")
+		if refreshRejected(err) {
+			a.store.Delete(sess.ID)
+			a.log.Info("session ended: refresh rejected", "user", sess.Identity.Username)
+			return nil, errSessionEnded
+		}
+		// Transient failure (network, IdP 5xx): keep the session. Continue
+		// while the access token is still valid, otherwise ask the client to
+		// retry.
+		a.log.Warn("token refresh failed; will retry", "user", sess.Identity.Username, "error", err)
+		if a.now().Before(ct.Expiry) {
+			return cur, nil
+		}
+		return nil, errRefreshUnavailable
 	}
 	ident := cur.Identity
 	if _, ok := nt.Extra("id_token").(string); ok {
 		id, _, err := a.verify(rctx, nt, "")
 		if err != nil || id.Username != cur.Identity.Username {
 			a.store.Delete(sess.ID)
-			return nil, errors.New("session ended")
+			return nil, errSessionEnded
 		}
 		ident = *id
 	}
@@ -504,7 +548,7 @@ func (a *Authenticator) refresh(ctx context.Context, sess *Session) (*Session, e
 	a.store.Update(sess.ID, ident, nt, expires)
 	out, ok := a.store.Get(sess.ID)
 	if !ok {
-		return nil, errors.New("session ended")
+		return nil, errSessionEnded
 	}
 	return out, nil
 }
@@ -532,6 +576,10 @@ func (a *Authenticator) Middleware(next http.Handler) http.Handler {
 			return
 		}
 		sess, err := a.refresh(r.Context(), sess)
+		if errors.Is(err, errRefreshUnavailable) {
+			writeConnectError(w, http.StatusServiceUnavailable, "unavailable", err.Error())
+			return
+		}
 		if err != nil {
 			writeConnectError(w, http.StatusUnauthorized, "unauthenticated", "session ended")
 			return
@@ -567,6 +615,10 @@ func (a *Authenticator) SessionInfoHandler() http.Handler {
 		if ok {
 			var err error
 			sess, err = a.refresh(r.Context(), sess)
+			if errors.Is(err, errRefreshUnavailable) {
+				http.Error(w, err.Error(), http.StatusServiceUnavailable)
+				return
+			}
 			ok = err == nil
 		}
 		w.Header().Set("Content-Type", "application/json")
