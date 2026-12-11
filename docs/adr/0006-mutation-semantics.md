@@ -16,7 +16,7 @@ Edits must preserve fields the form does not represent, never take ownership of 
 `Update` receives the full desired object including the `metadata.resourceVersion` the edit was based on. The gateway:
 
 1. Reads the live object as the user and rejects the edit (`ABORTED`) if its resourceVersion differs, or (`FAILED_PRECONDITION`) if the UID differs or deletion has started.
-2. Computes an RFC 6902 patch from the live object to the desired object (maps by key, lists and scalars replaced whole), ignoring `status` and server-managed metadata.
+2. Computes an RFC 6902 patch from the live object to the desired object (maps by key, lists and scalars replaced whole), ignoring server-managed metadata. A request whose `status` differs from the live (redacted) status is rejected rather than silently ignored; omitting `status` is allowed.
 3. Rejects the request if any operation touches a protected path: `status`, identity metadata, `finalizers`, `ownerReferences`, `managedFields`, Beskar7's HMAC-signed annotations and their `-binding` siblings, `force-release`, `clusterctl.cluster.x-k8s.io/*` annotations, Cluster API owned labels, and per-kind controller-owned fields (`PhysicalHost.spec.consumerRef`, `spec.consumerPool`, `Beskar7Machine.spec.providerID`). Enforcement is in the gateway; the frontend mirrors it for usability only.
 4. Sends the patch with a leading `test` operation on `/metadata/resourceVersion`, field manager `beskar7-forge`, `fieldValidation=Strict`, optionally `dryRun=All`.
 

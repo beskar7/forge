@@ -29,3 +29,4 @@ Evidence levels: unit-tested, integration-tested, browser-tested, emulator-valid
 |---|---|---|
 | Gateway auth (identity mapping, redirects, sessions, CSRF, origin, logout) | Unit | Passing |
 | Gateway resources (diff, protected paths, redaction, allowlist) | Unit | Passing |
+| Gateway against a real API server (envtest 1.35, Beskar7 v0.14.0 CRDs): gateway identity has no direct read access; RBAC decided under impersonation per namespace; `system:` identities refused; Secrets refused even when the user may read them; redaction on get and watch, marker restored on unrelated edits, edits of redacted values refused; protected paths (claims, finalizers, status, signed annotations, Cluster API labels) refused; stale resourceVersion aborted; dry run not persisted; watch add/modify/delete and denied namespaces; create with a claim refused; delete preconditions (uid, resourceVersion) | Integration | Passing (`make gateway-integration`, CI job `gateway-integration`) |

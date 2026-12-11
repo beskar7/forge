@@ -352,6 +352,11 @@ func (s *Service) Watch(ctx context.Context, req *connect.Request[forgev1.WatchR
 		return ToConnect(err)
 	}
 	defer w.Stop()
+	// Send the response headers now, so the client knows the watch is open
+	// even when no event arrives for a while.
+	if err := stream.Send(nil); err != nil {
+		return nil
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -521,6 +526,14 @@ func (s *Service) Update(ctx context.Context, req *connect.Request[forgev1.Updat
 
 	liveView := live.DeepCopy()
 	Redact(liveView.Object)
+	// Status belongs to the controller and is dropped from the diff below;
+	// an edited status is refused rather than silently ignored.
+	if err := checkStatusUnchanged(desired.Object, liveView.Object); err != nil {
+		s.audit.Write(ctx, audit.Record{Action: "update", Group: r.mapping.GVK.Group, Kind: r.mapping.GVK.Kind,
+			Namespace: live.GetNamespace(), Name: live.GetName(), UID: string(live.GetUID()), DryRun: req.Msg.DryRun,
+			Outcome: "rejected", Detail: err.Error()})
+		return nil, ToConnect(err)
+	}
 	stripServerFields(liveView.Object)
 	want := desired.DeepCopy()
 	stripServerFields(want.Object)

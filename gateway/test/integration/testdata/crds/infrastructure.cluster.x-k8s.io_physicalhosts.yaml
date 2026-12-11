@@ -1,0 +1,367 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.21.0
+  labels:
+    cluster.x-k8s.io/provider: infrastructure-beskar7
+    clusterctl.cluster.x-k8s.io: ""
+    clusterctl.cluster.x-k8s.io/move-hierarchy: ""
+  name: physicalhosts.infrastructure.cluster.x-k8s.io
+spec:
+  group: infrastructure.cluster.x-k8s.io
+  names:
+    categories:
+    - cluster-api
+    kind: PhysicalHost
+    listKind: PhysicalHostList
+    plural: physicalhosts
+    shortNames:
+    - ph
+    singular: physicalhost
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - description: Current state of the Physical Host
+      jsonPath: .status.state
+      name: State
+      type: string
+    - description: Indicates if the host is ready
+      jsonPath: .status.ready
+      name: Ready
+      type: boolean
+    - description: When the stored inspection report was produced
+      jsonPath: .status.inspectionReport.timestamp
+      name: Inspected
+      type: date
+    - description: Creation timestamp
+      jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1beta2
+    schema:
+      openAPIV3Schema:
+        properties:
+          apiVersion:
+            type: string
+          kind:
+            type: string
+          metadata:
+            type: object
+          spec:
+            properties:
+              cleaning:
+                properties:
+                  mode:
+                    default: Disabled
+                    enum:
+                    - Disabled
+                    - Metadata
+                    type: string
+                  request:
+                    maxLength: 253
+                    type: string
+                type: object
+              consumerPool:
+                maxLength: 63
+                pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                type: string
+              consumerRef:
+                properties:
+                  apiVersion:
+                    type: string
+                  fieldPath:
+                    type: string
+                  kind:
+                    type: string
+                  name:
+                    type: string
+                  namespace:
+                    type: string
+                  resourceVersion:
+                    type: string
+                  uid:
+                    type: string
+                type: object
+                x-kubernetes-map-type: atomic
+              inspection:
+                properties:
+                  imageURL:
+                    pattern: ^https?://[^\s]+$
+                    type: string
+                  request:
+                    maxLength: 253
+                    type: string
+                required:
+                - imageURL
+                type: object
+              networkDataSecretRef:
+                maxLength: 253
+                pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                type: string
+              redfishConnection:
+                properties:
+                  address:
+                    pattern: ^(https?://)[a-zA-Z0-9.-]+(:[0-9]+)?(/.*)?$
+                    type: string
+                  caBundleSecretRef:
+                    type: string
+                  credentialsSecretRef:
+                    minLength: 1
+                    type: string
+                  insecureSkipVerify:
+                    default: false
+                    type: boolean
+                required:
+                - address
+                - credentialsSecretRef
+                type: object
+            required:
+            - redfishConnection
+            type: object
+          status:
+            properties:
+              addresses:
+                items:
+                  properties:
+                    address:
+                      maxLength: 256
+                      minLength: 1
+                      type: string
+                    type:
+                      enum:
+                      - Hostname
+                      - ExternalIP
+                      - InternalIP
+                      - ExternalDNS
+                      - InternalDNS
+                      type: string
+                  required:
+                  - address
+                  - type
+                  type: object
+                type: array
+              bootstrap:
+                properties:
+                  bootNonceConsumedAt:
+                    format: date-time
+                    type: string
+                  bootNonceConsumedClientHash:
+                    type: string
+                  bootNonceConsumedHash:
+                    type: string
+                  bootNonceExpiresAt:
+                    format: date-time
+                    type: string
+                  bootNonceHash:
+                    type: string
+                  expiresAt:
+                    format: date-time
+                    type: string
+                  issuedAt:
+                    format: date-time
+                    type: string
+                  tokenHash:
+                    type: string
+                  url:
+                    type: string
+                type: object
+              cleaning:
+                properties:
+                  observedRequest:
+                    type: string
+                  startedAt:
+                    format: date-time
+                    type: string
+                type: object
+              conditions:
+                items:
+                  properties:
+                    lastTransitionTime:
+                      format: date-time
+                      type: string
+                    message:
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                maxItems: 32
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              deployingTimestamp:
+                format: date-time
+                type: string
+              errorMessage:
+                type: string
+              hardwareDetails:
+                properties:
+                  manufacturer:
+                    type: string
+                  model:
+                    type: string
+                  serialNumber:
+                    type: string
+                  status:
+                    properties:
+                      health:
+                        type: string
+                      healthRollup:
+                        type: string
+                      state:
+                        type: string
+                    type: object
+                type: object
+              inspection:
+                properties:
+                  completedAt:
+                    format: date-time
+                    type: string
+                  message:
+                    type: string
+                  observedRequest:
+                    maxLength: 253
+                    type: string
+                  phase:
+                    type: string
+                  runID:
+                    maxLength: 64
+                    type: string
+                  startedAt:
+                    format: date-time
+                    type: string
+                type: object
+              inspectionPhase:
+                type: string
+              inspectionReport:
+                properties:
+                  bootMACAddress:
+                    type: string
+                  bootModeDetected:
+                    type: string
+                  contractVersion:
+                    type: string
+                  cpus:
+                    items:
+                      properties:
+                        cores:
+                          format: int32
+                          type: integer
+                        frequency:
+                          type: string
+                        id:
+                          type: string
+                        model:
+                          type: string
+                        threads:
+                          format: int32
+                          type: integer
+                        vendor:
+                          type: string
+                      type: object
+                    type: array
+                  disks:
+                    items:
+                      properties:
+                        model:
+                          type: string
+                        name:
+                          type: string
+                        serialNumber:
+                          type: string
+                        sizeGB:
+                          format: int32
+                          type: integer
+                        type:
+                          type: string
+                      type: object
+                    type: array
+                  firmwareVersion:
+                    type: string
+                  manufacturer:
+                    type: string
+                  memory:
+                    items:
+                      properties:
+                        capacity:
+                          type: string
+                        id:
+                          type: string
+                        speed:
+                          type: string
+                        type:
+                          type: string
+                      type: object
+                    type: array
+                  model:
+                    type: string
+                  nics:
+                    items:
+                      properties:
+                        driver:
+                          type: string
+                        ipAddresses:
+                          items:
+                            type: string
+                          type: array
+                        macAddress:
+                          type: string
+                        name:
+                          type: string
+                        speed:
+                          type: string
+                      type: object
+                    type: array
+                  serialNumber:
+                    type: string
+                  systemUUID:
+                    type: string
+                  targetDisk:
+                    type: string
+                  timestamp:
+                    format: date-time
+                    type: string
+                required:
+                - timestamp
+                type: object
+              inspectionTimestamp:
+                format: date-time
+                type: string
+              observedPowerState:
+                type: string
+              ready:
+                type: boolean
+              state:
+                type: string
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
