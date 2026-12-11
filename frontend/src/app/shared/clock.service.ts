@@ -1,4 +1,4 @@
-import { Injectable, OnDestroy, signal } from '@angular/core';
+import { Injectable, NgZone, OnDestroy, inject, signal } from '@angular/core';
 
 /**
  * A coarse shared clock so relative times ("45s", "3m") keep moving without
@@ -8,7 +8,11 @@ import { Injectable, OnDestroy, signal } from '@angular/core';
 export class ClockService implements OnDestroy {
   private readonly tick = signal(Date.now());
   readonly now = this.tick.asReadonly();
-  private readonly timer = setInterval(() => this.tick.set(Date.now()), 10_000);
+  // Outside the zone so the app can still become stable (tests, e2e); the
+  // signal write schedules change detection by itself.
+  private readonly timer = inject(NgZone).runOutsideAngular(() =>
+    setInterval(() => this.tick.set(Date.now()), 10_000),
+  );
 
   ngOnDestroy(): void {
     clearInterval(this.timer);

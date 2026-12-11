@@ -184,6 +184,7 @@ export function createLiveList<T extends KubeObject>(
           current = listed;
           truncated.set(cut);
           flush();
+          attempt = 0;
         }
         status.set('live');
         error.set(null);

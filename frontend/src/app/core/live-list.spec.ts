@@ -72,6 +72,15 @@ describe('createLiveList', () => {
     expect(client.listCalls.length).toBe(1);
   });
 
+  it('backs off when a watch closes at once without events', async () => {
+    const client = new FakeResourceClient([[physicalHost('a')]], [[{ end: true }], []]);
+    start(client);
+    await vi.waitFor(() => expect(client.watchCalls.length).toBe(1));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(client.watchCalls.length).toBe(1); // first retry waits at least 500 ms
+    await vi.waitFor(() => expect(client.watchCalls.length).toBe(2), { timeout: 2000 });
+  });
+
   it('relists when the resource version expired', async () => {
     const client = new FakeResourceClient(
       [[physicalHost('a')], [physicalHost('b')]],
