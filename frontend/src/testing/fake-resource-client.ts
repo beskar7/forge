@@ -28,6 +28,8 @@ export class FakeResourceClient {
   readonly eventCalls: { uid: string }[] = [];
   /** Events returned by listEvents. */
   events: KubeObject[] = [];
+  /** Answer to every access check. */
+  allowed = true;
 
   constructor(
     private readonly lists: (KubeObject[] | Code | Promise<KubeObject[]>)[],
@@ -54,6 +56,10 @@ export class FakeResourceClient {
       continue: '',
       resourceVersion: '100',
     };
+  }
+
+  async checkAccess(req: { checks: unknown[] }) {
+    return { results: req.checks.map(() => ({ allowed: this.allowed })) };
   }
 
   async listEvents(req: { involvedObject?: { uid?: string } }) {

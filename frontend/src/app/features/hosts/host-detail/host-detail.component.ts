@@ -21,6 +21,7 @@ import { LiveIndicatorComponent } from '../../../shared/live-indicator.component
 import { ResourceYamlComponent } from '../../../shared/resource-yaml/resource-yaml.component';
 import { StatusPlateComponent } from '../../../shared/status-plate.component';
 import { hostRow } from '../host-view';
+import { RotateCredentialsComponent } from './rotate-credentials.component';
 
 type Tab = 'summary' | 'hardware' | 'conditions' | 'events' | 'yaml';
 
@@ -34,6 +35,7 @@ type Tab = 'summary' | 'hardware' | 'conditions' | 'events' | 'yaml';
     ConditionsTableComponent,
     LiveIndicatorComponent,
     ResourceYamlComponent,
+    RotateCredentialsComponent,
     StatusPlateComponent,
   ],
   templateUrl: './host-detail.component.html',

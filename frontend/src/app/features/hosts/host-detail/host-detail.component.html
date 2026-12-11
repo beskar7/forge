@@ -121,7 +121,14 @@
                 <dt>Redfish address</dt>
                 <dd class="mono">{{ h.spec?.redfishConnection?.address || '-' }}</dd>
                 <dt>Credentials Secret</dt>
-                <dd class="mono">{{ h.spec?.redfishConnection?.credentialsSecretRef || '-' }}</dd>
+                <dd>
+                  @if (h.spec?.redfishConnection?.credentialsSecretRef; as secret) {
+                    <span class="mono">{{ secret }}</span>
+                    <app-rotate-credentials [namespace]="namespace()" [secretName]="secret" />
+                  } @else {
+                    -
+                  }
+                </dd>
                 <dt>TLS verification</dt>
                 <dd>
                   @if (h.spec?.redfishConnection?.address?.startsWith('http://')) {
