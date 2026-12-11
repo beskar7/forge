@@ -16,7 +16,14 @@
 
   <app-pools-availability />
 
-  @if (!pool()) {
+  @if (invalidName()) {
+    <div class="b7-alert b7-tone-warning" role="status">
+      <div class="b7-alert__title">Not a valid pool name</div>
+      <div class="b7-alert__body">
+        <a class="b7-link" routerLink="/pools">Back to host pools</a>
+      </div>
+    </div>
+  } @else if (!pool()) {
     @if (live.status() === 'loading') {
       <p class="dim">Loading pool…</p>
     } @else if (live.status() === 'error') {
@@ -39,9 +46,14 @@
     @if (r.deleting) {
       <div class="b7-alert b7-tone-warning" role="status">
         <div class="b7-alert__body">
-          This pool is being deleted ({{ p.metadata.deletionTimestamp | age }} ago). Beskar7 keeps
-          it until no host is claimed through it; {{ r.claimed }}
-          {{ r.claimed === 1 ? 'host is' : 'hosts are' }} still claimed.
+          This pool is being deleted ({{ p.metadata.deletionTimestamp | age }} ago).
+          @if (deletionStuck()) {
+            Deletion cannot finish while no controller runs with
+            <span class="mono">--enable-host-pools</span>: the pool keeps its finalizer.
+          } @else {
+            Beskar7 removes it once no host is claimed through it; the last reported count is
+            {{ r.claimed }}.
+          }
         </div>
       </div>
     }
@@ -65,8 +77,8 @@
           (click)="selectTab(t.id)"
         >
           {{ t.label }}
-          @if (t.id === 'members' && members().length) {
-            <span class="b7-badge b7-badge--outline">{{ members().length }}</span>
+          @if (t.id === 'members' && countedCount()) {
+            <span class="b7-badge b7-badge--outline">{{ countedCount() }}</span>
           }
         </button>
       }
@@ -159,23 +171,40 @@
                   >
                 }
               </div>
+              @if (withdrawn(); as w) {
+                <p class="b7-alert b7-tone-warning" role="status">{{ w }}</p>
+              }
+              @if (requested()) {
+                <p id="delete-requested" role="status" tabindex="-1">
+                  Deletion requested. The pool stays, marked as deleting, until its finalizer is
+                  removed.
+                </p>
+              }
             } @else {
               <form
                 class="confirm"
                 (submit)="$event.preventDefault(); delete()"
                 aria-labelledby="h-delete"
               >
-                <p>
+                <p id="delete-consequence">
                   Hosts stay labelled and keep running; they stop being claimable through this pool.
                   @if (r.claimed > 0) {
                     <strong
                       >{{ r.claimed }} {{ r.claimed === 1 ? 'host is' : 'hosts are' }} claimed
-                      through this pool:</strong
+                      through this pool</strong
                     >
-                    Beskar7 keeps the pool, marked as deleting, until those machines release their
-                    hosts.
+                    (last reported count): Beskar7 keeps the pool, marked as deleting, until those
+                    machines release their hosts.
                   } @else {
-                    No host is claimed through it, so it is removed at once.
+                    The last reported count of hosts claimed through it is 0, so Beskar7 removes it
+                    once its controller processes the deletion.
+                  }
+                  @if (deletionStuck()) {
+                    <strong
+                      >No controller runs with
+                      <span class="mono">--enable-host-pools</span>:</strong
+                    >
+                    the pool keeps its finalizer and stays in deletion until one does.
                   }
                 </p>
                 @if (deleteError(); as err) {
@@ -190,6 +219,7 @@
                     class="b7-input b7-input--mono"
                     [value]="confirmText()"
                     (input)="onConfirmText($event)"
+                    aria-describedby="delete-consequence"
                     autocomplete="off"
                     spellcheck="false"
                   />

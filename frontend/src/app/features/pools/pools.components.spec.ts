@@ -120,6 +120,15 @@ describe('PoolListComponent', () => {
     expect(el.textContent).toContain('--enable-host-pools');
     expect(el.textContent).toContain('No host pools');
   });
+
+  it('explains when the cluster does not serve pools', async () => {
+    configure(new KindResourceClient({ PhysicalHostPool: [] }));
+    setCapability(Capability_State.UNAVAILABLE, 'the management cluster does not serve it');
+    const { el, settle } = await render(PoolListComponent);
+    await settle();
+    expect(el.textContent).toContain('Host pools are not available');
+    expect(el.textContent).toContain('v0.14.0 or later');
+  });
 });
 
 describe('PoolDetailComponent', () => {
@@ -140,7 +149,7 @@ describe('PoolDetailComponent', () => {
   }
 
   it('shows members, marking hosts in namespaces the pool ignores', async () => {
-    const { el, settle, button } = await detail(pool('rack-a'), [
+    const { el, settle } = await detail(pool('rack-a'), [
       host('hw', 'cp0', ['rack-a']),
       host('lab', 'stray', ['rack-a']),
       host('hw', 'other', ['rack-b']),
@@ -158,6 +167,73 @@ describe('PoolDetailComponent', () => {
     expect(rows[1]).toContain('stray');
     expect(rows[1]).toContain('Ignored');
     expect(el.textContent).toContain('1 host carries the membership label in a namespace');
+    // The tab badge counts what the pool counts, not the ignored host.
+    expect(el.querySelector('#tab-members .b7-badge')?.textContent?.trim()).toBe('1');
+  });
+
+  it('withdraws the confirmation when the pool is replaced under the same name', async () => {
+    const { el, client, settle, button } = await detail(pool('rack-a'));
+    button('Delete pool')!.click();
+    await settle();
+    const input = el.querySelector<HTMLInputElement>('#delete-confirm')!;
+    input.value = 'rack-a';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    const replaced = pool('rack-a');
+    replaced.metadata.uid = 'uid-new';
+    await vi.waitFor(() => expect(client.watching('PhysicalHostPool')).toBe(true));
+    client.emit('PhysicalHostPool', 'DELETED', pool('rack-a'));
+    client.emit('PhysicalHostPool', 'ADDED', replaced);
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.querySelector('#delete-confirm')).toBeNull();
+    });
+    expect(el.textContent).toContain('was deleted or replaced');
+    // The new pool is shown, and deleting it starts a fresh confirmation.
+    expect(button('Delete pool')?.disabled).toBe(false);
+    expect(client.writes).toEqual([]);
+  });
+
+  it('says a deletion cannot finish when no controller acts on pools', async () => {
+    const p = pool('rack-a');
+    p.metadata.finalizers = ['physicalhostpool.infrastructure.cluster.x-k8s.io'];
+    const client = new KindResourceClient({ PhysicalHostPool: [p] });
+    configure(client);
+    setCapability(Capability_State.DEGRADED, 'no flag');
+    const { el, settle, button } = await render(PoolDetailComponent, { name: 'rack-a' });
+    const nav = vi.spyOn(TestBed.inject(Router), 'navigate');
+    await vi.waitFor(async () => {
+      await settle();
+      expect(button('Delete pool')).toBeTruthy();
+    });
+    button('Delete pool')!.click();
+    await settle();
+    expect(el.querySelector('#delete-consequence')?.textContent).toContain(
+      'stays in deletion until one does',
+    );
+    const input = el.querySelector<HTMLInputElement>('#delete-confirm')!;
+    input.value = 'rack-a';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    button('Delete rack-a')!.click();
+    await vi.waitFor(async () => {
+      await settle();
+      expect(document.activeElement).toBe(el.querySelector('#delete-requested'));
+    });
+    expect(nav).not.toHaveBeenCalled();
+  });
+
+  it('does not query the API server for a name that cannot be a pool', async () => {
+    const client = new KindResourceClient({ PhysicalHostPool: [pool('rack-a')] });
+    const list = vi.spyOn(client, 'list');
+    configure(client);
+    const { el, settle } = await render(PoolDetailComponent, { name: 'a,b' });
+    await settle();
+    expect(el.textContent).toContain('Not a valid pool name');
+    for (const [req] of list.mock.calls) {
+      expect(req.fieldSelector ?? '').not.toContain('a,b');
+      expect(req.labelSelector ?? '').not.toContain('a,b');
+    }
   });
 
   it('deletes only after the name is typed, pinned to uid and resourceVersion', async () => {
@@ -167,7 +243,7 @@ describe('PoolDetailComponent', () => {
     button('Delete pool')!.click();
     await settle();
     expect(document.activeElement).toBe(el.querySelector('#delete-confirm'));
-    expect(el.textContent).toContain('No host is claimed through it');
+    expect(el.textContent).toContain('claimed through it is 0');
     const submit = button('Delete rack-a')!;
     expect(submit.disabled).toBe(true);
     const input = el.querySelector<HTMLInputElement>('#delete-confirm')!;
@@ -208,6 +284,7 @@ describe('PoolDetailComponent', () => {
       await settle();
       expect(el.querySelector('#delete-confirm')).toBeNull();
     });
+    expect(document.activeElement).toBe(el.querySelector('#delete-requested'));
     expect(nav).not.toHaveBeenCalled();
   });
 

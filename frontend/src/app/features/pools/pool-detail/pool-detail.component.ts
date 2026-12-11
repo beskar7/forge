@@ -16,6 +16,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
+import { CapabilitiesService } from '../../../core/capabilities.service';
 import type { PhysicalHost, PhysicalHostPool } from '../../../core/k8s';
 import { Kinds } from '../../../core/kinds';
 import { liveList } from '../../../core/live-list';
@@ -26,7 +27,7 @@ import { PoolsAvailabilityComponent } from '../../../shared/pools-availability/p
 import { ResourceYamlComponent } from '../../../shared/resource-yaml/resource-yaml.component';
 import { StatusPlateComponent } from '../../../shared/status-plate.component';
 import { hostRow } from '../../hosts/host-view';
-import { poolLabel, poolMembers, poolRow } from '../pool-view';
+import { POOL_FINALIZER, poolLabel, poolMembers, poolNameProblem, poolRow } from '../pool-view';
 
 type Tab = 'summary' | 'members' | 'conditions' | 'yaml';
 
@@ -55,17 +56,20 @@ export class PoolDetailComponent {
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly caps = inject(CapabilitiesService);
 
+  /** A name that cannot be a pool is not sent to the API server as a selector. */
+  protected readonly invalidName = computed(() => poolNameProblem(this.name()) !== null);
   protected readonly live = liveList<PhysicalHostPool>(Kinds.PhysicalHostPool, {
-    fieldSelector: () => `metadata.name=${this.name()}`,
+    fieldSelector: () => `metadata.name=${this.invalidName() ? '' : this.name()}`,
   });
   /** Hosts carrying the membership label, in any namespace the user may list. */
   protected readonly labelled = liveList<PhysicalHost>(Kinds.PhysicalHost, {
-    labelSelector: () => poolLabel(this.name()),
+    labelSelector: () => (this.invalidName() ? '' : poolLabel(this.name())),
   });
 
   protected readonly pool = computed(() =>
-    this.live.items().find((p) => p.metadata.name === this.name()),
+    this.invalidName() ? undefined : this.live.items().find((p) => p.metadata.name === this.name()),
   );
   protected readonly row = computed(() => {
     const p = this.pool();
@@ -78,6 +82,17 @@ export class PoolDetailComponent {
       : [];
   });
   protected readonly ignoredCount = computed(() => this.members().filter((m) => m.ignored).length);
+  /** Labelled hosts the pool counts (status.members as of now). */
+  protected readonly countedCount = computed(() => this.members().length - this.ignoredCount());
+  /**
+   * No controller acts on pools, so a pool that carries the finalizer from an
+   * earlier reconcile stays in deletion until one runs with the flag.
+   */
+  protected readonly deletionStuck = computed(
+    () =>
+      this.caps.degraded('beskar7.hostpools') &&
+      !!this.pool()?.metadata.finalizers?.includes(POOL_FINALIZER),
+  );
   protected readonly label = computed(() => poolLabel(this.name()));
 
   protected readonly kind = Kinds.PhysicalHostPool;
@@ -92,6 +107,12 @@ export class PoolDetailComponent {
   /** Permission hint; the gateway enforces RBAC either way. */
   protected readonly canDelete = signal<boolean | null>(null);
   protected readonly confirming = signal(false);
+  /** The uid of the pool the confirmation was opened for. */
+  private confirmingUid: string | undefined;
+  /** Why an open confirmation was withdrawn (the pool changed under it). */
+  protected readonly withdrawn = signal<string | null>(null);
+  /** Set after a delete the API server accepted while the pool stays (finalizer). */
+  protected readonly requested = signal(false);
   protected readonly confirmText = signal('');
   protected readonly deleting = signal(false);
   protected readonly deleteError = signal<string | null>(null);
@@ -101,7 +122,23 @@ export class PoolDetailComponent {
       const name = this.name();
       untracked(() => {
         this.cancelDelete(false);
+        this.withdrawn.set(null);
+        this.requested.set(false);
+        this.tab.set('summary');
         void this.checkAccess(name);
+      });
+    });
+    // The confirmation belongs to one pool object: if it is deleted or
+    // replaced under the same name, the typed name must not carry over.
+    effect(() => {
+      const uid = this.pool()?.metadata.uid;
+      untracked(() => {
+        if (this.confirming() && !this.deleting() && uid !== this.confirmingUid) {
+          this.cancelDelete(false);
+          this.withdrawn.set(
+            'The pool you were deleting was deleted or replaced. Review it before deleting again.',
+          );
+        }
       });
     });
   }
@@ -152,6 +189,8 @@ export class PoolDetailComponent {
   }
 
   protected startDelete(): void {
+    this.confirmingUid = this.pool()?.metadata.uid;
+    this.withdrawn.set(null);
     this.confirming.set(true);
     this.confirmText.set('');
     this.deleteError.set(null);
@@ -173,13 +212,18 @@ export class PoolDetailComponent {
 
   protected async delete(): Promise<void> {
     const p = this.pool();
-    if (!p || this.deleting() || this.confirmText() !== p.metadata.name) {
+    if (
+      !p ||
+      this.deleting() ||
+      p.metadata.uid !== this.confirmingUid ||
+      this.confirmText() !== p.metadata.name
+    ) {
       return;
     }
     this.deleting.set(true);
     this.deleteError.set(null);
     try {
-      // uid and resourceVersion pin the delete to the pool the operator saw.
+      // uid and resourceVersion pin the delete to the pool the operator confirmed.
       await this.resources.delete({
         ref: { kind: Kinds.PhysicalHostPool, name: p.metadata.name, uid: p.metadata.uid },
         resourceVersion: p.metadata.resourceVersion,
@@ -187,9 +231,11 @@ export class PoolDetailComponent {
       if (this.destroyRef.destroyed) {
         return;
       }
-      if ((p.status?.claimed ?? 0) > 0) {
-        // The finalizer holds the pool until its claims end; stay and show it.
+      if ((p.status?.claimed ?? 0) > 0 || this.deletionStuck()) {
+        // The finalizer holds the pool; stay, and say the deletion was accepted.
         this.cancelDelete(false);
+        this.requested.set(true);
+        this.focus('#delete-requested');
       } else {
         await this.router.navigate(['/pools']);
       }

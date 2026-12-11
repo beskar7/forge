@@ -1,6 +1,6 @@
 import { Code, ConnectError, type Client } from '@connectrpc/connect';
 
-import type { ResourceService } from '../app/gen/forge/v1alpha1/resource_pb';
+import { type ResourceService, WatchResponse_Type } from '../app/gen/forge/v1alpha1/resource_pb';
 import { decodeObject, encodeObject, type KubeObject } from '../app/core/k8s';
 
 interface Req {
@@ -47,14 +47,47 @@ export class KindResourceClient {
     };
   }
 
-  async *watch(_req: Req, opts: { signal?: AbortSignal } = {}) {
-    await new Promise<void>((resolve) => {
-      if (opts.signal?.aborted) {
-        resolve();
+  private readonly watchers = new Set<{ kind: string; push: (ev: unknown) => void }>();
+
+  /** Whether a watch of the kind is open. */
+  watching(kind: string): boolean {
+    return [...this.watchers].some((w) => w.kind === kind);
+  }
+
+  /** Delivers a watch event to every open watch of the kind. */
+  emit(kind: string, type: 'ADDED' | 'MODIFIED' | 'DELETED', object: KubeObject): void {
+    const ev = { type: WatchResponse_Type[type], object: { json: encodeObject(object) } };
+    for (const w of this.watchers) {
+      if (w.kind === kind) {
+        w.push(ev);
       }
-      opts.signal?.addEventListener('abort', () => resolve(), { once: true });
-    });
-    yield* [];
+    }
+  }
+
+  async *watch(req: Req, opts: { signal?: AbortSignal } = {}) {
+    const queue: unknown[] = [];
+    let wake: (() => void) | null = null;
+    const w = {
+      kind: req.kind?.kind ?? '',
+      push: (ev: unknown) => {
+        queue.push(ev);
+        wake?.();
+      },
+    };
+    this.watchers.add(w);
+    opts.signal?.addEventListener('abort', () => wake?.(), { once: true });
+    try {
+      while (!opts.signal?.aborted) {
+        if (queue.length) {
+          yield queue.shift();
+          continue;
+        }
+        await new Promise<void>((resolve) => (wake = resolve));
+        wake = null;
+      }
+    } finally {
+      this.watchers.delete(w);
+    }
     throw new ConnectError('aborted', Code.Canceled);
   }
 

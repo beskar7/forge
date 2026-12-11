@@ -6,6 +6,9 @@ import {
   type PhysicalHostPool,
 } from '../../core/k8s';
 
+/** Added by the pool reconciler; held while claims through the pool exist. */
+export const POOL_FINALIZER = 'physicalhostpool.infrastructure.cluster.x-k8s.io';
+
 /** The label a PhysicalHost carries to be a member of the pool. */
 export function poolLabel(pool: string): string {
   return Labels.poolPrefix + pool;
@@ -116,11 +119,16 @@ export function poolMembers(pool: PhysicalHostPool, hosts: PhysicalHost[]): Pool
   const namespaces = new Set(pool.spec?.hostNamespaces ?? []);
   return hosts
     .filter((h) => h.metadata.labels && label in h.metadata.labels)
-    .map((host) => ({
-      host,
-      ignored: !namespaces.has(host.metadata.namespace ?? ''),
-      claimedHere: host.spec?.consumerPool === pool.metadata.name,
-    }))
+    .map((host) => {
+      const ignored = !namespaces.has(host.metadata.namespace ?? '');
+      return {
+        host,
+        ignored,
+        // As the controller counts claims: a current consumer, through this pool, on a member.
+        claimedHere:
+          !ignored && !!host.spec?.consumerRef && host.spec.consumerPool === pool.metadata.name,
+      };
+    })
     .sort(
       (a, b) =>
         Number(a.ignored) - Number(b.ignored) ||

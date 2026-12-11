@@ -6,29 +6,70 @@ package system
 import (
 	"testing"
 
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+
 	forgev1 "github.com/beskar7/forge/gateway/gen/forge/v1alpha1"
 )
 
-func TestHostPoolsEnabled(t *testing.T) {
+func TestHostPoolsFlag(t *testing.T) {
 	for _, tc := range []struct {
-		args []string
+		args      []string
+		on, known bool
+	}{
+		{nil, false, true},
+		{[]string{"--leader-elect", "--enable-webhook=true"}, false, true},
+		{[]string{"--enable-host-pools"}, true, true},
+		{[]string{"-enable-host-pools"}, true, true},
+		{[]string{"--enable-host-pools=true"}, true, true},
+		{[]string{"--enable-host-pools=1"}, true, true},
+		{[]string{"--enable-host-pools=false"}, false, true},
+		{[]string{"--enable-host-pools=nonsense"}, false, true},
+		{[]string{"--enable-host-pools", "--enable-host-pools=false"}, false, true}, // last wins
+		{[]string{"--enable-host-pools=false", "--enable-host-pools"}, true, true},
+		{[]string{"--enable-host-pools-extra=true"}, false, true},
+		{[]string{"enable-host-pools"}, false, true},                                     // positional
+		{[]string{"---enable-host-pools"}, false, true},                                  // bad syntax
+		{[]string{"--", "--enable-host-pools"}, false, true},                             // after the terminator
+		{[]string{"--metrics-bind-address", ":8080", "--enable-host-pools"}, true, true}, // flag value is not a terminator
+		{[]string{"--enable-host-pools=$(HOST_POOLS)"}, false, false},
+		{[]string{"--enable-host-pools=$(HOST_POOLS)", "--enable-host-pools=false"}, false, true},
+	} {
+		on, known := hostPoolsFlag(tc.args)
+		if on != tc.on || known != tc.known {
+			t.Errorf("hostPoolsFlag(%q) = %v, %v; want %v, %v", tc.args, on, known, tc.on, tc.known)
+		}
+	}
+}
+
+func deployment(containers ...corev1.Container) appsv1.Deployment {
+	var d appsv1.Deployment
+	d.Spec.Template.Spec.Containers = containers
+	return d
+}
+
+func TestHostPoolsOff(t *testing.T) {
+	without := corev1.Container{Name: "manager", Args: []string{"--leader-elect"}}
+	with := corev1.Container{Name: "manager", Args: []string{"--enable-host-pools"}}
+	viaCommand := corev1.Container{Name: "manager", Command: []string{"/manager", "--enable-host-pools"}}
+	binaryOnly := corev1.Container{Name: "manager", Command: []string{"--enable-host-pools"}}
+	unknown := corev1.Container{Name: "manager", Args: []string{"--enable-host-pools=$(POOLS)"}}
+	sidecar := corev1.Container{Name: "kube-rbac-proxy", Args: []string{"--enable-host-pools"}}
+	for name, tc := range map[string]struct {
+		deps []appsv1.Deployment
 		want bool
 	}{
-		{nil, false},
-		{[]string{"--leader-elect", "--enable-webhook=true"}, false},
-		{[]string{"--enable-host-pools"}, true},
-		{[]string{"-enable-host-pools"}, true},
-		{[]string{"--enable-host-pools=true"}, true},
-		{[]string{"--enable-host-pools=1"}, true},
-		{[]string{"--enable-host-pools=false"}, false},
-		{[]string{"--enable-host-pools=nonsense"}, false},
-		{[]string{"--enable-host-pools", "--enable-host-pools=false"}, false}, // last wins
-		{[]string{"--enable-host-pools=false", "--enable-host-pools"}, true},
-		{[]string{"--enable-host-pools-extra=true"}, false},
-		{[]string{"enable-host-pools"}, false}, // a positional argument, not a flag
+		"no deployments":            {nil, false},
+		"no manager container":      {[]appsv1.Deployment{deployment(sidecar)}, false},
+		"manager without the flag":  {[]appsv1.Deployment{deployment(without, sidecar)}, true},
+		"manager with the flag":     {[]appsv1.Deployment{deployment(with)}, false},
+		"flag in command":           {[]appsv1.Deployment{deployment(viaCommand)}, false},
+		"command[0] is the binary":  {[]appsv1.Deployment{deployment(binaryOnly)}, true},
+		"one of two managers":       {[]appsv1.Deployment{deployment(without), deployment(with)}, false},
+		"value expanded at runtime": {[]appsv1.Deployment{deployment(unknown)}, false},
 	} {
-		if got := hostPoolsEnabled(tc.args); got != tc.want {
-			t.Errorf("hostPoolsEnabled(%q) = %v, want %v", tc.args, got, tc.want)
+		if got := hostPoolsOff(tc.deps); got != tc.want {
+			t.Errorf("%s: hostPoolsOff = %v, want %v", name, got, tc.want)
 		}
 	}
 }

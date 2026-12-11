@@ -27,12 +27,16 @@ function host(
   name: string,
   labels: Record<string, string>,
   consumerPool?: string,
+  consumed = !!consumerPool,
 ) {
   return {
     apiVersion: 'infrastructure.cluster.x-k8s.io/v1beta2',
     kind: 'PhysicalHost',
     metadata: { name, namespace, uid: `${namespace}-${name}`, resourceVersion: '1', labels },
-    spec: { consumerPool },
+    spec: {
+      consumerPool,
+      consumerRef: consumed ? { kind: 'Beskar7Machine', namespace: 'team', name: 'm0' } : undefined,
+    },
   } as PhysicalHost;
 }
 
@@ -137,6 +141,16 @@ describe('poolMembers', () => {
     ]);
     expect(members.map((m) => m.ignored)).toEqual([false, false, true]);
     expect(members.map((m) => m.claimedHere)).toEqual([false, true, false]);
+  });
+
+  it('counts a claim only as the controller does: a current consumer on a member', () => {
+    const p = pool('rack-a', { hostNamespaces: ['hw'], namespaceSelector: {} });
+    const label = poolLabel('rack-a');
+    const members = poolMembers(p, [
+      host('hw', 'stale', { [label]: '' }, 'rack-a', false),
+      host('other', 'ignored', { [label]: '' }, 'rack-a'),
+    ]);
+    expect(members.map((m) => m.claimedHere)).toEqual([false, false]);
   });
 });
 
