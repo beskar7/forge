@@ -1,0 +1,21 @@
+@switch (session.state()) {
+  @case ('expired') {
+    <div class="b7-alert b7-tone-warning" role="alert">
+      <div class="b7-alert__title">Your session ended</div>
+      <div class="b7-alert__body">
+        What you see may be out of date and changes are disabled until you sign in again.
+        <button type="button" class="b7-btn b7-btn--primary b7-btn--sm" (click)="signIn()">
+          Sign in again
+        </button>
+      </div>
+    </div>
+  }
+  @case ('unreachable') {
+    <div class="b7-alert b7-tone-error" role="alert">
+      <div class="b7-alert__title">Gateway unreachable</div>
+      <div class="b7-alert__body">
+        Forge cannot reach its gateway. Data shown may be out of date.
+      </div>
+    </div>
+  }
+}

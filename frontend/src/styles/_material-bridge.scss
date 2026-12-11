@@ -1,0 +1,64 @@
+// Maps Material 3 system variables to Beskar7 tokens so Material overlays
+// (menus, dialogs, snackbars, tooltips, form fields) follow the design system
+// in light and dark themes. Beskar7 has no shadows: elevation is a tone step
+// plus a 1px line, so Material elevation levels are flattened.
+html {
+  --mat-sys-primary: var(--accent);
+  --mat-sys-on-primary: var(--on-accent);
+  --mat-sys-primary-container: var(--accent-soft);
+  --mat-sys-on-primary-container: var(--ink);
+  --mat-sys-secondary: var(--sub);
+  --mat-sys-on-secondary: var(--surface);
+  --mat-sys-secondary-container: var(--raised);
+  --mat-sys-on-secondary-container: var(--ink);
+  --mat-sys-tertiary: var(--info);
+  --mat-sys-on-tertiary: var(--status-ink);
+  --mat-sys-error: var(--danger);
+  --mat-sys-on-error: var(--status-ink);
+  --mat-sys-error-container: var(--danger-bg);
+  --mat-sys-on-error-container: var(--ink);
+  --mat-sys-background: var(--bg);
+  --mat-sys-on-background: var(--ink);
+  --mat-sys-surface: var(--surface);
+  --mat-sys-on-surface: var(--ink);
+  --mat-sys-surface-variant: var(--inner);
+  --mat-sys-on-surface-variant: var(--sub);
+  --mat-sys-surface-container-lowest: var(--surface);
+  --mat-sys-surface-container-low: var(--surface);
+  --mat-sys-surface-container: var(--surface);
+  --mat-sys-surface-container-high: var(--inner);
+  --mat-sys-surface-container-highest: var(--head);
+  --mat-sys-surface-bright: var(--surface);
+  --mat-sys-surface-dim: var(--inner);
+  --mat-sys-inverse-surface: var(--deep);
+  --mat-sys-inverse-on-surface: var(--code-ink);
+  --mat-sys-inverse-primary: var(--forge-light);
+  --mat-sys-outline: var(--line-strong);
+  --mat-sys-outline-variant: var(--line);
+  --mat-sys-scrim: var(--overlay);
+  --mat-sys-shadow: transparent;
+  --mat-sys-level0: none;
+  --mat-sys-level1: none;
+  --mat-sys-level2: none;
+  --mat-sys-level3: none;
+  --mat-sys-level4: none;
+  --mat-sys-level5: none;
+  --mat-sys-corner-extra-small: var(--radius-sm);
+  --mat-sys-corner-small: var(--radius-base);
+  --mat-sys-corner-medium: var(--radius-base);
+  --mat-sys-corner-large: var(--radius-lg);
+  --mat-sys-corner-extra-large: var(--radius-lg);
+  --mat-sys-corner-full: var(--radius-full);
+}
+
+// Overlay panels get the 1px line that replaces elevation.
+.mat-mdc-menu-panel,
+.mat-mdc-select-panel,
+.mat-mdc-autocomplete-panel,
+.mat-mdc-dialog-surface {
+  border: 1px solid var(--line) !important;
+}
+
+.mat-mdc-snack-bar-container .mdc-snackbar__surface {
+  border: 1px solid var(--line-strong);
+}

@@ -1,0 +1,418 @@
+<section class="page">
+  <header class="page-head">
+    <div>
+      <p class="b7-overline">
+        PhysicalHost · <span class="mono">{{ namespace() }}</span>
+      </p>
+      <h1 class="mono">{{ name() }}</h1>
+    </div>
+    <div class="head-side">
+      @if (row(); as r) {
+        <app-status-plate [label]="r.deleting ? 'Deleting' : r.state" />
+      }
+      <app-live-indicator [status]="live.status()" [error]="live.error()" />
+    </div>
+  </header>
+
+  @if (!host()) {
+    @if (live.status() === 'loading') {
+      <p class="dim">Loading host…</p>
+    } @else if (live.status() === 'error') {
+      <div class="b7-alert b7-tone-error" role="alert">
+        <div class="b7-alert__title">The host could not be loaded</div>
+        <div class="b7-alert__body">{{ live.error() }}</div>
+      </div>
+    } @else {
+      <div class="b7-alert b7-tone-warning" role="status">
+        <div class="b7-alert__title">Host not found</div>
+        <div class="b7-alert__body">
+          No PhysicalHost <span class="mono">{{ name() }}</span> exists in namespace
+          <span class="mono">{{ namespace() }}</span>, or you cannot read it.
+          <a class="b7-link" routerLink="/hosts">Back to physical hosts</a>
+        </div>
+      </div>
+    }
+  } @else {
+    @let h = host()!;
+    @let r = row()!;
+    @if (r.error) {
+      <div class="b7-alert b7-tone-error" role="alert">
+        <div class="b7-alert__title">Controller reported an error</div>
+        <div class="b7-alert__body">{{ r.error }}</div>
+      </div>
+    }
+    @if (r.deleting) {
+      <div class="b7-alert b7-tone-warning" role="status">
+        <div class="b7-alert__body">
+          This host is being deleted ({{ h.metadata.deletionTimestamp | age }} ago).
+        </div>
+      </div>
+    }
+
+    <div
+      class="b7-tabs"
+      role="tablist"
+      aria-label="Host sections"
+      tabindex="-1"
+      (keydown)="onTabKey($event)"
+    >
+      @for (t of tabs; track t.id) {
+        <button
+          type="button"
+          role="tab"
+          class="b7-tab"
+          [id]="'tab-' + t.id"
+          [attr.aria-selected]="tab() === t.id"
+          [attr.aria-controls]="'panel-' + t.id"
+          [tabindex]="tab() === t.id ? 0 : -1"
+          (click)="selectTab(t.id)"
+        >
+          {{ t.label }}
+          @if (t.id === 'events' && events().length) {
+            <span class="b7-badge b7-badge--outline">{{ events().length }}</span>
+          }
+        </button>
+      }
+    </div>
+
+    <div role="tabpanel" [id]="'panel-' + tab()" [attr.aria-labelledby]="'tab-' + tab()">
+      @switch (tab()) {
+        @case ('summary') {
+          <div class="grid-2">
+            <section class="b7-card" aria-labelledby="h-lifecycle">
+              <h2 id="h-lifecycle" class="section-title">Lifecycle</h2>
+              <dl class="b7-kv">
+                <dt>State</dt>
+                <dd><app-status-plate [label]="r.state" /></dd>
+                <dt>Ready</dt>
+                <dd>{{ h.status?.ready ? 'Yes' : 'No' }}</dd>
+                <dt>Power</dt>
+                <dd class="mono">{{ r.power || 'Not observed' }}</dd>
+                <dt>Consumer</dt>
+                <dd class="mono">{{ r.consumer || 'Unclaimed' }}</dd>
+                <dt>Pool</dt>
+                <dd class="mono">{{ r.pool || '-' }}</dd>
+                <dt>Inspection</dt>
+                <dd>
+                  @if (h.status?.inspection?.phase || h.status?.inspectionPhase; as phase) {
+                    <app-status-plate [label]="phase" />
+                  } @else {
+                    <span class="dim">Not run</span>
+                  }
+                  @if (h.status?.inspection?.message) {
+                    <div class="sub">{{ h.status?.inspection?.message }}</div>
+                  }
+                </dd>
+                <dt>Created</dt>
+                <dd [title]="h.metadata.creationTimestamp | date: 'medium'">
+                  {{ h.metadata.creationTimestamp | age }} ago
+                </dd>
+              </dl>
+            </section>
+
+            <section class="b7-card" aria-labelledby="h-conn">
+              <h2 id="h-conn" class="section-title">Management</h2>
+              <dl class="b7-kv">
+                <dt>Redfish address</dt>
+                <dd class="mono">{{ h.spec?.redfishConnection?.address || '-' }}</dd>
+                <dt>Credentials Secret</dt>
+                <dd class="mono">{{ h.spec?.redfishConnection?.credentialsSecretRef || '-' }}</dd>
+                <dt>TLS verification</dt>
+                <dd>
+                  @if (h.spec?.redfishConnection?.insecureSkipVerify) {
+                    <span class="b7-status b7-tone-warning">Disabled</span>
+                  } @else {
+                    Enabled
+                  }
+                </dd>
+                <dt>Cleaning mode</dt>
+                <dd class="mono">{{ h.spec?.cleaning?.mode || 'Default' }}</dd>
+                <dt>Addresses</dt>
+                <dd class="mono">
+                  @for (a of h.status?.addresses ?? []; track a.type + a.address) {
+                    <div>
+                      {{ a.address }} <span class="dim">{{ a.type }}</span>
+                    </div>
+                  } @empty {
+                    -
+                  }
+                </dd>
+              </dl>
+            </section>
+          </div>
+
+          <section class="b7-card" aria-labelledby="h-labels">
+            <h2 id="h-labels" class="section-title">Labels</h2>
+            @if (labels().length) {
+              <ul class="labels">
+                @for (l of labels(); track l[0]) {
+                  <li class="b7-badge b7-badge--outline mono">{{ l[0] }}={{ l[1] }}</li>
+                }
+              </ul>
+            } @else {
+              <p class="dim">No labels.</p>
+            }
+          </section>
+        }
+
+        @case ('hardware') {
+          @if (report(); as rep) {
+            <div class="tiles">
+              <div class="tile">
+                <small>Cores</small><strong>{{ r.cores ?? '-' }}</strong>
+              </div>
+              <div class="tile">
+                <small>Memory</small
+                ><strong>{{
+                  r.memoryGiB === undefined ? '-' : (r.memoryGiB | number: '1.0-1') + ' GiB'
+                }}</strong>
+              </div>
+              <div class="tile">
+                <small>Disk</small
+                ><strong>{{
+                  r.diskGB === undefined ? '-' : (r.diskGB | number: '1.0-0') + ' GB'
+                }}</strong>
+              </div>
+              <div class="tile">
+                <small>NICs</small><strong>{{ rep.nics?.length ?? 0 }}</strong>
+              </div>
+            </div>
+
+            <section class="b7-card" aria-labelledby="h-system">
+              <h2 id="h-system" class="section-title">System</h2>
+              <dl class="b7-kv">
+                <dt>Manufacturer</dt>
+                <dd>{{ rep.manufacturer || '-' }}</dd>
+                <dt>Model</dt>
+                <dd>{{ rep.model || '-' }}</dd>
+                <dt>Serial number</dt>
+                <dd class="mono">{{ rep.serialNumber || '-' }}</dd>
+                <dt>System UUID</dt>
+                <dd class="mono">{{ rep.systemUUID || '-' }}</dd>
+                <dt>Firmware</dt>
+                <dd class="mono">{{ rep.firmwareVersion || '-' }}</dd>
+                <dt>Boot mode</dt>
+                <dd class="mono">{{ rep.bootModeDetected || '-' }}</dd>
+                <dt>Boot MAC</dt>
+                <dd class="mono">{{ rep.bootMACAddress || '-' }}</dd>
+                <dt>Target disk</dt>
+                <dd class="mono">{{ rep.targetDisk || '-' }}</dd>
+                <dt>Inspected</dt>
+                <dd [title]="rep.timestamp | date: 'medium'">
+                  {{ rep.timestamp ? (rep.timestamp | age) + ' ago' : '-' }}
+                </dd>
+              </dl>
+            </section>
+
+            <section aria-labelledby="h-cpus">
+              <h2 id="h-cpus" class="section-title">Processors</h2>
+              <div class="b7-table-wrap">
+                <table class="b7-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">ID</th>
+                      <th scope="col">Model</th>
+                      <th scope="col" class="num">Cores</th>
+                      <th scope="col" class="num">Threads</th>
+                      <th scope="col">Frequency</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (c of rep.cpus ?? []; track $index) {
+                      <tr>
+                        <td class="b7-mono">{{ c.id || '-' }}</td>
+                        <td>{{ [c.vendor, c.model].join(' ').trim() || '-' }}</td>
+                        <td class="num">{{ c.cores ?? '-' }}</td>
+                        <td class="num">{{ c.threads ?? '-' }}</td>
+                        <td class="b7-mono">{{ c.frequency || '-' }}</td>
+                      </tr>
+                    } @empty {
+                      <tr>
+                        <td colspan="5" class="dim">None reported.</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section aria-labelledby="h-disks">
+              <h2 id="h-disks" class="section-title">Disks</h2>
+              <div class="b7-table-wrap">
+                <table class="b7-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Name</th>
+                      <th scope="col">Model</th>
+                      <th scope="col">Type</th>
+                      <th scope="col" class="num">Size (GB)</th>
+                      <th scope="col">Serial</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (d of rep.disks ?? []; track $index) {
+                      <tr>
+                        <td class="b7-mono">{{ d.name || '-' }}</td>
+                        <td>{{ d.model || '-' }}</td>
+                        <td class="b7-mono">{{ d.type || '-' }}</td>
+                        <td class="num">{{ d.sizeGB ?? '-' }}</td>
+                        <td class="b7-mono">{{ d.serialNumber || '-' }}</td>
+                      </tr>
+                    } @empty {
+                      <tr>
+                        <td colspan="5" class="dim">None reported.</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section aria-labelledby="h-nics">
+              <h2 id="h-nics" class="section-title">Network interfaces</h2>
+              <div class="b7-table-wrap">
+                <table class="b7-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Name</th>
+                      <th scope="col">MAC</th>
+                      <th scope="col">Driver</th>
+                      <th scope="col">Speed</th>
+                      <th scope="col">Addresses</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (n of rep.nics ?? []; track $index) {
+                      <tr>
+                        <td class="b7-mono">{{ n.name || '-' }}</td>
+                        <td class="b7-mono">{{ n.macAddress || '-' }}</td>
+                        <td class="b7-mono">{{ n.driver || '-' }}</td>
+                        <td class="b7-mono">{{ n.speed || '-' }}</td>
+                        <td class="b7-mono">{{ n.ipAddresses?.join(', ') || '-' }}</td>
+                      </tr>
+                    } @empty {
+                      <tr>
+                        <td colspan="5" class="dim">None reported.</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section aria-labelledby="h-mem">
+              <h2 id="h-mem" class="section-title">Memory modules</h2>
+              <div class="b7-table-wrap">
+                <table class="b7-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">ID</th>
+                      <th scope="col">Type</th>
+                      <th scope="col">Capacity</th>
+                      <th scope="col">Speed</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (m of rep.memory ?? []; track $index) {
+                      <tr>
+                        <td class="b7-mono">{{ m.id || '-' }}</td>
+                        <td class="b7-mono">{{ m.type || '-' }}</td>
+                        <td class="b7-mono">{{ m.capacity || '-' }}</td>
+                        <td class="b7-mono">{{ m.speed || '-' }}</td>
+                      </tr>
+                    } @empty {
+                      <tr>
+                        <td colspan="4" class="dim">None reported.</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          } @else {
+            <div class="b7-card">
+              <p class="dim">
+                No inspection report yet. Beskar7 inspects a host after it is enrolled; the report
+                appears here when inspection completes.
+              </p>
+              @if (h.status?.hardwareDetails; as hw) {
+                <dl class="b7-kv">
+                  <dt>Manufacturer (Redfish)</dt>
+                  <dd>{{ hw.manufacturer || '-' }}</dd>
+                  <dt>Model (Redfish)</dt>
+                  <dd>{{ hw.model || '-' }}</dd>
+                  <dt>Health</dt>
+                  <dd>{{ hw.status?.health || '-' }}</dd>
+                </dl>
+              }
+            </div>
+          }
+        }
+
+        @case ('conditions') {
+          <app-conditions-table [conditions]="h.status?.conditions ?? []" />
+        }
+
+        @case ('events') {
+          <div class="toolbar">
+            <button
+              type="button"
+              class="b7-btn b7-btn--secondary b7-btn--sm"
+              (click)="loadEvents()"
+              [disabled]="eventsLoading()"
+            >
+              {{ eventsLoading() ? 'Refreshing…' : 'Refresh' }}
+            </button>
+          </div>
+          @if (eventsError()) {
+            <div class="b7-alert b7-tone-error" role="alert">
+              <div class="b7-alert__body">{{ eventsError() }}</div>
+            </div>
+          } @else if (events().length === 0) {
+            <p class="dim">
+              {{
+                eventsLoading()
+                  ? 'Loading events…'
+                  : 'No events. Kubernetes keeps events for about an hour by default.'
+              }}
+            </p>
+          } @else {
+            <div class="b7-table-wrap">
+              <table class="b7-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Type</th>
+                    <th scope="col">Reason</th>
+                    <th scope="col">Message</th>
+                    <th scope="col" class="num">Count</th>
+                    <th scope="col">Last seen</th>
+                    <th scope="col">Source</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (e of events(); track e.metadata.uid) {
+                    <tr>
+                      <td>
+                        <app-status-plate
+                          [label]="e.type || 'Normal'"
+                          [tone]="e.type === 'Warning' ? 'warning' : 'idle'"
+                        />
+                      </td>
+                      <td class="b7-mono">{{ e.reason || '-' }}</td>
+                      <td class="message">{{ e.message || '' }}</td>
+                      <td class="num">{{ e.count ?? 1 }}</td>
+                      <td [title]="eventTime(e) | date: 'medium'">{{ eventTime(e) | age }}</td>
+                      <td class="b7-mono">
+                        {{ e.reportingComponent || e.source?.component || '-' }}
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        }
+      }
+    </div>
+  }
+</section>

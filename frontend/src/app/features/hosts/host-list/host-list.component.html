@@ -1,0 +1,119 @@
+<section class="page">
+  <header class="page-head">
+    <div>
+      <h1>Physical hosts</h1>
+      <p>Bare-metal servers enrolled with Beskar7, as reported by the controller.</p>
+    </div>
+    <app-live-indicator [status]="hosts.status()" [error]="hosts.error()" />
+  </header>
+
+  <div class="toolbar" role="search">
+    <label class="b7-field">
+      <span class="b7-label">Search</span>
+      <input
+        class="b7-input"
+        type="search"
+        placeholder="Name, consumer, hardware, pool"
+        [value]="text()"
+        (input)="onText($event)"
+      />
+    </label>
+    <label class="b7-field">
+      <span class="b7-label">State</span>
+      <select class="b7-select" [value]="state()" (change)="onState($event)">
+        <option value="">All states</option>
+        @for (s of states(); track s) {
+          <option [value]="s" [selected]="s === state()">{{ s }}</option>
+        }
+      </select>
+    </label>
+    <span class="dim count" aria-live="polite">{{ visible().length }} of {{ rows().length }}</span>
+  </div>
+
+  @if (hosts.truncated()) {
+    <div class="b7-alert b7-tone-warning" role="status">
+      <div class="b7-alert__body">
+        Showing the first {{ rows().length }} hosts. Narrow the namespace to see the rest.
+      </div>
+    </div>
+  }
+
+  @if (hosts.status() === 'loading' && rows().length === 0) {
+    <p class="dim">Loading hosts…</p>
+  } @else if (hosts.status() === 'error' && rows().length === 0) {
+    <div class="b7-alert b7-tone-error" role="alert">
+      <div class="b7-alert__title">Hosts could not be loaded</div>
+      <div class="b7-alert__body">{{ hosts.error() }}</div>
+    </div>
+  } @else if (rows().length === 0) {
+    <div class="b7-card empty">
+      <h2 class="b7-h3">No physical hosts</h2>
+      <p class="sub">
+        No PhysicalHost objects are visible
+        @if (!allNamespaces()) {
+          in namespace <span class="mono">{{ ns.selected() }}</span>
+        }
+        . Hosts are enrolled by creating a PhysicalHost with its Redfish address and credentials
+        Secret.
+      </p>
+    </div>
+  } @else if (visible().length === 0) {
+    <p class="dim">
+      No hosts match the filters.
+      <button type="button" class="b7-btn b7-btn--ghost b7-btn--sm" (click)="clearFilters()">
+        Clear filters
+      </button>
+    </p>
+  } @else {
+    <div class="b7-table-wrap">
+      <table class="b7-table">
+        <caption class="visually-hidden">
+          Physical hosts
+        </caption>
+        <thead>
+          <tr>
+            @for (c of columns; track c.key) {
+              @if (c.key !== 'namespace' || allNamespaces()) {
+                <th scope="col" [class.num]="c.num" [attr.aria-sort]="ariaSort(c.key)">
+                  <button type="button" class="sort" (click)="sortBy(c.key)">{{ c.label }}</button>
+                </th>
+              }
+              @if (c.key === 'state') {
+                <th scope="col">Power</th>
+                <th scope="col">Consumer</th>
+                <th scope="col">Hardware</th>
+              }
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of visible(); track r.key) {
+            <tr [class.deleting]="r.deleting">
+              <td class="b7-mono">
+                <a [routerLink]="[r.namespace, r.name]">{{ r.name }}</a>
+              </td>
+              @if (allNamespaces()) {
+                <td class="b7-mono">{{ r.namespace }}</td>
+              }
+              <td>
+                <app-status-plate [label]="r.deleting ? 'Deleting' : r.state" />
+                @if (r.error) {
+                  <span class="err" [title]="r.error">!</span>
+                }
+              </td>
+              <td class="b7-mono">{{ r.power || '-' }}</td>
+              <td class="b7-mono">{{ r.consumer || (r.pool ? 'pool ' + r.pool : '-') }}</td>
+              <td>{{ r.hardware || '-' }}</td>
+              <td class="num">{{ r.cores ?? '-' }}</td>
+              <td class="num">
+                {{ r.memoryGiB === undefined ? '-' : (r.memoryGiB | number: '1.0-1') }}
+              </td>
+              <td class="num">{{ r.diskGB === undefined ? '-' : (r.diskGB | number: '1.0-0') }}</td>
+              <td [title]="r.created | date: 'medium'">{{ r.created | age }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

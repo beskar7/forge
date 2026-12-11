@@ -1,3 +1,36 @@
 import { Routes } from '@angular/router';
 
-export const routes: Routes = [];
+import { authGuard } from './core/auth.guard';
+
+export const routes: Routes = [
+  {
+    path: 'login',
+    title: 'Sign in · Beskar7 Forge',
+    loadComponent: () => import('./features/login/login.component').then((m) => m.LoginComponent),
+  },
+  {
+    path: '',
+    canActivate: [authGuard],
+    loadComponent: () => import('./shell/shell.component').then((m) => m.ShellComponent),
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'overview' },
+      {
+        path: 'overview',
+        title: 'Overview · Beskar7 Forge',
+        data: { breadcrumb: 'Overview' },
+        loadComponent: () =>
+          import('./features/overview/overview.component').then((m) => m.OverviewComponent),
+      },
+      {
+        path: 'hosts',
+        data: { breadcrumb: 'Physical hosts' },
+        loadChildren: () => import('./features/hosts/hosts.routes').then((m) => m.hostRoutes),
+      },
+      {
+        path: '**',
+        title: 'Not found · Beskar7 Forge',
+        loadComponent: () => import('./shell/not-found.component').then((m) => m.NotFoundComponent),
+      },
+    ],
+  },
+];

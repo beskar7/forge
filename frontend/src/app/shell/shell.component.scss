@@ -1,0 +1,269 @@
+:host {
+  display: block;
+}
+
+.app {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.app.collapsed {
+  grid-template-columns: 64px minmax(0, 1fr);
+}
+
+.side {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  background: var(--side);
+  border-right: 1px solid var(--line);
+  padding: var(--space-24) var(--space-12);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
+  overflow-y: auto;
+}
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  padding-left: var(--space-8);
+}
+
+.logo img {
+  display: block;
+  height: auto;
+}
+
+.product {
+  font-family: var(--font-mono);
+  font-size: var(--text-min);
+  letter-spacing: var(--text-overline-tracking);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+// Light/dark logo variants are switched by the global only-light/only-dark
+// utilities; the sidebar shows the mark when collapsed.
+.logo span {
+  display: flex;
+}
+
+.mark {
+  display: none !important;
+}
+
+nav[aria-label='Main navigation'] {
+  display: grid;
+  gap: 2px;
+
+  .group {
+    margin: var(--space-16) 0 var(--space-4);
+    padding: 0 var(--space-8);
+    font-family: var(--font-mono);
+    font-size: var(--text-min);
+    letter-spacing: var(--text-overline-tracking);
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  a {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    padding: var(--space-8);
+    border-radius: var(--radius-base);
+    color: var(--sub);
+    text-decoration: none;
+    font-size: var(--text-label);
+
+    &:hover {
+      background: var(--hover);
+      color: var(--ink);
+    }
+
+    &.active {
+      background: var(--accent-soft);
+      color: var(--ink);
+      font-weight: var(--font-weight-semibold);
+    }
+
+    .label {
+      flex: 1;
+    }
+
+    .count {
+      font-family: var(--font-mono);
+      font-size: var(--text-min);
+      color: var(--muted);
+    }
+  }
+}
+
+.ctx {
+  margin-top: auto;
+  display: grid;
+  gap: var(--space-12);
+
+  .note {
+    margin: 0;
+    font-size: var(--text-min);
+    color: var(--muted);
+    line-height: 1.5;
+    word-break: break-all;
+  }
+
+  .collapse {
+    justify-self: start;
+  }
+}
+
+.collapsed {
+  .brand {
+    padding-left: 0;
+    justify-content: center;
+  }
+
+  .full,
+  .product,
+  nav .label,
+  nav .count,
+  nav .group,
+  .ctx .b7-field,
+  .ctx .note {
+    display: none !important;
+  }
+
+  .mark {
+    display: flex !important;
+  }
+
+  nav a {
+    justify-content: center;
+  }
+
+  .ctx .collapse {
+    justify-self: center;
+  }
+}
+
+.main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  padding: var(--space-12) var(--space-32);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+  min-height: 52px;
+}
+
+.crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-label);
+
+  li + li::before {
+    content: '/';
+    margin-right: var(--space-8);
+    color: var(--muted);
+  }
+
+  a {
+    color: var(--sub);
+    text-decoration: none;
+
+    &:hover {
+      color: var(--ink);
+      text-decoration: underline;
+    }
+  }
+
+  [aria-current='page'] {
+    color: var(--ink);
+    font-family: var(--font-mono);
+  }
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+
+  .user .mono {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.who {
+  padding: var(--space-8) var(--space-16);
+  display: grid;
+  gap: var(--space-4);
+  max-width: 320px;
+  border-bottom: 1px solid var(--line);
+
+  .groups {
+    font-size: var(--text-min);
+    white-space: normal;
+  }
+}
+
+main {
+  min-width: 0;
+}
+
+@media (max-width: 820px) {
+  .app,
+  .app.collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side {
+    position: static;
+    height: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: var(--space-12) var(--space-16);
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    gap: var(--space-12);
+  }
+
+  nav[aria-label='Main navigation'] {
+    grid-auto-flow: column;
+
+    .group {
+      display: none;
+    }
+  }
+
+  .ctx {
+    margin-top: 0;
+    display: flex;
+    align-items: end;
+
+    .note,
+    .collapse {
+      display: none;
+    }
+  }
+
+  .top {
+    padding: var(--space-12) var(--space-16);
+  }
+}

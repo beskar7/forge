@@ -1,0 +1,30 @@
+@if (conditions().length === 0) {
+  <p class="dim">No conditions reported.</p>
+} @else {
+  <div class="b7-table-wrap">
+    <table class="b7-table">
+      <thead>
+        <tr>
+          <th scope="col">Type</th>
+          <th scope="col">Status</th>
+          <th scope="col">Reason</th>
+          <th scope="col">Message</th>
+          <th scope="col">Last transition</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (c of conditions(); track c.type) {
+          <tr>
+            <td class="b7-mono">{{ c.type }}</td>
+            <td><app-status-plate [label]="c.status" [tone]="tone(c.status)" /></td>
+            <td class="b7-mono">{{ c.reason || '-' }}</td>
+            <td class="message">{{ c.message || '' }}</td>
+            <td [title]="c.lastTransitionTime | date: 'medium'">
+              {{ c.lastTransitionTime | age }}
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}
