@@ -17,6 +17,7 @@ import (
 	"github.com/beskar7/forge/gateway/internal/auth"
 	"github.com/beskar7/forge/gateway/internal/clusters"
 	"github.com/beskar7/forge/gateway/internal/credentials"
+	"github.com/beskar7/forge/gateway/internal/provisioning"
 	"github.com/beskar7/forge/gateway/internal/resources"
 	"github.com/beskar7/forge/gateway/internal/system"
 )
@@ -33,7 +34,9 @@ type Options struct {
 	System    *system.Service
 	// Credentials writes BMC credential Secrets (ADR-0012); optional.
 	Credentials *credentials.Service
-	Log         *slog.Logger
+	// Provisioning runs guided provisioning flows (ADR-0013); optional.
+	Provisioning *provisioning.Service
+	Log          *slog.Logger
 	// AllowedHosts lists acceptable Host header values (host[:port]).
 	// Requests for other hosts are refused, which defeats DNS rebinding.
 	// Health endpoints are exempt so kubelet probes by pod IP work.
@@ -56,6 +59,10 @@ func Handler(o Options) http.Handler {
 	mux.Handle(path, o.Auth.Middleware(h))
 	if o.Credentials != nil {
 		path, h = forgev1alpha1connect.NewCredentialsServiceHandler(o.Credentials, connectOpts...)
+		mux.Handle(path, o.Auth.Middleware(h))
+	}
+	if o.Provisioning != nil {
+		path, h = forgev1alpha1connect.NewProvisioningServiceHandler(o.Provisioning, connectOpts...)
 		mux.Handle(path, o.Auth.Middleware(h))
 	}
 

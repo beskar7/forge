@@ -25,3 +25,5 @@ UI visibility of buttons uses `CheckAccess` and is a convenience only.
 ## Example RBAC profiles
 
 Example ClusterRoles and bindings are provided in `charts/forge/examples/rbac/` (M2): observer, infrastructure operator, provisioning operator, namespace operator, console operator (reserved; no console exists), Forge administrator. None of them grants Secret reads. A Forge administrator is not a Kubernetes administrator.
+
+The chart's `rbacProfiles` also define a `provisioner` ClusterRole for guided provisioning (ADR-0013): get, list and patch on PhysicalHosts; get, list, create and delete on Beskar7Clusters, Beskar7Machines, Clusters and Machines; create and delete on Secrets. It grants no Secret read. Bind it with a RoleBinding in the namespaces where hosts may be provisioned: a cluster-wide binding grants Secret create in every namespace.

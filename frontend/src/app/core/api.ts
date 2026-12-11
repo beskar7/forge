@@ -10,6 +10,7 @@ import {
 import { createConnectTransport } from '@connectrpc/connect-web';
 
 import { CredentialsService } from '../gen/forge/v1alpha1/credentials_pb';
+import { ProvisioningService } from '../gen/forge/v1alpha1/provisioning_pb';
 import { ResourceService } from '../gen/forge/v1alpha1/resource_pb';
 import { SystemService } from '../gen/forge/v1alpha1/system_pb';
 import { SessionService } from './session.service';
@@ -59,6 +60,15 @@ export const CREDENTIALS_CLIENT = new InjectionToken<Client<typeof CredentialsSe
   {
     providedIn: 'root',
     factory: () => createClient(CredentialsService, inject(TRANSPORT)),
+  },
+);
+
+/** Guided provisioning flows (ADR-0013). */
+export const PROVISIONING_CLIENT = new InjectionToken<Client<typeof ProvisioningService>>(
+  'provisioning client',
+  {
+    providedIn: 'root',
+    factory: () => createClient(ProvisioningService, inject(TRANSPORT)),
   },
 );
 

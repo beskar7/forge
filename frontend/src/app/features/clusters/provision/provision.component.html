@@ -1,0 +1,358 @@
+<section class="page">
+  <header class="page-head">
+    <div>
+      <h1>Provision a node</h1>
+      <p>
+        Bring up a single-node Kairos k3s cluster on one bare-metal host, following Beskar7's proven
+        example. Forge builds the objects, checks every one with a dry run, and shows them before
+        anything is created.
+      </p>
+    </div>
+  </header>
+
+  @if (error(); as err) {
+    <div class="b7-alert b7-tone-error" role="alert" tabindex="-1">
+      <div class="b7-alert__body">{{ err }} Nothing was created.</div>
+    </div>
+  }
+
+  <ng-template
+    #text
+    let-key="key"
+    let-label="label"
+    let-hint="hint"
+    let-placeholder="placeholder"
+    let-id="id"
+  >
+    <label class="b7-field" [for]="id || 'f-' + key">
+      <span class="b7-label">{{ label }}</span>
+      <input
+        [id]="id || 'f-' + key"
+        class="b7-input b7-input--mono"
+        [value]="$any(form())[key]"
+        (input)="onInput(key, $event)"
+        [placeholder]="placeholder || ''"
+        autocomplete="off"
+        spellcheck="false"
+        [attr.aria-invalid]="showErrors() && $any(errors())[key] ? true : null"
+        [attr.aria-describedby]="
+          (showErrors() && $any(errors())[key] ? 'err-' + key : '') + (hint ? ' hint-' + key : '')
+        "
+      />
+      @if (hint) {
+        <span class="dim" [id]="'hint-' + key">{{ hint }}</span>
+      }
+      @if (showErrors() && $any(errors())[key]; as e) {
+        <span class="err" [id]="'err-' + key">{{ e }}</span>
+      }
+    </label>
+  </ng-template>
+
+  @if (stage() === 'form') {
+    <form class="b7-card form" (submit)="$event.preventDefault(); review()" novalidate>
+      <fieldset>
+        <legend class="b7-h3">Host</legend>
+        <label class="b7-field" for="namespace">
+          <span class="b7-label">Namespace</span>
+          @if (ns.listable() && ns.known().length) {
+            <select
+              id="namespace"
+              class="b7-select"
+              [value]="form().namespace"
+              (change)="onInput('namespace', $event)"
+              [attr.aria-invalid]="showErrors() && errors().namespace ? true : null"
+            >
+              <option value="" disabled>Choose…</option>
+              @for (n of ns.known(); track n) {
+                <option [value]="n">{{ n }}</option>
+              }
+            </select>
+          } @else {
+            <input
+              id="namespace"
+              class="b7-input"
+              [value]="form().namespace"
+              (change)="onInput('namespace', $event)"
+              [attr.aria-invalid]="showErrors() && errors().namespace ? true : null"
+            />
+          }
+          <span class="dim">Every object is created in the host's namespace.</span>
+        </label>
+        <label class="b7-field" for="host">
+          <span class="b7-label">Host</span>
+          <select
+            id="host"
+            class="b7-select"
+            [value]="form().host"
+            (change)="onInput('host', $event)"
+            [disabled]="hostsLoading() || !hosts().length"
+            [attr.aria-invalid]="showErrors() && errors().host ? true : null"
+            [attr.aria-describedby]="
+              'hint-host' + (showErrors() && errors().host ? ' err-host' : '')
+            "
+          >
+            <option value="" disabled>
+              {{ hostsLoading() ? 'Loading…' : hosts().length ? 'Choose…' : 'None available' }}
+            </option>
+            @for (h of hosts(); track h.metadata.uid) {
+              <option [value]="h.metadata.name">{{ h.metadata.name }}</option>
+            }
+          </select>
+          <span class="dim" id="hint-host">
+            Available, unclaimed hosts. Forge labels the chosen one
+            <span class="b7-mono">{{ pinLabel }}</span> so this machine can claim only it.
+          </span>
+          @if (hostsError(); as he) {
+            <span class="err">Hosts could not be listed: {{ he }}</span>
+          }
+          @if (showErrors() && errors().host; as e) {
+            <span class="err" id="err-host">{{ e }}</span>
+          }
+        </label>
+        <ng-container
+          *ngTemplateOutlet="
+            text;
+            context: {
+              key: 'nodeIp',
+              label: 'Node IP',
+              placeholder: '192.168.10.21',
+              hint: 'The host\'s address on the provisioning network: the API endpoint, k3s --tls-san and --node-ip.',
+            }
+          "
+        />
+      </fieldset>
+
+      <fieldset>
+        <legend class="b7-h3">Cluster</legend>
+        <ng-container
+          *ngTemplateOutlet="
+            text;
+            context: { key: 'clusterName', label: 'Cluster name', id: 'cluster-name' }
+          "
+        />
+        <ng-container
+          *ngTemplateOutlet="
+            text;
+            context: {
+              key: 'machineName',
+              label: 'Machine name',
+              hint: 'Also the node\'s hostname.',
+            }
+          "
+        />
+        <ng-container
+          *ngTemplateOutlet="
+            text;
+            context: {
+              key: 'kubernetesVersion',
+              label: 'Kubernetes version',
+              placeholder: 'v1.31.0',
+              hint: 'Recorded on the Machine; match the k3s version in the image.',
+            }
+          "
+        />
+        <ng-container *ngTemplateOutlet="text; context: { key: 'podCidr', label: 'Pod CIDR' }" />
+        <ng-container
+          *ngTemplateOutlet="text; context: { key: 'serviceCidr', label: 'Service CIDR' }"
+        />
+      </fieldset>
+
+      <fieldset>
+        <legend class="b7-h3">Images</legend>
+        <ng-container
+          *ngTemplateOutlet="
+            text;
+            context: {
+              key: 'inspectionImageUrl',
+              label: 'Inspection image URL',
+              placeholder: 'https://boot.example/inspector',
+              hint: 'Base URL serving the inspector vmlinuz and initrd.img.',
+            }
+          "
+        />
+        <ng-container
+          *ngTemplateOutlet="
+            text;
+            context: {
+              key: 'targetImageUrl',
+              label: 'Target image URL',
+              placeholder: 'http://images.example/kairos-k3s.raw',
+              hint: 'A Kairos k3s whole-disk raw image with a bootstrap agent. Plain HTTP is fine: the digest pins it.',
+            }
+          "
+        />
+        <div class="b7-field" role="radiogroup" aria-labelledby="digest-label">
+          <span class="b7-label" id="digest-label">Image digest</span>
+          <label class="choice">
+            <input
+              type="radio"
+              name="digest"
+              [checked]="form().digestMode === 'digest'"
+              (change)="set('digestMode', 'digest')"
+            />
+            The digest (sha256sum of the image)
+          </label>
+          <label class="choice">
+            <input
+              type="radio"
+              name="digest"
+              [checked]="form().digestMode === 'url'"
+              (change)="set('digestMode', 'url')"
+            />
+            A URL serving it (Beskar7 resolves it once and pins the result)
+          </label>
+        </div>
+        @if (form().digestMode === 'digest') {
+          <ng-container
+            *ngTemplateOutlet="
+              text;
+              context: { key: 'digest', label: 'Digest', placeholder: 'sha256:…' }
+            "
+          />
+        } @else {
+          <ng-container
+            *ngTemplateOutlet="
+              text;
+              context: { key: 'digestUrl', label: 'Digest URL', placeholder: 'https://…' }
+            "
+          />
+        }
+        <ng-container
+          *ngTemplateOutlet="
+            text;
+            context: {
+              key: 'targetDisk',
+              label: 'Install disk (optional)',
+              placeholder: '/dev/sda',
+              hint: 'Empty lets the inspector pick the smallest eligible disk.',
+            }
+          "
+        />
+        <label class="choice">
+          <input
+            type="checkbox"
+            [checked]="form().imageSetsProviderId"
+            (change)="set('imageSetsProviderId', $any($event.target).checked)"
+          />
+          The image runs Beskar7's provider-id stage
+        </label>
+        <p class="dim">
+          @if (form().imageSetsProviderId) {
+            The cloud-config leaves the kubelet provider ID to the image.
+          } @else {
+            The cloud-config sets the kubelet provider ID
+            <span class="b7-mono">{{ providerId() }}</span>, so Cluster API can bind the node to its
+            Machine.
+          }
+        </p>
+      </fieldset>
+
+      <fieldset>
+        <legend class="b7-h3">Hardware minimums</legend>
+        <p class="dim">The inspection report is checked against these; empty means no minimum.</p>
+        <div class="row">
+          <ng-container
+            *ngTemplateOutlet="text; context: { key: 'minCpuCores', label: 'CPU cores' }"
+          />
+          <ng-container
+            *ngTemplateOutlet="text; context: { key: 'minMemoryGb', label: 'Memory (GB)' }"
+          />
+          <ng-container
+            *ngTemplateOutlet="text; context: { key: 'minDiskGb', label: 'Disk (GB)' }"
+          />
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend class="b7-h3">Access</legend>
+        <label class="b7-field" for="f-sshKeys">
+          <span class="b7-label">SSH public keys</span>
+          <textarea
+            id="f-sshKeys"
+            class="b7-input b7-input--mono keys"
+            rows="3"
+            [value]="form().sshKeys"
+            (input)="onInput('sshKeys', $event)"
+            spellcheck="false"
+            placeholder="ssh-ed25519 AAAA… you@example"
+            [attr.aria-invalid]="showErrors() && errors().sshKeys ? true : null"
+            [attr.aria-describedby]="
+              'hint-sshKeys' + (showErrors() && errors().sshKeys ? ' err-sshKeys' : '')
+            "
+          ></textarea>
+          <span class="dim" id="hint-sshKeys"
+            >One per line, for the user <span class="b7-mono">kairos</span>. No password is
+            set.</span
+          >
+          @if (showErrors() && errors().sshKeys; as e) {
+            <span class="err" id="err-sshKeys">{{ e }}</span>
+          }
+        </label>
+      </fieldset>
+
+      <div class="actions">
+        <button type="submit" class="b7-btn b7-btn--primary" [disabled]="busy()">
+          {{ busy() ? 'Checking…' : 'Review' }}
+        </button>
+        <a class="b7-btn b7-btn--secondary" routerLink="/clusters">Cancel</a>
+      </div>
+    </form>
+  } @else {
+    <section class="b7-card form" aria-labelledby="review-title">
+      <h2 class="b7-h3" id="review-title" tabindex="-1">
+        {{ stage() === 'failed' ? 'Provisioning failed' : 'Review' }}
+      </h2>
+      @if (stage() === 'failed') {
+        <div class="b7-alert b7-tone-error" role="status">
+          <div class="b7-alert__body">
+            A step failed after the dry run passed. The steps already done were undone; any marked
+            "undo failed" need attention.
+          </div>
+        </div>
+      } @else if (reviewOk()) {
+        <p>
+          Every step passed a dry run. Create writes them in this order. Afterwards Beskar7 claims
+          the host, inspects it and writes the image; follow it on the machine's page.
+        </p>
+      } @else {
+        <div class="b7-alert b7-tone-error" role="status">
+          <div class="b7-alert__body">
+            The dry run stopped at a step the API server refused. Nothing was created.
+          </div>
+        </div>
+      }
+      <ol class="plan" aria-label="Steps">
+        @for (s of steps(); track $index) {
+          <li>
+            <span class="what"
+              >{{ kindLabel(s) }} <span class="b7-mono">{{ s.name }}</span></span
+            >
+            <app-status-plate [label]="s.outcome" [tone]="tone(s.outcome)" />
+            @if (s.message) {
+              <p class="msg">{{ s.message }}</p>
+            }
+          </li>
+        }
+      </ol>
+      @if (cloudConfig() && stage() === 'review') {
+        <h3 class="b7-label">Bootstrap cloud-config</h3>
+        <pre class="code" tabindex="0" aria-label="Bootstrap cloud-config">{{ cloudConfig() }}</pre>
+      }
+      <div class="actions">
+        @if (stage() === 'review' && reviewOk()) {
+          <button
+            type="button"
+            class="b7-btn b7-btn--primary"
+            (click)="create()"
+            [disabled]="busy()"
+          >
+            {{ busy() ? 'Creating…' : 'Create' }}
+          </button>
+        }
+        <button type="button" class="b7-btn b7-btn--secondary" (click)="back()" [disabled]="busy()">
+          Back to the form
+        </button>
+      </div>
+    </section>
+  }
+</section>
