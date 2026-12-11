@@ -44,6 +44,12 @@ async function render<T>(component: Type<T>, inputs: Record<string, unknown> = {
   return { f, el, settle, button, type };
 }
 
+function acknowledge(el: HTMLElement) {
+  const ack = el.querySelector<HTMLInputElement>('#delete-ack')!;
+  ack.checked = true;
+  ack.dispatchEvent(new Event('change'));
+}
+
 const ref = {
   apiGroup: 'infrastructure.cluster.x-k8s.io',
   kind: 'Beskar7MachineTemplate',
@@ -143,11 +149,17 @@ describe('TemplateDetailComponent', () => {
   });
 
   it('deletes an unused template after the name is typed, pinned to uid and resourceVersion', async () => {
-    const { client, settle, button, type } = await detail(template());
+    const { el, client, settle, button, type } = await detail(template());
     const nav = vi.spyOn(TestBed.inject(Router), 'navigate');
     button('Delete template')!.click();
     await settle();
     type('delete-confirm', 'workers-v1');
+    await settle();
+    // Control planes of unchecked kinds: the operator must acknowledge.
+    expect(button('Delete workers-v1')!.disabled).toBe(true);
+    const ack = el.querySelector<HTMLInputElement>('#delete-ack')!;
+    ack.checked = true;
+    ack.dispatchEvent(new Event('change'));
     await settle();
     button('Delete workers-v1')!.click();
     await vi.waitFor(() => expect(nav).toHaveBeenCalledWith(['/templates']));
@@ -173,6 +185,7 @@ describe('TemplateDetailComponent', () => {
     button('Delete template')!.click();
     await settle();
     type('delete-confirm', 'workers-v1');
+    acknowledge(el);
     await settle();
     // A deployment starts naming the template while the operator confirms.
     client.objects['MachineDeployment'] = [deployment('md-new', ref)];
@@ -222,6 +235,7 @@ describe('TemplateDetailComponent', () => {
     button('Delete template')!.click();
     await settle();
     type('delete-confirm', 'workers-v1');
+    acknowledge(el);
     await settle();
     client.failList = { kinds: ['KubeadmControlPlane'], code: Code.Unavailable };
     button('Delete workers-v1')!.click();

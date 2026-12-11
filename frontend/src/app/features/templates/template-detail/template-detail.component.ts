@@ -175,6 +175,10 @@ export class TemplateDetailComponent {
       : [];
     return objs.some(([k, o]) => users.has(`${k}/${o.metadata.name}`) && topologyOwned(o));
   });
+  protected readonly onlyClassUsers = computed(() => {
+    const u = this.users();
+    return u.length > 0 && u.every((x) => x.kind === 'ClusterClass');
+  });
   protected readonly deleteBlocked = computed(
     () =>
       this.usersLoading() ||
@@ -363,7 +367,8 @@ export class TemplateDetailComponent {
       !!t &&
       !this.deleting() &&
       this.confirmText() === t.metadata.name &&
-      (this.clusters().length === 0 || this.acknowledged())
+      // Control planes of unchecked kinds may use it: always acknowledged.
+      this.acknowledged()
     );
   });
 

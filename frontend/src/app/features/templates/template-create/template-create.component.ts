@@ -99,6 +99,7 @@ export class TemplateCreateComponent {
       const namespace = this.namespace();
       untracked(() => {
         clearTimeout(this.accessTimer);
+        this.canCreate.set(null);
         this.accessTimer = setTimeout(() => void this.checkAccess(namespace), 400);
       });
     });

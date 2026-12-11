@@ -231,9 +231,14 @@
               </p>
             } @else {
               <p>
-                To change what new machines get, clone this template, edit the clone, and point the
-                machine deployment or control plane at it. Cluster API then rolls machines over to
-                the new template. Forge does not change Cluster API objects.
+                To change what new machines get, clone this template, edit the clone, and point
+                @if (onlyClassUsers()) {
+                  the ClusterClass's template reference at it.
+                } @else {
+                  the machine deployment or control plane at it.
+                }
+                Cluster API then rolls machines over to the new template. Forge does not change
+                Cluster API objects.
               </p>
             }
             @if (withdrawn(); as w) {
@@ -288,18 +293,21 @@
                     <div class="b7-alert__body">{{ err }}</div>
                   </div>
                 }
-                @if (clusters().length) {
-                  <label class="choice">
-                    <input
-                      id="delete-ack"
-                      type="checkbox"
-                      [checked]="acknowledged()"
-                      (change)="onAcknowledge($event)"
-                    />
+                <label class="choice">
+                  <input
+                    id="delete-ack"
+                    type="checkbox"
+                    [checked]="acknowledged()"
+                    (change)="onAcknowledge($event)"
+                  />
+                  @if (clusters().length) {
                     I checked that no control plane in Cluster {{ clusters().join(', ') }} uses this
                     template.
-                  </label>
-                }
+                  } @else {
+                    I checked that no control plane of another kind (such as KairosControlPlane)
+                    uses this template.
+                  }
+                </label>
                 <label class="b7-field" for="delete-confirm">
                   <span class="b7-label">Type the template name to confirm</span>
                   <input
