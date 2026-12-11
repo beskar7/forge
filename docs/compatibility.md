@@ -6,9 +6,9 @@ Date: 2026-12-11. Field-level detail is in [feature-coverage.md](feature-coverag
 
 | Beskar7 version | Status | Notes |
 |---|---|---|
-| v0.14.x | Supported target | All kinds, including `PhysicalHostPool` (behind `--enable-host-pools`). |
+| v0.14.x | Supported target | All kinds, including `PhysicalHostPool` (behind `--enable-host-pools`). Runs in the lab (v0.14.0, without `--enable-host-pools`). |
 | `main` after v0.14.0 (expected v0.15) | Tracked | Analysed at `c3156a8`. Adds `PhysicalHost.spec.inspection`, `status.inspection`, the `Onboarding` state and the `HardwareInventoried` condition (API only, not acted upon), and records the v4.5 report fields. Forge displays these when present and does not offer onboarding actions. |
-| v0.13.0 | Works without `PhysicalHostPool` | Runs in the lab. The pool kind is not served, so `beskar7.hostpools` is reported unavailable and pool views are hidden. `consumerPool` and `poolRef` are absent from the schema. |
+| v0.13.0 | Works without `PhysicalHostPool` | Ran in the lab before its upgrade to v0.14.0. The pool kind is not served, so `beskar7.hostpools` is reported unavailable and pool views are hidden. `consumerPool` and `poolRef` are absent from the schema. |
 | v0.12.x and older | Untested | Missing fields (`cleaning` before v0.12.0, `networkDataSecretRef` and `matchAt` before v0.11.0) are simply absent; Forge renders from the served OpenAPI schema. No guarantees. |
 
 Forge reads the controller image tag from the Beskar7 manager Deployment (label `control-plane=controller-manager`) in the configured namespace and reports it in `GetCapabilities`.

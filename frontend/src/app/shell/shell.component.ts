@@ -127,7 +127,9 @@ export class ShellComponent {
     const out: Crumb[] = [];
     let r: ActivatedRoute | null = this.route.root;
     let url = '';
-    while (r) {
+    // During the first navigation the shell is built before its child
+    // routes are activated; their snapshots do not exist yet.
+    while (r?.snapshot) {
       const seg = r.snapshot.url.map((s) => s.path).join('/');
       if (seg) {
         url += '/' + seg;

@@ -9,7 +9,7 @@ This document measures how much of Beskar7 functionality Forge covers. It lists 
 | Analysed Beskar7 revision (authoritative) | `origin/main` `c3156a8`, 2026-12-10 |
 | Latest Beskar7 release | `v0.14.0`, commit `6628678`, 2026-12-08 |
 | Local Beskar7 checkout | `f1a7e2a`, detached HEAD (about v0.10.2 plus 7 unreleased commits); older than the target, used only for the "Since" column |
-| Lab Beskar7 version | `v0.13.0` (does not serve `PhysicalHostPool`) |
+| Lab Beskar7 version | `v0.14.0` (serves `PhysicalHostPool`; runs without `--enable-host-pools`) |
 | API group / version | `infrastructure.cluster.x-k8s.io/v1beta2`, the only served and storage version |
 | Field source of truth | `config/crd/bases/*.yaml` in the Beskar7 tree at `c3156a8` |
 | Document date | 2026-12-11 |
@@ -157,12 +157,12 @@ There are no CEL rules and no immutable fields on PhysicalHost. `spec` itself is
 | Source | `api/v1beta2/physicalhostpool_types.go`; CRD `config/crd/bases/infrastructure.cluster.x-k8s.io_physicalhostpools.yaml`; controller `controllers/host_pool.go`; RBAC `config/host-pools/host_pool_role.yaml` |
 | Supported operations | get, list, watch, create, update (patch), delete |
 | Required RBAC verbs | ClusterRole: get, list, watch; create, patch, update, delete for operators. `namespaces` get, list to show grants. |
-| Feature gates | `--enable-host-pools` (Helm `hostPools.enabled`). Without it the CRD may be served but no controller acts; `poolRef` machines wait with `PoolNotAvailable`. Not present in v0.13.0 (lab). |
+| Feature gates | `--enable-host-pools` (Helm `hostPools.enabled`). Without it the CRD may be served but no controller acts; `poolRef` machines wait with `PoolNotAvailable`. Off in the lab (v0.14.0 controller without the flag). |
 | Safety implications | Not a tenant isolation boundary. Revoking a grant releases nothing (`PoolGrantRevoked`). Deletion waits on finalizer `physicalhostpool.infrastructure.cluster.x-k8s.io` until no host is claimed through the pool. Claims take only hosts whose last release ended in a wipe. |
 | Forge frontend status | Not started |
 | Gateway status | Implemented (unit-tested): generic CRUD; no kind-specific protected paths |
 | Automated tests | Gateway unit tests (allowlist). No frontend tests. |
-| Lab validation | Not validated (lab runs v0.13.0, kind not served) |
+| Lab validation | Not validated (lab controller runs without `--enable-host-pools`) |
 | Known limitations | Pool name max 63 characters (CEL on `metadata.name`). No pool metrics, no pool events. A host in two pools counts in both `available` totals. |
 
 #### PhysicalHostPool writable spec fields

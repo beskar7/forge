@@ -18,7 +18,7 @@ Status as of 2026-12-11. Milestones follow the implementation mandate; each land
 ## Discovery baseline
 
 - Beskar7 target: `origin/main` `c3156a8` (2026-12-10) and release v0.14.0 (`6628678`). The local checkout at `/home/wrkode/code/beskar7` is a detached HEAD at `f1a7e2a` (2026-11-01), older than v0.11; it was not modified.
-- Lab management cluster runs Beskar7 v0.13.0 (no `PhysicalHostPool`). Pool lab validation needs a v0.14 controller with `--enable-host-pools`.
+- Lab management cluster runs Beskar7 v0.14.0. The `PhysicalHostPool` CRD is served, but the controller runs without `--enable-host-pools`, so no controller acts on pools; pool lab validation needs that flag enabled.
 - Design system: `beskar7/design` `b7af127`.
 
 ## Upstream dependencies (outside Forge)
