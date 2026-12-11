@@ -167,6 +167,49 @@ describe('MachineDetailComponent', () => {
     expect(text).toContain('sha256:aaaa');
   });
 
+  it('shows the provisioning steps from the machine and its claimed host', async () => {
+    const m = machine();
+    m.status = {
+      phase: 'Provisioning',
+      conditions: [
+        {
+          type: 'PhysicalHostAssociated',
+          status: 'True',
+          lastTransitionTime: '2026-12-11T10:01:00Z',
+        },
+        { type: 'BootstrapDataReady', status: 'True', lastTransitionTime: '2026-12-11T10:02:00Z' },
+      ],
+    };
+    const claimed = {
+      apiVersion: 'infrastructure.cluster.x-k8s.io/v1beta2',
+      kind: 'PhysicalHost',
+      metadata: { name: 'cp0', namespace: 'hw', uid: 'h1', resourceVersion: '1' },
+      spec: { consumerRef: { kind: 'Beskar7Machine', namespace: 'team-a', name: 'cp-abc' } },
+      status: {
+        state: 'Deploying',
+        inspectionPhase: 'Complete',
+        deployingTimestamp: '2026-12-11T10:08:00Z',
+      },
+    } as PhysicalHost;
+    const { el } = await detail(m, [claimed]);
+    await vi.waitFor(() => expect(el.querySelectorAll('ol.lifecycle li').length).toBe(6));
+    const steps = [...el.querySelectorAll('ol.lifecycle li')].map(
+      (li) =>
+        `${li.querySelector('.title')!.textContent!.trim()} ${li.querySelector('app-status-plate')!.textContent!.trim()}`,
+    );
+    expect(steps).toEqual([
+      'Host claimed Done',
+      'Bootstrap data Done',
+      'Inspection Done',
+      'Hardware check Done',
+      'Image written In progress',
+      'Machine ready Not reached',
+    ]);
+    expect(el.querySelector('ol.lifecycle li[aria-current=step]')?.textContent).toContain(
+      'Image written',
+    );
+  });
+
   it('sends an owned machine to Cluster API instead of offering delete', async () => {
     const { el, client, button } = await detail(machine());
     expect(el.textContent).toContain('Release the host through Cluster API');
@@ -206,6 +249,42 @@ describe('MachineDetailComponent', () => {
       expect(el.textContent).toContain('Unknown: hosts in this namespace cannot be listed');
     });
     expect(el.textContent).not.toContain('Not claimed');
+  });
+
+  it('builds the steps from the phase when the claimed host cannot be read', async () => {
+    const m = machine();
+    m.status = {
+      phase: 'Inspecting',
+      conditions: [
+        {
+          type: 'PhysicalHostAssociated',
+          status: 'True',
+          lastTransitionTime: '2026-12-11T10:01:00Z',
+        },
+        { type: 'BootstrapDataReady', status: 'True', lastTransitionTime: '2026-12-11T10:02:00Z' },
+      ],
+    };
+    const c = new KindResourceClient({ Beskar7Machine: [m] });
+    c.failList = { kinds: ['PhysicalHost'], code: Code.PermissionDenied };
+    const { el, settle } = await detail(m, [], c);
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.querySelector('ol.lifecycle li[aria-current=step] .title')?.textContent).toContain(
+        'Inspection',
+      );
+    });
+    // No host-side time without the host, and the page says why.
+    expect(el.querySelector('ol.lifecycle li[aria-current=step] time')).toBeNull();
+    expect(el.textContent).toContain('host-side times are missing');
+  });
+
+  it('does not call an unclaimed host hidden', async () => {
+    const m = machine();
+    delete m.spec!.providerID;
+    m.status = { phase: 'Pending', conditions: [] };
+    const { el } = await detail(m, []);
+    await vi.waitFor(() => expect(el.querySelector('ol.lifecycle')).not.toBeNull());
+    expect(el.textContent).not.toContain('host-side times are missing');
   });
 
   it('flags only failed machines, not ones still provisioning', async () => {

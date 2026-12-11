@@ -1,0 +1,23 @@
+<ol class="lifecycle" [attr.aria-label]="label()">
+  @for (s of steps(); track s.id) {
+    <li [class]="'step ' + s.state" [attr.aria-current]="s.state === 'current' ? 'step' : null">
+      <div class="head">
+        <span class="title">{{ s.title }}</span>
+        <app-status-plate [label]="stateLabel(s.state)" [tone]="tone(s.state)" />
+        @if (s.at) {
+          <time class="dim" [attr.datetime]="s.at" [title]="s.at | date: 'medium'"
+            >{{ s.atKind }} {{ s.at | age }} ago<span class="visually-hidden">
+              ({{ s.at | date: 'medium' }})</span
+            ></time
+          >
+        }
+      </div>
+      @if (s.detail) {
+        <p class="detail">{{ s.detail }}</p>
+      }
+      @if (s.note) {
+        <p class="detail note">Reported: {{ s.note }}</p>
+      }
+    </li>
+  }
+</ol>

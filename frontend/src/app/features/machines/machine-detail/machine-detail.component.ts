@@ -16,11 +16,13 @@ import {
 import { Router, RouterLink } from '@angular/router';
 
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
-import type { Beskar7Machine, PhysicalHost } from '../../../core/k8s';
+import { type Beskar7Machine, type PhysicalHost, condition } from '../../../core/k8s';
 import { Kinds } from '../../../core/kinds';
 import { liveList } from '../../../core/live-list';
 import { AgePipe } from '../../../shared/age.pipe';
 import { ConditionsTableComponent } from '../../../shared/conditions-table.component';
+import { LifecycleComponent } from '../../../shared/lifecycle/lifecycle.component';
+import { machineLifecycle } from '../../../shared/lifecycle/lifecycle';
 import { LiveIndicatorComponent } from '../../../shared/live-indicator.component';
 import { ResourceYamlComponent } from '../../../shared/resource-yaml/resource-yaml.component';
 import { StatusPlateComponent } from '../../../shared/status-plate.component';
@@ -49,6 +51,7 @@ type Tab = 'summary' | 'conditions' | 'yaml';
     AgePipe,
     DatePipe,
     ConditionsTableComponent,
+    LifecycleComponent,
     LiveIndicatorComponent,
     ResourceYamlComponent,
     StatusPlateComponent,
@@ -91,6 +94,15 @@ export class MachineDetailComponent {
   protected readonly row = computed(() => {
     const m = this.machine();
     return m ? machineRow(m) : undefined;
+  });
+  protected readonly steps = computed(() => {
+    const m = this.machine();
+    return m ? machineLifecycle(m, this.host()) : [];
+  });
+  /** The machine claimed a host, but it is not among the hosts Forge can see. */
+  protected readonly hostHidden = computed(() => {
+    const m = this.machine();
+    return !!m && !this.host() && condition(m, 'PhysicalHostAssociated')?.status === 'True';
   });
   protected readonly host = computed(() => {
     const m = this.machine();

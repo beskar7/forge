@@ -180,6 +180,17 @@
             </section>
           </div>
 
+          @if (steps().length) {
+            <section class="b7-card steps" aria-labelledby="h-steps">
+              <h2 id="h-steps" class="section-title">{{ stepsTitle() }}</h2>
+              <app-lifecycle [steps]="steps()" [label]="stepsTitle() + ' of this host'" />
+              <p class="dim">
+                What this host recorded itself. Timeouts are enforced by the claiming Beskar7
+                machine: its page has the run's outcome.
+              </p>
+            </section>
+          }
+
           <section class="b7-card" aria-labelledby="h-labels">
             <h2 id="h-labels" class="section-title">Labels</h2>
             @if (labels().length) {
