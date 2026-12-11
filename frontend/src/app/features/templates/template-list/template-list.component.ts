@@ -52,6 +52,11 @@ export class TemplateListComponent {
     this.rows().filter((r) => templateSearch(r, this.text())),
   );
   protected readonly allNamespaces = computed(() => this.ns.selected() === '');
+  /** Counts are shown only from a complete, current machine list (else 0 would read as unused). */
+  protected readonly countsKnown = computed(() => {
+    const m = this.inventory.machines;
+    return (m.status() === 'live' || m.status() === 'reconnecting') && !m.truncated();
+  });
 
   constructor() {
     effect(() => {

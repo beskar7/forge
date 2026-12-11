@@ -18,6 +18,7 @@ export const Kinds = {
   Machine: { group: capi, kind: 'Machine' },
   MachineDeployment: { group: capi, kind: 'MachineDeployment' },
   MachineSet: { group: capi, kind: 'MachineSet' },
+  ClusterClass: { group: capi, kind: 'ClusterClass' },
   KubeadmControlPlane: { group: 'controlplane.' + capi, kind: 'KubeadmControlPlane' },
   Event: { group: '', kind: 'Event' },
   Namespace: { group: '', kind: 'Namespace' },

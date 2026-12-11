@@ -459,7 +459,7 @@ func (s *Service) Create(ctx context.Context, req *connect.Request[forgev1.Creat
 			return nil, invalid("label %q is managed by Cluster API", k)
 		}
 	}
-	if paths := protectedInCreate(u.Object, r.policy.ProtectedPaths); len(paths) > 0 {
+	if paths := protectedInCreate(u.Object, r.policy.ProtectedPaths, r.policy.MetadataRoots...); len(paths) > 0 {
 		return nil, ToConnect(&ProtectedChangeError{Paths: paths})
 	}
 	delete(u.Object, "status")
@@ -539,7 +539,7 @@ func (s *Service) Update(ctx context.Context, req *connect.Request[forgev1.Updat
 	stripServerFields(want.Object)
 
 	ops := diff(liveView.Object, want.Object)
-	if err := checkOps(ops, liveView.Object, r.policy.ProtectedPaths); err != nil {
+	if err := checkOps(ops, liveView.Object, r.policy.ProtectedPaths, r.policy.MetadataRoots...); err != nil {
 		s.audit.Write(ctx, audit.Record{Action: "update", Group: r.mapping.GVK.Group, Kind: r.mapping.GVK.Kind,
 			Namespace: live.GetNamespace(), Name: live.GetName(), UID: string(live.GetUID()), DryRun: req.Msg.DryRun,
 			Outcome: "rejected", Detail: err.Error()})

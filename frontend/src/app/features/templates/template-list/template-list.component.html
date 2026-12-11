@@ -104,7 +104,9 @@
               </td>
               <td class="b7-mono">{{ r.pool || '-' }}</td>
               <td class="b7-mono">{{ r.selector || 'Any host' }}</td>
-              <td>{{ r.machines }}</td>
+              <td [title]="countsKnown() ? '' : 'Machines could not all be listed'">
+                {{ countsKnown() ? r.machines : '-' }}
+              </td>
               <td [title]="r.created | date: 'medium'">{{ r.created | age }}</td>
             </tr>
           }

@@ -121,9 +121,52 @@ describe('template view', () => {
         metadata: { name, namespace: 'team-a' },
         spec: { machineTemplate },
       }) as KubeObject;
-    const users = templateUsers(
-      template(),
-      [
+    const ms = (name: string, owned: boolean) =>
+      ({
+        ...deployment(name, v1beta2Ref()),
+        kind: 'MachineSet',
+        metadata: {
+          name,
+          namespace: 'team-a',
+          ownerReferences: owned
+            ? [
+                {
+                  apiVersion: 'cluster.x-k8s.io/v1beta2',
+                  kind: 'MachineDeployment',
+                  name: 'md-b',
+                  uid: 'u',
+                },
+              ]
+            : [],
+        },
+      }) as KubeObject;
+    const cc = (name: string, spec: object) =>
+      ({
+        apiVersion: 'cluster.x-k8s.io/v1beta2',
+        kind: 'ClusterClass',
+        metadata: { name, namespace: 'team-a' },
+        spec,
+      }) as KubeObject;
+    const tref = {
+      apiVersion: 'infrastructure.cluster.x-k8s.io/v1beta2',
+      kind: 'Beskar7MachineTemplate',
+      name: 'workers-v1',
+    };
+    const users = templateUsers(template(), {
+      machineSets: [ms('ms-alone', false), ms('ms-of-md', true)],
+      clusterClasses: [
+        cc('cc-cp', { controlPlane: { machineInfrastructure: { templateRef: tref } } }),
+        cc('cc-workers', {
+          workers: { machineDeployments: [{ infrastructure: { templateRef: tref } }] },
+        }),
+        cc('cc-old', {
+          workers: { machineDeployments: [{ template: { infrastructure: { ref: tref } } }] },
+        }),
+        cc('cc-other', {
+          controlPlane: { machineInfrastructure: { templateRef: { ...tref, name: 'x' } } },
+        }),
+      ],
+      deployments: [
         deployment('md-b', v1beta2Ref()),
         deployment('md-a', {
           apiVersion: 'infrastructure.cluster.x-k8s.io/v1beta1',
@@ -134,7 +177,7 @@ describe('template view', () => {
         deployment('md-ns', v1beta2Ref(), 'team-b'),
         deployment('md-group', { ...v1beta2Ref(), apiGroup: 'example.com' }),
       ],
-      [
+      controlPlanes: [
         kcp('cp-new', { spec: { infrastructureRef: v1beta2Ref() } }),
         kcp('cp-old', {
           infrastructureRef: {
@@ -144,12 +187,16 @@ describe('template view', () => {
           },
         }),
       ],
-    );
+    });
     expect(users).toEqual([
+      { kind: 'ClusterClass', name: 'cc-cp' },
+      { kind: 'ClusterClass', name: 'cc-old' },
+      { kind: 'ClusterClass', name: 'cc-workers' },
       { kind: 'KubeadmControlPlane', name: 'cp-new' },
       { kind: 'KubeadmControlPlane', name: 'cp-old' },
       { kind: 'MachineDeployment', name: 'md-a' },
       { kind: 'MachineDeployment', name: 'md-b' },
+      { kind: 'MachineSet', name: 'ms-alone' },
     ]);
   });
 
@@ -157,6 +204,12 @@ describe('template view', () => {
     expect(nextName('workers-v1')).toBe('workers-v2');
     expect(nextName('workers-v19')).toBe('workers-v20');
     expect(nextName('workers')).toBe('workers-v2');
+    // Long names are trimmed to stay valid and distinct from the original.
+    const long = 'a'.repeat(250) + '-b';
+    expect(nextName(long)).toBe('a'.repeat(250) + '-v2');
+    expect(nextName('a'.repeat(253))).toBe('a'.repeat(250) + '-v2');
+    expect(nextName('a'.repeat(249) + '.x-v9')).toMatch(/^a+\.x-v10$|^a+-v10$/);
+    expect(nextName('a'.repeat(249) + '.x-v9').length).toBeLessThanOrEqual(253);
   });
 
   it('validates the form like the CRD does', () => {
@@ -185,6 +238,8 @@ describe('template view', () => {
     expect(validateTemplate({ ...f, targetDisk: '/dev/sda b' }).targetDisk).toBeDefined();
     expect(validateTemplate({ ...f, minCPUCores: '0' }).minCPUCores).toBeDefined();
     expect(validateTemplate({ ...f, minMemoryGB: '1.5' }).minMemoryGB).toBeDefined();
+    expect(validateTemplate({ ...f, minMemoryGB: '0x10' }).minMemoryGB).toBeDefined();
+    expect(validateTemplate({ ...f, minDiskGB: '1e3' }).minDiskGB).toBeDefined();
     expect(validateTemplate({ ...f, poolRef: 'Bad_Pool' }).poolRef).toBeDefined();
     expect(validateTemplate({ ...f, hostLabels: 'nolabel' }).hostLabels).toBeDefined();
   });
@@ -197,6 +252,23 @@ describe('template view', () => {
     const out = templateObject(f);
     expect(out.metadata).toEqual({ name: 'workers-v2', namespace: 'team-a' });
     expect(out.spec).toEqual(t.spec);
+  });
+
+  it('round-trips a digest URL template with static IP and disk', () => {
+    const t = template(
+      {},
+      {
+        targetImageDigest: undefined,
+        targetImageDigestURL: 'https://images.example/kairos.sha256',
+        targetDisk: '/dev/nvme0n1',
+        staticIP: '192.0.2.10::192.0.2.1:24',
+        hardwareRequirements: { minDiskGB: 100, matchAt: 'Inspection' },
+      },
+    );
+    delete t.spec!.template.spec.targetImageDigest;
+    const f = formFromTemplate(t);
+    expect(f.digestMode).toBe('url');
+    expect(templateObject(f).spec).toEqual(t.spec);
   });
 
   it('writes exactly one digest field and omits empty optional fields', () => {

@@ -206,13 +206,72 @@ describe('TemplateDetailComponent', () => {
     expect(client.writes).toEqual([]);
   });
 
-  it('warns when users cannot be checked', async () => {
+  it('does not offer delete while users cannot be checked', async () => {
     const client = new KindResourceClient({ Beskar7MachineTemplate: [template()] });
     client.failList = { kinds: ['MachineDeployment'], code: Code.PermissionDenied };
     const { el, button } = await detail(template(), client);
     expect(el.textContent).toContain('Not checked: MachineDeployments could not be listed');
-    expect(el.textContent).toContain('Forge could not check every user');
-    expect(button('Delete template')!.disabled).toBe(false);
+    expect(el.textContent).toContain(
+      'cannot be deleted from here while its users cannot be checked',
+    );
+    expect(button('Delete template')!.disabled).toBe(true);
+  });
+
+  it('refuses the delete when the users cannot be read again', async () => {
+    const { el, client, settle, button, type } = await detail(template());
+    button('Delete template')!.click();
+    await settle();
+    type('delete-confirm', 'workers-v1');
+    await settle();
+    client.failList = { kinds: ['KubeadmControlPlane'], code: Code.Unavailable };
+    button('Delete workers-v1')!.click();
+    await vi.waitFor(async () => {
+      await settle();
+      expect(document.activeElement).toBe(el.querySelector('#delete-withdrawn'));
+    });
+    expect(el.textContent).toContain('could not be checked again (KubeadmControlPlanes)');
+    expect(client.writes).toEqual([]);
+  });
+
+  it('withdraws the confirmation when the template is modified, and sends the confirmed version', async () => {
+    const { el, client, settle, button, type } = await detail(template());
+    button('Delete template')!.click();
+    await settle();
+    type('delete-confirm', 'workers-v1');
+    await vi.waitFor(() => expect(client.watching('Beskar7MachineTemplate')).toBe(true));
+    const owned = template({
+      resourceVersion: '7',
+      ownerReferences: [
+        { apiVersion: 'cluster.x-k8s.io/v1beta2', kind: 'Cluster', name: 'prod', uid: 'c' },
+      ],
+    });
+    client.emit('Beskar7MachineTemplate', 'MODIFIED', owned);
+    await vi.waitFor(async () => {
+      await settle();
+      expect(document.activeElement).toBe(el.querySelector('#delete-withdrawn'));
+    });
+    expect(client.writes).toEqual([]);
+    // Now owned by a Cluster: the operator must also acknowledge its control plane.
+    expect(el.textContent).toContain('Owned by Cluster prod');
+    button('Delete template')!.click();
+    await settle();
+    type('delete-confirm', 'workers-v1');
+    await settle();
+    expect(button('Delete workers-v1')!.disabled).toBe(true);
+    const ack = el.querySelector<HTMLInputElement>('#delete-ack')!;
+    ack.checked = true;
+    ack.dispatchEvent(new Event('change'));
+    await settle();
+    button('Delete workers-v1')!.click();
+    await vi.waitFor(() => expect(client.writes.length).toBe(1));
+    expect((client.writes[0].body as { resourceVersion: string }).resourceVersion).toBe('7');
+  });
+
+  it('sends topology-managed templates to the ClusterClass instead of cloning', async () => {
+    const t = template({ labels: { 'topology.cluster.x-k8s.io/owned': '' } });
+    const { el } = await detail(t);
+    expect(el.textContent).toContain('change it through the ClusterClass');
+    expect(el.querySelector('a[href^="/templates/new"]')).toBeNull();
   });
 });
 
@@ -271,6 +330,41 @@ describe('TemplateCreateComponent', () => {
     const body = client.writes[1].body as Beskar7MachineTemplate;
     expect(body.metadata.name).toBe('workers-v2');
     expect(body.spec).toEqual(template().spec);
+  });
+
+  it('checks create permission once per namespace, not per keystroke', async () => {
+    const client = new KindResourceClient({});
+    configure(client);
+    TestBed.inject(NamespaceService).selected.set('team-a');
+    const { settle, type } = await render(TemplateCreateComponent);
+    for (const v of ['w', 'wo', 'wor']) {
+      type('name', v);
+      type('targetImageURL', 'https://x/' + v);
+      await settle();
+    }
+    await new Promise((r) => setTimeout(r, 500));
+    expect(client.checks.filter((c) => c.verb === 'create').length).toBe(1);
+    type('namespace', 'team-b');
+    await settle();
+    await new Promise((r) => setTimeout(r, 500));
+    expect(client.checks.filter((c) => c.verb === 'create').length).toBe(2);
+  });
+
+  it('returns to an empty form when the clone source is cleared', async () => {
+    const client = new KindResourceClient({ Beskar7MachineTemplate: [template()] });
+    configure(client);
+    const { el, f, settle, button } = await render(TemplateCreateComponent, {
+      from: 'team-a/workers-v1',
+    });
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.querySelector<HTMLInputElement>('#name')!.value).toBe('workers-v2');
+    });
+    f.componentRef.setInput('from', undefined);
+    await settle();
+    expect(el.querySelector<HTMLInputElement>('#name')!.value).toBe('');
+    expect(el.textContent).not.toContain('A copy of');
+    expect(button('Review')!.disabled).toBe(false);
   });
 
   it('shows a refused create and a missing source', async () => {

@@ -36,6 +36,10 @@ type KindPolicy struct {
 	// ProtectedPaths are JSON pointer prefixes (beyond the global set) that
 	// ordinary edits may not change.
 	ProtectedPaths []string
+	// MetadataRoots are JSON pointers to embedded object metadata (a
+	// template's spec.template.metadata) whose annotations and labels are
+	// copied onto created objects, so the protected keys apply there too.
+	MetadataRoots []string
 }
 
 // Allows reports whether v is permitted.
@@ -68,9 +72,12 @@ func DefaultPolicies() []KindPolicy {
 			// providerID is set by the controller when the host is ready.
 			ProtectedPaths: []string{"/spec/providerID"}},
 		{GroupKind: schema.GroupKind{Group: infraGroup, Kind: "Beskar7MachineTemplate"}, Verbs: writeVerbs,
-			ProtectedPaths: []string{"/spec/template/spec/providerID"}},
+			ProtectedPaths: []string{"/spec/template/spec/providerID"},
+			// Cluster API copies spec.template.metadata onto every machine.
+			MetadataRoots: []string{"/spec/template/metadata"}},
 		{GroupKind: schema.GroupKind{Group: infraGroup, Kind: "Beskar7Cluster"}, Verbs: writeVerbs},
-		{GroupKind: schema.GroupKind{Group: infraGroup, Kind: "Beskar7ClusterTemplate"}, Verbs: writeVerbs},
+		{GroupKind: schema.GroupKind{Group: infraGroup, Kind: "Beskar7ClusterTemplate"}, Verbs: writeVerbs,
+			MetadataRoots: []string{"/spec/template/metadata"}},
 		{GroupKind: schema.GroupKind{Group: capiGroup, Kind: "Cluster"}, Verbs: writeVerbs},
 		{GroupKind: schema.GroupKind{Group: capiGroup, Kind: "Machine"}, Verbs: readVerbs},
 		{GroupKind: schema.GroupKind{Group: capiGroup, Kind: "MachineSet"}, Verbs: readVerbs},
@@ -168,7 +175,7 @@ func protectedLabel(key string) bool {
 }
 
 // pathProtected reports whether a JSON pointer (leaf) path is protected.
-func pathProtected(p string, extra []string) bool {
+func pathProtected(p string, extra []string, metaRoots ...string) bool {
 	for _, set := range [][]string{globalProtected, extra} {
 		for _, pre := range set {
 			if p == pre || strings.HasPrefix(p, pre+"/") {
@@ -176,11 +183,23 @@ func pathProtected(p string, extra []string) bool {
 			}
 		}
 	}
-	if k, ok := strings.CutPrefix(p, "/metadata/annotations/"); ok {
-		return protectedAnnotation(unescapePointer(firstSegment(k)))
-	}
-	if k, ok := strings.CutPrefix(p, "/metadata/labels/"); ok {
-		return protectedLabel(unescapePointer(firstSegment(k)))
+	return protectedMetaKey(p, append([]string{"/metadata"}, metaRoots...))
+}
+
+// protectedMetaKey reports whether p is a protected annotation or label
+// under one of the metadata roots.
+func protectedMetaKey(p string, roots []string) bool {
+	for _, root := range roots {
+		if k, ok := strings.CutPrefix(p, root+"/annotations/"); ok {
+			if protectedAnnotation(unescapePointer(firstSegment(k))) {
+				return true
+			}
+		}
+		if k, ok := strings.CutPrefix(p, root+"/labels/"); ok {
+			if protectedLabel(unescapePointer(firstSegment(k))) {
+				return true
+			}
+		}
 	}
 	return false
 }

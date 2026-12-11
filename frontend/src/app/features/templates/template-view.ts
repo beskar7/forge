@@ -71,7 +71,7 @@ export function machinesFrom(
   );
 }
 
-function refGroup(r: CapiObjectRef | undefined): string {
+function refGroup(r: { apiGroup?: string; apiVersion?: string } | undefined): string {
   if (!r) {
     return '';
   }
@@ -88,8 +88,16 @@ function namesTemplate(r: CapiObjectRef | undefined, name: string): boolean {
 }
 
 export interface TemplateUser {
-  kind: 'MachineDeployment' | 'KubeadmControlPlane';
+  kind: 'ClusterClass' | 'KubeadmControlPlane' | 'MachineDeployment' | 'MachineSet';
   name: string;
+}
+
+/** The objects in a template's namespace that may create machines from it. */
+export interface PossibleUsers {
+  deployments: KubeObject[];
+  machineSets: KubeObject[];
+  controlPlanes: KubeObject[];
+  clusterClasses: KubeObject[];
 }
 
 interface WithInfraRef extends KubeObject {
@@ -102,37 +110,93 @@ interface WithInfraRef extends KubeObject {
   };
 }
 
+interface ClassRefs extends KubeObject {
+  spec?: {
+    controlPlane?: {
+      machineInfrastructure?: { templateRef?: CapiObjectRef; ref?: CapiObjectRef };
+    };
+    workers?: {
+      machineDeployments?: {
+        infrastructure?: { templateRef?: CapiObjectRef };
+        template?: { infrastructure?: { ref?: CapiObjectRef } };
+      }[];
+    };
+  };
+}
+
+function ownedByDeployment(o: KubeObject): boolean {
+  return !!o.metadata.ownerReferences?.some(
+    (r) => r.kind === 'MachineDeployment' && refGroup(r) === 'cluster.x-k8s.io',
+  );
+}
+
 /**
- * MachineDeployments and KubeadmControlPlanes in the template's namespace
- * that create machines from it (v1beta2 and v1beta1 field paths).
+ * Objects in the template's namespace that create machines from it:
+ * MachineDeployments, MachineSets no MachineDeployment owns,
+ * KubeadmControlPlanes and ClusterClasses (v1beta2 and v1beta1 field paths).
  */
-export function templateUsers(
-  t: Beskar7MachineTemplate,
-  deployments: KubeObject[],
-  controlPlanes: KubeObject[],
-): TemplateUser[] {
+export function templateUsers(t: Beskar7MachineTemplate, u: PossibleUsers): TemplateUser[] {
   const ns = t.metadata.namespace;
   const name = t.metadata.name;
+  const here = (o: KubeObject) => o.metadata.namespace === ns;
   const users: TemplateUser[] = [];
-  for (const d of deployments as WithInfraRef[]) {
-    if (
-      d.metadata.namespace === ns &&
-      namesTemplate(d.spec?.template?.spec?.infrastructureRef, name)
-    ) {
+  for (const d of u.deployments as WithInfraRef[]) {
+    if (here(d) && namesTemplate(d.spec?.template?.spec?.infrastructureRef, name)) {
       users.push({ kind: 'MachineDeployment', name: d.metadata.name });
     }
   }
-  for (const c of controlPlanes as WithInfraRef[]) {
+  for (const m of u.machineSets as WithInfraRef[]) {
+    if (
+      here(m) &&
+      !ownedByDeployment(m) &&
+      namesTemplate(m.spec?.template?.spec?.infrastructureRef, name)
+    ) {
+      users.push({ kind: 'MachineSet', name: m.metadata.name });
+    }
+  }
+  for (const c of u.controlPlanes as WithInfraRef[]) {
     const mt = c.spec?.machineTemplate;
     if (
-      c.metadata.namespace === ns &&
+      here(c) &&
       (namesTemplate(mt?.spec?.infrastructureRef, name) ||
         namesTemplate(mt?.infrastructureRef, name))
     ) {
       users.push({ kind: 'KubeadmControlPlane', name: c.metadata.name });
     }
   }
+  for (const c of u.clusterClasses as ClassRefs[]) {
+    const mi = c.spec?.controlPlane?.machineInfrastructure;
+    const refs = [
+      mi?.templateRef,
+      mi?.ref,
+      ...(c.spec?.workers?.machineDeployments ?? []).flatMap((md) => [
+        md.infrastructure?.templateRef,
+        md.template?.infrastructure?.ref,
+      ]),
+    ];
+    if (here(c) && refs.some((r) => namesTemplate(r, name))) {
+      users.push({ kind: 'ClusterClass', name: c.metadata.name });
+    }
+  }
   return users.sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
+}
+
+/** Set by Cluster API on objects the cluster topology controller manages. */
+export const TOPOLOGY_OWNED = 'topology.cluster.x-k8s.io/owned';
+
+export function topologyOwned(o: KubeObject): boolean {
+  return o.metadata.labels?.[TOPOLOGY_OWNED] !== undefined;
+}
+
+/**
+ * Clusters that own the template. Cluster API adds this owner when a
+ * MachineDeployment, MachineSet or control plane starts using it, and does
+ * not remove it when they stop.
+ */
+export function clusterOwners(t: Beskar7MachineTemplate): string[] {
+  return (t.metadata.ownerReferences ?? [])
+    .filter((r) => r.kind === 'Cluster' && refGroup(r) === 'cluster.x-k8s.io')
+    .map((r) => r.name);
 }
 
 /** The create form. Text fields hold what the operator typed. */
@@ -215,11 +279,13 @@ export function formFromTemplate(t: Beskar7MachineTemplate): TemplateForm {
   };
 }
 
-/** worker-v1 → worker-v2; anything else gets "-v2" appended (within 253 characters). */
+/** worker-v1 → worker-v2; anything else gets "-v2". The base is trimmed to stay a valid name. */
 export function nextName(name: string): string {
-  const m = name.match(/^(.*-v)(\d+)$/);
-  const next = m ? `${m[1]}${Number(m[2]) + 1}` : `${name}-v2`;
-  return next.length <= 253 ? next : next.slice(0, 253);
+  const m = name.match(/^(.*)-v(\d+)$/);
+  const base = m ? m[1] : name;
+  const suffix = `-v${m ? Number(m[2]) + 1 : 2}`;
+  const trimmed = base.slice(0, 253 - suffix.length).replace(/[-.]+$/, '');
+  return trimmed + suffix;
 }
 
 export type TemplateFormErrors = Partial<
@@ -246,7 +312,7 @@ function positiveInt(v: string): string | null {
     return null;
   }
   const n = Number(v);
-  return Number.isInteger(n) && n >= 1 && n <= 2147483647
+  return /^\s*\d+\s*$/.test(v) && n >= 1 && n <= 2147483647
     ? null
     : 'Enter a whole number of at least 1.';
 }

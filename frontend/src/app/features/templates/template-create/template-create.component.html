@@ -10,7 +10,7 @@
   </header>
 
   @if (loading()) {
-    <p class="dim">Loading the template to clone…</p>
+    <p class="dim" role="status">Loading the template to clone…</p>
   }
   @if (loadError(); as err) {
     <div class="b7-alert b7-tone-error" role="alert">
@@ -53,6 +53,7 @@
           <span class="b7-label">Name</span>
           <input
             id="name"
+            aria-required="true"
             class="b7-input b7-input--mono"
             [value]="form().name"
             (input)="onInput('name', $event)"
@@ -73,6 +74,7 @@
           <span class="b7-label">Namespace</span>
           <input
             id="namespace"
+            aria-required="true"
             class="b7-input b7-input--mono"
             [value]="form().namespace"
             (input)="onInput('namespace', $event)"
@@ -96,6 +98,7 @@
           <span class="b7-label">Target image URL</span>
           <input
             id="targetImageURL"
+            aria-required="true"
             class="b7-input b7-input--mono"
             [value]="form().targetImageURL"
             (input)="onInput('targetImageURL', $event)"
@@ -132,11 +135,20 @@
             A digest URL (each machine reads it and pins what it finds)
           </label>
         </div>
+        @if (form().digestMode === 'url') {
+          <div class="b7-alert b7-tone-warning" role="status">
+            <div class="b7-alert__body">
+              If the file behind the URL changes, machines created later pin a different digest, so
+              machines of one deployment can end up with different images.
+            </div>
+          </div>
+        }
         @if (form().digestMode === 'digest') {
           <label class="b7-field" for="targetImageDigest">
             <span class="b7-label">Digest</span>
             <input
               id="targetImageDigest"
+              aria-required="true"
               class="b7-input b7-input--mono"
               [value]="form().targetImageDigest"
               (input)="onInput('targetImageDigest', $event)"
@@ -157,6 +169,7 @@
             <span class="b7-label">Digest URL</span>
             <input
               id="targetImageDigestURL"
+              aria-required="true"
               class="b7-input b7-input--mono"
               [value]="form().targetImageDigestURL"
               (input)="onInput('targetImageDigestURL', $event)"
@@ -179,6 +192,7 @@
           <span class="b7-label">Inspection image URL</span>
           <input
             id="inspectionImageURL"
+            aria-required="true"
             class="b7-input b7-input--mono"
             [value]="form().inspectionImageURL"
             (input)="onInput('inspectionImageURL', $event)"
@@ -235,7 +249,8 @@
         @if (form().staticIP.trim()) {
           <div class="b7-alert b7-tone-warning" role="status">
             <div class="b7-alert__body">
-              Every machine made from this template gets this IP. Use it only with one replica.
+              Each machine's provisioning environment uses this address, so two machines
+              provisioning at the same time conflict. Use it only with one replica.
             </div>
           </div>
         }

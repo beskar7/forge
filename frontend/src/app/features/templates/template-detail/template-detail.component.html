@@ -7,7 +7,7 @@
       <h1 class="mono">{{ name() }}</h1>
     </div>
     <div class="head-side">
-      @if (template()) {
+      @if (template() && !topology()) {
         <a
           class="b7-btn b7-btn--secondary b7-btn--sm"
           routerLink="/templates/new"
@@ -106,8 +106,8 @@
               </dl>
               @if (s?.staticIP) {
                 <p class="b7-alert b7-tone-warning">
-                  Every machine made from this template gets the same static IP. Use it only with
-                  one replica.
+                  Each machine's provisioning environment uses this address, so two machines
+                  provisioning at the same time conflict. Use it only with one replica.
                 </p>
               }
             </section>
@@ -163,16 +163,25 @@
                   }
                 </ul>
               } @else {
-                <p>No machine deployment or control plane in this namespace names it.</p>
+                <p>
+                  None found among the MachineDeployments, MachineSets, KubeadmControlPlanes and
+                  ClusterClasses in this namespace.
+                </p>
               }
               @if (usersUnknown(); as why) {
                 <p class="b7-alert b7-tone-warning">
-                  Not checked: {{ why }} could not be listed, so this may be incomplete.
+                  Not checked: {{ why }} could not be listed completely, so this may be incomplete.
+                  Deleting is not offered until they can be.
+                </p>
+              }
+              @if (clusters().length) {
+                <p class="b7-alert b7-tone-warning">
+                  Owned by Cluster {{ clusters().join(', ') }}: Cluster API adds that owner when
+                  something in the cluster starts using the template, and keeps it after.
                 </p>
               }
               <p class="dim">
-                ClusterClass definitions are not checked: a ClusterClass that names this template
-                has it cloned for every cluster that uses the class.
+                Control planes of other kinds, such as KairosControlPlane, are not checked.
               </p>
               <div class="row">
                 <button
@@ -214,11 +223,19 @@
 
           <section class="b7-card release" aria-labelledby="h-change">
             <h2 id="h-change" class="section-title">Change or remove</h2>
-            <p>
-              To change what new machines get, clone this template, edit the clone, and point the
-              machine deployment or control plane at it. Cluster API then rolls machines over to the
-              new template. Forge does not change Cluster API objects.
-            </p>
+            @if (topology()) {
+              <p>
+                The cluster topology manages this template: change it through the ClusterClass or
+                the Cluster's topology, not by cloning it. Cluster API would revert a repointed
+                machine deployment.
+              </p>
+            } @else {
+              <p>
+                To change what new machines get, clone this template, edit the clone, and point the
+                machine deployment or control plane at it. Cluster API then rolls machines over to
+                the new template. Forge does not change Cluster API objects.
+              </p>
+            }
             @if (withdrawn(); as w) {
               <p id="delete-withdrawn" class="b7-alert b7-tone-warning" role="status" tabindex="-1">
                 {{ w }}
@@ -229,11 +246,12 @@
                 @if (users().length) {
                   It cannot be deleted while it is in use: Cluster API would fail to create or
                   replace machines. Point the users above at another template first.
+                } @else if (usersUnknown()) {
+                  It cannot be deleted from here while its users cannot be checked.
                 } @else {
-                  Deleting it does not affect machines already made from it.
-                  @if (usersUnknown()) {
-                    Forge could not check every user, so make sure nothing still names it.
-                  }
+                  Deleting it does not affect machines already made from it. Its users are checked
+                  again right before the delete; a change in the moment between that check and the
+                  delete is not caught.
                 }
               </p>
               <div class="row">
@@ -241,12 +259,7 @@
                   id="delete-start"
                   type="button"
                   class="b7-btn b7-btn--danger b7-btn--sm"
-                  [disabled]="
-                    canDelete() === false ||
-                    users().length > 0 ||
-                    usersLoading() ||
-                    !!t.metadata.deletionTimestamp
-                  "
+                  [disabled]="canDelete() === false || deleteBlocked()"
                   [attr.aria-describedby]="
                     'delete-explain' + (canDelete() === false ? ' delete-denied' : '')
                   "
@@ -275,6 +288,18 @@
                     <div class="b7-alert__body">{{ err }}</div>
                   </div>
                 }
+                @if (clusters().length) {
+                  <label class="choice">
+                    <input
+                      id="delete-ack"
+                      type="checkbox"
+                      [checked]="acknowledged()"
+                      (change)="onAcknowledge($event)"
+                    />
+                    I checked that no control plane in Cluster {{ clusters().join(', ') }} uses this
+                    template.
+                  </label>
+                }
                 <label class="b7-field" for="delete-confirm">
                   <span class="b7-label">Type the template name to confirm</span>
                   <input
@@ -291,10 +316,13 @@
                   <button
                     type="submit"
                     class="b7-btn b7-btn--danger b7-btn--sm"
-                    [disabled]="deleting() || confirmText() !== t.metadata.name"
+                    [disabled]="!canSubmit()"
                   >
                     {{ deleting() ? 'Deleting…' : 'Delete ' + t.metadata.name }}
                   </button>
+                  <span class="visually-hidden" role="status">{{
+                    deleting() ? 'Checking users and deleting' : ''
+                  }}</span>
                   <button
                     type="button"
                     class="b7-btn b7-btn--ghost b7-btn--sm"

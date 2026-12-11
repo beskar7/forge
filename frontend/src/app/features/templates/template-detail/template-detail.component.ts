@@ -29,17 +29,13 @@ import { ResourceYamlComponent } from '../../../shared/resource-yaml/resource-ya
 import { StatusPlateComponent } from '../../../shared/status-plate.component';
 import { machineRow } from '../../machines/machine-view';
 import { selectorSummary } from '../../pools/pool-view';
-import { machinesFrom, templateUsers } from '../template-view';
-
-function unknownUsers(d: Fetched<KubeObject>, c: Fetched<KubeObject>): string | null {
-  const failed = [
-    d.error ? 'MachineDeployments' : '',
-    c.error ? 'KubeadmControlPlanes' : '',
-    d.truncated ? 'MachineDeployments (too many)' : '',
-    c.truncated ? 'KubeadmControlPlanes (too many)' : '',
-  ].filter(Boolean);
-  return failed.length ? failed.join(', ') : null;
-}
+import {
+  type PossibleUsers,
+  clusterOwners,
+  machinesFrom,
+  templateUsers,
+  topologyOwned,
+} from '../template-view';
 
 type Tab = 'summary' | 'yaml';
 
@@ -50,19 +46,46 @@ interface Fetched<T> {
   truncated: boolean;
 }
 
+type UserLists = Record<keyof PossibleUsers, Fetched<KubeObject>>;
+
 interface Related {
   machines: Fetched<Beskar7Machine>;
-  deployments: Fetched<KubeObject>;
-  controlPlanes: Fetched<KubeObject>;
+  users: UserLists;
 }
 
 const LIMIT = 500;
 
+const USER_KINDS: Record<keyof PossibleUsers, { kind: KindId; label: string }> = {
+  deployments: { kind: Kinds.MachineDeployment, label: 'MachineDeployments' },
+  machineSets: { kind: Kinds.MachineSet, label: 'MachineSets' },
+  controlPlanes: { kind: Kinds.KubeadmControlPlane, label: 'KubeadmControlPlanes' },
+  clusterClasses: { kind: Kinds.ClusterClass, label: 'ClusterClasses' },
+};
+
+function possible(u: UserLists): PossibleUsers {
+  return {
+    deployments: u.deployments.items,
+    machineSets: u.machineSets.items,
+    controlPlanes: u.controlPlanes.items,
+    clusterClasses: u.clusterClasses.items,
+  };
+}
+
+/** The user kinds that could not be listed completely, or null. */
+function unknownUsers(u: UserLists): string | null {
+  const failed = (Object.keys(USER_KINDS) as (keyof PossibleUsers)[])
+    .map((k) =>
+      u[k].error ? USER_KINDS[k].label : u[k].truncated ? `${USER_KINDS[k].label} (too many)` : '',
+    )
+    .filter(Boolean);
+  return failed.length ? failed.join(', ') : null;
+}
+
 /**
  * One Beskar7MachineTemplate: what machines made from it get, who uses it,
  * and the machines Cluster API cloned from it. Templates are not edited in
- * place; "clone to edit" creates a new one. Delete is blocked while a
- * MachineDeployment or KubeadmControlPlane still names it.
+ * place; "clone to edit" creates a new one. Delete is offered only when the
+ * possible users could all be listed and none names the template.
  */
 @Component({
   selector: 'app-template-detail',
@@ -92,9 +115,9 @@ export class TemplateDetailComponent {
     fieldSelector: () => `metadata.name=${this.name()}`,
   });
   /**
-   * Machines, MachineDeployments and KubeadmControlPlanes of the namespace,
-   * read once (and on Refresh) rather than watched: each watch holds a
-   * browser connection open. Users are read again right before a delete.
+   * The namespace's machines and possible users of the template, read once
+   * (and on Refresh) rather than watched: each watch holds a browser
+   * connection open. Users are read again right before a delete.
    */
   protected readonly related = signal<Related | null>(null);
 
@@ -117,18 +140,48 @@ export class TemplateDetailComponent {
   protected readonly users = computed(() => {
     const t = this.template();
     const r = this.related();
-    return t && r ? templateUsers(t, r.deployments.items, r.controlPlanes.items) : [];
+    return t && r ? templateUsers(t, possible(r.users)) : [];
   });
-  /** Why the users cannot be fully known, if they cannot. */
   protected readonly usersUnknown = computed(() => {
     const r = this.related();
-    return r ? unknownUsers(r.deployments, r.controlPlanes) : null;
+    return r ? unknownUsers(r.users) : null;
   });
   protected readonly usersLoading = computed(() => this.related() === null);
   protected readonly machinesUnknown = computed(() => {
     const m = this.related()?.machines;
     return m?.error ?? (m?.truncated ? 'too many machines to search' : null);
   });
+  protected readonly clusters = computed(() => {
+    const t = this.template();
+    return t ? clusterOwners(t) : [];
+  });
+  /** Managed by a cluster topology: changes go through the ClusterClass or Cluster. */
+  protected readonly topology = computed(() => {
+    const t = this.template();
+    const r = this.related();
+    if (!t) {
+      return false;
+    }
+    if (topologyOwned(t)) {
+      return true;
+    }
+    const users = new Set(this.users().map((u) => `${u.kind}/${u.name}`));
+    const objs = r
+      ? [
+          ...r.users.deployments.items.map((o) => ['MachineDeployment', o] as const),
+          ...r.users.machineSets.items.map((o) => ['MachineSet', o] as const),
+          ...r.users.controlPlanes.items.map((o) => ['KubeadmControlPlane', o] as const),
+        ]
+      : [];
+    return objs.some(([k, o]) => users.has(`${k}/${o.metadata.name}`) && topologyOwned(o));
+  });
+  protected readonly deleteBlocked = computed(
+    () =>
+      this.usersLoading() ||
+      this.users().length > 0 ||
+      this.usersUnknown() !== null ||
+      !!this.template()?.metadata.deletionTimestamp,
+  );
   protected readonly cloneLink = computed(() => ({
     from: `${this.namespace()}/${this.name()}`,
   }));
@@ -146,10 +199,12 @@ export class TemplateDetailComponent {
   protected readonly canDelete = signal<boolean | null>(null);
   protected readonly confirming = signal(false);
   protected readonly confirmText = signal('');
+  /** Required when a Cluster owns the template: its control plane may be a kind Forge cannot check. */
+  protected readonly acknowledged = signal(false);
   protected readonly deleting = signal(false);
   protected readonly deleteError = signal<string | null>(null);
   protected readonly withdrawn = signal<string | null>(null);
-  private confirmingUid: string | undefined;
+  private confirming_: { uid: string | undefined; resourceVersion: string } | null = null;
   private accessKey = '';
   private generation = 0;
   private loads = 0;
@@ -168,18 +223,26 @@ export class TemplateDetailComponent {
         void this.refresh();
       });
     });
-    // Withdraw the confirmation if the template is replaced or starts deleting.
+    // The confirmation is for the template as the operator saw it: withdraw
+    // it on any change (replaced, deleting, or modified, for example a
+    // Cluster owner added because something started using it).
     effect(() => {
       const t = this.template();
       untracked(() => {
-        if (!this.confirming() || this.deleting()) {
+        const c = this.confirming_;
+        if (!this.confirming() || this.deleting() || !c) {
           return;
         }
-        if (t?.metadata.uid !== this.confirmingUid || !!t?.metadata.deletionTimestamp) {
+        if (
+          t?.metadata.uid !== c.uid ||
+          t?.metadata.resourceVersion !== c.resourceVersion ||
+          !!t?.metadata.deletionTimestamp
+        ) {
           this.cancelDelete(false);
           this.withdrawn.set(
-            'The template changed while you were confirming (deleted, replaced or being deleted). Nothing was deleted.',
+            'The template changed while you were confirming (deleted, replaced, being deleted or modified). Nothing was deleted; check it again.',
           );
+          this.focus('#delete-withdrawn');
         }
       });
     });
@@ -198,14 +261,10 @@ export class TemplateDetailComponent {
     }
   }
 
-  private async fetchUsers(
-    namespace: string,
-  ): Promise<Pick<Related, 'deployments' | 'controlPlanes'>> {
-    const [deployments, controlPlanes] = await Promise.all([
-      this.fetch<KubeObject>(Kinds.MachineDeployment, namespace),
-      this.fetch<KubeObject>(Kinds.KubeadmControlPlane, namespace),
-    ]);
-    return { deployments, controlPlanes };
+  private async fetchUsers(namespace: string): Promise<UserLists> {
+    const keys = Object.keys(USER_KINDS) as (keyof PossibleUsers)[];
+    const lists = await Promise.all(keys.map((k) => this.fetch(USER_KINDS[k].kind, namespace)));
+    return Object.fromEntries(keys.map((k, i) => [k, lists[i]])) as UserLists;
   }
 
   /** Reads the namespace's machines and possible users of the template again. */
@@ -218,7 +277,7 @@ export class TemplateDetailComponent {
       this.fetchUsers(namespace),
     ]);
     if (load === this.loads && !this.destroyRef.destroyed) {
-      this.related.set({ machines, ...users });
+      this.related.set({ machines, users });
     }
   }
 
@@ -267,13 +326,15 @@ export class TemplateDetailComponent {
   }
 
   protected startDelete(): void {
-    if (this.users().length || this.usersLoading()) {
+    const t = this.template();
+    if (!t || this.deleteBlocked()) {
       return;
     }
-    this.confirmingUid = this.template()?.metadata.uid;
+    this.confirming_ = { uid: t.metadata.uid, resourceVersion: t.metadata.resourceVersion };
     this.withdrawn.set(null);
     this.confirming.set(true);
     this.confirmText.set('');
+    this.acknowledged.set(false);
     this.deleteError.set(null);
     this.focus('#delete-confirm');
   }
@@ -281,6 +342,7 @@ export class TemplateDetailComponent {
   protected cancelDelete(refocus = true): void {
     this.confirming.set(false);
     this.confirmText.set('');
+    this.acknowledged.set(false);
     this.deleteError.set(null);
     if (refocus) {
       this.focus('#delete-start');
@@ -291,15 +353,30 @@ export class TemplateDetailComponent {
     this.confirmText.set((e.target as HTMLInputElement).value);
   }
 
+  protected onAcknowledge(e: Event): void {
+    this.acknowledged.set((e.target as HTMLInputElement).checked);
+  }
+
+  protected readonly canSubmit = computed(() => {
+    const t = this.template();
+    return (
+      !!t &&
+      !this.deleting() &&
+      this.confirmText() === t.metadata.name &&
+      (this.clusters().length === 0 || this.acknowledged())
+    );
+  });
+
   protected async delete(): Promise<void> {
     const t = this.template();
+    const c = this.confirming_;
     if (
       !t ||
-      this.deleting() ||
-      t.metadata.uid !== this.confirmingUid ||
-      this.users().length > 0 ||
-      !!t.metadata.deletionTimestamp ||
-      this.confirmText() !== t.metadata.name
+      !c ||
+      !this.canSubmit() ||
+      t.metadata.uid !== c.uid ||
+      t.metadata.resourceVersion !== c.resourceVersion ||
+      this.deleteBlocked()
     ) {
       return;
     }
@@ -307,31 +384,36 @@ export class TemplateDetailComponent {
     this.deleting.set(true);
     this.deleteError.set(null);
     try {
-      // Check the users again now: one may have started naming the template.
+      // Read the users again now: one may have started naming the template.
+      // If any list cannot be read completely, refuse: absence is unknown.
       const fresh = await this.fetchUsers(t.metadata.namespace ?? '');
       if (this.destroyRef.destroyed || gen !== this.generation) {
         return;
       }
       const machines = this.related()?.machines ?? { items: [], error: null, truncated: false };
       this.loads++;
-      this.related.set({ machines, ...fresh });
-      if (templateUsers(t, fresh.deployments.items, fresh.controlPlanes.items).length) {
+      this.related.set({ machines, users: fresh });
+      const unknown = unknownUsers(fresh);
+      if (unknown || templateUsers(t, possible(fresh)).length) {
         this.cancelDelete(false);
         this.withdrawn.set(
-          'A machine deployment or control plane now uses this template, so it was not deleted.',
+          unknown
+            ? `The users could not be checked again (${unknown}), so the template was not deleted.`
+            : 'Something now uses this template, so it was not deleted.',
         );
         this.focus('#delete-withdrawn');
         return;
       }
-      // uid and resourceVersion pin the delete to the template the operator confirmed.
+      // uid and the resourceVersion the operator confirmed pin the delete:
+      // any change since then makes the API server refuse it.
       await this.resources.delete({
         ref: {
           kind: Kinds.Beskar7MachineTemplate,
           namespace: t.metadata.namespace,
           name: t.metadata.name,
-          uid: t.metadata.uid,
+          uid: c.uid,
         },
-        resourceVersion: t.metadata.resourceVersion,
+        resourceVersion: c.resourceVersion,
       });
       if (!this.destroyRef.destroyed && gen === this.generation) {
         await this.router.navigate(['/templates']);

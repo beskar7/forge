@@ -23,7 +23,6 @@ import {
   encodeObject,
 } from '../../../core/k8s';
 import { Kinds } from '../../../core/kinds';
-import { liveList } from '../../../core/live-list';
 import { NamespaceService } from '../../../core/namespace.service';
 import {
   type TemplateForm,
@@ -59,8 +58,8 @@ export class TemplateCreateComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly ns = inject(NamespaceService);
 
-  /** Pool names for suggestions only; listing them may be denied. */
-  protected readonly pools = liveList<PhysicalHostPool>(Kinds.PhysicalHostPool, {});
+  /** Pool names for suggestions only, read once; listing them may be denied. */
+  protected readonly poolNames = signal<string[]>([]);
 
   protected readonly form = signal<TemplateForm>(emptyTemplateForm(this.ns.selected()));
   protected readonly source = signal<string | null>(null);
@@ -74,15 +73,12 @@ export class TemplateCreateComponent {
   protected readonly canCreate = signal<boolean | null>(null);
   private accessKey = '';
   private loadKey = '';
+  private accessTimer: ReturnType<typeof setTimeout> | undefined;
 
   protected readonly errors = computed<TemplateFormErrors>(() => validateTemplate(this.form()));
   protected readonly valid = computed(() => Object.keys(this.errors()).length === 0);
-  protected readonly poolNames = computed(() =>
-    this.pools
-      .items()
-      .map((p) => p.metadata.name)
-      .sort(),
-  );
+  /** Only the namespace matters for the permission check (equal values do not re-run it). */
+  private readonly namespace = computed(() => this.form().namespace);
   protected readonly yaml = computed(() =>
     stringify(templateObject(this.form()), { lineWidth: 0, version: '1.1' }),
   );
@@ -100,16 +96,42 @@ export class TemplateCreateComponent {
       untracked(() => void this.loadSource(from));
     });
     effect(() => {
-      const namespace = this.form().namespace;
-      untracked(() => void this.checkAccess(namespace));
+      const namespace = this.namespace();
+      untracked(() => {
+        clearTimeout(this.accessTimer);
+        this.accessTimer = setTimeout(() => void this.checkAccess(namespace), 400);
+      });
     });
+    this.destroyRef.onDestroy(() => clearTimeout(this.accessTimer));
+    void this.loadPools();
+  }
+
+  private async loadPools(): Promise<void> {
+    try {
+      const res = await this.resources.list({ kind: Kinds.PhysicalHostPool });
+      if (!this.destroyRef.destroyed) {
+        this.poolNames.set(
+          res.items.map((i) => decodeObject<PhysicalHostPool>(i.json).metadata.name).sort(),
+        );
+      }
+    } catch {
+      // Suggestions only.
+    }
   }
 
   private async loadSource(from: string | undefined): Promise<void> {
+    const wasClone = this.source() !== null || this.loading();
     this.loadKey = from ?? '';
     this.source.set(null);
     this.loadError.set(null);
+    this.loading.set(false);
     if (!from) {
+      if (wasClone) {
+        // Leaving a clone for a plain create: start from an empty form.
+        this.form.set(emptyTemplateForm(this.ns.selected()));
+        this.step.set('form');
+        this.showErrors.set(false);
+      }
       return;
     }
     const slash = from.indexOf('/');
