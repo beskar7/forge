@@ -1,6 +1,9 @@
 # Installing Forge
 
-Forge runs in the management cluster next to Beskar7 and Cluster API. It
+Forge runs in the management cluster next to Beskar7 and Cluster API.
+Install it after Beskar7: the chart grants the gateway read access to the
+Beskar7 controller Deployments in `gateway.beskar7Namespace` (default
+`capb7-system`), and the install fails if that namespace does not exist. It
 needs an OIDC provider, TLS at the ingress, and RoleBindings for the people
 who use it. Forge images are not published: build them and push them to a
 registry your cluster can pull from.
