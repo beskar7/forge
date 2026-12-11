@@ -145,7 +145,13 @@
                     <dt>API endpoint</dt>
                     <dd class="b7-mono">{{ infraEndpoint() || 'Not set yet' }}</dd>
                     <dt>Sets node provider IDs</dt>
-                    <dd>{{ b.spec?.setNodeProviderID ? 'Yes' : 'No (the image sets them)' }}</dd>
+                    <dd>
+                      {{
+                        b.spec?.setNodeProviderID
+                          ? 'Yes'
+                          : 'No: the node sets its own (in its image or cloud-config)'
+                      }}
+                    </dd>
                   </dl>
                 } @else {
                   <p class="b7-alert b7-tone-warning">
