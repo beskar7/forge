@@ -1,0 +1,40 @@
+# Read-only access to the resources Forge shows. Bind it to the groups that
+# should see the bare-metal inventory, for example:
+#
+#   kubectl create clusterrolebinding forge-viewers \
+#     --clusterrole=forge-viewer --group=<your-oidc-prefix>platform-viewers
+#
+# Use a RoleBinding instead of a ClusterRoleBinding to limit a team to its
+# namespaces (Namespace listing then falls back to manual entry in the UI).
+# Secrets are deliberately absent: Forge never reads them.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: forge-viewer
+  labels:
+    app.kubernetes.io/part-of: beskar7-forge
+rules:
+  - apiGroups: [infrastructure.cluster.x-k8s.io]
+    resources:
+      - physicalhosts
+      - physicalhostpools
+      - beskar7machines
+      - beskar7machinetemplates
+      - beskar7clusters
+      - beskar7clustertemplates
+    verbs: [get, list, watch]
+  - apiGroups: [cluster.x-k8s.io]
+    resources: [clusters, machines, machinesets, machinedeployments, machinehealthchecks, clusterclasses]
+    verbs: [get, list, watch]
+  - apiGroups: [controlplane.cluster.x-k8s.io]
+    resources: [kubeadmcontrolplanes]
+    verbs: [get, list, watch]
+  - apiGroups: [bootstrap.cluster.x-k8s.io]
+    resources: [kubeadmconfigs, kubeadmconfigtemplates]
+    verbs: [get, list, watch]
+  - apiGroups: ['', events.k8s.io]
+    resources: [events]
+    verbs: [get, list, watch]
+  - apiGroups: ['']
+    resources: [namespaces]
+    verbs: [get, list]

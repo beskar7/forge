@@ -4,9 +4,15 @@
 package server
 
 import (
+	"context"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/beskar7/forge/gateway/internal/auth"
 )
 
 func TestHostAllowlist(t *testing.T) {
@@ -52,5 +58,34 @@ func TestLimitBody(t *testing.T) {
 	h.ServeHTTP(rec, r)
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("code %d", rec.Code)
+	}
+}
+
+// TestRPCRoutes checks that every service is reachable and guarded by the
+// session middleware (401 without a session, never 404).
+func TestRPCRoutes(t *testing.T) {
+	a, err := auth.New(context.Background(), auth.Config{
+		Mode: auth.ModeDev, DevUsername: "dev@example.com", SecureCookies: true,
+		Mapping:        auth.Mapping{UsernameClaim: "email", UsernamePrefix: "forge:", GroupsClaim: "groups", GroupsPrefix: "forge:"},
+		AllowedOrigins: []string{"https://forge.example"},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := Handler(Options{Auth: a, AllowedHosts: []string{"forge.example"}})
+	for path, want := range map[string]int{
+		"/forge.v1alpha1.ResourceService/List":  http.StatusUnauthorized,
+		"/forge.v1alpha1.ResourceService/Watch": http.StatusUnauthorized,
+		"/forge.v1alpha1.SystemService/GetInfo": http.StatusUnauthorized,
+		"/forge.v1alpha1.NoSuchService/Method":  http.StatusNotFound,
+		"/forge.v1alpha1.":                      http.StatusNotFound,
+	} {
+		req := httptest.NewRequest("POST", "https://forge.example"+path, strings.NewReader("{}"))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Errorf("%s: got %d, want %d", path, rec.Code, want)
+		}
 	}
 }

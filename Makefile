@@ -99,12 +99,14 @@ verify: lint verify-generated test ## Everything CI checks locally
 FORGE_DEV_USER ?= developer@example.com
 FORGE_DEV_GROUPS ?= forge-dev
 FORGE_KUBE_CONTEXT ?=
+FORGE_KUBECONFIG ?= $(HOME)/.kube/config
 
 .PHONY: dev-gateway
 dev-gateway: ## Gateway in dev auth mode on 127.0.0.1:8081 (loopback only)
 	cd gateway && go run ./cmd/forge-gateway --listen=127.0.0.1:8081 --auth-mode=dev \
 		--dev-user=$(FORGE_DEV_USER) --dev-groups=$(FORGE_DEV_GROUPS) \
-		--dev-insecure-cookies --allowed-origins=http://localhost:4200 --kube-context=$(FORGE_KUBE_CONTEXT)
+		--dev-insecure-cookies --allowed-origins=http://localhost:4200 \
+		--kubeconfig=$(FORGE_KUBECONFIG) --kube-context=$(FORGE_KUBE_CONTEXT)
 
 .PHONY: dev-frontend
 dev-frontend: frontend/node_modules ## Angular dev server proxying to the dev gateway
