@@ -250,16 +250,25 @@ export class PoolMembershipComponent {
     const c = this.confirmation();
     if (c && this.confirmText() === c.pool) {
       // Pinned to the host as it was when the confirmation opened: any change since is refused.
-      await this.removeNow(c.host, c.pool);
+      const gen = this.generation;
+      if (!(await this.removeNow(c.host, c.pool)) && gen === this.generation && this.error()) {
+        // A retry would send the same stale host: close, so the next attempt
+        // starts from what the page shows now. The error stays visible.
+        this.confirmation.set(null);
+        this.confirmText.set('');
+        this.error.update((e) => `${e} Nothing was removed; review the host and confirm again.`);
+      }
     }
   }
 
-  private async removeNow(base: PhysicalHost, pool: string): Promise<void> {
+  private async removeNow(base: PhysicalHost, pool: string): Promise<boolean> {
     if (await this.write(base, pool, false)) {
       this.reset();
       this.notice.set(`Removed from ${pool}.`);
       this.focus('#pool-notice');
+      return true;
     }
+    return false;
   }
 
   /** One Update of base, pinned to its resourceVersion; true when it was applied. */

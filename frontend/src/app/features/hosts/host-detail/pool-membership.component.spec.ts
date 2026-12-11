@@ -340,4 +340,23 @@ describe('PoolMembershipComponent', () => {
     expect(el.querySelector('#pool-error')).toBeNull();
     expect(el.querySelector<HTMLInputElement>('#pool-add')!.disabled).toBe(false);
   });
+
+  it('closes the confirmation when the API server refuses the removal', async () => {
+    const client = new KindResourceClient({ PhysicalHostPool: [pool('rack-a')] });
+    client.failWrite = Code.Aborted;
+    const { el, settle, button, type } = await openConfirm(client);
+    type('pool-confirm', 'rack-a');
+    await settle();
+    button('Revoke claim and remove from rack-a')!.click();
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.querySelector('#pool-confirm')).toBeNull();
+    });
+    expect(el.querySelector('#pool-error')?.textContent).toContain('confirm again');
+    expect(document.activeElement).toBe(el.querySelector('#pool-error'));
+    // A new attempt takes a fresh snapshot and a freshly typed name.
+    el.querySelector<HTMLButtonElement>('[data-remove="rack-a"]')!.click();
+    await settle();
+    expect(el.querySelector<HTMLInputElement>('#pool-confirm')!.value).toBe('');
+  });
 });

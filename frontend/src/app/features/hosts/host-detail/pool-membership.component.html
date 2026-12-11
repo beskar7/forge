@@ -127,7 +127,7 @@
     machines in the namespaces the pool grants may then claim it when it is free and wiped.
   </p>
   <!-- Always rendered so screen readers announce changes while typing and on submit. -->
-  <div id="pool-add-error" class="err" aria-live="assertive">
+  <div id="pool-add-error" class="err" aria-live="polite">
     @if (showAddError() && addProblem(); as problem) {
       <p>{{ problem }}</p>
     }
