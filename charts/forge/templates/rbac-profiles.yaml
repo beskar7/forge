@@ -63,11 +63,11 @@ rules:
     resources: [namespaces]
     verbs: [get, list]
 ---
-# Guided provisioning (ADR-0013): the verbs ProvisionNode and its undo use.
-# They apply to every object of these kinds in the bound namespace, not only
-# Forge's (any host patch, any Secret delete). Bind it with a RoleBinding in
-# the namespaces where hosts may be provisioned, only to trusted users; a
-# ClusterRoleBinding grants it everywhere.
+# Guided provisioning (ADR-0013): the verbs ProvisionNode and its undo use,
+# except Secrets. They apply to every object of these kinds in the bound
+# namespace, not only Forge's (any host patch, any Cluster delete). Bind it
+# with a RoleBinding in the namespaces where hosts may be provisioned, only to
+# trusted users; a ClusterRoleBinding grants it everywhere.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -84,9 +84,9 @@ rules:
   - apiGroups: [cluster.x-k8s.io]
     resources: [clusters, machines]
     verbs: [get, list, create, delete]
-  - apiGroups: [""]
-    resources: [secrets]
-    verbs: [create, delete]
+  # Secrets (the bootstrap data) are deliberately not granted here, as for
+  # BMC credentials (ADR-0012): add create and delete on secrets with a
+  # namespaced Role in each provisioning namespace.
 {{- range $role, $groups := .Values.rbacProfiles.bindings }}
 {{- if $groups }}
 ---

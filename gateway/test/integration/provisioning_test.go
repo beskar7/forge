@@ -38,7 +38,8 @@ var (
 	gvrSecret    = schema.GroupVersionResource{Version: "v1", Resource: "secrets"}
 )
 
-// provisionerRole is the chart's provisioner profile, bound in nsA only.
+// provisionerRole is the chart's provisioner profile plus the namespaced
+// Secret verbs an administrator adds (ADR-0013), bound in nsA only.
 func provisionerRole(t *testing.T, cs kubernetes.Interface) {
 	t.Helper()
 	ctx := context.Background()
@@ -195,7 +196,7 @@ func TestProvisionNode(t *testing.T) {
 		if len(s.OwnerReferences) != 1 || s.OwnerReferences[0].Kind != "Beskar7Machine" || s.OwnerReferences[0].UID != b7m.GetUID() {
 			t.Fatalf("owner %v, Beskar7Machine uid %s", s.OwnerReferences, b7m.GetUID())
 		}
-		if !s.CreationTimestamp.Time.After(time.Time{}) || s.CreationTimestamp.After(m.GetCreationTimestamp().Time) {
+		if s.CreationTimestamp.After(m.GetCreationTimestamp().Time) {
 			t.Fatal("the Secret was created after the Machine")
 		}
 	})

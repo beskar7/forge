@@ -40,12 +40,12 @@ A separate `ProvisioningService.ProvisionNode` builds the example's objects on t
   - created objects are deleted, pinned to their UID;
   - the label is removed after a JSON Patch test of its value.
   - The undo runs even if the browser disconnects. Each step's outcome (done, failed, undone, undo failed) is returned and audited.
-- **As the user.** Every read and write is impersonated. The chart's optional `provisioner` ClusterRole holds the verbs the flow uses:
+- **As the user.** Every read and write is impersonated. The flow needs:
   - get, list and patch on PhysicalHosts;
   - get, list, create and delete on Beskar7Clusters, Beskar7Machines, Clusters and Machines;
   - create and delete on Secrets.
 
-  It is meant for a RoleBinding per namespace. Kubernetes RBAC cannot narrow these verbs to the flow's own objects, so the role is broader than the flow needs: the same user can, with kubectl, patch any field of a host in that namespace (including its claim), delete any Secret there (including BMC credentials), and delete any Cluster or Machine there. Bind it only to people who may do that. An admission policy can narrow it further: for example, allow host patches only on the pin label, and Secret deletes only on Secrets labelled `app.kubernetes.io/managed-by: beskar7-forge`.
+  The chart's optional `provisioner` ClusterRole holds all of these except the Secret verbs, and is meant for a RoleBinding per namespace. As with BMC credentials (ADR-0012), Forge's profiles never grant Secret writes: an administrator adds create and delete on Secrets with a namespaced Role, deliberately, in each provisioning namespace. Kubernetes RBAC cannot narrow these verbs to the flow's own objects, so the role is broader than the flow needs: the same user can, with kubectl, patch any field of a host in that namespace (including its claim) and delete any Cluster or Machine there; with the added Secret Role, also delete any Secret there (including BMC credentials). Bind it only to people who may do that. An admission policy can narrow it further: for example, allow host patches only on the pin label, and Secret deletes only on Secrets labelled `app.kubernetes.io/managed-by: beskar7-forge`.
 
 ## Consequences
 
