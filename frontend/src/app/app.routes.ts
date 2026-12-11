@@ -50,6 +50,13 @@ export const routes: Routes = [
           import('./features/clusters/clusters.routes').then((m) => m.clusterRoutes),
       },
       {
+        path: 'workspace',
+        title: 'YAML workspace · Beskar7 Forge',
+        data: { breadcrumb: 'YAML workspace' },
+        loadComponent: () =>
+          import('./features/workspace/workspace.component').then((m) => m.WorkspaceComponent),
+      },
+      {
         path: '**',
         title: 'Not found · Beskar7 Forge',
         loadComponent: () => import('./shell/not-found.component').then((m) => m.NotFoundComponent),

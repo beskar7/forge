@@ -105,6 +105,16 @@
         <span class="label">Clusters</span>
         <span class="count">{{ inventory.clusters.items().length }}</span>
       </a>
+      <a
+        routerLink="/workspace"
+        routerLinkActive="active"
+        ariaCurrentWhenActive="page"
+        [matTooltip]="collapsed ? 'YAML workspace' : ''"
+        matTooltipPosition="right"
+      >
+        <lucide-icon [img]="icons.FileCode" [size]="20" aria-hidden="true" />
+        <span class="label">YAML workspace</span>
+      </a>
     </nav>
 
     <div class="ctx">

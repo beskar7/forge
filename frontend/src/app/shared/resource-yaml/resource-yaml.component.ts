@@ -12,12 +12,22 @@ import {
   untracked,
 } from '@angular/core';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { parseDocument, stringify } from 'yaml';
 
 import { RESOURCE_CLIENT, describeError } from '../../core/api';
+import { DiffViewComponent } from '../diff-view/diff-view.component';
 import { type KubeObject, decodeObject, encodeObject } from '../../core/k8s';
 import type { KindId } from '../../core/kinds';
 import { type DiffItem, hasChanges, lineDiff, withContext } from '../line-diff';
+import {
+  editable,
+  forDiff,
+  mergeKeyPath,
+  parseYamlValue,
+  toYaml,
+  unsafeIntegerPath,
+} from '../yaml';
+
+export { editable, toYaml } from '../yaml';
 
 type Mode = 'view' | 'edit' | 'review';
 
@@ -42,6 +52,7 @@ interface Preview {
   selector: 'app-resource-yaml',
   templateUrl: './resource-yaml.component.html',
   styleUrl: './resource-yaml.component.scss',
+  imports: [DiffViewComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ResourceYamlComponent {
@@ -287,113 +298,13 @@ export class ResourceYamlComponent {
 
 let instances = 0;
 
-/** The object without fields that are not edited through Forge. */
-export function editable(o: KubeObject): KubeObject {
-  const c = structuredClone(o) as KubeObject & { status?: unknown };
-  delete c.status;
-  delete (c.metadata as { managedFields?: unknown }).managedFields;
-  return c;
-}
-
-/** As editable, also without generation, which a spec change always bumps. */
-function forDiff(o: KubeObject): KubeObject {
-  const c = editable(o);
-  delete (c.metadata as { generation?: unknown }).generation;
-  return c;
-}
-
-/**
- * YAML 1.1 output quotes values such as "on", "yes" and "2024-01-01", so
- * kubectl (whose parser follows YAML 1.1) reads the copied text the same way.
- */
-export function toYaml(o: unknown): string {
-  return stringify(o, { lineWidth: 0, version: '1.1' });
-}
-
-/** The path of an integer JSON.parse may already have rounded, if any. */
-export function unsafeIntegerPath(v: unknown, path = ''): string | null {
-  if (typeof v === 'number') {
-    return Number.isInteger(v) && !Number.isSafeInteger(v) ? path || '/' : null;
-  }
-  if (v && typeof v === 'object') {
-    for (const [k, e] of Object.entries(v)) {
-      const p = unsafeIntegerPath(e, `${path}/${k}`);
-      if (p) {
-        return p;
-      }
-    }
-  }
-  return null;
-}
-
-/** The path of a literal "<<" key, which YAML 1.1 would read as a merge. */
-export function mergeKeyPath(v: unknown, path = ''): string | null {
-  if (v && typeof v === 'object') {
-    for (const [k, e] of Object.entries(v)) {
-      const p = `${path}/${k}`;
-      if (k === '<<' && !Array.isArray(v)) {
-        return p;
-      }
-      const inner = mergeKeyPath(e, p);
-      if (inner) {
-        return inner;
-      }
-    }
-  }
-  return null;
-}
-
-/** Refuses values JSON cannot carry (binary, timestamps, infinities). */
-function plainJsonPath(v: unknown, path = ''): string | null {
-  if (v === null || typeof v === 'string' || typeof v === 'boolean') {
-    return null;
-  }
-  if (typeof v === 'number') {
-    return Number.isFinite(v) ? null : path || '/';
-  }
-  if (Array.isArray(v)) {
-    for (let i = 0; i < v.length; i++) {
-      const p = plainJsonPath(v[i], `${path}/${i}`);
-      if (p) return p;
-    }
-    return null;
-  }
-  if (typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) {
-    for (const [k, e] of Object.entries(v as Record<string, unknown>)) {
-      const p = plainJsonPath(e, `${path}/${k}`);
-      if (p) return p;
-    }
-    return null;
-  }
-  return path || '/';
-}
-
 /**
  * Parses the edited YAML and checks what the gateway would refuse anyway,
  * so the message can be specific. The edit is always based on the version
  * that was opened, whatever the text says.
  */
 export function parseDraft(text: string, base: KubeObject): KubeObject {
-  const doc = parseDocument(text, { uniqueKeys: true, version: '1.1' });
-  const problem = doc.errors[0] ?? doc.warnings[0];
-  if (problem) {
-    const at = problem.linePos?.[0];
-    throw new Error(
-      `YAML error${at ? ` on line ${at.line}` : ''}: ${problem.message.split('\n')[0]}`,
-    );
-  }
-  let value: unknown;
-  try {
-    value = doc.toJS();
-  } catch (err) {
-    throw new Error(`YAML error: ${err instanceof Error ? err.message : String(err)}`);
-  }
-  const bad = plainJsonPath(value);
-  if (bad) {
-    throw new Error(
-      `${bad} is not a plain JSON value (binary, timestamp or infinite number). Quote it as a string.`,
-    );
-  }
+  const value = parseYamlValue(text);
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('The YAML must be a single object.');
   }

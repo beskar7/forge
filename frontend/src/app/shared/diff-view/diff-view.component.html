@@ -1,0 +1,17 @@
+<div class="code diff" role="region" tabindex="0" [attr.aria-label]="label()">
+  @for (l of diff(); track $index) {
+    @if (l.kind === 'skip') {
+      <div class="line skip">… {{ l.count }} unchanged lines</div>
+    } @else {
+      <div [class]="'line ' + l.kind">
+        <span class="sign" aria-hidden="true">{{
+          l.kind === 'add' ? '+' : l.kind === 'del' ? '-' : ' '
+        }}</span>
+        @if (l.kind !== 'same') {
+          <span class="visually-hidden">{{ l.kind === 'add' ? 'added: ' : 'removed: ' }}</span>
+        }
+        <span class="text">{{ l.text }}</span>
+      </div>
+    }
+  }
+</div>

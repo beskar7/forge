@@ -42,34 +42,6 @@
   border-color: var(--danger);
 }
 
-.diff {
-  white-space: normal;
-}
-
-.line {
-  display: flex;
-  white-space: pre;
-  min-height: 1.5em;
-}
-
-.sign {
-  flex: none;
-  width: 2ch;
-  user-select: none;
-}
-
-.diff .add {
-  background: color-mix(in srgb, var(--ok) 22%, transparent);
-}
-
-.diff .del {
-  background: color-mix(in srgb, var(--danger) 22%, transparent);
-}
-
-.diff .skip {
-  color: var(--code-muted);
-}
-
 .note {
   margin: 0;
 }

@@ -22,6 +22,7 @@ import {
   type KubeObject,
   decodeObject,
 } from '../../../core/k8s';
+import { noUpdateReason } from '../../../core/edit-policy';
 import { type KindId, Kinds } from '../../../core/kinds';
 import { liveList } from '../../../core/live-list';
 import { AgePipe } from '../../../shared/age.pipe';
@@ -209,8 +210,7 @@ export class TemplateDetailComponent {
   }));
 
   protected readonly kind = Kinds.Beskar7MachineTemplate;
-  protected readonly readOnly =
-    'Templates are not edited in place: machines already made from it would not change, and new ones would differ from them. Clone it to a new template and point the machine deployment or control plane at the clone.';
+  protected readonly readOnly = noUpdateReason(Kinds.Beskar7MachineTemplate);
   protected readonly tab = signal<Tab>('summary');
   protected readonly tabs: { id: Tab; label: string }[] = [
     { id: 'summary', label: 'Summary' },

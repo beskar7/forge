@@ -15,6 +15,7 @@ import {
   LucideAngularModule,
   Boxes,
   Cpu,
+  FileCode,
   FileStack,
   Layers,
   Server,
@@ -67,6 +68,7 @@ export class ShellComponent {
   protected readonly icons = {
     Boxes,
     Cpu,
+    FileCode,
     FileStack,
     Layers,
     Server,
