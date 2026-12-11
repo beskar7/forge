@@ -1,0 +1,130 @@
+# Installing Forge
+
+Forge runs in the management cluster next to Beskar7 and Cluster API.
+Install it after Beskar7: the chart grants the gateway read access to the
+Beskar7 controller Deployments in `gateway.beskar7Namespace` (default
+`capb7-system`), and the install fails if that namespace does not exist. It
+needs an OIDC provider, TLS at the ingress, and RoleBindings for the people
+who use it. Forge images are not published: build them and push them to a
+registry your cluster can pull from.
+
+## 1. Build and push the images
+
+```bash
+docker build -t registry.example.com/beskar7/forge-gateway:0.1.0 gateway
+docker build -t registry.example.com/beskar7/forge-frontend:0.1.0 frontend
+docker push registry.example.com/beskar7/forge-gateway:0.1.0
+docker push registry.example.com/beskar7/forge-frontend:0.1.0
+```
+
+Both images run as non-root with read-only root filesystems and pass the
+`restricted` Pod Security Standard. Prefer pinning by digest
+(`gateway.image.digest`, `frontend.image.digest`).
+
+## 2. Register the OIDC client
+
+Create a client in your IdP:
+
+- Redirect URI: `https://<forge-host>/auth/callback`
+- Grant: authorization code with PKCE (S256)
+- Scopes: `openid profile email offline_access`, plus a `groups` claim in the
+  ID token
+- Confidential or public. For a confidential client, store the secret:
+
+```bash
+kubectl -n forge create secret generic forge-oidc --from-literal=client-secret='<secret>'
+```
+
+## 3. Install the chart
+
+```yaml
+# values.yaml
+publicUrl: https://forge.example.com
+global:
+  imageRegistry: registry.example.com/beskar7
+gateway:
+  oidc:
+    issuerUrl: https://idp.example.com/realms/platform
+    clientId: forge
+    clientSecret:
+      existingSecret: forge-oidc
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    # Watch streams stay open up to an hour; the default 60 s would make
+    # live views reconnect every minute.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+  tls:
+    secretName: forge-tls
+```
+
+With another ingress controller or load balancer, raise its idle and read
+timeouts for the console host the same way.
+
+```bash
+helm install forge charts/forge -n forge --create-namespace -f values.yaml
+```
+
+The chart refuses to render without `publicUrl` (https only), the issuer and
+the client ID, and refuses an Ingress without TLS. The gateway refuses to
+start if the issuer cannot be discovered.
+
+## 4. Grant access
+
+Forge acts as the signed-in user. Identities reach Kubernetes with the
+configured prefixes (default `forge:`), so a user in IdP group
+`platform-viewers` is group `forge:platform-viewers`.
+
+The chart can create example ClusterRoles and bind them:
+
+```yaml
+rbacProfiles:
+  create: true
+  bindings:
+    viewer: [platform-viewers]
+    operator: [platform-operators]
+```
+
+`viewer` reads the Beskar7 and Cluster API inventory and events. `operator`
+also edits machines, machine templates, clusters, MachineDeployments and
+MachineHealthChecks. Neither grants PhysicalHost or pool writes: those choose
+BMC endpoints and boot images and belong in a role you define deliberately.
+Neither grants Secrets; Forge never reads them.
+
+## What the gateway itself may do
+
+- Impersonate users and groups (cluster-wide; Kubernetes cannot restrict
+  impersonation by name prefix, so the gateway enforces the prefixes and
+  rejects `system:` identities).
+- List Deployments in the Beskar7 namespace, for version reporting.
+- Discovery and OpenAPI reads, which every authenticated identity has.
+
+It has no other rights. Keep its namespace free of other workloads.
+
+## Network policy
+
+Enabled by default: the frontend accepts port 8080 and talks only to the
+gateway and DNS; the gateway accepts only the frontend and talks to ports 443
+and 6443 and DNS. Restrict the frontend's sources with
+`networkPolicy.ingressFrom`.
+
+- To narrow the gateway's egress, list the API server endpoint addresses
+  (`kubectl get endpoints kubernetes`) and your IdP's addresses in
+  `networkPolicy.gatewayEgressCIDRs`. Policies are evaluated after Service
+  translation, so the `kubernetes` Service ClusterIP does not work there.
+- An IdP on another port (for example an in-cluster Keycloak) needs an entry
+  in `networkPolicy.extraGatewayEgress`; otherwise the gateway cannot
+  discover it and refuses to start.
+- On Cilium, `ipBlock` rules do not match a host-network API server. Set
+  `networkPolicy.enabled=false` and supply your own policies, using a
+  CiliumNetworkPolicy with `toEntities: [kube-apiserver]` for the gateway.
+
+## Sessions and replicas
+
+Sessions live in gateway memory, so the chart runs exactly one gateway
+replica and refuses more: requests reach the gateway through the frontend
+pods and a ClusterIP Service, where ingress affinity cannot pin a user to a
+gateway pod. A gateway restart signs everyone out. The frontend scales
+freely.

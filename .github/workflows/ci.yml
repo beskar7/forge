@@ -105,3 +105,41 @@ jobs:
             --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed \
             --config trivy.yaml \
             --skip-dirs frontend/node_modules --skip-dirs bin .
+
+  chart:
+    name: helm-chart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: lint, render and fail-closed checks
+        run: ./scripts/check-chart.sh
+      - name: misconfiguration scan of the rendered chart
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src aquasec/trivy:0.77.0 config \
+            --severity MEDIUM,HIGH,CRITICAL --exit-code 1 --ignorefile .trivyignore \
+            build/chart
+
+  images:
+    name: container-images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Images are built and scanned only; nothing is pushed anywhere.
+      - name: build gateway
+        run: docker build -t forge-gateway:ci --build-arg VERSION=ci --build-arg COMMIT="${GITHUB_SHA::7}" gateway
+      - name: build frontend
+        run: docker build -t forge-frontend:ci frontend
+      - name: scan images
+        run: |
+          for img in forge-gateway:ci forge-frontend:ci; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 image \
+              --scanners vuln,secret --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed "$img"
+          done
+      - name: images run as non-root
+        run: |
+          test "$(docker inspect -f '{{.Config.User}}' forge-gateway:ci)" = "65532:65532"
+          test "$(docker inspect -f '{{.Config.User}}' forge-frontend:ci)" = "101"

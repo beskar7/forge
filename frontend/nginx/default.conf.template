@@ -1,0 +1,87 @@
+# Rendered at container start; only FORGE_* variables are substituted.
+# TLS terminates at the ingress; HSTS belongs there too.
+
+upstream forge_gateway {
+    server ${FORGE_GATEWAY_UPSTREAM};
+    keepalive 16;
+}
+
+server {
+    listen ${FORGE_LISTEN_PORT};
+    ${FORGE_LISTEN_IPV6}
+    server_name _;
+    server_tokens off;
+    root /usr/share/nginx/html;
+
+    client_max_body_size 4m;
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+    gzip_min_length 1024;
+
+    # Health of the web server itself (the gateway has its own probes).
+    location = /nginx-healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Gateway: sessions and Connect RPC. The gateway sets its own security
+    # and cache headers on these responses. The original Host is passed
+    # through because the gateway checks it against its allowlist.
+    location ^~ /auth/ {
+        proxy_pass http://forge_gateway;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Request-Id $request_id;
+        proxy_redirect off;
+        error_page 502 503 504 = @gateway_down;
+    }
+
+    location ^~ /forge.v1alpha1. {
+        proxy_pass http://forge_gateway;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Request-Id $request_id;
+        # Watches are long-lived server streams.
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_read_timeout 1h;
+        proxy_send_timeout 1h;
+        error_page 502 503 504 = @gateway_down;
+    }
+
+    # Gateway unreachable: a Connect-style JSON error with the usual headers
+    # instead of nginx's built-in HTML page.
+    location @gateway_down {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+        default_type application/json;
+        return 503 '{"code":"unavailable","message":"the Forge gateway is unavailable"}';
+    }
+
+    # Content-hashed bundles and fonts.
+    location ~* \.(?:js|css|woff2)$ {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    # Logos and icons keep stable names.
+    location ~* \.(?:svg|ico|png)$ {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=86400" always;
+        try_files $uri =404;
+    }
+
+    # The SPA shell. Never cached, so the nonce is fresh on every load.
+    location / {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+        sub_filter_once off;
+        sub_filter "__CSP_NONCE__" "$request_id";
+        try_files $uri /index.html;
+    }
+}

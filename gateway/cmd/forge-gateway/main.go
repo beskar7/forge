@@ -246,10 +246,15 @@ func run(o options, log *slog.Logger) error {
 		}
 	}()
 
+	// Bind first so a port conflict fails before anything claims to listen.
+	ln, err := net.Listen("tcp", o.listen)
+	if err != nil {
+		return fmt.Errorf("listen %s: %w", o.listen, err)
+	}
 	errCh := make(chan error, 1)
 	go func() {
-		log.Info("gateway listening", "addr", o.listen, "version", version.Version, "authMode", mode)
-		errCh <- srv.ListenAndServe()
+		log.Info("gateway listening", "addr", ln.Addr().String(), "version", version.Version, "authMode", mode)
+		errCh <- srv.Serve(ln)
 	}()
 	select {
 	case err := <-errCh:

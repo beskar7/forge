@@ -4,10 +4,10 @@ Status as of 2026-12-11. Milestones follow the implementation mandate; each land
 
 | Milestone | Scope | Status |
 |---|---|---|
-| M0 | Discovery, capability analysis, coverage matrix, ADRs, threat model, CI foundations | In progress |
-| M1 | Angular app, design system, shell, theme, gateway, contract, containers, Helm, health | In progress |
+| M0 | Discovery, capability analysis, coverage matrix, ADRs, threat model, CI foundations | Done (PR #1) |
+| M1 | Angular app, design system, shell, theme, gateway, contract, containers, Helm, health | In progress: app shell merged (PR #2); containers and Helm chart in review |
 | M2 | OIDC sessions, impersonation, allowlists, read operations, watches, security tests | In progress (gateway core implemented, unit-tested) |
-| M3 | Overview, host inventory and detail, hardware, conditions, events, host registration, YAML editing | Not started |
+| M3 | Overview, host inventory and detail, hardware, conditions, events, host registration, YAML editing | In progress: overview, host list and read-only detail merged (PR #2); registration and YAML editing pending |
 | M4 | PhysicalHostPool, machines, machine templates, safe mutations, field coverage | Not started |
 | M5 | Cluster API inventory, topology, provisioning lifecycle views, guided provisioning | Not started |
 | M6 | Schema-derived forms, YAML workspace, multi-document import, diff, component configuration, Helm values export | Not started |
