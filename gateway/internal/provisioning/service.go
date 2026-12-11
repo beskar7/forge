@@ -315,7 +315,17 @@ func (s *Service) checkHost(ctx context.Context, ss *session, in *input) (*unstr
 		return nil, precondition("host %s is %s, not Available", in.hostName, orNone(state))
 	}
 	if v, ok := host.GetLabels()[PinLabel]; ok {
-		return nil, precondition("host %s is already pinned (label %s=%s)", in.hostName, PinLabel, v)
+		// A pin outlives its run: after the cluster is deleted and the host
+		// released, the label stays. It is stale once no Beskar7Machine in the
+		// namespace selects it, and the pin step then replaces it (still under
+		// the resourceVersion test).
+		owner, err := pinSelectedBy(ctx, ss, v)
+		if err != nil {
+			return nil, err
+		}
+		if owner != "" {
+			return nil, precondition("host %s is pinned for Beskar7Machine %s", in.hostName, owner)
+		}
 	}
 	for k := range host.GetLabels() {
 		// A pool may lend the host to machines of other namespaces, which
@@ -326,6 +336,40 @@ func (s *Service) checkHost(ctx context.Context, ss *session, in *input) (*unstr
 		}
 	}
 	return host, nil
+}
+
+// pinSelectedBy names a Beskar7Machine in the session's namespace whose
+// hostSelector could select a host by its pin label value, or "" when none
+// does. A machine being deleted still counts; so does any matchExpressions
+// entry on the pin label, whatever its operator.
+func pinSelectedBy(ctx context.Context, ss *session, value string) (string, error) {
+	rc, err := ss.client(gkB7Machine)
+	if err != nil {
+		return "", err
+	}
+	list, err := rc.List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return "", resources.ToConnect(err)
+	}
+	for _, m := range list.Items {
+		if selectsPin(m.Object, value) {
+			return m.GetName(), nil
+		}
+	}
+	return "", nil
+}
+
+func selectsPin(obj map[string]any, value string) bool {
+	if v, ok, _ := unstructured.NestedString(obj, "spec", "hostSelector", "matchLabels", PinLabel); ok && v == value {
+		return true
+	}
+	exprs, _, _ := unstructured.NestedSlice(obj, "spec", "hostSelector", "matchExpressions")
+	for _, e := range exprs {
+		if m, ok := e.(map[string]any); ok && m["key"] == PinLabel {
+			return true
+		}
+	}
+	return false
 }
 
 func orNone(s string) string {

@@ -101,3 +101,24 @@ func TestPinValue(t *testing.T) {
 }
 
 var metaGet = metav1.GetOptions{}
+
+func TestSelectsPin(t *testing.T) {
+	sel := func(s map[string]any) map[string]any {
+		return map[string]any{"spec": map[string]any{"hostSelector": s}}
+	}
+	for name, tc := range map[string]struct {
+		obj  map[string]any
+		want bool
+	}{
+		"matching label":   {sel(map[string]any{"matchLabels": map[string]any{PinLabel: "v"}}), true},
+		"other value":      {sel(map[string]any{"matchLabels": map[string]any{PinLabel: "w"}}), false},
+		"other key":        {sel(map[string]any{"matchLabels": map[string]any{"rack": "v"}}), false},
+		"expression":       {sel(map[string]any{"matchExpressions": []any{map[string]any{"key": PinLabel, "operator": "NotIn"}}}), true},
+		"other expression": {sel(map[string]any{"matchExpressions": []any{map[string]any{"key": "rack", "operator": "Exists"}}}), false},
+		"no selector":      {map[string]any{"spec": map[string]any{}}, false},
+	} {
+		if got := selectsPin(tc.obj, "v"); got != tc.want {
+			t.Errorf("%s: got %v", name, got)
+		}
+	}
+}

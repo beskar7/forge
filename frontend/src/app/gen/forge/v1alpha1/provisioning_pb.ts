@@ -73,7 +73,8 @@ export type ProvisionNodeRequest = Message<"forge.v1alpha1.ProvisionNodeRequest"
   machineName: string;
 
   /**
-   * An Available, unclaimed PhysicalHost in the namespace, outside pools.
+   * An Available, unclaimed PhysicalHost in the namespace, outside pools,
+   * not pinned for an existing Beskar7Machine.
    *
    * @generated from field: string host_name = 5;
    */
@@ -272,7 +273,9 @@ export const ProvisioningService: GenService<{
    * Secret (owned by the Beskar7Machine) and the Machine. A real run is
    * preceded by a dry run of every step; if a create then fails, the steps
    * already done are undone in reverse. Invalid input is InvalidArgument; a host that
-   * is not Available, claimed, pinned or in a pool is FailedPrecondition.
+   * is not Available, claimed, in a pool, or pinned for a Beskar7Machine
+   * that still exists is FailedPrecondition. A pin left by an earlier run,
+   * which no Beskar7Machine selects any more, is replaced.
    * Write failures are reported per step in the response, not as an error.
    *
    * @generated from rpc forge.v1alpha1.ProvisioningService.ProvisionNode

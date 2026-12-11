@@ -1,4 +1,4 @@
-import type { PhysicalHost } from '../../../core/k8s';
+import type { Beskar7Machine, PhysicalHost } from '../../../core/k8s';
 
 /**
  * The guided single-node provisioning form (ADR-0013). The gateway builds
@@ -189,8 +189,40 @@ export function validateProvision(f: ProvisionForm): ProvisionErrors {
   return e;
 }
 
-/** Hosts the flow can pin: Available, unclaimed, outside pools, not pinned already. */
-export function pinnableHosts(hosts: PhysicalHost[]): PhysicalHost[] {
+/**
+ * Pin label values that Beskar7Machines may select: matchLabels values, or
+ * '*' when any machine uses the pin label in matchExpressions.
+ */
+export function selectedPins(machines: Beskar7Machine[]): Set<string> {
+  const pins = new Set<string>();
+  for (const m of machines) {
+    const sel = m.spec?.hostSelector;
+    const v = sel?.matchLabels?.[PIN_LABEL];
+    if (v !== undefined) {
+      pins.add(v);
+    }
+    if (sel?.matchExpressions?.some((e) => e.key === PIN_LABEL)) {
+      pins.add('*');
+    }
+  }
+  return pins;
+}
+
+/** A pin left by an earlier run: no Beskar7Machine selects it any more. */
+export function stalePin(h: PhysicalHost, pins: Set<string> | null): boolean {
+  const v = h.metadata.labels?.[PIN_LABEL];
+  return v !== undefined && pins !== null && !pins.has('*') && !pins.has(v);
+}
+
+/**
+ * Hosts the flow can pin: Available, unclaimed, outside pools, and either
+ * unpinned or pinned only by an earlier run. `pins` comes from
+ * selectedPins; null (the machines could not be read) offers no pinned host.
+ */
+export function pinnableHosts(
+  hosts: PhysicalHost[],
+  pins: Set<string> | null = null,
+): PhysicalHost[] {
   return hosts
     .filter(
       (h) =>
@@ -198,9 +230,8 @@ export function pinnableHosts(hosts: PhysicalHost[]): PhysicalHost[] {
         !h.spec?.consumerRef?.name &&
         !h.spec?.consumerPool &&
         !h.metadata.deletionTimestamp &&
-        !Object.keys(h.metadata.labels ?? {}).some(
-          (k) => k === PIN_LABEL || k.startsWith(POOL_LABEL_PREFIX),
-        ),
+        !Object.keys(h.metadata.labels ?? {}).some((k) => k.startsWith(POOL_LABEL_PREFIX)) &&
+        (!(PIN_LABEL in (h.metadata.labels ?? {})) || stalePin(h, pins)),
     )
     .sort((a, b) => a.metadata.name.localeCompare(b.metadata.name));
 }

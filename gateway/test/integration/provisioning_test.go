@@ -202,9 +202,12 @@ func TestProvisionNode(t *testing.T) {
 	})
 
 	t.Run("refuses a host that cannot be pinned", func(t *testing.T) {
-		// pv-1 is pinned to edge-0 now.
+		// pv-1 is pinned for edge-0, which still exists.
 		_, err := prov.ProvisionNode(ctx, as("pia", prv, provisionReq("edge-1", "pv-1", true)))
 		wantCode(t, err, connect.CodeFailedPrecondition)
+		if !strings.Contains(err.Error(), "pinned for Beskar7Machine edge-0") {
+			t.Fatalf("got %v", err)
+		}
 		// A claimed host.
 		availableHost(parent, "pv-claimed")
 		h := liveHost(t, nsA, "pv-claimed")
@@ -240,6 +243,51 @@ func TestProvisionNode(t *testing.T) {
 		newHost(parent, nsA, "pv-new")
 		_, err = prov.ProvisionNode(ctx, as("pia", prv, provisionReq("edge-2", "pv-new", true)))
 		wantCode(t, err, connect.CodeFailedPrecondition)
+	})
+
+	t.Run("replaces a pin no Beskar7Machine selects", func(t *testing.T) {
+		availableHost(parent, "pv-stale")
+		h := liveHost(t, nsA, "pv-stale")
+		h.SetLabels(map[string]string{pinLabel: "gone-0-0123456789ab", "rack": "r1"})
+		if _, err := dc.Resource(hostGVR).Namespace(nsA).Update(ctx, h, metav1.UpdateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		res, err := prov.ProvisionNode(ctx, as("pia", prv, provisionReq("stale-0", "pv-stale", false)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		labels := liveHost(t, nsA, "pv-stale").GetLabels()
+		if !res.Msg.Ok || !strings.HasPrefix(labels[pinLabel], "stale-0-") || labels["rack"] != "r1" {
+			t.Fatalf("got %s, labels %v", outcomes(res.Msg.Steps), labels)
+		}
+		// A machine whose selector uses the pin label in an expression keeps
+		// any pin live.
+		availableHost(parent, "pv-expr")
+		h = liveHost(t, nsA, "pv-expr")
+		h.SetLabels(map[string]string{pinLabel: "other-0-0123456789ab"})
+		if _, err := dc.Resource(hostGVR).Namespace(nsA).Update(ctx, h, metav1.UpdateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		expr := &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "infrastructure.cluster.x-k8s.io/v1beta2", "kind": "Beskar7Machine",
+			"metadata": map[string]any{"name": "expr-0", "namespace": nsA},
+			"spec": map[string]any{
+				"inspectionImageURL": "http://192.0.2.1/i", "targetImageURL": "http://192.0.2.1/t.raw",
+				"targetImageDigest": "sha256:" + strings.Repeat("b", 64),
+				"hostSelector": map[string]any{"matchExpressions": []any{
+					map[string]any{"key": pinLabel, "operator": "Exists"},
+				}},
+			},
+		}}
+		if _, err := dc.Resource(gvrB7Machine).Namespace(nsA).Create(ctx, expr, metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = dc.Resource(gvrB7Machine).Namespace(nsA).Delete(ctx, "expr-0", metav1.DeleteOptions{}) })
+		_, err = prov.ProvisionNode(ctx, as("pia", prv, provisionReq("expr-1", "pv-expr", true)))
+		wantCode(t, err, connect.CodeFailedPrecondition)
+		if !strings.Contains(err.Error(), "pinned for Beskar7Machine expr-0") {
+			t.Fatalf("got %v", err)
+		}
 	})
 
 	t.Run("pins a host without labels", func(t *testing.T) {

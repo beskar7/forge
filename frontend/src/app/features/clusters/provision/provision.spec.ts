@@ -1,6 +1,12 @@
 import type { PhysicalHost } from '../../../core/k8s';
 import { TEST_SSH_KEY, validProvisionForm } from '../../../../testing/provision-fixtures';
-import { PIN_LABEL, pinnableHosts, provisionRequest, validateProvision } from './provision';
+import {
+  PIN_LABEL,
+  pinnableHosts,
+  provisionRequest,
+  selectedPins,
+  validateProvision,
+} from './provision';
 
 const KEY = TEST_SSH_KEY;
 const validForm = validProvisionForm;
@@ -109,6 +115,30 @@ describe('pinnableHosts', () => {
       }),
     ];
     expect(pinnableHosts(hosts).map((h) => h.metadata.name)).toEqual(['a', 'b']);
+    // Once the machines are known, a pin no machine selects is stale.
+    expect(pinnableHosts(hosts, new Set()).map((h) => h.metadata.name)).toEqual([
+      'a',
+      'b',
+      'pinned',
+    ]);
+    expect(pinnableHosts(hosts, new Set(['x'])).map((h) => h.metadata.name)).toEqual(['a', 'b']);
+    expect(pinnableHosts(hosts, new Set(['*'])).map((h) => h.metadata.name)).toEqual(['a', 'b']);
+  });
+
+  it('collects the pins machines select', () => {
+    const m = (hostSelector: object) => ({
+      apiVersion: 'infrastructure.cluster.x-k8s.io/v1beta2',
+      kind: 'Beskar7Machine',
+      metadata: { name: 'm', namespace: 'lab', uid: 'm', resourceVersion: '1' },
+      spec: { hostSelector },
+    });
+    expect([...selectedPins([m({ matchLabels: { [PIN_LABEL]: 'v1', other: 'x' } })])]).toEqual([
+      'v1',
+    ]);
+    expect([
+      ...selectedPins([m({ matchExpressions: [{ key: PIN_LABEL, operator: 'Exists' }] })]),
+    ]).toEqual(['*']);
+    expect([...selectedPins([m({ matchLabels: { other: 'x' } })])]).toEqual([]);
   });
 });
 
