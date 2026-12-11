@@ -56,13 +56,27 @@ interface Related {
 
 const LIMIT = 500;
 
-const USER_KINDS: Record<keyof PossibleUsers, { kind: KindId; label: string }> = {
-  deployments: { kind: Kinds.MachineDeployment, label: 'MachineDeployments' },
-  machineSets: { kind: Kinds.MachineSet, label: 'MachineSets' },
-  controlPlanes: { kind: Kinds.KubeadmControlPlane, label: 'KubeadmControlPlanes' },
-  kairosControlPlanes: { kind: Kinds.KairosControlPlane, label: 'KairosControlPlanes' },
-  clusterClasses: { kind: Kinds.ClusterClass, label: 'ClusterClasses' },
-};
+/**
+ * optional: a provider kind that may not be installed. Only these count as
+ * "no users" when the cluster does not serve them; the Cluster API core
+ * kinds must always be readable.
+ */
+const USER_KINDS: Record<keyof PossibleUsers, { kind: KindId; label: string; optional?: boolean }> =
+  {
+    deployments: { kind: Kinds.MachineDeployment, label: 'MachineDeployments' },
+    machineSets: { kind: Kinds.MachineSet, label: 'MachineSets' },
+    controlPlanes: {
+      kind: Kinds.KubeadmControlPlane,
+      label: 'KubeadmControlPlanes',
+      optional: true,
+    },
+    kairosControlPlanes: {
+      kind: Kinds.KairosControlPlane,
+      label: 'KairosControlPlanes',
+      optional: true,
+    },
+    clusterClasses: { kind: Kinds.ClusterClass, label: 'ClusterClasses' },
+  };
 
 function possible(u: UserLists): PossibleUsers {
   return {
@@ -284,7 +298,7 @@ export class TemplateDetailComponent {
   private async fetchUsers(namespace: string): Promise<UserLists> {
     const keys = Object.keys(USER_KINDS) as (keyof PossibleUsers)[];
     const lists = await Promise.all(
-      keys.map((k) => this.fetch(USER_KINDS[k].kind, namespace, true)),
+      keys.map((k) => this.fetch(USER_KINDS[k].kind, namespace, !!USER_KINDS[k].optional)),
     );
     return Object.fromEntries(keys.map((k, i) => [k, lists[i]])) as UserLists;
   }

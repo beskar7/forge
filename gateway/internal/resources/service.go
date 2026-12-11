@@ -14,6 +14,7 @@ import (
 
 	"connectrpc.com/connect"
 	authorizationv1 "k8s.io/api/authorization/v1"
+	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/fields"
@@ -103,7 +104,7 @@ func (s *Service) resolve(ref *forgev1.ClusterRef, k *forgev1.KindRef, verb Verb
 	}
 	m, err := c.Mapping(gk, k.Version)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeUnimplemented, fmt.Errorf("the management cluster does not serve %s", gk.String()))
+		return nil, mappingError(gk, err)
 	}
 	return &resolved{cluster: c, policy: p, mapping: m}, nil
 }
@@ -732,4 +733,15 @@ func (s *Service) CheckAccess(ctx context.Context, req *connect.Request[forgev1.
 // only Secret checks answered.
 func writableSecretCheck(gk schema.GroupKind, chk *forgev1.AccessCheck) bool {
 	return gk == schema.GroupKind{Kind: "Secret"} && chk.Subresource == "" && (chk.Verb == "create" || chk.Verb == "patch")
+}
+
+// mappingError reports a kind the management cluster does not serve as
+// Unimplemented, which clients may read as "no objects of this kind can
+// exist". Any other failure to resolve it (discovery unreachable or
+// partial) is Unavailable, so a client never mistakes an outage for absence.
+func mappingError(gk schema.GroupKind, err error) error {
+	if apimeta.IsNoMatchError(err) {
+		return connect.NewError(connect.CodeUnimplemented, fmt.Errorf("the management cluster does not serve %s", gk.String()))
+	}
+	return connect.NewError(connect.CodeUnavailable, fmt.Errorf("could not resolve %s on the management cluster: discovery failed", gk.String()))
 }

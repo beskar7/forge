@@ -239,6 +239,14 @@ describe('TemplateDetailComponent', () => {
     expect(button('Delete template')!.disabled).toBe(false);
   });
 
+  it('still blocks delete when a core Cluster API kind answers Unimplemented', async () => {
+    const client = new KindResourceClient({ Beskar7MachineTemplate: [template()] });
+    client.failList = { kinds: ['MachineDeployment'], code: Code.Unimplemented };
+    const { el, button } = await detail(template(), client);
+    expect(el.textContent).toContain('Not checked: MachineDeployments');
+    expect(button('Delete template')!.disabled).toBe(true);
+  });
+
   it('refuses the delete when the users cannot be read again', async () => {
     const { el, client, settle, button, type } = await detail(template());
     button('Delete template')!.click();
