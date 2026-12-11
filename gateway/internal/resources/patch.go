@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -235,6 +236,26 @@ func protectedInCreate(obj map[string]any, extra []string) []string {
 	return bad
 }
 
+// checkStatusUnchanged refuses an edit whose status differs from the live
+// (redacted) status. Omitting status is allowed, and an empty or null status
+// matches an object that has none.
+func checkStatusUnchanged(desired, live map[string]any) error {
+	want, ok := desired["status"]
+	if !ok {
+		return nil
+	}
+	if emptyStatus(want) && emptyStatus(live["status"]) {
+		return nil
+	}
+	have := live["status"]
+	a, err1 := json.Marshal(want)
+	b, err2 := json.Marshal(have)
+	if err1 != nil || err2 != nil || !bytes.Equal(a, b) {
+		return &ProtectedChangeError{Paths: []string{"/status"}}
+	}
+	return nil
+}
+
 // stripServerFields removes fields that never participate in an edit diff.
 // status is removed because the main resource endpoint ignores it; protected
 // metadata is kept so that changes to it are detected and rejected.
@@ -327,4 +348,13 @@ func restoreValue(path string, v any, redacted, live map[string]any) (any, error
 		return out, nil
 	}
 	return v, nil
+}
+
+// emptyStatus reports whether a status value is missing, null or {}.
+func emptyStatus(v any) bool {
+	if v == nil {
+		return true
+	}
+	m, ok := v.(map[string]any)
+	return ok && len(m) == 0
 }

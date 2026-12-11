@@ -6,6 +6,8 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 GOLANGCI_LINT_VERSION := v2.14.0
 GOVULNCHECK_VERSION := v1.11.0
+SETUP_ENVTEST_VERSION := v0.25.3
+ENVTEST_K8S_VERSION := 1.35.0
 LDFLAGS := -s -w -X github.com/beskar7/forge/gateway/internal/version.Version=$(VERSION) -X github.com/beskar7/forge/gateway/internal/version.Commit=$(COMMIT)
 
 .PHONY: help
@@ -25,6 +27,11 @@ $(BIN)/protoc-gen-connect-go: gateway/go.mod
 
 $(BIN)/golangci-lint:
 	GOTOOLCHAIN=go1.27.5 GOBIN=$(BIN) go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+
+SETUP_ENVTEST := $(BIN)/setup-envtest-$(SETUP_ENVTEST_VERSION)
+$(SETUP_ENVTEST):
+	GOTOOLCHAIN=go1.27.5 GOBIN=$(BIN) go install sigs.k8s.io/controller-runtime/tools/setup-envtest@$(SETUP_ENVTEST_VERSION)
+	mv $(BIN)/setup-envtest $@
 
 frontend/node_modules: frontend/package-lock.json
 	cd frontend && npm ci
@@ -59,10 +66,16 @@ gateway-build: ## Build the gateway binary
 gateway-test: ## Run gateway tests with the race detector
 	cd gateway && go test -race -coverprofile=cover.out ./...
 
+.PHONY: gateway-integration
+gateway-integration: $(SETUP_ENVTEST) ## Run gateway integration tests against a real API server (envtest)
+	cd gateway/test/integration && KUBEBUILDER_ASSETS="$$($(SETUP_ENVTEST) use $(ENVTEST_K8S_VERSION) -p path --bin-dir $(BIN)/envtest)" \
+		go test -race -tags integration -count=1 ./...
+
 .PHONY: gateway-lint
 gateway-lint: $(BIN)/golangci-lint ## Lint the gateway
 	@test -z "$$(gofmt -l gateway)" || (gofmt -l gateway; exit 1)
 	cd gateway && go vet ./... && $(BIN)/golangci-lint run --timeout=5m
+	cd gateway/test/integration && go vet -tags integration ./... && $(BIN)/golangci-lint run --timeout=5m --config ../../.golangci.yml
 
 .PHONY: gateway-vuln
 gateway-vuln: ## Scan gateway dependencies for known vulnerabilities

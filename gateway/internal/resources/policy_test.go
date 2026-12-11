@@ -228,3 +228,35 @@ func TestMinInt64ComparesEqual(t *testing.T) {
 		t.Fatal("-2^63 compared unequal")
 	}
 }
+
+func TestCheckStatusUnchanged(t *testing.T) {
+	live := map[string]any{"status": map[string]any{"state": "Available", "count": int64(2)}}
+	for name, tc := range map[string]struct {
+		desired map[string]any
+		ok      bool
+	}{
+		"omitted":   {map[string]any{}, true},
+		"same":      {map[string]any{"status": map[string]any{"count": float64(2), "state": "Available"}}, true},
+		"changed":   {map[string]any{"status": map[string]any{"state": "Provisioned", "count": int64(2)}}, false},
+		"added key": {map[string]any{"status": map[string]any{"state": "Available", "count": int64(2), "x": true}}, false},
+		"null":      {map[string]any{"status": nil}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := checkStatusUnchanged(tc.desired, live)
+			if (err == nil) != tc.ok {
+				t.Fatalf("err = %v, want ok=%v", err, tc.ok)
+			}
+		})
+	}
+	for _, want := range []any{nil, map[string]any{}} {
+		if err := checkStatusUnchanged(map[string]any{"status": want}, map[string]any{}); err != nil {
+			t.Fatalf("status %v against no status: %v", want, err)
+		}
+	}
+	if err := checkStatusUnchanged(map[string]any{"status": map[string]any{"state": "x"}}, map[string]any{}); err == nil {
+		t.Fatal("a status added to an object without one was accepted")
+	}
+	if err := checkStatusUnchanged(map[string]any{"status": map[string]any{}}, live); err == nil {
+		t.Fatal("clearing a live status was accepted")
+	}
+}

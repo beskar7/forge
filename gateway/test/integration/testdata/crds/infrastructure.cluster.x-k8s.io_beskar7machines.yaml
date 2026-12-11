@@ -1,0 +1,221 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.21.0
+  labels:
+    cluster.x-k8s.io/provider: infrastructure-beskar7
+    cluster.x-k8s.io/v1beta2: v1beta2
+    clusterctl.cluster.x-k8s.io: ""
+  name: beskar7machines.infrastructure.cluster.x-k8s.io
+spec:
+  group: infrastructure.cluster.x-k8s.io
+  names:
+    categories:
+    - cluster-api
+    kind: Beskar7Machine
+    listKind: Beskar7MachineList
+    plural: beskar7machines
+    singular: beskar7machine
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - description: Cluster to which this Beskar7Machine belongs
+      jsonPath: .metadata.labels.cluster\.x-k8s\.io/cluster-name
+      name: Cluster
+      type: string
+    - description: Machine to which this Beskar7Machine belongs
+      jsonPath: .metadata.labels.cluster\.x-k8s\.io/machine-name
+      name: Machine
+      type: string
+    - description: Beskar7Machine phase
+      jsonPath: .status.phase
+      name: Phase
+      type: string
+    - description: Time duration since creation of Beskar7Machine
+      jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1beta2
+    schema:
+      openAPIV3Schema:
+        properties:
+          apiVersion:
+            type: string
+          kind:
+            type: string
+          metadata:
+            type: object
+          spec:
+            properties:
+              hardwareRequirements:
+                properties:
+                  matchAt:
+                    default: Inspection
+                    enum:
+                    - Inspection
+                    - Claim
+                    type: string
+                  minCPUCores:
+                    format: int32
+                    minimum: 1
+                    type: integer
+                  minDiskGB:
+                    format: int32
+                    minimum: 1
+                    type: integer
+                  minMemoryGB:
+                    format: int32
+                    minimum: 1
+                    type: integer
+                type: object
+              hostSelector:
+                properties:
+                  matchExpressions:
+                    items:
+                      properties:
+                        key:
+                          type: string
+                        operator:
+                          type: string
+                        values:
+                          items:
+                            type: string
+                          type: array
+                          x-kubernetes-list-type: atomic
+                      required:
+                      - key
+                      - operator
+                      type: object
+                    type: array
+                    x-kubernetes-list-type: atomic
+                  matchLabels:
+                    additionalProperties:
+                      type: string
+                    type: object
+                type: object
+                x-kubernetes-map-type: atomic
+              inspectionImageURL:
+                pattern: ^https?://[^\s]+$
+                type: string
+              poolRef:
+                maxLength: 63
+                pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                type: string
+              providerID:
+                maxLength: 512
+                minLength: 1
+                type: string
+              staticIP:
+                pattern: ^([0-9]{1,3}\.){3}[0-9]{1,3}::(([0-9]{1,3}\.){3}[0-9]{1,3})?:(([0-9]{1,3}\.){3}[0-9]{1,3}|[0-9]{1,2})(:([0-9]{1,3}\.){3}[0-9]{1,3})?$
+                type: string
+              targetDisk:
+                pattern: ^[A-Za-z0-9._:/+-]+$
+                type: string
+              targetImageDigest:
+                pattern: ^sha256:[a-f0-9]{64}$
+                type: string
+              targetImageDigestURL:
+                maxLength: 2048
+                pattern: ^https://[^\s]+$
+                type: string
+              targetImageURL:
+                pattern: ^https?://[^\s]+$
+                type: string
+            required:
+            - inspectionImageURL
+            - targetImageURL
+            type: object
+            x-kubernetes-validations:
+            - message: poolRef cannot be added or removed
+              rule: has(self.poolRef) == has(oldSelf.poolRef)
+            - message: poolRef is immutable
+              rule: '!has(self.poolRef) || !has(oldSelf.poolRef) || self.poolRef ==
+                oldSelf.poolRef'
+            - message: set exactly one of targetImageDigest and targetImageDigestURL
+              rule: has(self.targetImageDigest) != has(self.targetImageDigestURL)
+          status:
+            properties:
+              addresses:
+                items:
+                  properties:
+                    address:
+                      maxLength: 256
+                      minLength: 1
+                      type: string
+                    type:
+                      enum:
+                      - Hostname
+                      - ExternalIP
+                      - InternalIP
+                      - ExternalDNS
+                      - InternalDNS
+                      type: string
+                  required:
+                  - address
+                  - type
+                  type: object
+                type: array
+              conditions:
+                items:
+                  properties:
+                    lastTransitionTime:
+                      format: date-time
+                      type: string
+                    message:
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                maxItems: 32
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              initialization:
+                minProperties: 1
+                properties:
+                  provisioned:
+                    type: boolean
+                type: object
+              phase:
+                type: string
+              ready:
+                type: boolean
+              targetImageDigest:
+                pattern: ^sha256:[a-f0-9]{64}$
+                type: string
+              targetImageDigestURL:
+                maxLength: 2048
+                type: string
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
