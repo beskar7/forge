@@ -6,5 +6,6 @@ version: 0.1.0
 appVersion: "0.1.0"
 kubeVersion: ">=1.29.0-0"
 home: https://github.com/beskar7/forge
-license: Apache-2.0
+annotations:
+  artifacthub.io/license: Apache-2.0
 keywords: [beskar7, bare-metal, cluster-api, console]

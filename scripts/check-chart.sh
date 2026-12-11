@@ -33,9 +33,15 @@ refuse "an unknown RBAC profile is bound" -f "$ci" --set 'rbacProfiles.bindings.
 
 # Invariants of the rendered manifests.
 r=build/chart/forge.yaml
-grep -q 'readOnlyRootFilesystem: true' "$r"
-! grep -q 'privileged: true' "$r"
-! grep -qi 'kind: Secret$' "$r"
-! grep -q 'cluster-admin' "$r"
-grep -q 'resources: \[users, groups\]' "$r"
+# (set -e does not apply to negated commands, so each check exits itself.)
+must() { grep -q -- "$1" "$r" || { echo "FAIL: rendered chart lacks: $1" >&2; exit 1; }; }
+mustnot() { if grep -qi -- "$1" "$r"; then echo "FAIL: rendered chart contains: $1" >&2; exit 1; fi; }
+must 'readOnlyRootFilesystem: true'
+must 'resources: \[users, groups\]'
+mustnot 'privileged: true'
+mustnot '^kind: Secret$'
+mustnot 'cluster-admin'
+mustnot 'hostNetwork: true'
+refuse "the gateway has more than one replica" -f "$ci" --set gateway.replicas=2
+refuse "the Beskar7 namespace is empty" -f "$ci" --set gateway.beskar7Namespace=
 echo "chart checks passed"

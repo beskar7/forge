@@ -48,9 +48,17 @@ gateway:
 ingress:
   enabled: true
   className: nginx
+  annotations:
+    # Watch streams stay open up to an hour; the default 60 s would make
+    # live views reconnect every minute.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
   tls:
     secretName: forge-tls
 ```
+
+With another ingress controller or load balancer, raise its idle and read
+timeouts for the console host the same way.
 
 ```bash
 helm install forge charts/forge -n forge --create-namespace -f values.yaml
@@ -96,11 +104,24 @@ It has no other rights. Keep its namespace free of other workloads.
 
 Enabled by default: the frontend accepts port 8080 and talks only to the
 gateway and DNS; the gateway accepts only the frontend and talks to ports 443
-and 6443 (narrow with `networkPolicy.gatewayEgressCIDRs`) and DNS. Restrict
-the frontend's sources with `networkPolicy.ingressFrom`.
+and 6443 and DNS. Restrict the frontend's sources with
+`networkPolicy.ingressFrom`.
+
+- To narrow the gateway's egress, list the API server endpoint addresses
+  (`kubectl get endpoints kubernetes`) and your IdP's addresses in
+  `networkPolicy.gatewayEgressCIDRs`. Policies are evaluated after Service
+  translation, so the `kubernetes` Service ClusterIP does not work there.
+- An IdP on another port (for example an in-cluster Keycloak) needs an entry
+  in `networkPolicy.extraGatewayEgress`; otherwise the gateway cannot
+  discover it and refuses to start.
+- On Cilium, `ipBlock` rules do not match a host-network API server. Set
+  `networkPolicy.enabled=false` and supply your own policies, using a
+  CiliumNetworkPolicy with `toEntities: [kube-apiserver]` for the gateway.
 
 ## Sessions and replicas
 
-Sessions live in gateway memory. One gateway replica is the default; with
-more, enable session affinity at the ingress. A gateway restart signs
-everyone out.
+Sessions live in gateway memory, so the chart runs exactly one gateway
+replica and refuses more: requests reach the gateway through the frontend
+pods and a ClusterIP Service, where ingress affinity cannot pin a user to a
+gateway pod. A gateway restart signs everyone out. The frontend scales
+freely.

@@ -14,8 +14,8 @@ identities, for example group "{{ .Values.gateway.oidc.groupsPrefix }}<idp-group
 No Ingress was created. Expose service {{ include "forge.fullname" . }} over TLS at the
 public URL above; the session cookies require HTTPS.
 {{- end }}
-{{- if gt (int .Values.gateway.replicas) 1 }}
 
-WARNING: gateway.replicas > 1 keeps sessions per replica. Enable session
-affinity on your ingress or users will be signed out at random.
-{{- end }}
+Watch streams stay open for up to an hour. Raise your ingress read and send
+timeouts accordingly (ingress-nginx: nginx.ingress.kubernetes.io/
+proxy-read-timeout and proxy-send-timeout "3600"), or live views will
+reconnect every minute.

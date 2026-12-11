@@ -1,0 +1,8 @@
+#!/bin/sh
+# Sourced by the nginx entrypoint before templates are rendered. Listens on
+# IPv6 only when the kernel has it, like the base image's own listen script.
+if [ -f /proc/net/if_inet6 ]; then
+  export FORGE_LISTEN_IPV6="listen [::]:${FORGE_LISTEN_PORT};"
+else
+  export FORGE_LISTEN_IPV6=""
+fi

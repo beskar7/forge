@@ -42,7 +42,7 @@ gateway:
   cluster:
     name: default
     displayName: Management cluster
-  # Namespace of the Beskar7 controller, for version reporting.
+  # Namespace of the Beskar7 controller, for version reporting (required).
   beskar7Namespace: capb7-system
   # Extra Host header values to accept besides the publicUrl host.
   allowedHosts: []
@@ -54,8 +54,9 @@ gateway:
   maxWatchesPerUser: 32
   logLevel: info
 
-  # Sessions live in gateway memory (ADR-0005); more replicas need ingress
-  # session affinity.
+  # Sessions live in gateway memory (ADR-0005), so exactly one replica is
+  # supported: requests reach the gateway through the frontend pods and a
+  # ClusterIP Service, where ingress affinity cannot pin a user to a pod.
   replicas: 1
   resources:
     requests: {cpu: 50m, memory: 64Mi}
@@ -104,8 +105,15 @@ networkPolicy:
   ingressFrom: []
   # Egress for the gateway: the API server and the IdP. Kubernetes cannot
   # select the API server by label, so CIDRs are listed explicitly; empty
-  # allows all egress from the gateway on 443 and 6443.
+  # allows all egress from the gateway on 443 and 6443. Policies apply after
+  # Service DNAT: list the API server endpoint addresses (kubectl get
+  # endpoints kubernetes), not the kubernetes Service ClusterIP.
   gatewayEgressCIDRs: []
+  # Additional gateway egress rules (NetworkPolicy egress entries), e.g. an
+  # in-cluster IdP on another port, or CNI-specific needs. On Cilium a
+  # host-network API server is not matched by ipBlock; use a
+  # CiliumNetworkPolicy with toEntities: [kube-apiserver] instead.
+  extraGatewayEgress: []
 
 # Example RBAC profiles (ClusterRoles only; bind them to your IdP groups).
 # See docs/architecture/authorization.md.

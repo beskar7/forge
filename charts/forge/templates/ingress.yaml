@@ -12,11 +12,11 @@ metadata:
   {{- end }}
 spec:
   {{- with .Values.ingress.className }}
-  ingressClassName: {{ . }}
+  ingressClassName: {{ . | quote }}
   {{- end }}
   tls:
     - hosts: [{{ $host | quote }}]
-      secretName: {{ required "ingress.tls.secretName is required: Forge is served over TLS only" .Values.ingress.tls.secretName }}
+      secretName: {{ required "ingress.tls.secretName is required: Forge is served over TLS only" .Values.ingress.tls.secretName | quote }}
   rules:
     - host: {{ $host | quote }}
       http:

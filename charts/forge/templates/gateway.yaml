@@ -73,8 +73,8 @@ spec:
             - name: FORGE_OIDC_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: {{ $oidc.clientSecret.existingSecret }}
-                  key: {{ $oidc.clientSecret.key }}
+                  name: {{ $oidc.clientSecret.existingSecret | quote }}
+                  key: {{ $oidc.clientSecret.key | quote }}
             {{- end }}
             - name: FORGE_ALLOWED_ORIGINS
               value: {{ $publicUrl | quote }}

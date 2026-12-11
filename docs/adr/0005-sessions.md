@@ -23,6 +23,6 @@ Browser-stored tokens (the KubeSwift UI model keeps them in localStorage and ses
 
 ## Consequences
 
-- With more than one gateway replica, sessions are not shared. The chart defaults to one replica; multiple replicas need ingress session affinity. A shared encrypted session store is a future ADR if horizontal scaling is required.
+- Sessions are not shared between gateway replicas, so the chart runs exactly one and its schema refuses more. Ingress affinity cannot help: requests reach the gateway through the frontend pods and a ClusterIP Service. A shared encrypted session store is a future ADR if horizontal scaling is needed.
 - A gateway restart ends all sessions; users log in again.
 - Known limitations: a failure to verify a refreshed ID token (including a transient key-fetch failure after IdP key rotation) ends the session. In dev mode, a cross-site navigation to `/auth/login` replaces the current session; dev mode is loopback only.

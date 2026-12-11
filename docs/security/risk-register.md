@@ -3,7 +3,7 @@
 | ID | Risk | Severity | Status | Mitigation / plan |
 |---|---|---|---|---|
 | R-01 | Gateway service account can impersonate any non-system user | High | Accepted with controls | Dedicated service account, no other workload uses it; optional `resourceNames` restriction for groups; documented; token passthrough mode evaluated later (ADR-0004). |
-| R-02 | Sessions are per replica; multi-replica requires affinity | Low | Accepted | Default one replica; documented (ADR-0005). |
+| R-02 | Sessions live in one gateway process; no horizontal scaling or failover of the gateway | Low | Accepted | Chart enforces one replica; a restart signs users out (ADR-0005). |
 | R-03 | Material components need `style-src 'unsafe-inline'` | Medium | Open (M1) | Measure; prefer nonce-based styles via `CSP_NONCE` if Angular supports it for Material; otherwise document the narrow allowance (styles only). |
 | R-04 | Audit records depend on the cluster's log pipeline | Medium | Open | Structured `audit=true` records; ship to a durable sink in production (operations guide). |
 | R-05 | Beskar7 PhysicalHost write access is effectively admin-level (it chooses BMC address and images) | High | Documented | Example RBAC profiles grant PhysicalHost writes only to infrastructure operators; UI warns. |
