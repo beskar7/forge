@@ -38,6 +38,12 @@ export const routes: Routes = [
           import('./features/machines/machines.routes').then((m) => m.machineRoutes),
       },
       {
+        path: 'templates',
+        data: { breadcrumb: 'Machine templates' },
+        loadChildren: () =>
+          import('./features/templates/templates.routes').then((m) => m.templateRoutes),
+      },
+      {
         path: '**',
         title: 'Not found · Beskar7 Forge',
         loadComponent: () => import('./shell/not-found.component').then((m) => m.NotFoundComponent),

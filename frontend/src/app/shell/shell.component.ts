@@ -14,6 +14,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import {
   LucideAngularModule,
   Cpu,
+  FileStack,
   Layers,
   Server,
   LayoutDashboard,
@@ -64,6 +65,7 @@ export class ShellComponent {
 
   protected readonly icons = {
     Cpu,
+    FileStack,
     Layers,
     Server,
     LayoutDashboard,

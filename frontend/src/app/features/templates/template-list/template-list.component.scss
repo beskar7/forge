@@ -1,0 +1,39 @@
+.count {
+  align-self: center;
+  font-size: var(--text-min);
+}
+
+.empty {
+  display: grid;
+  gap: var(--space-8);
+
+  h2,
+  p {
+    margin: 0;
+  }
+}
+
+tr.deleting td {
+  opacity: 0.6;
+}
+
+.reason {
+  margin-top: var(--space-4);
+  max-width: 20rem;
+  white-space: normal;
+  color: var(--danger);
+  font-size: var(--text-min);
+}
+
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.image {
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

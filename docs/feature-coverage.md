@@ -32,7 +32,7 @@ Fields marked `main` in the "Since" column are on `origin/main` only and are exp
 ### Current state, all kinds
 
 - Gateway: the generic `ResourceService` (List, Get, Watch, Create, Update as a JSON Patch with a leading `resourceVersion` test, Delete with a UID precondition, protected-path enforcement, redaction) exists. It is covered by unit tests only (`gateway/internal/resources/policy_test.go`, `redact_test.go`: diff generation, protected paths, pointer escaping, allowlist, redaction). There are no handler-level, integration or end-to-end tests. Gateway status for allowlisted kinds is therefore "Implemented (unit-tested)" for generic CRUD.
-- Frontend: PhysicalHost (list, detail, registration, credential rotation, pool membership, YAML edit), PhysicalHostPool (list, detail, create, YAML edit, delete) and Beskar7Machine (list, detail, read-only YAML, release guidance and ownerless delete). Other kinds not started.
+- Frontend: PhysicalHost (list, detail, registration, credential rotation, pool membership, YAML edit), PhysicalHostPool (list, detail, create, YAML edit, delete), Beskar7Machine (list, detail, read-only YAML, release guidance and ownerless delete) and Beskar7MachineTemplate (list, detail, create, clone to edit, delete when unused). Other kinds not started.
 - Lab: PhysicalHost registration and credential rotation emulator-validated (scenario A). Everything else not yet validated.
 
 ## Summary counts
@@ -44,10 +44,10 @@ Writable spec fields, counted as one row per field in the field tables below. `m
 | PhysicalHost | 11 | 0 | 11 (host YAML tab) | 2 | 2 | 7 |
 | PhysicalHostPool | 3 | 2 (create form) | 3 (pool YAML tab) | 0 | 0 | 1 (matchExpressions; YAML only) |
 | Beskar7Machine | 14 | 0 | 0 editable; 14 visible read-only (machine YAML tab, by Forge policy) | 1 | 13 (created by Cluster API from templates) | 0 |
-| Beskar7MachineTemplate | 16 | 0 | Planned (M3/M4), 16 visible | 0 | 1 | 15 |
+| Beskar7MachineTemplate | 16 | 12 (create and clone form) | 0 editable; 16 visible read-only (template YAML tab, by Forge policy: clone to edit) | 1 (providerID, gateway path) | 0 | 3 (template labels, annotations and set-based selector rules: copied unchanged on clone, not editable) |
 | Beskar7Cluster | 3 | 0 | Planned (M3/M4), 3 visible | 0 | 0 | 3 |
 | Beskar7ClusterTemplate | 5 | 0 | Planned (M3/M4), 5 visible | 0 | 2 | 3 |
-| **Total** | **52** | **2** | **14 editable; Beskar7Machine 14 read-only; others planned (M4)** | **3** | **18** | **29** |
+| **Total** | **52** | **14** | **14 editable; Beskar7Machine 14 and Beskar7MachineTemplate 16 read-only; others planned (M4)** | **4** | **17** | **17** |
 
 "YAML-covered" means the field is visible and, unless protected, editable in the YAML editor (edit, server-side dry-run diff, apply). Protected fields are visible and rejected on edit by the gateway.
 
@@ -242,13 +242,13 @@ Forge treats a Beskar7Machine spec as immutable after create, following the Clus
 | GVK / scope | `infrastructure.cluster.x-k8s.io/v1beta2`, `Beskar7MachineTemplate`, Namespaced, short name `b7mt`, no status subresource, CAPI contract label |
 | Source | `api/v1beta2/beskar7machinetemplate_types.go`; CRD `config/crd/bases/infrastructure.cluster.x-k8s.io_beskar7machinetemplates.yaml`; no controller |
 | Supported operations | get, list, watch, create, update, delete |
-| Required RBAC verbs | Read: get, list, watch. Write: create, patch, update, delete. |
+| Required RBAC verbs | Read: get, list, watch. Write: create, patch, update, delete. Deleting from Forge also needs list on MachineDeployments, MachineSets, KubeadmControlPlanes and ClusterClasses in the namespace (Forge offers delete only when it can check them all). |
 | Feature gates | `poolRef` needs `--enable-host-pools` on the manager |
 | Safety implications | In-place edits do not roll existing machines and cause drift. Deleting a template referenced by a MachineDeployment or control plane blocks scale-up. |
-| Forge frontend status | Not started |
-| Gateway status | Implemented (unit-tested): generic CRUD. `spec.template.spec.providerID` is not a protected path (gap, see below). |
-| Automated tests | Gateway unit tests (allowlist). No frontend tests. |
-| Lab validation | Not validated |
+| Forge frontend status | Implemented: list (`/templates`; image, digest or digest URL, pool, host selector, machines made from it, shown only from a complete machine list) and detail (image, placement, hardware minimums, users, the machines Cluster API cloned from it, read-only YAML). Users found: MachineDeployments, MachineSets without a MachineDeployment owner, KubeadmControlPlanes and ClusterClasses in the template's namespace (v1beta2 and v1beta1 references); other control-plane kinds such as KairosControlPlane are not checked, so every delete requires an acknowledgement that no such control plane uses the template (naming the Cluster when one owns it). Create form, and clone to edit (`/templates/new?from=namespace/name`: prefilled under the next version name; template labels, annotations and set-based selector rules copied unchanged; the template object's own labels and annotations and providerID are not copied). Topology-managed templates are sent to the ClusterClass or Cluster topology instead of cloning. Delete: typed-name confirmation pinned to uid and the resourceVersion the operator confirmed (withdrawn on any change); offered only when every possible user could be listed and none names it; users are read again right before the delete and the delete is refused if any appear or cannot be read. A change in the moment between that check and the delete is not caught |
+| Gateway status | Implemented (unit-tested): generic CRUD; protected path `/spec/template/spec/providerID`; protected annotations and labels also refused in `spec.template.metadata`. Blocking delete while a MachineDeployment or control plane uses the template is a console policy: the gateway allows the delete to anyone RBAC permits |
+| Automated tests | Gateway unit tests (allowlist; protected annotations and labels in `spec.template.metadata` on create and update). Frontend unit tests: view helpers (row, machines by cloned-from annotation, users of every checked kind in v1beta2 and v1beta1 form, CRD-equivalent validation, clone round trips, next name near the length limit, one digest field), list, detail, read-only YAML, in-use block, no delete while users are unknown, typed delete, re-check before delete (new user, unreadable list), withdrawal on replacement and on modification with the confirmed version sent, Cluster owner acknowledgement, topology guidance, create with dry run, permission check per namespace, clone, clearing the clone source, refused create, missing clone source |
+| Lab validation | Console only, lab-checked on 2026-12-11 in a `forge-` namespace: list, detail showing a MachineDeployment (0 replicas) as user with delete blocked, read-only YAML, clone to edit (next name, carried labels, changed minimum), dry run and create, typed delete of the clone. No machines were created |
 | Known limitations | No status. Exactly-one-digest CEL applies at `spec.template.spec`. `poolRef` is mutable here. |
 
 #### Beskar7MachineTemplate writable spec fields
@@ -257,22 +257,22 @@ Forge policy for template spec fields: immutable after create, edited by cloning
 
 | JSON path | Type | Constraints / immutability | Since | Form coverage | YAML coverage | Forge policy |
 |---|---|---|---|---|---|---|
-| `spec.template.metadata.labels` | map[string]string | `metadata` minProperties 1. Copied onto generated machines | v0.8.0 | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
-| `spec.template.metadata.annotations` | map[string]string | Copied onto generated machines | v0.8.0 | Not started | Planned (M3/M4) | immutable after create (clone to edit); protected annotations rejected |
-| `spec.template.spec.providerID` | string | minLength 1, maxLength 512 | v0.4 or earlier | Deliberately omitted (controller-written per machine; must not be templated) | Planned (M3/M4) | omitted: controller-written on the machine |
-| `spec.template.spec.inspectionImageURL` | string | Required. `^https?://[^\s]+$` | v0.4 or earlier | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
-| `spec.template.spec.targetImageURL` | string | Required. `^https?://[^\s]+$` | v0.4 | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
-| `spec.template.spec.targetImageDigest` | string | `^sha256:[a-f0-9]{64}$`; exactly one of digest or digest URL | v0.4 | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
-| `spec.template.spec.targetImageDigestURL` | string | `^https://[^\s]+$`, maxLength 2048 | v0.10.1 | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
-| `spec.template.spec.targetDisk` | string | `^[A-Za-z0-9._:/+-]+$` | v0.4.x | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
-| `spec.template.spec.staticIP` | string | Static IP pattern (see CRD). A shared template gives every machine the same IP; useful only with one replica | contract v3 (v0.10 or earlier) | Not started | Planned (M3/M4) | immutable after create (clone to edit), with warning when replicas > 1 |
-| `spec.template.spec.hardwareRequirements.matchAt` | enum `Inspection` \| `Claim` | Default `Inspection` | v0.11.0 | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
-| `spec.template.spec.hardwareRequirements.minCPUCores` | int32 | minimum 1 | v0.4 or earlier | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
-| `spec.template.spec.hardwareRequirements.minMemoryGB` | int32 | minimum 1 | v0.4 or earlier | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
-| `spec.template.spec.hardwareRequirements.minDiskGB` | int32 | minimum 1 | v0.4 or earlier | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
-| `spec.template.spec.hostSelector.matchLabels` | map[string]string | | v0.8.x | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
-| `spec.template.spec.hostSelector.matchExpressions[].{key,operator,values[]}` | []LabelSelectorRequirement | `key`, `operator` required | v0.8.x | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
-| `spec.template.spec.poolRef` | string | maxLength 63, DNS subdomain pattern; mutable on the template (no CEL) | v0.14.0 | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
+| `spec.template.metadata.labels` | map[string]string | `metadata` minProperties 1. Copied onto generated machines | v0.8.0 | Copied unchanged on clone; not editable in Forge | Read-only (template YAML tab) | immutable after create (clone to edit) |
+| `spec.template.metadata.annotations` | map[string]string | Copied onto generated machines | v0.8.0 | Copied unchanged on clone; not editable in Forge | Read-only (template YAML tab) | immutable after create (clone to edit); protected annotations rejected by the gateway (also for this embedded metadata) |
+| `spec.template.spec.providerID` | string | minLength 1, maxLength 512 | v0.4 or earlier | Deliberately omitted (controller-written per machine; must not be templated; never copied on clone) | Read-only (template YAML tab) | protected-gateway-path |
+| `spec.template.spec.inspectionImageURL` | string | Required. `^https?://[^\s]+$` | v0.4 or earlier | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
+| `spec.template.spec.targetImageURL` | string | Required. `^https?://[^\s]+$` | v0.4 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
+| `spec.template.spec.targetImageDigest` | string | `^sha256:[a-f0-9]{64}$`; exactly one of digest or digest URL | v0.4 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
+| `spec.template.spec.targetImageDigestURL` | string | `^https://[^\s]+$`, maxLength 2048 | v0.10.1 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
+| `spec.template.spec.targetDisk` | string | `^[A-Za-z0-9._:/+-]+$` | v0.4.x | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
+| `spec.template.spec.staticIP` | string | Static IP pattern (see CRD). Applied to each machine's provisioning environment (`beskar7.ip=`); a shared template gives every machine the same address, useful only with one replica | contract v3 (v0.10 or earlier) | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit), always with a warning that machines provisioning at the same time conflict (Forge does not know the replica count) |
+| `spec.template.spec.hardwareRequirements.matchAt` | enum `Inspection` \| `Claim` | Default `Inspection` | v0.11.0 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
+| `spec.template.spec.hardwareRequirements.minCPUCores` | int32 | minimum 1 | v0.4 or earlier | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
+| `spec.template.spec.hardwareRequirements.minMemoryGB` | int32 | minimum 1 | v0.4 or earlier | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
+| `spec.template.spec.hardwareRequirements.minDiskGB` | int32 | minimum 1 | v0.4 or earlier | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
+| `spec.template.spec.hostSelector.matchLabels` | map[string]string | | v0.8.x | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
+| `spec.template.spec.hostSelector.matchExpressions[].{key,operator,values[]}` | []LabelSelectorRequirement | `key`, `operator` required | v0.8.x | Copied unchanged on clone; not editable in Forge | Read-only (template YAML tab) | immutable after create (clone to edit) |
+| `spec.template.spec.poolRef` | string | maxLength 63, DNS subdomain pattern; mutable on the template (no CEL) | v0.14.0 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
 
 No status fields.
 
@@ -321,7 +321,7 @@ No status fields.
 | Feature gates | None |
 | Safety implications | Used only through ClusterClass. A templated `controlPlaneEndpoint` would give every cluster the same endpoint. |
 | Forge frontend status | Not started |
-| Gateway status | Implemented (unit-tested): generic CRUD |
+| Gateway status | Implemented (unit-tested): generic CRUD; protected annotations and labels also refused in `spec.template.metadata` |
 | Automated tests | Gateway unit tests (allowlist). No frontend tests. |
 | Lab validation | Not validated |
 | Known limitations | ClusterClass with CAPK KairosControlPlane is blocked (kairos#6293). No status. |

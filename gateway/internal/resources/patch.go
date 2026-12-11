@@ -198,12 +198,12 @@ func (e *ProtectedChangeError) Error() string {
 }
 
 // checkOps rejects operations touching protected paths.
-func checkOps(ops []Op, live map[string]any, extra []string) error {
+func checkOps(ops []Op, live map[string]any, extra []string, metaRoots ...string) error {
 	var bad []string
 	seen := map[string]bool{}
 	for _, op := range ops {
 		for _, p := range leafPaths(op, lookup(live, op.Path)) {
-			if pathProtected(p, extra) && !seen[op.Path] {
+			if pathProtected(p, extra, metaRoots...) && !seen[op.Path] {
 				seen[op.Path] = true
 				bad = append(bad, op.Path)
 			}
@@ -219,12 +219,16 @@ func checkOps(ops []Op, live map[string]any, extra []string) error {
 // protectedInCreate returns the kind-specific protected paths that a new
 // object sets. Global identity paths (name, namespace, kind) are naturally
 // present on create and are validated separately.
-func protectedInCreate(obj map[string]any, extra []string) []string {
+func protectedInCreate(obj map[string]any, extra []string, metaRoots ...string) []string {
 	var leaves []string
 	collect("", obj, &leaves)
 	var bad []string
 	seen := map[string]bool{}
 	for _, p := range leaves {
+		if protectedMetaKey(p, metaRoots) && !seen[p] {
+			seen[p] = true
+			bad = append(bad, p)
+		}
 		for _, pre := range extra {
 			if (p == pre || strings.HasPrefix(p, pre+"/")) && !seen[pre] {
 				seen[pre] = true

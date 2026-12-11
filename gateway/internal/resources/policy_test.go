@@ -260,3 +260,41 @@ func TestCheckStatusUnchanged(t *testing.T) {
 		t.Fatal("clearing a live status was accepted")
 	}
 }
+
+func TestTemplateMetadataProtectedKeys(t *testing.T) {
+	roots := []string{"/spec/template/metadata"}
+	o := obj(t, `{"metadata":{"name":"t"},"spec":{"template":{"metadata":{"annotations":{"infrastructure.cluster.x-k8s.io/force-release":"true","note":"ok"},"labels":{"cluster.x-k8s.io/cluster-name":"x","tier":"w"}},"spec":{}}}}`)
+	got := protectedInCreate(o, nil, roots...)
+	want := []string{
+		"/spec/template/metadata/annotations/infrastructure.cluster.x-k8s.io~1force-release",
+		"/spec/template/metadata/labels/cluster.x-k8s.io~1cluster-name",
+	}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got := protectedInCreate(o, nil); len(got) != 0 {
+		t.Fatalf("without roots: %v", got)
+	}
+	ok := obj(t, `{"metadata":{"name":"t"},"spec":{"template":{"metadata":{"annotations":{"note":"ok"},"labels":{"tier":"w"}},"spec":{}}}}`)
+	if got := protectedInCreate(ok, nil, roots...); len(got) != 0 {
+		t.Fatalf("false positive %v", got)
+	}
+	// Updates: adding a protected key under the template metadata is refused.
+	var pe *ProtectedChangeError
+	if err := checkOps(diff(ok, o), ok, nil, roots...); !errors.As(err, &pe) {
+		t.Fatalf("update not refused: %v", err)
+	}
+	if err := checkOps(diff(ok, o), ok, nil); err != nil {
+		t.Fatalf("other kinds unaffected: %v", err)
+	}
+}
+
+func TestTemplateKindsDeclareMetadataRoots(t *testing.T) {
+	for _, p := range DefaultPolicies() {
+		if p.GroupKind.Group == infraGroup && strings.HasSuffix(p.GroupKind.Kind, "Template") {
+			if len(p.MetadataRoots) != 1 || p.MetadataRoots[0] != "/spec/template/metadata" {
+				t.Fatalf("%s: MetadataRoots %v", p.GroupKind.Kind, p.MetadataRoots)
+			}
+		}
+	}
+}

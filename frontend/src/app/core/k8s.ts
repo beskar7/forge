@@ -160,6 +160,26 @@ export interface Beskar7Machine extends KubeObject {
   };
 }
 
+export type Beskar7MachineSpec = NonNullable<Beskar7Machine['spec']>;
+
+export interface Beskar7MachineTemplate extends KubeObject {
+  spec?: {
+    template: {
+      metadata?: { labels?: Record<string, string>; annotations?: Record<string, string> };
+      spec: Beskar7MachineSpec;
+    };
+  };
+}
+
+/** A Cluster API reference: v1beta2 uses apiGroup, v1beta1 apiVersion. */
+export interface CapiObjectRef {
+  apiGroup?: string;
+  apiVersion?: string;
+  kind?: string;
+  name?: string;
+  namespace?: string;
+}
+
 export interface LabelSelectorRequirement {
   key: string;
   operator: 'In' | 'NotIn' | 'Exists' | 'DoesNotExist';
