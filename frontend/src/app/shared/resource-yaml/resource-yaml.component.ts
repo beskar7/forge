@@ -342,7 +342,7 @@ function plainJsonPath(v: unknown, path = ''): string | null {
  * that was opened, whatever the text says.
  */
 export function parseDraft(text: string, base: KubeObject): KubeObject {
-  const doc = parseDocument(text, { uniqueKeys: true });
+  const doc = parseDocument(text, { uniqueKeys: true, version: '1.1' });
   const problem = doc.errors[0] ?? doc.warnings[0];
   if (problem) {
     const at = problem.linePos?.[0];

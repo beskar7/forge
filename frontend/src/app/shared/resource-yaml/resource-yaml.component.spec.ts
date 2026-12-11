@@ -283,4 +283,48 @@ describe('YAML text', () => {
     expect(() => parseDraft(text + 'extra: .inf\n', base)).toThrow(/plain JSON/);
     expect(() => parseDraft(text + 'extra: !custom x\n', base)).toThrow(/YAML error/);
   });
+  it('reads back every string it writes unchanged', () => {
+    const base = host('1');
+    const tricky = [
+      'on',
+      'off',
+      'yes',
+      'no',
+      'y',
+      'n',
+      'true',
+      'null',
+      '~',
+      '0o755',
+      '0755',
+      '0x1F',
+      '1_000',
+      '1e3',
+      '.inf',
+      '-.inf',
+      '.nan',
+      '2024-01-01',
+      '2024-01-01T10:00:00Z',
+      '12:30:00',
+      '<<',
+      '=',
+      '!x',
+      '&a',
+      '*a',
+      '#c',
+      '- x',
+      ': x',
+      '"',
+      "'",
+      ' lead',
+      'trail ',
+      '',
+      '+1',
+      '-0',
+    ];
+    const labels = Object.fromEntries(tricky.map((v, i) => [`k${i}`, v]));
+    const obj = { ...base, metadata: { ...base.metadata, labels } };
+    const back = parseDraft(toYaml(editable(obj)), obj);
+    expect(back.metadata.labels).toEqual(labels);
+  });
 });
