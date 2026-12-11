@@ -87,12 +87,11 @@ func DefaultPolicies() []KindPolicy {
 		{GroupKind: schema.GroupKind{Group: "controlplane.cluster.x-k8s.io", Kind: "KubeadmControlPlane"}, Verbs: readVerbs},
 		{GroupKind: schema.GroupKind{Group: "bootstrap.cluster.x-k8s.io", Kind: "KubeadmConfig"}, Verbs: readVerbs},
 		{GroupKind: schema.GroupKind{Group: "bootstrap.cluster.x-k8s.io", Kind: "KubeadmConfigTemplate"}, Verbs: readVerbs},
-		// cluster-api-provider-kairos: the control plane and bootstrap kinds of
-		// Beskar7's proven provisioning flow. Read-only; secrets they reference
-		// stay unreadable.
+		// cluster-api-provider-kairos control plane, read-only. Its
+		// kairosConfigTemplate is only a reference. KairosConfig and
+		// KairosConfigTemplate are deliberately absent: they can hold join
+		// tokens and the default user's password inline.
 		{GroupKind: schema.GroupKind{Group: "controlplane.cluster.x-k8s.io", Kind: "KairosControlPlane"}, Verbs: readVerbs},
-		{GroupKind: schema.GroupKind{Group: "bootstrap.cluster.x-k8s.io", Kind: "KairosConfig"}, Verbs: readVerbs},
-		{GroupKind: schema.GroupKind{Group: "bootstrap.cluster.x-k8s.io", Kind: "KairosConfigTemplate"}, Verbs: readVerbs},
 		{GroupKind: schema.GroupKind{Group: "", Kind: "Event"}, Verbs: readVerbs},
 		{GroupKind: schema.GroupKind{Group: "events.k8s.io", Kind: "Event"}, Verbs: readVerbs},
 		{GroupKind: schema.GroupKind{Group: "", Kind: "Namespace"}, Verbs: []Verb{VerbGet, VerbList}},

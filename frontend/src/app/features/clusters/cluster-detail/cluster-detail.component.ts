@@ -13,7 +13,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
-import { type Beskar7Machine, type KubeObject, decodeObject } from '../../../core/k8s';
+import { type Beskar7Machine, type KubeObject, decodeObject, refGroup } from '../../../core/k8s';
 import { type KindId, Kinds } from '../../../core/kinds';
 import { liveList } from '../../../core/live-list';
 import { AgePipe } from '../../../shared/age.pipe';
@@ -142,6 +142,26 @@ export class ClusterDetailComponent {
       .join('; ');
   });
 
+  /** Whether every list the machine tree is built from was read completely. */
+  protected readonly groupsComplete = computed(() => {
+    const r = this.related();
+    return !!r && [r.machines, r.machineSets, r.deployments].every((f) => !f.error && !f.truncated);
+  });
+  /** A Beskar7Machine missing from a complete list is "Not found"; otherwise "Not read". */
+  protected readonly beskar7Complete = computed(() => {
+    const b = this.related()?.beskar7Machines;
+    return !!b && !b.error && !b.truncated;
+  });
+  /** v1beta2 initialization, else the v1beta1 ready flags, else not reported. */
+  protected readonly init = computed(() => {
+    const s = this.cluster()?.status;
+    const text = (v: boolean | undefined) => (v === undefined ? 'Not reported' : v ? 'Yes' : 'No');
+    return {
+      infrastructure: text(s?.initialization?.infrastructureProvisioned ?? s?.infrastructureReady),
+      controlPlane: text(s?.initialization?.controlPlaneInitialized ?? s?.controlPlaneReady),
+    };
+  });
+
   protected readonly infra = computed(() => this.related()?.infra?.items[0]);
   protected readonly controlPlane = computed(() => this.related()?.controlPlane?.items[0]);
   protected readonly cpReplicas = computed(() => {
@@ -261,6 +281,14 @@ export class ClusterDetailComponent {
       m.template ? { ...m.template, name: '' } : undefined,
       'Beskar7MachineTemplate',
     );
+  }
+
+  protected isBeskar7TemplateRef(r: {
+    apiGroup?: string;
+    apiVersion?: string;
+    kind?: string;
+  }): boolean {
+    return r.kind === 'Beskar7MachineTemplate' && refGroup(r) === 'infrastructure.cluster.x-k8s.io';
   }
 
   protected machinePhase(m: MachineNode): string {

@@ -299,11 +299,14 @@ func TestTemplateKindsDeclareMetadataRoots(t *testing.T) {
 	}
 }
 
-// Kairos control plane and bootstrap kinds are read-only: Forge shows them
-// in cluster topology and never writes them.
+// KairosControlPlane is read-only. The Kairos bootstrap kinds are not
+// allowlisted: they can carry join tokens and passwords inline.
 func TestKairosKindsReadOnly(t *testing.T) {
-	want := map[string]bool{"KairosControlPlane": false, "KairosConfig": false, "KairosConfigTemplate": false}
+	want := map[string]bool{"KairosControlPlane": false}
 	for _, p := range DefaultPolicies() {
+		if p.GroupKind.Kind == "KairosConfig" || p.GroupKind.Kind == "KairosConfigTemplate" {
+			t.Fatalf("%s must not be allowlisted: inline credentials", p.GroupKind)
+		}
 		if _, ok := want[p.GroupKind.Kind]; !ok {
 			continue
 		}

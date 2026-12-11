@@ -203,6 +203,115 @@ describe('ClusterDetailComponent', () => {
     });
   });
 
+  it('lists each machine under its group, with named tables', async () => {
+    configure(full());
+    const { el, settle } = await render(ClusterDetailComponent, {
+      namespace: 'team-a',
+      name: 'prod',
+    });
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.querySelectorAll('section.machines table').length).toBe(2);
+    });
+    const tables = [...el.querySelectorAll('section.machines table')];
+    const names = (t: Element) =>
+      [...t.querySelectorAll('tbody tr td:first-child')].map((td) => td.textContent?.trim());
+    expect(tables[0].querySelector('caption')?.textContent?.trim()).toBe('Control plane machines');
+    expect(names(tables[0])).toEqual(['cp-0']);
+    expect(tables[1].querySelector('caption')?.textContent?.trim()).toBe('Machines of workers');
+    expect(names(tables[1])).toEqual(['md-0']);
+  });
+
+  it('says "Not read", not "Not found", when Beskar7Machines could not be listed', async () => {
+    const client = full();
+    client.failList = { kinds: ['Beskar7Machine'], code: Code.PermissionDenied };
+    configure(client);
+    const { settle, text } = await render(ClusterDetailComponent, {
+      namespace: 'team-a',
+      name: 'prod',
+    });
+    await vi.waitFor(async () => {
+      await settle();
+      expect(text()).toMatch(/Beskar7Machine cp-0-b7\s*Not read/);
+    });
+    expect(text()).not.toContain('Not found');
+  });
+
+  it('does not claim the cluster has no machines when they could not be listed', async () => {
+    const client = new KindResourceClient({ Cluster: [cluster()] });
+    client.failList = { kinds: ['Machine'], code: Code.PermissionDenied };
+    configure(client);
+    const { settle, text } = await render(ClusterDetailComponent, {
+      namespace: 'team-a',
+      name: 'prod',
+    });
+    await vi.waitFor(async () => {
+      await settle();
+      expect(text()).toContain('Could not be listed completely: Machines');
+    });
+    expect(text()).not.toContain('No machines belong');
+  });
+
+  it('reads v1beta1 readiness flags and says when none are reported', async () => {
+    configure(
+      new KindResourceClient({
+        Cluster: [
+          cluster({ status: { infrastructureReady: true, controlPlaneReady: false } }),
+          cluster({
+            metadata: { name: 'bare', namespace: 'team-a', uid: 'u-bare', resourceVersion: '1' },
+            status: {},
+          }),
+        ],
+      }),
+    );
+    const { f, settle, text } = await render(ClusterDetailComponent, {
+      namespace: 'team-a',
+      name: 'prod',
+    });
+    await vi.waitFor(async () => {
+      await settle();
+      expect(text()).toMatch(/Infrastructure provisioned\s*Yes\s*Control plane initialized\s*No/);
+    });
+    f.componentRef.setInput('name', 'bare');
+    await vi.waitFor(async () => {
+      await settle();
+      expect(text()).toMatch(
+        /Infrastructure provisioned\s*Not reported\s*Control plane initialized\s*Not reported/,
+      );
+    });
+  });
+
+  it('shows only the new cluster after the route changes, and re-reads on Refresh', async () => {
+    const client = full();
+    client.objects['Cluster'].push(
+      cluster({
+        metadata: { name: 'staging', namespace: 'team-a', uid: 'u-st', resourceVersion: '1' },
+      }),
+    );
+    configure(client);
+    const { f, settle, text, button } = await render(ClusterDetailComponent, {
+      namespace: 'team-a',
+      name: 'prod',
+    });
+    await vi.waitFor(async () => {
+      await settle();
+      expect(text()).toContain('cp-0');
+    });
+    f.componentRef.setInput('name', 'staging');
+    await vi.waitFor(async () => {
+      await settle();
+      expect(text()).toContain('other');
+    });
+    expect(text()).not.toContain('cp-0');
+    expect(text()).not.toContain('md-0');
+    client.objects['Machine'].push(capiMachine('late', {}, { cluster: 'staging' }));
+    button('Refresh')!.click();
+    await vi.waitFor(async () => {
+      await settle();
+      expect(text()).toContain('late');
+    });
+  });
+
   it('shows the YAML read-only', async () => {
     configure(full());
     const { el, settle, button, text } = await render(ClusterDetailComponent, {

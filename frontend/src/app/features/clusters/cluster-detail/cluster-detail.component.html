@@ -123,9 +123,9 @@
                   <dd class="b7-mono">{{ r.version || '-' }}</dd>
                 }
                 <dt>Infrastructure provisioned</dt>
-                <dd>{{ c.status?.initialization?.infrastructureProvisioned ? 'Yes' : 'No' }}</dd>
+                <dd>{{ init().infrastructure }}</dd>
                 <dt>Control plane initialized</dt>
-                <dd>{{ c.status?.initialization?.controlPlaneInitialized ? 'Yes' : 'No' }}</dd>
+                <dd>{{ init().controlPlane }}</dd>
               </dl>
             </section>
 
@@ -211,7 +211,7 @@
                   ) {
                     <dt>Machine template</dt>
                     <dd class="b7-mono">
-                      @if (t.kind === 'Beskar7MachineTemplate') {
+                      @if (isBeskar7TemplateRef(t)) {
                         <a [routerLink]="['/templates', r.namespace, t.name]">{{ t.name }}</a>
                       } @else {
                         {{ t.kind }} {{ t.name }}
@@ -250,13 +250,18 @@
               <p class="dim">Loading machines…</p>
             } @else {
               @let t = topology()!;
-              @if (machineCount() === 0 && !t.deployments.length && !t.sets.length) {
+              @if (
+                machineCount() === 0 && !t.deployments.length && !t.sets.length && groupsComplete()
+              ) {
                 <p>No machines belong to this cluster yet.</p>
               }
               @if (t.controlPlane.length) {
                 <h3 class="sub-title">Control plane</h3>
                 <ng-container
-                  *ngTemplateOutlet="machineTable; context: { $implicit: t.controlPlane }"
+                  *ngTemplateOutlet="
+                    machineTable;
+                    context: { $implicit: t.controlPlane, label: 'Control plane machines' }
+                  "
                 />
               }
               @for (d of t.deployments; track d.name) {
@@ -278,7 +283,10 @@
                 }
                 @if (d.machines.length) {
                   <ng-container
-                    *ngTemplateOutlet="machineTable; context: { $implicit: d.machines }"
+                    *ngTemplateOutlet="
+                      machineTable;
+                      context: { $implicit: d.machines, label: 'Machines of ' + d.name }
+                    "
                   />
                 } @else {
                   <p class="dim">No machines.</p>
@@ -291,7 +299,10 @@
                 </h3>
                 @if (s.machines.length) {
                   <ng-container
-                    *ngTemplateOutlet="machineTable; context: { $implicit: s.machines }"
+                    *ngTemplateOutlet="
+                      machineTable;
+                      context: { $implicit: s.machines, label: 'Machines of ' + s.name }
+                    "
                   />
                 } @else {
                   <p class="dim">No machines.</p>
@@ -300,7 +311,10 @@
               @if (t.standalone.length) {
                 <h3 class="sub-title">Standalone machines</h3>
                 <ng-container
-                  *ngTemplateOutlet="machineTable; context: { $implicit: t.standalone }"
+                  *ngTemplateOutlet="
+                    machineTable;
+                    context: { $implicit: t.standalone, label: 'Standalone machines' }
+                  "
                 />
               }
             }
@@ -336,9 +350,14 @@
       }
     </div>
 
-    <ng-template #machineTable let-list>
+    <ng-template #machineTable let-list let-label="label">
       <div class="b7-table-wrap">
         <table class="b7-table">
+          <caption class="visually-hidden">
+            {{
+              label
+            }}
+          </caption>
           <thead>
             <tr>
               <th scope="col">Machine</th>
@@ -374,7 +393,7 @@
                   } @else if (m.infra) {
                     <span class="b7-mono">{{ m.infra.kind }} {{ m.infra.name }}</span>
                     @if (m.infra.kind === 'Beskar7Machine') {
-                      <div class="dim">Not found</div>
+                      <div class="dim">{{ beskar7Complete() ? 'Not found' : 'Not read' }}</div>
                     }
                   } @else {
                     -

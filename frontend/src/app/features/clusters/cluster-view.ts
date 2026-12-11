@@ -55,6 +55,9 @@ export interface CapiCluster extends KubeObject {
     /** v1beta2: a list; v1beta1: a map keyed by name. */
     failureDomains?: FailureDomain[] | Record<string, Omit<FailureDomain, 'name'>>;
     failureMessage?: string;
+    /** v1beta1 readiness flags. */
+    infrastructureReady?: boolean;
+    controlPlaneReady?: boolean;
     deprecated?: { v1beta1?: { failureMessage?: string; failureReason?: string } };
   };
 }

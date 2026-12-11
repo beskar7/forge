@@ -111,8 +111,12 @@
                 @if (r.beskar7) {
                   Beskar7
                 } @else {
-                  <span class="b7-mono">{{ r.infra?.kind || '-' }}</span>
-                  <div class="dim">Other provider</div>
+                  @if (r.infra) {
+                    <span class="b7-mono">{{ r.infra.kind }}</span>
+                    <div class="dim">Other provider</div>
+                  } @else {
+                    Not set
+                  }
                 }
               </td>
               <td>
