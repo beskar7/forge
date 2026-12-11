@@ -1,0 +1,9 @@
+# Path-scoped exceptions for the repository scan (trivy.yaml).
+misconfigurations:
+  - id: KSV-0014
+    paths:
+      - test/e2e/oidc/keycloak.yaml
+    statement: >-
+      Disposable Keycloak used only by the OIDC end-to-end test on kind.
+      start-dev rebuilds the server under /opt/keycloak at startup, which
+      fails with a read-only root filesystem. Never deployed outside the test.

@@ -20,6 +20,13 @@ keep=false
 for tool in kind kubectl helm docker openssl go python3; do
   command -v "$tool" >/dev/null || { echo "missing tool: $tool" >&2; exit 1; }
 done
+command -v flock >/dev/null || { echo "missing tool: flock" >&2; exit 1; }
+
+mkdir -p "$root/build"
+# One run at a time: a second run would share the cluster name and work dir.
+exec 9>"$root/build/e2e-oidc.lock"
+flock -n 9 || { echo "another e2e-oidc run is in progress" >&2; exit 1; }
+
 if kind get clusters 2>/dev/null | grep -qx "$cluster"; then
   echo "kind cluster $cluster already exists; delete it first (kind delete cluster --name $cluster)" >&2
   exit 1
@@ -29,13 +36,17 @@ work="$root/build/e2e-oidc"
 mkdir -p "$work"
 chmod 700 "$work"
 export KUBECONFIG="$work/kubeconfig"
+created=false
 
 cleanup() {
   if [[ "$keep" == true ]]; then
     echo "kept cluster $cluster; KUBECONFIG=$KUBECONFIG; credentials in $work"
     return
   fi
-  kind delete cluster --name "$cluster" --kubeconfig "$KUBECONFIG" >/dev/null 2>&1 || true
+  if [[ "$created" == true ]]; then
+    kind delete cluster --name "$cluster" --kubeconfig "$KUBECONFIG" >/dev/null 2>&1 || true
+  fi
+  docker image rm forge-gateway:e2e forge-frontend:e2e >/dev/null 2>&1 || true
   find "$work" -mindepth 1 -delete
 }
 trap cleanup EXIT
@@ -68,6 +79,7 @@ for name, content in (("credentials.json", json.dumps(creds)), ("realm.json", re
 PY
 
 echo "==> kind cluster $cluster"
+created=true
 kind create cluster --name "$cluster" --config test/e2e/oidc/kind.yaml --kubeconfig "$KUBECONFIG" --wait 120s >/dev/null
 
 echo "==> images"

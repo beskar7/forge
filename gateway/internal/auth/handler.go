@@ -59,6 +59,10 @@ type Config struct {
 	// code exchange, refresh). Nil means a client with a 15 s timeout and
 	// the system roots.
 	HTTPClient *http.Client
+	// TokenAuthMethod is how a confidential client authenticates at the
+	// token endpoint: "basic", "post", or "auto"/"" (from discovery).
+	// Public clients (no secret) send only client_id in the form.
+	TokenAuthMethod string
 
 	Mapping Mapping
 
@@ -168,7 +172,11 @@ func New(ctx context.Context, cfg Config, log *slog.Logger) (*Authenticator, err
 			a.endSess = meta.EndSession
 		}
 		endpoint := p.Endpoint()
-		endpoint.AuthStyle = tokenAuthStyle(meta.AuthMethods)
+		style, err := tokenAuthStyle(cfg.TokenAuthMethod, cfg.ClientSecret, meta.AuthMethods)
+		if err != nil {
+			return nil, err
+		}
+		endpoint.AuthStyle = style
 		a.oauth = &oauth2.Config{
 			ClientID:     cfg.ClientID,
 			ClientSecret: cfg.ClientSecret,
@@ -688,23 +696,41 @@ func (a *Authenticator) idpContext(ctx context.Context) context.Context {
 	return context.WithValue(ctx, oauth2.HTTPClient, a.idp)
 }
 
-// tokenAuthStyle picks how the client authenticates at the token endpoint
-// from the provider's discovery document. The oauth2 default (auto-detect)
-// retries a failed request with the other style, which sends a single-use
-// authorization code, and the client secret, twice.
-func tokenAuthStyle(supported []string) oauth2.AuthStyle {
+// tokenAuthStyle picks how the client authenticates at the token endpoint.
+// The oauth2 default (auto-detect) retries a failed request with the other
+// style, which sends a single-use authorization code, and the client secret,
+// twice; the style is therefore fixed up front. A public client (no secret)
+// sends client_id in the form, never an Authorization header. In "auto" mode
+// a confidential client follows the provider's discovery document; operators
+// whose client is registered for a specific method set it explicitly.
+func tokenAuthStyle(method, secret string, supported []string) (oauth2.AuthStyle, error) {
+	switch method {
+	case "", "auto":
+	case "basic":
+		if secret == "" {
+			return 0, errors.New("token auth method basic requires a client secret")
+		}
+		return oauth2.AuthStyleInHeader, nil
+	case "post":
+		return oauth2.AuthStyleInParams, nil
+	default:
+		return 0, fmt.Errorf("unknown token auth method %q (want auto, basic or post)", method)
+	}
+	if secret == "" {
+		return oauth2.AuthStyleInParams, nil
+	}
 	post := false
 	for _, m := range supported {
 		switch m {
 		case "client_secret_basic":
-			return oauth2.AuthStyleInHeader
+			return oauth2.AuthStyleInHeader, nil
 		case "client_secret_post":
 			post = true
 		}
 	}
 	if post {
-		return oauth2.AuthStyleInParams
+		return oauth2.AuthStyleInParams, nil
 	}
 	// OpenID Connect Discovery: the default is client_secret_basic.
-	return oauth2.AuthStyleInHeader
+	return oauth2.AuthStyleInHeader, nil
 }

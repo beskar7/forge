@@ -92,6 +92,14 @@
                 }
               },
               "additionalProperties": false
+            },
+            "tokenAuthMethod": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "basic",
+                "post"
+              ]
             }
           }
         },

@@ -69,13 +69,20 @@ spec:
             - containerPort: 8443
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
           volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: cache, mountPath: /var/cache/nginx}
             - {name: conf, mountPath: /etc/nginx/conf.d}
             - {name: tls, mountPath: /etc/edge-tls, readOnly: true}
           readinessProbe:
             tcpSocket: {port: 8443}
       volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: cache
+          emptyDir: {}
         - name: conf
           configMap: {name: edge}
         - name: tls

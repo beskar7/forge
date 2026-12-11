@@ -54,10 +54,13 @@ gateway:
       key: ca.crt
 ```
 
-To revoke a user, disable them and end their sessions at the IdP (in
-Keycloak, the user's "Sign out" action, which also removes offline
-sessions). Their Forge session ends at its next refresh, within one access
-token lifetime.
+To revoke a user, disable them at the IdP. Signing them out there is not
+enough: with `offline_access`, an offline refresh token can survive the
+sign-out. Forge checks with the IdP when it refreshes, which happens on the
+first request after the access token nears expiry. The session therefore
+ends with the first request after one access token lifetime. An open live
+view (watch) keeps streaming until it reconnects, which happens every 5 to
+10 minutes; an idle session ends when it is next used or times out.
 
 ## 3. Install the chart
 

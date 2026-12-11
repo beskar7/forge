@@ -42,6 +42,7 @@ type options struct {
 	authMode       string
 	issuer         string
 	oidcCAFile     string
+	oidcTokenAuth  string
 	clientID       string
 	redirectURL    string
 	scopes         string
@@ -95,6 +96,7 @@ func main() {
 	flag.StringVar(&o.issuer, "oidc-issuer-url", env("FORGE_OIDC_ISSUER_URL", ""), "OIDC issuer URL")
 	flag.StringVar(&o.clientID, "oidc-client-id", env("FORGE_OIDC_CLIENT_ID", ""), "OIDC client ID")
 	flag.StringVar(&o.redirectURL, "oidc-redirect-url", env("FORGE_OIDC_REDIRECT_URL", ""), "absolute OIDC callback URL ending in /auth/callback")
+	flag.StringVar(&o.oidcTokenAuth, "oidc-token-auth-method", env("FORGE_OIDC_TOKEN_AUTH_METHOD", "auto"), "token endpoint authentication for confidential clients: auto (from discovery), basic or post")
 	flag.StringVar(&o.oidcCAFile, "oidc-ca-file", env("FORGE_OIDC_CA_FILE", ""), "PEM file of additional CAs trusted for the IdP only (for example a private CA)")
 	flag.StringVar(&o.scopes, "oidc-scopes", env("FORGE_OIDC_SCOPES", ""), "comma-separated scopes (default openid,profile,email,offline_access)")
 	flag.StringVar(&o.allowedOrigins, "allowed-origins", env("FORGE_ALLOWED_ORIGINS", ""), "comma-separated browser origins; defaults to the redirect URL origin")
@@ -188,13 +190,14 @@ func run(o options, log *slog.Logger) error {
 		return err
 	}
 	a, err := auth.New(ctx, auth.Config{
-		Mode:         mode,
-		IssuerURL:    o.issuer,
-		ClientID:     o.clientID,
-		ClientSecret: os.Getenv("FORGE_OIDC_CLIENT_SECRET"),
-		RedirectURL:  o.redirectURL,
-		Scopes:       splitList(o.scopes),
-		HTTPClient:   idpClient,
+		Mode:            mode,
+		IssuerURL:       o.issuer,
+		ClientID:        o.clientID,
+		ClientSecret:    os.Getenv("FORGE_OIDC_CLIENT_SECRET"),
+		RedirectURL:     o.redirectURL,
+		Scopes:          splitList(o.scopes),
+		HTTPClient:      idpClient,
+		TokenAuthMethod: o.oidcTokenAuth,
 		Mapping: auth.Mapping{
 			UsernameClaim:        o.usernameClaim,
 			UsernamePrefix:       o.usernamePrefix,
@@ -302,5 +305,20 @@ func idpHTTPClient(caFile string) (*http.Client, error) {
 		}
 		tr.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 	}
-	return &http.Client{Transport: tr, Timeout: 15 * time.Second}, nil
+	return &http.Client{Transport: tr, Timeout: 15 * time.Second, CheckRedirect: idpRedirectPolicy}, nil
+}
+
+// idpRedirectPolicy follows only GET redirects on the same host. A redirected
+// token request would otherwise re-send the code, refresh token or client
+// secret in the body to wherever the redirect points.
+func idpRedirectPolicy(req *http.Request, via []*http.Request) error {
+	if len(via) >= 5 {
+		return errors.New("too many IdP redirects")
+	}
+	first := via[0]
+	if req.Method != http.MethodGet || first.Method != http.MethodGet ||
+		req.URL.Scheme != first.URL.Scheme || req.URL.Host != first.URL.Host {
+		return http.ErrUseLastResponse
+	}
+	return nil
 }

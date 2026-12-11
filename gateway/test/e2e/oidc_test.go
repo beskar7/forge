@@ -123,6 +123,18 @@ func (e *env) browser(t *testing.T) *browser {
 	return &browser{t: t, client: &http.Client{Jar: jar, Transport: tr, Timeout: 30 * time.Second}}
 }
 
+// loginError reports where a login that did not succeed ended.
+type loginError struct {
+	final  *url.URL
+	status int
+}
+
+func (e *loginError) Error() string {
+	return fmt.Sprintf("login ended at %s with status %d", e.final, e.status)
+}
+
+var jwtLike = regexp.MustCompile(`eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.`)
+
 var formAction = regexp.MustCompile(`<form[^>]*id="kc-form-login"[^>]*action="([^"]+)"`)
 
 // login performs the authorization code flow through Keycloak's login form.
@@ -149,7 +161,7 @@ func (b *browser) login(user, password string) error {
 	_ = resp.Body.Close()
 	final := resp.Request.URL
 	if resp.StatusCode != http.StatusOK || final.Host != "forge.forge.test:28443" || final.Path != "/hosts" {
-		return fmt.Errorf("login ended at %s with status %d", final, resp.StatusCode)
+		return &loginError{final: final, status: resp.StatusCode}
 	}
 	return nil
 }
@@ -259,9 +271,13 @@ func TestOIDC(t *testing.T) {
 	})
 
 	t.Run("unverified email refused", func(t *testing.T) {
+		// Keycloak authenticates uma; Forge's callback must refuse her.
 		b := e.browser(t)
-		if err := b.login("uma", e.creds.Users["uma"]); err == nil {
-			t.Fatal("login with an unverified email succeeded")
+		err := b.login("uma", e.creds.Users["uma"])
+		var le *loginError
+		if !errors.As(err, &le) || le.final.Host != "forge.forge.test:28443" || le.final.Path != "/auth/callback" ||
+			le.status != http.StatusUnauthorized {
+			t.Fatalf("want Forge's callback to refuse with 401, got %v", err)
 		}
 		if code, _ := b.session(); code != http.StatusUnauthorized {
 			t.Fatalf("session status = %d", code)
@@ -299,9 +315,15 @@ func TestOIDC(t *testing.T) {
 				t.Fatalf("%s has no CSRF token", tc.user)
 			}
 		}
-		for _, c := range alice.client.Jar.Cookies(&url.URL{Scheme: "https", Host: "forge.forge.test:28443", Path: "/"}) {
-			if strings.Contains(c.Value, "eyJ") {
-				t.Fatalf("cookie %s looks like a JWT; tokens must stay in the gateway", c.Name)
+		for name, b := range map[string]*browser{"alice": alice, "olivia": olivia, "eve": eve} {
+			cookies := b.client.Jar.Cookies(&url.URL{Scheme: "https", Host: "forge.forge.test:28443", Path: "/"})
+			if len(cookies) == 0 {
+				t.Fatalf("%s has no session cookie", name)
+			}
+			for _, c := range cookies {
+				if jwtLike.MatchString(c.Value) || len(c.Value) > 256 {
+					t.Fatalf("%s cookie %s looks like a token; tokens must stay in the gateway", name, c.Name)
+				}
 			}
 		}
 	})
@@ -430,12 +452,13 @@ func TestOIDC(t *testing.T) {
 	})
 
 	t.Run("refresh and revocation", func(t *testing.T) {
-		// Revoke alice's sessions and her consent (offline tokens) at
-		// Keycloak; end only eve's sessions through the admin logout. Olivia
-		// is untouched and proves that refresh works.
+		// The documented revocation procedure is disabling the user at the
+		// IdP: Keycloak then refuses every refresh, offline tokens included.
+		// eve only gets the admin sign-out, which does not reliably revoke
+		// offline tokens; her result is recorded, not relied on. Olivia is
+		// untouched and proves that refresh works.
 		kc := keycloakAdmin(t, e)
-		kc.post(t, "/admin/realms/forge/users/"+kc.userID(t, "alice")+"/logout")
-		kc.delete(t, "/admin/realms/forge/users/"+kc.userID(t, "alice")+"/consents/forge")
+		kc.put(t, "/admin/realms/forge/users/"+kc.userID(t, "alice"), `{"enabled":false}`)
 		kc.post(t, "/admin/realms/forge/users/"+kc.userID(t, "eve")+"/logout")
 
 		t.Logf("waiting %s for access tokens to expire", pastTokenExpiry)
@@ -449,11 +472,8 @@ func TestOIDC(t *testing.T) {
 		if code, _ := alice.session(); code != http.StatusUnauthorized {
 			t.Fatalf("revoked session status = %d", code)
 		}
-		// Keycloak's admin logout also removes the user's offline sessions
-		// (observed with 26.7), so it is enough to end Forge sessions at the
-		// next refresh. docs/operations/install.md relies on this.
 		_, err = eve.api().List(ctx, connect.NewRequest(&forgev1.ListRequest{Kind: hostKind, Namespace: hostsNS}))
-		wantCode(t, err, connect.CodeUnauthenticated)
+		t.Logf("eve after admin sign-out only (not relied on): code %v", connect.CodeOf(err))
 	})
 
 	t.Run("logout", func(t *testing.T) {
@@ -506,10 +526,17 @@ func keycloakAdmin(t *testing.T, e *env) *kcAdmin {
 	return &kcAdmin{b: b, token: tok.AccessToken}
 }
 
-func (k *kcAdmin) do(t *testing.T, method, path string) []byte {
+func (k *kcAdmin) do(t *testing.T, method, path string, payload ...string) []byte {
 	t.Helper()
-	req, _ := http.NewRequest(method, keycloakURL+path, nil)
+	var rd io.Reader
+	if len(payload) > 0 {
+		rd = strings.NewReader(payload[0])
+	}
+	req, _ := http.NewRequest(method, keycloakURL+path, rd)
 	req.Header.Set("Authorization", "Bearer "+k.token)
+	if rd != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	resp, err := k.b.client.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -522,8 +549,8 @@ func (k *kcAdmin) do(t *testing.T, method, path string) []byte {
 	return body
 }
 
-func (k *kcAdmin) post(t *testing.T, path string)   { k.do(t, http.MethodPost, path) }
-func (k *kcAdmin) delete(t *testing.T, path string) { k.do(t, http.MethodDelete, path) }
+func (k *kcAdmin) post(t *testing.T, path string)      { k.do(t, http.MethodPost, path) }
+func (k *kcAdmin) put(t *testing.T, path, body string) { k.do(t, http.MethodPut, path, body) }
 
 func (k *kcAdmin) userID(t *testing.T, username string) string {
 	t.Helper()

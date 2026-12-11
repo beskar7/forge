@@ -76,6 +76,8 @@ spec:
                   name: {{ $oidc.clientSecret.existingSecret | quote }}
                   key: {{ $oidc.clientSecret.key | quote }}
             {{- end }}
+            - name: FORGE_OIDC_TOKEN_AUTH_METHOD
+              value: {{ $oidc.tokenAuthMethod | default "auto" | quote }}
             {{- if $oidc.caBundle.configMap }}
             - name: FORGE_OIDC_CA_FILE
               value: /etc/forge/oidc-ca/ca.pem
