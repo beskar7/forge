@@ -47,6 +47,8 @@ interface Preview {
 export class ResourceYamlComponent {
   readonly kind = input.required<KindId>();
   readonly object = input.required<KubeObject | undefined>();
+  /** When set, the object is shown but never edited here; the text says why. */
+  readonly readOnlyReason = input<string | null>(null);
 
   private readonly client = inject(RESOURCE_CLIENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -83,6 +85,16 @@ export class ResourceYamlComponent {
   private accessKey = '';
 
   constructor() {
+    // A read-only reason that arrives mid-edit ends the edit.
+    effect(() => {
+      if (this.readOnlyReason()) {
+        untracked(() => {
+          if (this.mode() !== 'view') {
+            this.cancel();
+          }
+        });
+      }
+    });
     effect(() => {
       const o = this.object();
       const kind = this.kind();
@@ -124,7 +136,7 @@ export class ResourceYamlComponent {
 
   protected startEdit(): void {
     const o = this.object();
-    if (!o) {
+    if (!o || this.readOnlyReason()) {
       return;
     }
     const unsafe = unsafeIntegerPath(o);
@@ -172,7 +184,7 @@ export class ResourceYamlComponent {
 
   protected async review(): Promise<void> {
     const base = this.base();
-    if (!base || this.busy()) {
+    if (!base || this.busy() || this.readOnlyReason()) {
       return;
     }
     this.clearMessages();
@@ -219,7 +231,7 @@ export class ResourceYamlComponent {
 
   protected async apply(): Promise<void> {
     const p = this.preview();
-    if (!p || this.busy()) {
+    if (!p || this.busy() || this.readOnlyReason()) {
       return;
     }
     this.clearMessages();
