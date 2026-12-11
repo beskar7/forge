@@ -131,17 +131,18 @@ describe('machine view', () => {
     });
     expect(
       managedBy(machine({ ownerReferences: [ref('cluster.x-k8s.io/v1beta2', 'MachineSet')] })),
-    ).toEqual({ kind: 'MachineSet', name: 'machineset-1' });
+    ).toMatchObject({ kind: 'MachineSet', name: 'machineset-1' });
     expect(
       managedBy(
         machine({
           ownerReferences: [ref('controlplane.cluster.x-k8s.io/v1beta2', 'KubeadmControlPlane')],
         }),
       ),
-    ).toEqual({ kind: 'KubeadmControlPlane', name: 'kubeadmcontrolplane-1' });
+    ).toMatchObject({ kind: 'KubeadmControlPlane', name: 'kubeadmcontrolplane-1' });
     expect(managedBy(machine({ ownerReferences: [ref('example.com/v1', 'Thing')] }))).toEqual({
       kind: 'Thing',
       name: 'thing-1',
+      clusterAPI: false,
     });
     expect(
       managedBy(machine({ ownerReferences: [ref('example.com/v1', 'Thing', false)] })),
@@ -156,7 +157,7 @@ describe('machine view', () => {
           ],
         }),
       ),
-    ).toEqual({ kind: 'Machine', name: 'machine-1' });
+    ).toMatchObject({ kind: 'Machine', name: 'machine-1' });
   });
 
   it('shortens image URLs and tolerates odd ones', () => {
@@ -193,7 +194,7 @@ describe('machine view', () => {
   it('chooses how a machine can be released', () => {
     expect(releasePlan(machine())).toEqual({
       kind: 'owned',
-      owner: { kind: 'Machine', name: 'prod-cp-xyz' },
+      owner: { kind: 'Machine', name: 'prod-cp-xyz', clusterAPI: true },
     });
     expect(releasePlan(machine({ ownerReferences: [] }))).toEqual({ kind: 'stuck' });
     expect(releasePlan(machine({ ownerReferences: [], finalizers: [] }))).toEqual({

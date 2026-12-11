@@ -124,6 +124,10 @@ export class MachineDetailComponent {
     const p = this.plan();
     return p?.kind === 'owned' ? `${p.owner.kind} ${p.owner.name}` : '';
   });
+  protected readonly ownerIsClusterAPI = computed(() => {
+    const p = this.plan();
+    return p?.kind === 'owned' && p.owner.clusterAPI;
+  });
   protected readonly moving = computed(
     () => this.machine()?.metadata.annotations?.[DELETE_FOR_MOVE] !== undefined,
   );

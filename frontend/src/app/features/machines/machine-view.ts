@@ -45,13 +45,15 @@ export function ownerMachine(m: Beskar7Machine): string | undefined {
  * Machine takes over, the MachineSet or control plane that created it. Any
  * controller owner counts too.
  */
-export function managedBy(m: Beskar7Machine): { kind: string; name: string } | undefined {
+export function managedBy(
+  m: Beskar7Machine,
+): { kind: string; name: string; clusterAPI: boolean } | undefined {
   const refs = m.metadata.ownerReferences ?? [];
   const o =
     refs.find((r) => r.kind === 'Machine' && groupOf(r.apiVersion) === 'cluster.x-k8s.io') ??
     refs.find(isClusterAPI) ??
     refs.find((r) => r.controller);
-  return o ? { kind: o.kind, name: o.name } : undefined;
+  return o ? { kind: o.kind, name: o.name, clusterAPI: isClusterAPI(o) } : undefined;
 }
 
 /**
@@ -142,7 +144,7 @@ export function imageName(url: string | undefined): string {
 /** How this machine can be released, and what deleting it does. */
 export type ReleasePlan =
   /** Managed by Cluster API (Machine, MachineSet, control plane): release through Cluster API. */
-  | { kind: 'owned'; owner: { kind: string; name: string } }
+  | { kind: 'owned'; owner: { kind: string; name: string; clusterAPI: boolean } }
   /** Not managed and no finalizers: Beskar7 never acted on it; deleting removes the object. */
   | { kind: 'inert' }
   /** Not managed, but the Beskar7 finalizer is set: deletion waits until an owner Machine is set again. */

@@ -117,8 +117,8 @@
                 <dd>{{ m.status?.initialization?.provisioned ? 'Yes' : 'No' }}</dd>
                 <dt>Cluster</dt>
                 <dd>{{ r.cluster || '-' }}</dd>
-                <dt>Owner Machine</dt>
-                <dd>{{ r.owner || 'None' }}</dd>
+                <dt>Managed by</dt>
+                <dd>{{ ownerText() || 'None' }}</dd>
                 <dt>Created</dt>
                 <dd [title]="r.created | date: 'medium'">{{ r.created | age }} ago</dd>
               </dl>
@@ -220,11 +220,12 @@
             @switch (plan()?.kind) {
               @case ('owned') {
                 <p>
-                  Cluster API manages this machine ({{ ownerText() }}). Release the host through
-                  Cluster API: scale down the MachineDeployment or control plane, or delete the
-                  Machine. Cluster API then deletes this Beskar7Machine, and Beskar7 powers the host
-                  off and releases it. Deleting the Beskar7Machine directly would bypass Cluster
-                  API, so Forge does not offer it.
+                  {{ ownerIsClusterAPI() ? 'Cluster API manages' : 'Another controller owns' }}
+                  this machine ({{ ownerText() }}). Release the host through Cluster API: scale down
+                  the MachineDeployment or control plane, or delete the Machine. Cluster API then
+                  deletes this Beskar7Machine, and Beskar7 powers the host off and releases it.
+                  Deleting the Beskar7Machine directly would bypass Cluster API, so Forge does not
+                  offer it.
                 </p>
                 @if (forceRelease()) {
                   <p class="b7-alert b7-tone-warning">

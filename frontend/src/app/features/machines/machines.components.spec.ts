@@ -160,7 +160,7 @@ describe('MachineDetailComponent', () => {
     const { el } = await detail(m, [claimed]);
     await vi.waitFor(() => expect(el.querySelector('a[href="/hosts/team-a/cp0"]')).not.toBeNull());
     const text = el.textContent!.replace(/\s+/g, ' ');
-    expect(text).toMatch(/Owner Machine\s*prod-cp-xyz/);
+    expect(text).toMatch(/Managed by\s*Machine prod-cp-xyz/);
     expect(text).toContain('InUse');
     expect(el.querySelector('a[href="/pools/rack-a"]')).not.toBeNull();
     expect(text).toMatch(/Host selector\s*rack=b/);
