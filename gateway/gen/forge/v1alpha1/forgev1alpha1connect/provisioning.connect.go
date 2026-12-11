@@ -46,12 +46,12 @@ type ProvisioningServiceClient interface {
 	// ProvisionNode creates a single-node Kairos k3s cluster on one chosen
 	// PhysicalHost, following Beskar7's examples/kairos-k3s-node.yaml:
 	// pin the host (a Forge label plus a matching hostSelector), then create
-	// the Beskar7Cluster, the Cluster, the Beskar7Machine, the Machine and the
-	// bootstrap Secret (owned by the Machine). A real run is preceded by a
-	// dry run of every step; if a create then fails, the steps already done
-	// are undone in reverse. Invalid input is InvalidArgument; a host that
-	// is not Available or already pinned is FailedPrecondition. Write
-	// failures are reported per step in the response, not as an error.
+	// the Beskar7Cluster, the Cluster, the Beskar7Machine, the bootstrap
+	// Secret (owned by the Beskar7Machine) and the Machine. A real run is
+	// preceded by a dry run of every step; if a create then fails, the steps
+	// already done are undone in reverse. Invalid input is InvalidArgument; a host that
+	// is not Available, claimed, pinned or in a pool is FailedPrecondition.
+	// Write failures are reported per step in the response, not as an error.
 	ProvisionNode(context.Context, *connect.Request[v1alpha1.ProvisionNodeRequest]) (*connect.Response[v1alpha1.ProvisionNodeResponse], error)
 }
 
@@ -91,12 +91,12 @@ type ProvisioningServiceHandler interface {
 	// ProvisionNode creates a single-node Kairos k3s cluster on one chosen
 	// PhysicalHost, following Beskar7's examples/kairos-k3s-node.yaml:
 	// pin the host (a Forge label plus a matching hostSelector), then create
-	// the Beskar7Cluster, the Cluster, the Beskar7Machine, the Machine and the
-	// bootstrap Secret (owned by the Machine). A real run is preceded by a
-	// dry run of every step; if a create then fails, the steps already done
-	// are undone in reverse. Invalid input is InvalidArgument; a host that
-	// is not Available or already pinned is FailedPrecondition. Write
-	// failures are reported per step in the response, not as an error.
+	// the Beskar7Cluster, the Cluster, the Beskar7Machine, the bootstrap
+	// Secret (owned by the Beskar7Machine) and the Machine. A real run is
+	// preceded by a dry run of every step; if a create then fails, the steps
+	// already done are undone in reverse. Invalid input is InvalidArgument; a host that
+	// is not Available, claimed, pinned or in a pool is FailedPrecondition.
+	// Write failures are reported per step in the response, not as an error.
 	ProvisionNode(context.Context, *connect.Request[v1alpha1.ProvisionNodeRequest]) (*connect.Response[v1alpha1.ProvisionNodeResponse], error)
 }
 

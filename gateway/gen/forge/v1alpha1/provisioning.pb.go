@@ -92,7 +92,7 @@ type ProvisionNodeRequest struct {
 	ClusterName string `protobuf:"bytes,3,opt,name=cluster_name,json=clusterName,proto3" json:"cluster_name,omitempty"`
 	// Name of the Machine and the Beskar7Machine, and the node's hostname.
 	MachineName string `protobuf:"bytes,4,opt,name=machine_name,json=machineName,proto3" json:"machine_name,omitempty"`
-	// An Available, unclaimed PhysicalHost in the namespace.
+	// An Available, unclaimed PhysicalHost in the namespace, outside pools.
 	HostName string `protobuf:"bytes,5,opt,name=host_name,json=hostName,proto3" json:"host_name,omitempty"`
 	// The node's provisioning-network address: control plane endpoint,
 	// k3s --tls-san and --node-ip.

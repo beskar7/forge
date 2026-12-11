@@ -23,26 +23,29 @@ A separate `ProvisioningService.ProvisionNode` builds the example's objects on t
   - It also sets the kubelet provider ID `b7://<namespace>/<host>`, unless the image runs Beskar7's provider-id stage. The example says never to set both.
   - It is encoded as YAML from data, not templated, and SSH keys are parsed as single-line `authorized_keys` entries without options, so no input can add keys to the document.
   - Image URLs may not carry credentials, because Beskar7 puts them on the host's kernel command line and in status.
-- **The host is pinned.** The user picks an Available, unclaimed PhysicalHost. Forge labels it `forge.beskar7.io/provision-target=<machine>`, and the Beskar7Machine's `hostSelector` matches that label. So the machine can claim only that host, and the provider ID in the cloud-config is the one Beskar7 stamps.
+- **The host is pinned.** The user picks an Available, unclaimed PhysicalHost outside any host pool. Forge labels it `forge.beskar7.io/provision-target=<machine>-<random>`, and the Beskar7Machine's `hostSelector` matches that value. So the machine can claim only that host, and the provider ID in the cloud-config is the one Beskar7 stamps.
+  - The random suffix makes the value unique to the request. Two concurrent requests for the same machine name can never pin two hosts that one selector would match.
   - The label patch tests the host's `resourceVersion` from the checks, so a host that changed in between is refused.
-  - A host already pinned, or a machine name already pinned elsewhere, is refused.
+  - A host that is already pinned, or that carries a pool membership label, is refused. A pool may lend its hosts to machines of other namespaces, which could claim the host first. (Beskar7 searches only the machine's own namespace when it has no `poolRef`, so other namespaces' plain machines cannot match.)
 - **Order keeps every intermediate state inert:**
   1. Pin the host.
   2. Create the Beskar7Cluster.
   3. Create the Cluster.
   4. Create the Beskar7Machine, which waits for its owner Machine.
-  5. Create the Machine.
-  6. Create the bootstrap Secret. It is owned by the Machine, so it is deleted with it. Until it exists, Beskar7 waits on `BootstrapDataReady`.
+  5. Create the bootstrap Secret, owned by the Beskar7Machine, so it is deleted when Cluster API deletes that.
+  6. Create the Machine.
+
+  The Secret must exist before the Machine. Once the Machine owns the Beskar7Machine, Beskar7 claims the host and then reads the Secret. A missing Secret is a terminal `BootstrapDataUnavailable` failure, not a wait, so creating it after the Machine would race the controller.
 - **Dry run first, then undo on failure.** Every request first runs all six writes as a server-side dry run, and stops at the first failure. A real run starts only if every dry run passes. If a real write still fails, the steps already done are undone newest first:
   - created objects are deleted, pinned to their UID;
   - the label is removed after a JSON Patch test of its value.
   - The undo runs even if the browser disconnects. Each step's outcome (done, failed, undone, undo failed) is returned and audited.
-- **As the user.** Every read and write is impersonated. The chart's optional `provisioner` ClusterRole holds exactly these permissions:
+- **As the user.** Every read and write is impersonated. The chart's optional `provisioner` ClusterRole holds the verbs the flow uses:
   - get, list and patch on PhysicalHosts;
   - get, list, create and delete on Beskar7Clusters, Beskar7Machines, Clusters and Machines;
   - create and delete on Secrets.
 
-  It is meant for a RoleBinding per namespace.
+  It is meant for a RoleBinding per namespace. Kubernetes RBAC cannot narrow these verbs to the flow's own objects, so the role is broader than the flow needs: the same user can, with kubectl, patch any field of a host in that namespace (including its claim), delete any Secret there (including BMC credentials), and delete any Cluster or Machine there. Bind it only to people who may do that. An admission policy can narrow it further: for example, allow host patches only on the pin label, and Secret deletes only on Secrets labelled `app.kubernetes.io/managed-by: beskar7-forge`.
 
 ## Consequences
 
@@ -57,4 +60,5 @@ A separate `ProvisioningService.ProvisionNode` builds the example's objects on t
 - **Undo limits:**
   - An undo that the API server refuses (RBAC changed mid-run, a finalizer) is reported, not retried.
   - Deleting a Machine with a live CAPI controller is asynchronous, so "undone" means "deletion accepted".
+- The browser can lose the connection mid-run. It then cannot know whether the run finished, so it says so and points to the machine and host pages; only a refusal before the first write is reported as "nothing was created".
 - The flow cannot check the image, the digest or the boot infrastructure. Those show up as Beskar7 conditions on the machine page (M5b).

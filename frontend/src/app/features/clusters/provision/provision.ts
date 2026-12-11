@@ -30,6 +30,12 @@ export interface ProvisionForm {
 
 export type ProvisionErrors = Partial<Record<keyof ProvisionForm, string>>;
 
+/** Pool membership labels: a pool may lend the host to other namespaces. */
+const POOL_LABEL_PREFIX = 'pool.beskar7.infrastructure.cluster.x-k8s.io/';
+
+/** The gateway's limit on a hardware minimum. */
+const MAX_MINIMUM = 1 << 20;
+
 /** The label the gateway pins the chosen host with. */
 export const PIN_LABEL = 'forge.beskar7.io/provision-target';
 
@@ -63,7 +69,6 @@ const DISK = /^\/dev\/[A-Za-z0-9._-]+$/;
 const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 const KEY =
   /^(ssh-(rsa|ed25519|dss)|ecdsa-sha2-nistp(256|384|521)|sk-(ssh-ed25519|ecdsa-sha2-nistp256)@openssh\.com) [A-Za-z0-9+/=]+( .*)?$/;
-const CIDR4 = /^(\d{1,3}\.){3}\d{1,3}\/([0-9]|[12]\d|3[0-2])$/;
 
 function urlError(v: string, httpsOnly = false): string | undefined {
   if (!v) {
@@ -109,7 +114,25 @@ function ipError(v: string): string | undefined {
 }
 
 function minimum(v: string): string | undefined {
-  return v === '' || /^\d{1,7}$/.test(v) ? undefined : 'A whole number, or empty.';
+  return v === '' || (/^\d{1,7}$/.test(v) && Number(v) <= MAX_MINIMUM)
+    ? undefined
+    : `A whole number up to ${MAX_MINIMUM}, or empty.`;
+}
+
+/** An IPv4 network prefix with no host bits set, as the gateway requires. */
+function cidrError(v: string): string | undefined {
+  if (!v || v.includes(':')) {
+    return undefined; // empty takes the default; IPv6 is checked by the gateway
+  }
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/.exec(v);
+  const octets = m ? m.slice(1, 5).map(Number) : [];
+  const bits = m ? Number(m[5]) : -1;
+  if (!m || octets.some((o) => o > 255) || bits > 32) {
+    return 'A CIDR such as 10.42.0.0/16.';
+  }
+  const addr = octets.reduce((a, o) => a * 256 + o, 0);
+  const hostBits = 2 ** (32 - bits);
+  return addr % hostBits === 0 ? undefined : `Host bits are set: use the network address.`;
 }
 
 export function sshKeys(f: ProvisionForm): string[] {
@@ -156,12 +179,8 @@ export function validateProvision(f: ProvisionForm): ProvisionErrors {
       : keys.every((k) => KEY.test(k))
         ? undefined
         : 'One OpenSSH public key per line, without options.';
-  e.podCidr =
-    !f.podCidr || CIDR4.test(f.podCidr) || f.podCidr.includes(':') ? undefined : 'A CIDR.';
-  e.serviceCidr =
-    !f.serviceCidr || CIDR4.test(f.serviceCidr) || f.serviceCidr.includes(':')
-      ? undefined
-      : 'A CIDR.';
+  e.podCidr = cidrError(f.podCidr);
+  e.serviceCidr = cidrError(f.serviceCidr);
   for (const k of Object.keys(e) as (keyof ProvisionForm)[]) {
     if (e[k] === undefined) {
       delete e[k];
@@ -170,7 +189,7 @@ export function validateProvision(f: ProvisionForm): ProvisionErrors {
   return e;
 }
 
-/** Hosts the flow can pin: Available, unclaimed, not pinned already. */
+/** Hosts the flow can pin: Available, unclaimed, outside pools, not pinned already. */
 export function pinnableHosts(hosts: PhysicalHost[]): PhysicalHost[] {
   return hosts
     .filter(
@@ -179,7 +198,9 @@ export function pinnableHosts(hosts: PhysicalHost[]): PhysicalHost[] {
         !h.spec?.consumerRef?.name &&
         !h.spec?.consumerPool &&
         !h.metadata.deletionTimestamp &&
-        !(PIN_LABEL in (h.metadata.labels ?? {})),
+        !Object.keys(h.metadata.labels ?? {}).some(
+          (k) => k === PIN_LABEL || k.startsWith(POOL_LABEL_PREFIX),
+        ),
     )
     .sort((a, b) => a.metadata.name.localeCompare(b.metadata.name));
 }

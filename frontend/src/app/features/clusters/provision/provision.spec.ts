@@ -62,6 +62,20 @@ describe('validateProvision', () => {
     expect(validateProvision(f)).toEqual({ digestUrl: 'Must be an https:// URL.' });
   });
 
+  it('matches the gateway on minimums and CIDRs', () => {
+    const e = validateProvision({
+      ...validForm(),
+      minMemoryGb: '2000000',
+      podCidr: '10.42.0.1/16',
+      serviceCidr: '10.300.0.0/16',
+    });
+    expect(Object.keys(e).sort()).toEqual(['minMemoryGb', 'podCidr', 'serviceCidr']);
+    expect(e.podCidr).toContain('Host bits');
+    expect(
+      validateProvision({ ...validForm(), podCidr: '10.42.0.0/16', minDiskGb: '1048576' }),
+    ).toEqual({});
+  });
+
   it('requires a key', () => {
     expect(validateProvision({ ...validForm(), sshKeys: '  \n' }).sshKeys).toContain('password');
   });
@@ -75,6 +89,15 @@ describe('pinnableHosts', () => {
       host('busy', 'InUse'),
       host('claimed', 'Available', { spec: { consumerRef: { name: 'm' } } }),
       host('pool', 'Available', { spec: { consumerPool: 'p' } }),
+      host('member', 'Available', {
+        metadata: {
+          name: 'member',
+          namespace: 'lab',
+          uid: 'm',
+          resourceVersion: '1',
+          labels: { 'pool.beskar7.infrastructure.cluster.x-k8s.io/rack-a': '' },
+        },
+      }),
       host('pinned', 'Available', {
         metadata: {
           name: 'pinned',

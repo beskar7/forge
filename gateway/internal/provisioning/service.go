@@ -8,12 +8,15 @@ package provisioning
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 
 	"connectrpc.com/connect"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -27,9 +30,13 @@ import (
 )
 
 const (
-	// PinLabel pins a PhysicalHost to the Beskar7Machine named in its value:
-	// the machine's hostSelector matches it, so it claims that host only.
+	// PinLabel pins a PhysicalHost to one provisioning request: its value is
+	// the machine name plus a random suffix, and that machine's hostSelector
+	// matches it, so the machine can claim that host only.
 	PinLabel = "forge.beskar7.io/provision-target"
+
+	// poolLabelPrefix marks pool membership (PhysicalHostPoolLabelPrefix).
+	poolLabelPrefix = "pool.beskar7.infrastructure.cluster.x-k8s.io/"
 
 	managedBy      = "app.kubernetes.io/managed-by"
 	fieldManager   = "beskar7-forge"
@@ -47,7 +54,7 @@ const (
 	outUndone   = "undone"
 	outUndoFail = "undo failed"
 
-	// dryRunOwnerUID stands in for the Machine's UID on the bootstrap
+	// dryRunOwnerUID stands in for the Beskar7Machine's UID on the bootstrap
 	// Secret's owner reference during a dry run, when no Machine exists.
 	dryRunOwnerUID = "00000000-0000-0000-0000-000000000000"
 )
@@ -144,17 +151,17 @@ func (s *session) create(gk schema.GroupKind, obj func(dry bool) map[string]any)
 // pin returns the step that labels the host. The patch tests the
 // resourceVersion read in the checks, so a host that changed since (claimed,
 // relabelled) is refused rather than pinned.
-func (s *session) pin(host *unstructured.Unstructured, machine string) step {
+func (s *session) pin(host *unstructured.Unstructured, value string) step {
 	ptr := "/metadata/labels/" + strings.ReplaceAll(PinLabel, "/", "~1")
 	ops := []map[string]any{{"op": "test", "path": "/metadata/resourceVersion", "value": host.GetResourceVersion()}}
 	if host.GetLabels() == nil {
-		ops = append(ops, map[string]any{"op": "add", "path": "/metadata/labels", "value": map[string]string{PinLabel: machine}})
+		ops = append(ops, map[string]any{"op": "add", "path": "/metadata/labels", "value": map[string]string{PinLabel: value}})
 	} else {
-		ops = append(ops, map[string]any{"op": "add", "path": ptr, "value": machine})
+		ops = append(ops, map[string]any{"op": "add", "path": ptr, "value": value})
 	}
 	patch, _ := json.Marshal(ops)
 	unpin, _ := json.Marshal([]map[string]any{
-		{"op": "test", "path": ptr, "value": machine},
+		{"op": "test", "path": ptr, "value": value},
 		{"op": "remove", "path": ptr},
 	})
 	return step{
@@ -166,6 +173,11 @@ func (s *session) pin(host *unstructured.Unstructured, machine string) step {
 			}
 			u, err := rc.Patch(ctx, host.GetName(), types.JSONPatchType, patch,
 				metav1.PatchOptions{DryRun: dryRun(dry), FieldManager: fieldManager})
+			if apierrors.IsInvalid(err) || apierrors.IsBadRequest(err) || apierrors.IsConflict(err) {
+				// The resourceVersion test failed: the host changed since the check.
+				return "", connect.NewError(connect.CodeAborted, fmt.Errorf(
+					"host %s changed since it was checked; review again", host.GetName()))
+			}
 			if err != nil {
 				return "", err
 			}
@@ -217,7 +229,11 @@ func (s *Service) ProvisionNode(ctx context.Context, req *connect.Request[forgev
 	if err != nil {
 		return nil, err
 	}
-	steps := s.plan(ss, in, host, cloud)
+	pin, err := pinValue(in.machineName)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, errors.New("no randomness for the pin label"))
+	}
+	steps := s.plan(ss, in, host, cloud, pin)
 	res := &forgev1.ProvisionNodeResponse{DryRun: req.Msg.DryRun, CloudConfig: cloud}
 	for _, st := range steps {
 		res.Steps = append(res.Steps, &forgev1.ProvisionStep{
@@ -295,14 +311,15 @@ func (s *Service) checkHost(ctx context.Context, ss *session, in *input) (*unstr
 		return nil, precondition("host %s is %s, not Available", in.hostName, orNone(state))
 	}
 	if v, ok := host.GetLabels()[PinLabel]; ok {
-		return nil, precondition("host %s is already pinned to machine %q (label %s)", in.hostName, v, PinLabel)
+		return nil, precondition("host %s is already pinned (label %s=%s)", in.hostName, PinLabel, v)
 	}
-	others, err := rc.List(ctx, metav1.ListOptions{LabelSelector: PinLabel + "=" + in.machineName})
-	if err != nil {
-		return nil, resources.ToConnect(err)
-	}
-	if len(others.Items) > 0 {
-		return nil, precondition("host %s is already pinned to machine %q", others.Items[0].GetName(), in.machineName)
+	for k := range host.GetLabels() {
+		// A pool may lend the host to machines of other namespaces, which
+		// could claim it before this machine does.
+		if strings.HasPrefix(k, poolLabelPrefix) {
+			return nil, precondition("host %s is a member of host pool %s; choose a host outside pools",
+				in.hostName, strings.TrimPrefix(k, poolLabelPrefix))
+		}
 	}
 	return host, nil
 }
@@ -326,21 +343,33 @@ func meta(name, ns string, labels map[string]string) map[string]any {
 	return map[string]any{"name": name, "namespace": ns, "labels": l}
 }
 
-// plan builds the steps of examples/kairos-k3s-node.yaml in the order that
-// keeps every intermediate state inert: the host is pinned before any
-// machine could claim it, the Beskar7Machine waits for its owner Machine,
-// and the bootstrap Secret comes last, owned by the Machine so it is
-// removed with it.
-func (s *Service) plan(ss *session, in *input, host *unstructured.Unstructured, cloud string) []step {
+// pinValue is the pin label's value for one request: the machine name and
+// a random suffix, so two requests for the same machine name never pin hosts
+// that one machine's selector would both match.
+func pinValue(machine string) (string, error) {
+	b := make([]byte, 6)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%.50s-%s", machine, hex.EncodeToString(b)), nil
+}
+
+// plan builds the steps of examples/kairos-k3s-node.yaml in an order that
+// keeps every intermediate state safe: the host is pinned before any machine
+// could claim it; the Beskar7Machine waits for its owner Machine; and the
+// bootstrap Secret exists before the Machine, because a Beskar7Machine that
+// finds its bootstrap Secret missing fails terminally. The Secret is owned
+// by the Beskar7Machine, so it goes when Cluster API deletes that.
+func (s *Service) plan(ss *session, in *input, host *unstructured.Unstructured, cloud, pin string) []step {
 	ns, cl, mn := in.namespace, in.clusterName, in.machineName
 	withCluster := map[string]string{clusterLabel: cl}
 	secretName := mn + "-bootstrap"
-	var machineUID string
+	var b7mUID string
 
 	b7m := map[string]any{
 		"inspectionImageURL": in.inspectionURL,
 		"targetImageURL":     in.targetURL,
-		"hostSelector":       map[string]any{"matchLabels": map[string]any{PinLabel: mn}},
+		"hostSelector":       map[string]any{"matchLabels": map[string]any{PinLabel: pin}},
 	}
 	if in.digest != "" {
 		b7m["targetImageDigest"] = in.digest
@@ -354,31 +383,24 @@ func (s *Service) plan(ss *session, in *input, host *unstructured.Unstructured, 
 		b7m["hardwareRequirements"] = in.hardware
 	}
 
-	machine := ss.create(gkMachine, func(bool) map[string]any {
+	b7machine := ss.create(gkB7Machine, func(bool) map[string]any {
 		return map[string]any{
-			"apiVersion": capiGroup + "/" + apiVersion, "kind": "Machine",
+			"apiVersion": infraGroup + "/" + apiVersion, "kind": "Beskar7Machine",
 			"metadata": meta(mn, ns, withCluster),
-			"spec": map[string]any{
-				"clusterName": cl,
-				"version":     in.version,
-				"bootstrap":   map[string]any{"dataSecretName": secretName},
-				"infrastructureRef": map[string]any{
-					"apiGroup": infraGroup, "kind": "Beskar7Machine", "name": mn,
-				},
-			},
+			"spec":     b7m,
 		}
 	})
-	do := machine.do
-	machine.do = func(ctx context.Context, dry bool) (string, error) {
+	do := b7machine.do
+	b7machine.do = func(ctx context.Context, dry bool) (string, error) {
 		uid, err := do(ctx, dry)
 		if !dry {
-			machineUID = uid
+			b7mUID = uid
 		}
 		return uid, err
 	}
 
 	return []step{
-		ss.pin(host, mn),
+		ss.pin(host, pin),
 		ss.create(gkB7Cluster, func(bool) map[string]any {
 			return map[string]any{
 				"apiVersion": infraGroup + "/" + apiVersion, "kind": "Beskar7Cluster",
@@ -403,27 +425,34 @@ func (s *Service) plan(ss *session, in *input, host *unstructured.Unstructured, 
 				},
 			}
 		}),
-		ss.create(gkB7Machine, func(bool) map[string]any {
-			return map[string]any{
-				"apiVersion": infraGroup + "/" + apiVersion, "kind": "Beskar7Machine",
-				"metadata": meta(mn, ns, withCluster),
-				"spec":     b7m,
-			}
-		}),
-		machine,
+		b7machine,
 		ss.create(gkSecret, func(dry bool) map[string]any {
-			uid := machineUID
+			uid := b7mUID
 			if dry || uid == "" {
 				uid = dryRunOwnerUID
 			}
 			m := meta(secretName, ns, withCluster)
 			m["ownerReferences"] = []any{map[string]any{
-				"apiVersion": capiGroup + "/" + apiVersion, "kind": "Machine", "name": mn, "uid": uid,
+				"apiVersion": infraGroup + "/" + apiVersion, "kind": "Beskar7Machine", "name": mn, "uid": uid,
 			}}
 			return map[string]any{
 				"apiVersion": "v1", "kind": "Secret", "type": "Opaque",
 				"metadata":   m,
 				"stringData": map[string]any{"value": cloud},
+			}
+		}),
+		ss.create(gkMachine, func(bool) map[string]any {
+			return map[string]any{
+				"apiVersion": capiGroup + "/" + apiVersion, "kind": "Machine",
+				"metadata": meta(mn, ns, withCluster),
+				"spec": map[string]any{
+					"clusterName": cl,
+					"version":     in.version,
+					"bootstrap":   map[string]any{"dataSecretName": secretName},
+					"infrastructureRef": map[string]any{
+						"apiGroup": infraGroup, "kind": "Beskar7Machine", "name": mn,
+					},
+				},
 			}
 		}),
 	}

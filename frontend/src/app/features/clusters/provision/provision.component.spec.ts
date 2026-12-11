@@ -193,6 +193,27 @@ describe('ProvisionComponent', () => {
     expect(t.button('Create')).toBeUndefined();
   });
 
+  it('does not claim nothing was created when a real run is cut off', async () => {
+    const c = new Clients();
+    const t = await setup(c);
+    t.fill();
+    t.button('Review').click();
+    await t.settle();
+    c.refuse = new ConnectError('upstream connect error', Code.Unavailable);
+    t.button('Create').click();
+    await t.settle();
+    const alert = t.el.querySelector('[role=alert]')?.textContent ?? '';
+    expect(alert).not.toContain('Nothing was created');
+    expect(alert).toContain('may have gone ahead');
+    expect(alert).toContain('lab/edge-cp-0');
+
+    // A refusal before any write still says so.
+    c.refuse = new ConnectError('host node-1 is already pinned', Code.FailedPrecondition);
+    t.button('Create').click();
+    await t.settle();
+    expect(t.el.querySelector('[role=alert]')?.textContent).toContain('Nothing was created');
+  });
+
   it('says nothing was created when the gateway refuses the request', async () => {
     const c = new Clients();
     c.refuse = new ConnectError('host node-1 is already claimed', Code.FailedPrecondition);

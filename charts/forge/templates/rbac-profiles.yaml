@@ -63,9 +63,11 @@ rules:
     resources: [namespaces]
     verbs: [get, list]
 ---
-# Guided provisioning (ADR-0013): what ProvisionNode writes, and the deletes
-# its undo needs. Bind it with a RoleBinding in the namespaces where hosts
-# may be provisioned; a ClusterRoleBinding grants Secret create everywhere.
+# Guided provisioning (ADR-0013): the verbs ProvisionNode and its undo use.
+# They apply to every object of these kinds in the bound namespace, not only
+# Forge's (any host patch, any Secret delete). Bind it with a RoleBinding in
+# the namespaces where hosts may be provisioned, only to trusted users; a
+# ClusterRoleBinding grants it everywhere.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:

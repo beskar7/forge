@@ -14,6 +14,8 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 
+import { Code, ConnectError } from '@connectrpc/connect';
+
 import { PROVISIONING_CLIENT, RESOURCE_CLIENT, describeError } from '../../../core/api';
 import { type PhysicalHost, decodeObject } from '../../../core/k8s';
 import { Kinds } from '../../../core/kinds';
@@ -32,6 +34,31 @@ import {
 } from './provision';
 
 type Stage = 'form' | 'review' | 'failed';
+
+/** Codes the gateway returns before its first write (input, host checks, access). */
+const BEFORE_ANY_WRITE = new Set([
+  Code.InvalidArgument,
+  Code.FailedPrecondition,
+  Code.PermissionDenied,
+  Code.NotFound,
+  Code.Unauthenticated,
+]);
+
+/**
+ * The message for a ProvisionNode call that threw. Only a refusal before
+ * any write means nothing was created; anything else (the connection
+ * dropped, the gateway restarted) leaves the outcome unknown.
+ */
+export function provisionFailure(
+  err: unknown,
+  f: { namespace: string; machineName: string; host: string },
+): string {
+  const text = describeError(err);
+  if (err instanceof ConnectError && BEFORE_ANY_WRITE.has(err.code)) {
+    return `${text} Nothing was created.`;
+  }
+  return `${text} The run may have gone ahead: check the machine ${f.namespace}/${f.machineName} and the host ${f.host} before trying again.`;
+}
 
 const OUTCOME_TONE: Record<string, Tone> = {
   'dry-run passed': 'ready',
@@ -170,7 +197,8 @@ export class ProvisionComponent {
       this.stage.set('review');
       this.focus('#review-title');
     } catch (err) {
-      this.error.set(describeError(err));
+      // A dry run writes nothing, whatever went wrong.
+      this.error.set(`${describeError(err)} Nothing was created.`);
       this.focus('[role=alert]');
     } finally {
       this.busy.set(false);
@@ -202,8 +230,7 @@ export class ProvisionComponent {
       this.stage.set('failed');
       this.focus('#review-title');
     } catch (err) {
-      // Refused before any write (input, host or access): nothing was created.
-      this.error.set(describeError(err));
+      this.error.set(provisionFailure(err, f));
       this.focus('[role=alert]');
     } finally {
       this.busy.set(false);
