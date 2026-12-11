@@ -24,13 +24,15 @@ export interface Entry {
   object?: KubeObject;
   /** Why the document cannot be reviewed. */
   error?: string;
+  /** kind and name as written, when readable, for refused documents. */
+  label?: string;
 }
 
 /** kind and namespace/name, for messages and duplicate detection. */
 export function entryName(e: Entry): string {
   const o = e.object;
   if (!o) {
-    return `Document ${e.index}`;
+    return e.label ?? `Document ${e.index}`;
   }
   const ns = o.metadata.namespace;
   return `${o.kind} ${ns ? `${ns}/` : ''}${o.metadata.name}`;
@@ -70,6 +72,11 @@ export function resolveDocuments(
     }
     const o = structuredClone(v) as KubeObject & { status?: unknown };
     const md = o.metadata as KubeObject['metadata'] | undefined;
+    if (typeof o.kind === 'string' && o.kind) {
+      const name = md && typeof md === 'object' && typeof md.name === 'string' ? md.name : '';
+      const ns = md && typeof md.namespace === 'string' && md.namespace ? `${md.namespace}/` : '';
+      e.label = name ? `${o.kind} ${ns}${name}` : o.kind;
+    }
     if (
       typeof o.apiVersion !== 'string' ||
       !o.apiVersion ||

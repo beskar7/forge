@@ -14,6 +14,7 @@ import { RouterLink } from '@angular/router';
 
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
 import { type Beskar7Machine, type KubeObject, decodeObject, refGroup } from '../../../core/k8s';
+import { noUpdateReason } from '../../../core/edit-policy';
 import { type KindId, Kinds } from '../../../core/kinds';
 import { liveList } from '../../../core/live-list';
 import { AgePipe } from '../../../shared/age.pipe';
@@ -184,8 +185,7 @@ export class ClusterDetailComponent {
   });
 
   protected readonly kind = Kinds.Cluster;
-  protected readonly readOnly =
-    'Forge does not edit Clusters yet. Change the cluster through its control plane and machine deployments, or in the source it is managed from.';
+  protected readonly readOnly = noUpdateReason(Kinds.Cluster);
   protected readonly tab = signal<Tab>('summary');
   protected readonly tabs: { id: Tab; label: string }[] = [
     { id: 'summary', label: 'Summary' },

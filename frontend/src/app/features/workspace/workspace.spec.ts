@@ -1,6 +1,6 @@
 import type { KubeObject } from '../../core/k8s';
 import { WORKSPACE_KINDS, hostDoc } from '../../../testing/workspace-fixtures';
-import { desiredUpdate, groupOf, resolveDocuments } from './workspace';
+import { desiredUpdate, entryName, groupOf, resolveDocuments } from './workspace';
 
 const infra = 'infrastructure.cluster.x-k8s.io';
 const KINDS = WORKSPACE_KINDS;
@@ -34,6 +34,7 @@ describe('resolveDocuments', () => {
     ].join('---\n');
     const errors = resolveDocuments(text, KINDS, 'lab').map((e) => e.error ?? '');
     expect(errors[0]).toContain('Secrets are never written through the workspace');
+    expect(entryName(resolveDocuments(text, KINDS, 'lab')[0])).toBe('Secret bmc');
     expect(errors[1]).toContain('not a kind Forge manages');
     expect(errors[2]).toContain('not served');
     expect(errors[3]).toContain('read-only');

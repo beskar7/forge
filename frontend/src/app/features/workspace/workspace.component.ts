@@ -8,11 +8,11 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { Code, ConnectError } from '@connectrpc/connect';
 
 import { RESOURCE_CLIENT, describeError } from '../../core/api';
 import { type KubeObject, decodeObject, encodeObject } from '../../core/k8s';
+import { noUpdateReason } from '../../core/edit-policy';
 import type { KindId } from '../../core/kinds';
 import { NamespaceService } from '../../core/namespace.service';
 import { DiffViewComponent } from '../../shared/diff-view/diff-view.component';
@@ -55,7 +55,7 @@ const NOT_LOADABLE = new Set(['/Event', 'events.k8s.io/Event', '/Namespace']);
  */
 @Component({
   selector: 'app-workspace',
-  imports: [DiffViewComponent, RouterLink],
+  imports: [DiffViewComponent],
   templateUrl: './workspace.component.html',
   styleUrl: './workspace.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -255,6 +255,11 @@ export class WorkspaceComponent {
       }
       if (!e.verbs?.includes('update')) {
         r.error = `${r.name} exists, and Forge does not change ${doc.kind} objects.`;
+        return r;
+      }
+      const policy = noUpdateReason(e.kind);
+      if (policy) {
+        r.error = `${r.name} exists. ${policy}`;
         return r;
       }
       const desired = desiredUpdate(doc, live);

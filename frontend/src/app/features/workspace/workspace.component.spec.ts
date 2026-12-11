@@ -185,6 +185,19 @@ describe('WorkspaceComponent', () => {
     expect(fake.calls).toHaveLength(0);
   });
 
+  it('creates templates but does not update them in place', async () => {
+    const fake = new FakeResources();
+    fake.live.set('old', { ...liveHost('old'), kind: 'Beskar7MachineTemplate' } as KubeObject);
+    const t = await setup(fake);
+    const tpl = (name: string) =>
+      `apiVersion: ${infra}/v1beta2\nkind: Beskar7MachineTemplate\nmetadata:\n  name: ${name}\nspec: {}\n`;
+    await t.type(`${tpl('new')}---\n${tpl('old')}`);
+    await t.click('Review');
+    expect(t.text()).toContain('1 to create, 0 to update, 0 unchanged, 1 refused');
+    expect(t.text()).toContain('Templates are not edited in place');
+    expect(fake.calls.map((c) => `${c.op}:${c.object.metadata.name}`)).toEqual(['create:new']);
+  });
+
   it('loads objects from the cluster without status or server identity', async () => {
     const fake = new FakeResources();
     fake.live.set('a', liveHost('a', { x: 1 }));

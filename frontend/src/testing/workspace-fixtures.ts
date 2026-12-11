@@ -15,6 +15,13 @@ export const WORKSPACE_KINDS: KindRule[] = [
     verbs: ['get', 'list', 'watch'],
   },
   { group: '', kind: 'Event', namespaced: true, versions: ['v1'], verbs: ['get', 'list', 'watch'] },
+  {
+    group: infra,
+    kind: 'Beskar7MachineTemplate',
+    namespaced: true,
+    versions: ['v1beta2'],
+    verbs: all,
+  },
 ];
 
 /** A PhysicalHost document; `extra` is appended under the top level. */

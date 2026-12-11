@@ -17,6 +17,7 @@ import { Router, RouterLink } from '@angular/router';
 
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
 import { type Beskar7Machine, type PhysicalHost, condition } from '../../../core/k8s';
+import { noUpdateReason } from '../../../core/edit-policy';
 import { Kinds } from '../../../core/kinds';
 import { liveList } from '../../../core/live-list';
 import { AgePipe } from '../../../shared/age.pipe';
@@ -156,8 +157,7 @@ export class MachineDetailComponent {
   );
 
   protected readonly kind = Kinds.Beskar7Machine;
-  protected readonly readOnly =
-    'Beskar7Machine specs are not edited in place. Change the Beskar7MachineTemplate and roll out new machines.';
+  protected readonly readOnly = noUpdateReason(Kinds.Beskar7Machine);
   protected readonly tab = signal<Tab>('summary');
   protected readonly tabs: { id: Tab; label: string }[] = [
     { id: 'summary', label: 'Summary' },
