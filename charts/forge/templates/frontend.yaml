@@ -47,7 +47,9 @@ spec:
             periodSeconds: 10
           lifecycle:
             # nginx stops accepting at once on SIGQUIT; keep serving until
-            # the Service has dropped this pod.
+            # the Service has dropped this pod. This counts against the
+            # 30s grace period; watch streams still open after that are
+            # ended when the pod is killed and clients reconnect.
             preStop:
               exec:
                 command: ["sleep", "5"]

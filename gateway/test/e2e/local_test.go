@@ -8,6 +8,7 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -93,14 +94,29 @@ func TestLocalAccounts(t *testing.T) {
 
 	t.Run("identity provider routes are absent", func(t *testing.T) {
 		b := e.browser(t)
-		resp, err := b.client.Get(forgeURL + "/auth/login")
-		if err != nil {
-			t.Fatal(err)
+		// Proxies may still route a request or two to the old pod just
+		// after the rollout; give that a few seconds to settle.
+		var last string
+		for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(time.Second) {
+			rctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+			req, err := http.NewRequestWithContext(rctx, http.MethodGet, forgeURL+"/auth/login", nil)
+			if err != nil {
+				cancel()
+				t.Fatal(err)
+			}
+			resp, err := b.client.Do(req)
+			cancel()
+			if err != nil {
+				last = err.Error()
+				continue
+			}
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusNotFound {
+				return
+			}
+			last = fmt.Sprintf("status %d", resp.StatusCode)
 		}
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusNotFound {
-			t.Fatalf("/auth/login = %d", resp.StatusCode)
-		}
+		t.Fatalf("/auth/login never returned 404: last %s", last)
 	})
 
 	t.Run("login CSRF and refusals", func(t *testing.T) {

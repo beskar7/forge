@@ -158,6 +158,14 @@ func isLoopback(listen string) bool {
 	return host == "localhost" || (ip != nil && ip.IsLoopback())
 }
 
+// After the drain delay, open requests get shutdownGrace before their
+// contexts are cancelled, and the server shutdownTimeout in all. The Helm
+// chart's grace period check assumes shutdownTimeout.
+const (
+	shutdownGrace   = 5 * time.Second
+	shutdownTimeout = 15 * time.Second
+)
+
 func run(o options, log *slog.Logger) error {
 	// sig ends on the first signal; ctx, which the gateway's own work runs
 	// under, ends only once draining is over.
@@ -273,12 +281,18 @@ func run(o options, log *slog.Logger) error {
 		AllowedHosts: hosts,
 	})
 
+	// Requests run under reqCtx, which shutdown cancels after a short grace
+	// so long-lived watch streams end and their clients reconnect to the
+	// new pod instead of holding this one for the whole shutdown timeout.
+	reqCtx, endRequests := context.WithCancel(context.Background())
+	defer endRequests()
 	srv := &http.Server{
 		Addr:              o.listen,
 		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		MaxHeaderBytes:    64 << 10,
+		BaseContext:       func(net.Listener) context.Context { return reqCtx },
 	}
 
 	go func() {
@@ -326,10 +340,19 @@ func run(o options, log *slog.Logger) error {
 			}
 		}
 		log.Info("shutting down")
-		cancel()
-		sctx, cancelShutdown := context.WithTimeout(context.Background(), 20*time.Second)
+		// Ordinary requests get shutdownGrace to finish; whatever is still
+		// open then (watch streams) is cancelled.
+		streams := time.AfterFunc(shutdownGrace, endRequests)
+		defer streams.Stop()
+		sctx, cancelShutdown := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancelShutdown()
-		return srv.Shutdown(sctx)
+		err := srv.Shutdown(sctx)
+		cancel()
+		if errors.Is(err, context.DeadlineExceeded) {
+			log.Warn("shutdown timed out with requests still open", "timeout", shutdownTimeout.String())
+			return nil
+		}
+		return err
 	}
 	return nil
 }

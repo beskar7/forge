@@ -66,6 +66,9 @@ func Handler(o Options) http.Handler {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
+	// Readiness does not change while the gateway drains after SIGTERM: pod
+	// deletion already marks its endpoints terminating, and failing here
+	// would not take effect sooner within the drain.
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 		defer cancel()

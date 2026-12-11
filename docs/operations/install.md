@@ -251,3 +251,12 @@ replica and refuses more: requests reach the gateway through the frontend
 pods and a ClusterIP Service, where ingress affinity cannot pin a user to a
 gateway pod. A gateway restart signs everyone out. The frontend scales
 freely.
+
+During an upgrade the old gateway keeps serving for
+`gateway.shutdownDelaySeconds` (default 5) after it is told to stop, so
+proxies stop routing to it first; requests in that window are answered by
+the old version. It then allows open requests 5 seconds, ends watch
+streams (the console reconnects to the new pod) and exits within 15
+seconds. `gateway.terminationGracePeriodSeconds` (default 30) must exceed
+the delay plus 15; the chart refuses values that do not. Frontend pods
+wait 5 seconds before nginx stops, for the same reason.

@@ -80,11 +80,13 @@ gateway:
     maxSessions: 10000
   maxWatchesPerUser: 32
   logLevel: info
-  # After SIGTERM the gateway keeps serving this long before shutting down,
-  # so Services and proxies stop routing to the old pod during a rollout.
-  # Keep it well under terminationGracePeriodSeconds (30s) minus the 20s
-  # allowed for open requests to finish.
-  shutdownDelay: 5s
+  # After SIGTERM the gateway keeps serving this many seconds before shutting
+  # down, so Services and proxies stop routing to the old pod during a
+  # rollout; the old version answers meanwhile. Shutdown then takes up to
+  # 15s more (open requests, then watch streams are ended).
+  shutdownDelaySeconds: 5
+  # Must exceed shutdownDelaySeconds + 15; the chart refuses otherwise.
+  terminationGracePeriodSeconds: 30
 
   # Sessions live in gateway memory (ADR-0005), so exactly one replica is
   # supported: requests reach the gateway through the frontend pods and a
