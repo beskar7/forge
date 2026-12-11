@@ -248,7 +248,15 @@ func TestCheckStatusUnchanged(t *testing.T) {
 			}
 		})
 	}
-	if err := checkStatusUnchanged(map[string]any{"status": nil}, map[string]any{}); err != nil {
-		t.Fatalf("null status against no status: %v", err)
+	for _, want := range []any{nil, map[string]any{}} {
+		if err := checkStatusUnchanged(map[string]any{"status": want}, map[string]any{}); err != nil {
+			t.Fatalf("status %v against no status: %v", want, err)
+		}
+	}
+	if err := checkStatusUnchanged(map[string]any{"status": map[string]any{"state": "x"}}, map[string]any{}); err == nil {
+		t.Fatal("a status added to an object without one was accepted")
+	}
+	if err := checkStatusUnchanged(map[string]any{"status": map[string]any{}}, live); err == nil {
+		t.Fatal("clearing a live status was accepted")
 	}
 }

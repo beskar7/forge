@@ -300,8 +300,8 @@ func TestImpersonatedRBAC(t *testing.T) {
 	_, err = client.List(ctx, as("forge:mallory", nil, &forgev1.ListRequest{Kind: hostKind, Namespace: nsA}))
 	wantCode(t, err, connect.CodePermissionDenied)
 
-	// The same user name with a group the IdP did not grant gets nothing more:
-	// groups come only from the identity, and here the identity has none.
+	// CheckAccess reports the API server's decisions for the impersonated
+	// identity: list in the bound namespace only, no update.
 	access, err := client.CheckAccess(ctx, as("forge:alice", viewer, &forgev1.CheckAccessRequest{Checks: []*forgev1.AccessCheck{
 		{Kind: hostKind, Namespace: nsA, Verb: "list"},
 		{Kind: hostKind, Namespace: nsA, Verb: "update"},
@@ -328,10 +328,10 @@ func TestSystemIdentitiesRefused(t *testing.T) {
 		{"system:admin", nil},
 		{"forge:alice", []string{"system:masters"}},
 	} {
+		// Refused by the gateway before impersonation (Unauthenticated); an
+		// API server 403 would surface as PermissionDenied and fail here.
 		_, err := client.List(ctx, as(tc.user, tc.groups, &forgev1.ListRequest{Kind: hostKind, Namespace: nsA}))
-		if err == nil {
-			t.Fatalf("%s %v: list succeeded", tc.user, tc.groups)
-		}
+		wantCode(t, err, connect.CodeUnauthenticated)
 	}
 }
 
@@ -391,6 +391,40 @@ func TestRedactionAndRestore(t *testing.T) {
 	}
 	if liveHost(t, nsA, "redact").GetAnnotations()[bindingAnn] != bindingVal {
 		t.Fatal("binding annotation changed")
+	}
+}
+
+func TestStatusRoundTrip(t *testing.T) {
+	// A client that sends back the status it loaded (sanitized messages,
+	// numbers decoded as float64 like JavaScript does) must be accepted.
+	ctx := context.Background()
+	created := newHost(t, nsA, "status")
+	if err := unstructured.SetNestedField(created.Object, map[string]any{
+		"state":              "Available",
+		"observedGeneration": int64(1),
+		"message":            "fetched https://user:secret@images.example.test/os.img with Bearer abc.def.ghi",
+		"hardware":           map[string]any{"disks": []any{map[string]any{"name": "sda", "sizeGB": int64(2000000000)}}},
+		"conditions": []any{map[string]any{
+			"type": "Ready", "status": "True", "reason": "Inspected",
+			"message": "token=abcdef", "lastTransitionTime": "2026-12-01T10:00:00Z",
+		}},
+	}, "status"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dynamic.NewForConfigOrDie(admin).Resource(hostGVR).Namespace(nsA).UpdateStatus(ctx, created, metav1.UpdateOptions{}); err != nil {
+		t.Fatalf("set status: %v", err)
+	}
+	obj := getObject(t, operator, nsA, "status")
+	if obj["status"] == nil {
+		t.Fatal("no status returned")
+	}
+	obj["metadata"].(map[string]any)["labels"].(map[string]any)["rack"] = "r7"
+	body, _ := json.Marshal(obj)
+	if _, err := client.Update(ctx, as("forge:olivia", operator, &forgev1.UpdateRequest{Object: &forgev1.Object{Json: body}})); err != nil {
+		t.Fatalf("update with the loaded status: %v", err)
+	}
+	if liveHost(t, nsA, "status").GetLabels()["rack"] != "r7" {
+		t.Fatal("label not updated")
 	}
 }
 
