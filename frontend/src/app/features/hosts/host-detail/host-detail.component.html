@@ -417,6 +417,10 @@
             </div>
           }
         }
+
+        @case ('yaml') {
+          <app-resource-yaml [kind]="kind" [object]="h" />
+        }
       }
     </div>
   }
