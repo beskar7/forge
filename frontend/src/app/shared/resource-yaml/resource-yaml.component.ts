@@ -85,6 +85,16 @@ export class ResourceYamlComponent {
   private accessKey = '';
 
   constructor() {
+    // A read-only reason that arrives mid-edit ends the edit.
+    effect(() => {
+      if (this.readOnlyReason()) {
+        untracked(() => {
+          if (this.mode() !== 'view') {
+            this.cancel();
+          }
+        });
+      }
+    });
     effect(() => {
       const o = this.object();
       const kind = this.kind();
@@ -174,7 +184,7 @@ export class ResourceYamlComponent {
 
   protected async review(): Promise<void> {
     const base = this.base();
-    if (!base || this.busy()) {
+    if (!base || this.busy() || this.readOnlyReason()) {
       return;
     }
     this.clearMessages();
@@ -221,7 +231,7 @@ export class ResourceYamlComponent {
 
   protected async apply(): Promise<void> {
     const p = this.preview();
-    if (!p || this.busy()) {
+    if (!p || this.busy() || this.readOnlyReason()) {
       return;
     }
     this.clearMessages();

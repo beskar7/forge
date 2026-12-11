@@ -54,12 +54,14 @@
     <div class="b7-card empty">
       <h2 class="b7-h3">No Beskar7 machines</h2>
       <p class="sub">
-        No Beskar7Machine objects are visible
-        @if (!allNamespaces()) {
-          in namespace <span class="mono">{{ ns.selected() }}</span>
+        @if (allNamespaces()) {
+          No Beskar7Machine objects are visible.
+        } @else {
+          No Beskar7Machine objects are visible in namespace
+          <span class="mono">{{ ns.selected() }}</span>.
         }
-        . Cluster API creates them when a cluster's control plane or machine deployment uses a
-        Beskar7 machine template.
+        Cluster API creates them when a cluster's control plane or machine deployment uses a Beskar7
+        machine template.
       </p>
     </div>
   } @else if (visible().length === 0) {
@@ -101,14 +103,7 @@
               <td>
                 <app-status-plate [label]="r.deleting ? 'Deleting' : r.phase || 'Not reported'" />
                 @if (r.problem) {
-                  <span
-                    class="err"
-                    role="img"
-                    tabindex="0"
-                    [title]="r.problem"
-                    [attr.aria-label]="'Problem: ' + r.problem"
-                    >!</span
-                  >
+                  <div class="reason">{{ r.problem }}</div>
                 }
               </td>
               <td class="b7-mono">{{ r.cluster || '-' }}</td>

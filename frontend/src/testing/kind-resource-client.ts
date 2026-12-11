@@ -118,6 +118,7 @@ export class KindResourceClient {
 
   async delete(req: { ref: unknown; resourceVersion: string; dryRun?: boolean }) {
     this.writes.push({ op: 'delete', dryRun: !!req.dryRun, body: req });
+    await this.gate;
     this.fail(!!req.dryRun);
     return { result: { dryRun: !!req.dryRun } };
   }

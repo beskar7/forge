@@ -1,9 +1,12 @@
-import type { Beskar7Machine, Condition, PhysicalHost } from '../../core/k8s';
+import type { Beskar7Machine, Condition, KubeObject, PhysicalHost } from '../../core/k8s';
 
 /** Held by the Beskar7 controller until it has released the claimed host. */
 export const MACHINE_FINALIZER = 'beskar7machine.infrastructure.cluster.x-k8s.io';
 /** Skips the BMC power-off on release (dead BMC). Forge never sets it. */
 export const FORCE_RELEASE = 'infrastructure.cluster.x-k8s.io/force-release';
+/** Set by clusterctl move on the source side: the host is left claimed and powered. */
+export const DELETE_FOR_MOVE = 'clusterctl.cluster.x-k8s.io/delete-for-move';
+const INFRA_API_VERSION = 'infrastructure.cluster.x-k8s.io/v1beta2';
 const CLUSTER_LABEL = 'cluster.x-k8s.io/cluster-name';
 const PROVIDER_ID = /^b7:\/\/([a-z0-9.-]+)\/([a-z0-9.-]+)$/;
 
@@ -18,21 +21,57 @@ export function providerHost(providerID: string | undefined): ObjectKey | undefi
   return m ? { namespace: m[1], name: m[2] } : undefined;
 }
 
-/** The Cluster API Machine that owns this Beskar7Machine, if any. */
+type OwnerRef = NonNullable<KubeObject['metadata']['ownerReferences']>[number];
+
+function groupOf(apiVersion: string): string {
+  const i = apiVersion.indexOf('/');
+  return i < 0 ? '' : apiVersion.slice(0, i);
+}
+
+function isClusterAPI(o: OwnerRef): boolean {
+  const g = groupOf(o.apiVersion);
+  return g === 'cluster.x-k8s.io' || g.endsWith('.cluster.x-k8s.io');
+}
+
+/** The Cluster API Machine that owns this Beskar7Machine, if any (as CAPI's GetOwnerMachine finds it). */
 export function ownerMachine(m: Beskar7Machine): string | undefined {
   return m.metadata.ownerReferences?.find(
-    (o) => o.kind === 'Machine' && o.apiVersion.startsWith('cluster.x-k8s.io/'),
+    (o) => o.kind === 'Machine' && groupOf(o.apiVersion) === 'cluster.x-k8s.io',
   )?.name;
 }
 
-/** The host whose consumerRef is this machine, among those the user can see. */
+/**
+ * The Cluster API object managing this machine: its Machine, or before the
+ * Machine takes over, the MachineSet or control plane that created it. Any
+ * controller owner counts too.
+ */
+export function managedBy(m: Beskar7Machine): { kind: string; name: string } | undefined {
+  const refs = m.metadata.ownerReferences ?? [];
+  const o =
+    refs.find((r) => r.kind === 'Machine' && groupOf(r.apiVersion) === 'cluster.x-k8s.io') ??
+    refs.find(isClusterAPI) ??
+    refs.find((r) => r.controller);
+  return o ? { kind: o.kind, name: o.name } : undefined;
+}
+
+/**
+ * The host Beskar7 counts as claimed by this machine: its consumerRef names
+ * the machine, and a host in another namespace was claimed through the
+ * machine's pool (as the controller's claimedThroughPool requires).
+ */
 export function claimedHost(m: Beskar7Machine, hosts: PhysicalHost[]): PhysicalHost | undefined {
   return hosts.find((h) => {
     const ref = h.spec?.consumerRef;
+    if (ref?.kind !== 'Beskar7Machine' || ref.apiVersion !== INFRA_API_VERSION) {
+      return false;
+    }
+    const ns = ref.namespace || h.metadata.namespace;
+    if (ref.name !== m.metadata.name || ns !== m.metadata.namespace) {
+      return false;
+    }
     return (
-      ref?.kind === 'Beskar7Machine' &&
-      ref.name === m.metadata.name &&
-      (ref.namespace || h.metadata.namespace) === m.metadata.namespace
+      h.metadata.namespace === m.metadata.namespace ||
+      (!!m.spec?.poolRef && h.spec?.consumerPool === m.spec.poolRef)
     );
   });
 }
@@ -54,8 +93,10 @@ export interface MachineRow {
   host: ObjectKey | undefined;
   pool: string;
   image: string;
-  /** Why the machine failed or is not ready, from its Ready condition. */
+  /** Why a Failed machine failed (Ready reason and message), else empty. */
   problem: string;
+  /** Why the machine is not ready yet, for display without alarm. */
+  progress: string;
   created: string;
   deleting: boolean;
   machine: Beskar7Machine;
@@ -64,10 +105,7 @@ export interface MachineRow {
 export function machineRow(m: Beskar7Machine): MachineRow {
   const ready = condition(m, 'Ready');
   const phase = m.status?.phase ?? '';
-  const problem =
-    phase === 'Failed' || ready?.status === 'False'
-      ? [ready?.reason, ready?.message].filter(Boolean).join(': ')
-      : '';
+  const why = [ready?.reason, ready?.message].filter(Boolean).join(': ');
   return {
     key: `${m.metadata.namespace ?? ''}/${m.metadata.name}`,
     name: m.metadata.name,
@@ -79,7 +117,9 @@ export function machineRow(m: Beskar7Machine): MachineRow {
     host: providerHost(m.spec?.providerID),
     pool: m.spec?.poolRef ?? '',
     image: imageName(m.spec?.targetImageURL),
-    problem,
+    // Ready is False throughout normal provisioning; only Failed is a problem.
+    problem: phase === 'Failed' ? why || 'Failed' : '',
+    progress: phase !== 'Failed' && ready?.status === 'False' ? why : '',
     created: m.metadata.creationTimestamp ?? '',
     deleting: !!m.metadata.deletionTimestamp,
     machine: m,
@@ -101,19 +141,25 @@ export function imageName(url: string | undefined): string {
 
 /** How this machine can be released, and what deleting it does. */
 export type ReleasePlan =
-  /** Owned by a Cluster API Machine: release by removing that Machine. */
-  | { kind: 'owned'; owner: string }
-  /** No owner and no finalizer: Beskar7 never acted on it; deleting removes only the object. */
+  /** Managed by Cluster API (Machine, MachineSet, control plane): release through Cluster API. */
+  | { kind: 'owned'; owner: { kind: string; name: string } }
+  /** Not managed and no finalizers: Beskar7 never acted on it; deleting removes the object. */
   | { kind: 'inert' }
-  /** No owner but the finalizer is set: deletion waits until an owner Machine is set again. */
-  | { kind: 'stuck' };
+  /** Not managed, but the Beskar7 finalizer is set: deletion waits until an owner Machine is set again. */
+  | { kind: 'stuck' }
+  /** Not managed; other finalizers hold the deletion until their controllers remove them. */
+  | { kind: 'held'; finalizers: string[] };
 
 export function releasePlan(m: Beskar7Machine): ReleasePlan {
-  const owner = ownerMachine(m);
+  const owner = managedBy(m);
   if (owner) {
     return { kind: 'owned', owner };
   }
-  return m.metadata.finalizers?.includes(MACHINE_FINALIZER) ? { kind: 'stuck' } : { kind: 'inert' };
+  const finalizers = m.metadata.finalizers ?? [];
+  if (finalizers.includes(MACHINE_FINALIZER)) {
+    return { kind: 'stuck' };
+  }
+  return finalizers.length ? { kind: 'held', finalizers } : { kind: 'inert' };
 }
 
 export function machineSearch(r: MachineRow, text: string): boolean {

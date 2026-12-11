@@ -78,9 +78,9 @@ describe('MachineListComponent', () => {
       'v3.2+k8s.raw',
       expect.any(String),
     ]);
-    expect(rows[1].slice(0, 2)).toEqual(['wk-1', 'Failed!']);
+    expect(rows[1].slice(0, 2)).toEqual(['wk-1', 'FailedNoHost: none']);
     expect(el.querySelector('a[href="/hosts/hw/cp0"]')).not.toBeNull();
-    expect(el.querySelector('[aria-label="Problem: NoHost: none"]')).not.toBeNull();
+    expect(el.querySelector('.reason')?.textContent).toBe('NoHost: none');
   });
 
   it('filters by phase and text', async () => {
@@ -142,17 +142,26 @@ describe('MachineDetailComponent', () => {
     const claimed = {
       apiVersion: 'infrastructure.cluster.x-k8s.io/v1beta2',
       kind: 'PhysicalHost',
-      metadata: { name: 'cp0', namespace: 'hw', uid: 'h1', resourceVersion: '1' },
-      spec: { consumerRef: { kind: 'Beskar7Machine', namespace: 'team-a', name: 'cp-abc' } },
+      metadata: { name: 'cp0', namespace: 'team-a', uid: 'h1', resourceVersion: '1' },
+      spec: {
+        consumerRef: {
+          apiVersion: 'infrastructure.cluster.x-k8s.io/v1beta2',
+          kind: 'Beskar7Machine',
+          namespace: 'team-a',
+          name: 'cp-abc',
+        },
+      },
       status: { state: 'InUse' },
     } as PhysicalHost;
     const m = machine();
+    // Before providerID is set, the host is found by its consumerRef.
+    delete m.spec!.providerID;
     m.spec!.hostSelector = { matchLabels: { rack: 'b' } };
     const { el } = await detail(m, [claimed]);
-    await vi.waitFor(() => expect(el.querySelector('a[href="/hosts/hw/cp0"]')).not.toBeNull());
+    await vi.waitFor(() => expect(el.querySelector('a[href="/hosts/team-a/cp0"]')).not.toBeNull());
     const text = el.textContent!.replace(/\s+/g, ' ');
     expect(text).toMatch(/Owner Machine\s*prod-cp-xyz/);
-    expect(el.querySelector('a[href="/hosts/hw/cp0"]')).not.toBeNull();
+    expect(text).toContain('InUse');
     expect(el.querySelector('a[href="/pools/rack-a"]')).not.toBeNull();
     expect(text).toMatch(/Host selector\s*rack=b/);
     expect(text).toContain('sha256:aaaa');
@@ -163,6 +172,60 @@ describe('MachineDetailComponent', () => {
     expect(el.textContent).toContain('Release the host through Cluster API');
     expect(button('Delete machine')).toBeUndefined();
     expect(client.writes).toEqual([]);
+  });
+
+  it('treats a machine a MachineSet created as managed by Cluster API', async () => {
+    const m = machine({
+      ownerReferences: [
+        {
+          apiVersion: 'cluster.x-k8s.io/v1beta2',
+          kind: 'MachineSet',
+          name: 'ms-1',
+          uid: 'ms',
+          controller: true,
+        },
+      ],
+      annotations: { 'infrastructure.cluster.x-k8s.io/force-release': 'true' },
+    });
+    const { el, button } = await detail(m);
+    expect(el.textContent).toContain('Cluster API manages this machine (MachineSet ms-1)');
+    expect(el.textContent).toContain('force-release is set');
+    expect(button('Delete machine')).toBeUndefined();
+  });
+
+  it('says the host is unknown when hosts cannot be listed', async () => {
+    const client = new KindResourceClient({ Beskar7Machine: [], PhysicalHost: [] });
+    const m = machine();
+    delete m.spec!.providerID;
+    client.failList = { kinds: ['PhysicalHost'], code: Code.PermissionDenied };
+    const c = new KindResourceClient({ Beskar7Machine: [m] });
+    c.failList = client.failList;
+    const { el, settle } = await detail(m, [], c);
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.textContent).toContain('Unknown: hosts in this namespace cannot be listed');
+    });
+    expect(el.textContent).not.toContain('Not claimed');
+  });
+
+  it('flags only failed machines, not ones still provisioning', async () => {
+    const provisioning = machine(
+      {},
+      {
+        status: {
+          phase: 'Provisioning',
+          conditions: [{ type: 'Ready', status: 'False', reason: 'Provisioning' }],
+        },
+      },
+    );
+    const p = await detail(provisioning);
+    expect(p.el.querySelector('.b7-tone-error')).toBeNull();
+    expect(p.el.textContent).toContain('(Provisioning)');
+    TestBed.resetTestingModule();
+    const f = await detail(machine({}, { status: { phase: 'Failed' } }));
+    expect(f.el.querySelector('.b7-alert.b7-tone-error')?.textContent).toContain(
+      'Failed: not retried in place',
+    );
   });
 
   it('keeps the YAML read-only', async () => {
@@ -220,6 +283,66 @@ describe('MachineDetailComponent', () => {
       expect(document.activeElement).toBe(el.querySelector('#delete-requested'));
     });
     expect(nav).not.toHaveBeenCalled();
+  });
+
+  it('stays on the page when other finalizers hold the deletion', async () => {
+    const { el, settle, button, type } = await detail(orphan(['example.com/hold']));
+    const nav = vi.spyOn(TestBed.inject(Router), 'navigate');
+    expect(el.textContent).toContain('Other finalizers hold it');
+    button('Delete machine')!.click();
+    await settle();
+    type('delete-confirm', 'cp-abc');
+    await settle();
+    button('Delete cp-abc')!.click();
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.querySelector('#delete-requested')).not.toBeNull();
+    });
+    expect(nav).not.toHaveBeenCalled();
+  });
+
+  it('withdraws the confirmation when someone else deletes the machine', async () => {
+    const { el, client, settle, button, type } = await detail(orphan(['example.com/hold']));
+    button('Delete machine')!.click();
+    await settle();
+    type('delete-confirm', 'cp-abc');
+    await vi.waitFor(() => expect(client.watching('Beskar7Machine')).toBe(true));
+    const gone = orphan(['example.com/hold']);
+    gone.metadata.resourceVersion = '10';
+    gone.metadata.deletionTimestamp = new Date().toISOString();
+    client.emit('Beskar7Machine', 'MODIFIED', gone);
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.querySelector('#delete-confirm')).toBeNull();
+    });
+    expect(el.textContent).toContain('Nothing was deleted');
+    expect(client.writes).toEqual([]);
+  });
+
+  it('drops the outcome of a delete still running when the route changes', async () => {
+    const other = machine({ name: 'wk-9', uid: 'u9', ownerReferences: [], finalizers: [] });
+    const client = new KindResourceClient({ Beskar7Machine: [orphan(), other] });
+    let release!: () => void;
+    client.gate = new Promise((r) => (release = r));
+    const { el, f, settle, button, type } = await detail(orphan(), [], client);
+    const nav = vi.spyOn(TestBed.inject(Router), 'navigate');
+    button('Delete machine')!.click();
+    await settle();
+    type('delete-confirm', 'cp-abc');
+    await settle();
+    button('Delete cp-abc')!.click();
+    await settle();
+    f.componentRef.setInput('name', 'wk-9');
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.textContent).toContain('wk-9');
+    });
+    release();
+    await settle();
+    await settle();
+    expect(nav).not.toHaveBeenCalled();
+    expect(button('Delete machine')?.disabled).toBeFalsy();
+    expect(el.querySelector('#delete-requested')).toBeNull();
   });
 
   it('withdraws the confirmation when the machine gains an owner', async () => {

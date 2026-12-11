@@ -5,6 +5,7 @@ import {
   imageName,
   machineRow,
   machineSearch,
+  managedBy,
   ownerMachine,
   providerHost,
   releasePlan,
@@ -105,6 +106,57 @@ describe('machine view', () => {
       { status: { phase: 'Provisioned', conditions: [{ type: 'Ready', status: 'True' }] } },
     );
     expect(machineRow(ok).problem).toBe('');
+    // Ready is False throughout normal provisioning: progress, not a problem.
+    const provisioning = machine(
+      {},
+      {
+        status: {
+          phase: 'Provisioning',
+          conditions: [{ type: 'Ready', status: 'False', reason: 'Provisioning' }],
+        },
+      },
+    );
+    expect(machineRow(provisioning)).toMatchObject({ problem: '', progress: 'Provisioning' });
+    // A Failed machine without a reason still reads as failed.
+    expect(machineRow(machine({}, { status: { phase: 'Failed' } })).problem).toBe('Failed');
+  });
+
+  it('treats a machine created by a MachineSet or control plane as managed', () => {
+    const ref = (apiVersion: string, kind: string, controller = true) => ({
+      apiVersion,
+      kind,
+      name: `${kind.toLowerCase()}-1`,
+      uid: 'u',
+      controller,
+    });
+    expect(
+      managedBy(machine({ ownerReferences: [ref('cluster.x-k8s.io/v1beta2', 'MachineSet')] })),
+    ).toEqual({ kind: 'MachineSet', name: 'machineset-1' });
+    expect(
+      managedBy(
+        machine({
+          ownerReferences: [ref('controlplane.cluster.x-k8s.io/v1beta2', 'KubeadmControlPlane')],
+        }),
+      ),
+    ).toEqual({ kind: 'KubeadmControlPlane', name: 'kubeadmcontrolplane-1' });
+    expect(managedBy(machine({ ownerReferences: [ref('example.com/v1', 'Thing')] }))).toEqual({
+      kind: 'Thing',
+      name: 'thing-1',
+    });
+    expect(
+      managedBy(machine({ ownerReferences: [ref('example.com/v1', 'Thing', false)] })),
+    ).toBeUndefined();
+    // The Machine wins when several are listed.
+    expect(
+      managedBy(
+        machine({
+          ownerReferences: [
+            ref('cluster.x-k8s.io/v1beta2', 'MachineSet'),
+            ref('cluster.x-k8s.io/v1beta2', 'Machine'),
+          ],
+        }),
+      ),
+    ).toEqual({ kind: 'Machine', name: 'machine-1' });
   });
 
   it('shortens image URLs and tolerates odd ones', () => {
@@ -113,31 +165,43 @@ describe('machine view', () => {
     expect(imageName(undefined)).toBe('');
   });
 
-  it('finds the claimed host by consumerRef, also across namespaces', () => {
+  it('finds the claimed host as the controller counts it', () => {
     const m = machine();
-    const host = (ns: string, name: string, ref?: object) =>
-      ({ metadata: { namespace: ns, name }, spec: { consumerRef: ref } }) as PhysicalHost;
-    const hosts = [
-      host('hw', 'other', { kind: 'Beskar7Machine', namespace: 'team-b', name: 'cp-abc' }),
-      host('hw', 'cp0', { kind: 'Beskar7Machine', namespace: 'team-a', name: 'cp-abc' }),
-    ];
-    expect(claimedHost(m, hosts)?.metadata.name).toBe('cp0');
-    // A consumerRef without a namespace means the host's own namespace.
-    expect(
-      claimedHost(m, [host('team-a', 'local', { kind: 'Beskar7Machine', name: 'cp-abc' })])
-        ?.metadata.name,
-    ).toBe('local');
-    expect(
-      claimedHost(m, [host('hw', 'x', { kind: 'Machine', namespace: 'team-a', name: 'cp-abc' })]),
-    ).toBeUndefined();
+    const api = 'infrastructure.cluster.x-k8s.io/v1beta2';
+    const host = (ns: string, name: string, ref?: object, consumerPool?: string) =>
+      ({
+        metadata: { namespace: ns, name },
+        spec: { consumerRef: ref, consumerPool },
+      }) as PhysicalHost;
+    const ref = (namespace: string | undefined, apiVersion = api) => ({
+      apiVersion,
+      kind: 'Beskar7Machine',
+      namespace,
+      name: 'cp-abc',
+    });
+    // Another namespace: only through the machine's pool.
+    expect(claimedHost(m, [host('hw', 'cp0', ref('team-a'), 'rack-a')])?.metadata.name).toBe('cp0');
+    expect(claimedHost(m, [host('hw', 'cp0', ref('team-a'))])).toBeUndefined();
+    expect(claimedHost(m, [host('hw', 'cp0', ref('team-a'), 'rack-b')])).toBeUndefined();
+    // Same namespace, with or without a namespace on the ref.
+    expect(claimedHost(m, [host('team-a', 'local', ref(undefined))])?.metadata.name).toBe('local');
+    // Wrong apiVersion, other machine, other namespace on the ref.
+    expect(claimedHost(m, [host('team-a', 'x', ref('team-a', 'example.com/v1'))])).toBeUndefined();
+    expect(claimedHost(m, [host('team-a', 'x', ref('team-b'))])).toBeUndefined();
   });
 
   it('chooses how a machine can be released', () => {
-    expect(releasePlan(machine())).toEqual({ kind: 'owned', owner: 'prod-cp-xyz' });
+    expect(releasePlan(machine())).toEqual({
+      kind: 'owned',
+      owner: { kind: 'Machine', name: 'prod-cp-xyz' },
+    });
     expect(releasePlan(machine({ ownerReferences: [] }))).toEqual({ kind: 'stuck' });
     expect(releasePlan(machine({ ownerReferences: [], finalizers: [] }))).toEqual({
       kind: 'inert',
     });
+    expect(releasePlan(machine({ ownerReferences: [], finalizers: ['example.com/hold'] }))).toEqual(
+      { kind: 'held', finalizers: ['example.com/hold'] },
+    );
   });
 
   it('searches names, cluster, host, pool and image', () => {

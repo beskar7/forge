@@ -36,14 +36,8 @@
     @let m = machine()!;
     @let r = row()!;
     @if (r.problem) {
-      <div
-        class="b7-alert"
-        [class]="r.phase === 'Failed' ? 'b7-tone-error' : 'b7-tone-warning'"
-        role="status"
-      >
-        <div class="b7-alert__title">
-          {{ r.phase === 'Failed' ? 'Failed: not retried in place' : 'Not ready' }}
-        </div>
+      <div class="b7-alert b7-tone-error" role="status">
+        <div class="b7-alert__title">Failed: not retried in place</div>
         <div class="b7-alert__body">{{ r.problem }}</div>
       </div>
     }
@@ -51,11 +45,25 @@
       <div class="b7-alert b7-tone-warning" role="status">
         <div class="b7-alert__body">
           This machine is being deleted ({{ m.metadata.deletionTimestamp | age }} ago).
-          @if (plan()?.kind === 'stuck') {
-            No Cluster API Machine owns it, so the Beskar7 controller does not act on it and the
-            deletion waits on its finalizer.
-          } @else {
-            Beskar7 powers its host off, releases it, and then removes the machine.
+          @switch (plan()?.kind) {
+            @case ('stuck') {
+              No Cluster API Machine owns it, so the Beskar7 controller does not act on it and the
+              deletion waits on its finalizer.
+            }
+            @case ('held') {
+              Other finalizers hold it until their controllers remove them.
+            }
+            @default {
+              @if (moving()) {
+                It is the source side of a clusterctl move: Beskar7 leaves its host claimed and
+                powered as it is.
+              } @else if (forceRelease()) {
+                force-release is set: Beskar7 releases its host without powering it off.
+              } @else {
+                Beskar7 powers its host off (if it holds one), releases it, and then removes the
+                machine, unless the cluster or the machine is paused.
+              }
+            }
           }
         </div>
       </div>
@@ -99,7 +107,12 @@
                 <dt>Phase</dt>
                 <dd><app-status-plate [label]="r.phase || 'Not reported'" /></dd>
                 <dt>Ready</dt>
-                <dd>{{ r.ready ? 'Yes' : 'No' }}</dd>
+                <dd>
+                  {{ r.ready ? 'Yes' : 'No' }}
+                  @if (r.progress) {
+                    <span class="dim">({{ r.progress }})</span>
+                  }
+                </dd>
                 <dt>Provisioned</dt>
                 <dd>{{ m.status?.initialization?.provisioned ? 'Yes' : 'No' }}</dd>
                 <dt>Cluster</dt>
@@ -123,6 +136,8 @@
                     @if (host(); as h) {
                       <app-status-plate [label]="h.status?.state || 'Unknown'" />
                     }
+                  } @else if (hostUnknown(); as why) {
+                    <span class="dim">{{ why }}</span>
                   } @else {
                     Not claimed
                   }
@@ -205,11 +220,11 @@
             @switch (plan()?.kind) {
               @case ('owned') {
                 <p>
-                  Cluster API Machine <span class="mono">{{ r.owner }}</span> owns this machine.
-                  Release the host through Cluster API: scale down the MachineDeployment or control
-                  plane, or delete the Machine. Cluster API then deletes this Beskar7Machine, and
-                  Beskar7 powers the host off and releases it. Deleting the Beskar7Machine directly
-                  would bypass Cluster API, so Forge does not offer it.
+                  Cluster API manages this machine ({{ ownerText() }}). Release the host through
+                  Cluster API: scale down the MachineDeployment or control plane, or delete the
+                  Machine. Cluster API then deletes this Beskar7Machine, and Beskar7 powers the host
+                  off and releases it. Deleting the Beskar7Machine directly would bypass Cluster
+                  API, so Forge does not offer it.
                 </p>
                 @if (forceRelease()) {
                   <p class="b7-alert b7-tone-warning">
@@ -223,12 +238,25 @@
                   <p id="delete-explain">
                     No Cluster API Machine owns this machine, so the Beskar7 controller does not act
                     on it.
-                    @if (plan()?.kind === 'stuck') {
-                      It still carries the Beskar7 finalizer from when it had an owner, so deleting
-                      it does not finish until an owner Machine is set again; no host is powered off
-                      or released meanwhile.
-                    } @else {
-                      Deleting it removes only this object.
+                    @switch (plan()?.kind) {
+                      @case ('stuck') {
+                        It still carries the Beskar7 finalizer from when it had an owner, so
+                        deleting it does not finish until an owner Machine is set again; no host is
+                        powered off or released meanwhile.
+                      }
+                      @case ('held') {
+                        Other finalizers hold it after deletion until their controllers remove them.
+                      }
+                      @default {
+                        Deleting it removes only this object.
+                      }
+                    }
+                    @if (host(); as h) {
+                      <strong
+                        >Host {{ h.metadata.namespace }}/{{ h.metadata.name }} still names this
+                        machine as its consumer: it is not released by this, and stays claimed until
+                        that is cleared.</strong
+                      >
                     }
                   </p>
                   <div class="row">
@@ -252,8 +280,8 @@
                   </div>
                   @if (requested()) {
                     <p id="delete-requested" role="status" tabindex="-1">
-                      Deletion requested. The machine stays, marked as deleting, until its finalizer
-                      is removed.
+                      Deletion requested. The machine stays, marked as deleting, until its
+                      finalizers are removed.
                     </p>
                   }
                 } @else {
@@ -264,10 +292,17 @@
                   >
                     <p id="delete-consequence">
                       Delete Beskar7Machine <span class="mono">{{ m.metadata.name }}</span>?
-                      @if (plan()?.kind === 'stuck') {
-                        It stays in deletion until an owner Machine is set again.
-                      } @else {
-                        Only the object is removed; no host is affected.
+                      @switch (plan()?.kind) {
+                        @case ('stuck') {
+                          It stays in deletion until an owner Machine is set again.
+                        }
+                        @case ('held') {
+                          It stays in deletion until its other finalizers are removed.
+                        }
+                        @default {
+                          Only the object is removed; Beskar7 does not power off or release any
+                          host.
+                        }
                       }
                     </p>
                     @if (deleteError(); as err) {

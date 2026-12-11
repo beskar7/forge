@@ -34,8 +34,14 @@ export class MachineListComponent {
       .map(machineRow)
       .sort((a, b) => a.namespace.localeCompare(b.namespace) || a.name.localeCompare(b.name)),
   );
+  /** Phases present, plus the selected one so the filter never hides its own value. */
   protected readonly phases = computed(() =>
-    [...new Set(this.rows().map((r) => r.phase || 'Not reported'))].sort(),
+    [
+      ...new Set([
+        ...this.rows().map((r) => r.phase || 'Not reported'),
+        ...(this.phase() ? [this.phase()] : []),
+      ]),
+    ].sort(),
   );
   protected readonly visible = computed(() =>
     this.rows().filter(
