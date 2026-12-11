@@ -178,6 +178,13 @@
               <p class="dim">No labels.</p>
             }
           </section>
+
+          @if (!caps.unavailable('beskar7.hostpools')) {
+            <section class="b7-card" aria-labelledby="h-pools">
+              <h2 id="h-pools" class="section-title">Host pools</h2>
+              <app-pool-membership [host]="h" />
+            </section>
+          }
         }
 
         @case ('hardware') {

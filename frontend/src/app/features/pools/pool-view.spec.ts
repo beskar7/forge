@@ -1,7 +1,10 @@
 import type { PhysicalHost, PhysicalHostPool } from '../../core/k8s';
 import {
+  claimDependsOnPool,
   emptyPoolForm,
+  hostPoolNames,
   labelKeyProblem,
+  membershipState,
   parseMatchLabels,
   poolLabel,
   poolMembers,
@@ -10,6 +13,7 @@ import {
   poolRow,
   selectorSummary,
   validatePool,
+  withPoolLabel,
 } from './pool-view';
 
 function pool(name: string, spec: PhysicalHostPool['spec'], status?: PhysicalHostPool['status']) {
@@ -196,5 +200,52 @@ describe('validatePool and poolObject', () => {
       allNamespaces: false,
       matchLabels: '',
     });
+  });
+});
+
+describe('host membership', () => {
+  const h = host('hw', 'cp0', {
+    team: 'infra',
+    [poolLabel('rack-b')]: 'x',
+    [poolLabel('rack-a')]: '',
+  });
+
+  it('lists the pools a host is labelled for, sorted', () => {
+    expect(hostPoolNames(h)).toEqual(['rack-a', 'rack-b']);
+  });
+
+  it('adds and removes one label without touching others or the input', () => {
+    const added = withPoolLabel(h, 'rack-c', true);
+    expect(added.metadata.labels).toEqual({ ...h.metadata.labels, [poolLabel('rack-c')]: '' });
+    const removed = withPoolLabel(h, 'rack-a', false);
+    expect(removed.metadata.labels).toEqual({ team: 'infra', [poolLabel('rack-b')]: 'x' });
+    expect(h.metadata.labels?.[poolLabel('rack-a')]).toBe('');
+    expect(removed.metadata.resourceVersion).toBe(h.metadata.resourceVersion);
+  });
+
+  it('says what the label means for the host', () => {
+    expect(membershipState(h, undefined)).toBe('unknown');
+    expect(
+      membershipState(h, pool('rack-a', { hostNamespaces: ['hw'], namespaceSelector: {} })),
+    ).toBe('member');
+    expect(
+      membershipState(h, pool('rack-a', { hostNamespaces: ['lab'], namespaceSelector: {} })),
+    ).toBe('ignored');
+  });
+});
+
+describe('claimDependsOnPool', () => {
+  const claimed = (ns: string | undefined, pool = 'rack-a') => {
+    const h = host('hw', 'cp0', { [poolLabel('rack-a')]: '' }, pool, false);
+    h.spec!.consumerRef = { kind: 'Beskar7Machine', namespace: ns, name: 'm0' };
+    return h;
+  };
+
+  it('is true only for a machine in another namespace that claimed through the pool', () => {
+    expect(claimDependsOnPool(claimed('team-a'), 'rack-a')).toBe(true);
+    expect(claimDependsOnPool(claimed('hw'), 'rack-a')).toBe(false);
+    expect(claimDependsOnPool(claimed(undefined), 'rack-a')).toBe(false);
+    expect(claimDependsOnPool(claimed('team-a', 'rack-b'), 'rack-a')).toBe(false);
+    expect(claimDependsOnPool(host('hw', 'x', {}, 'rack-a', false), 'rack-a')).toBe(false);
   });
 });

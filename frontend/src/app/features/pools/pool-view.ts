@@ -227,3 +227,57 @@ export function poolObject(f: PoolForm): PhysicalHostPool {
     },
   };
 }
+
+/** Names of the pools a host carries the membership label for. */
+export function hostPoolNames(host: PhysicalHost): string[] {
+  return Object.keys(host.metadata.labels ?? {})
+    .filter((k) => k.startsWith(Labels.poolPrefix))
+    .map((k) => k.slice(Labels.poolPrefix.length))
+    .sort();
+}
+
+/** The host with the membership label for a pool added or removed; other fields untouched. */
+export function withPoolLabel(host: PhysicalHost, pool: string, member: boolean): PhysicalHost {
+  const labels = { ...(host.metadata.labels ?? {}) };
+  if (member) {
+    labels[poolLabel(pool)] = '';
+  } else {
+    delete labels[poolLabel(pool)];
+  }
+  return { ...host, metadata: { ...host.metadata, labels } };
+}
+
+export type MembershipState =
+  /** Counted by the pool. */
+  | 'member'
+  /** Labelled, but the pool does not take hosts from this namespace. */
+  | 'ignored'
+  /** Labelled for a pool that does not exist or cannot be read. */
+  | 'unknown';
+
+export function membershipState(
+  host: PhysicalHost,
+  pool: PhysicalHostPool | undefined,
+): MembershipState {
+  if (!pool) {
+    return 'unknown';
+  }
+  return (pool.spec?.hostNamespaces ?? []).includes(host.metadata.namespace ?? '')
+    ? 'member'
+    : 'ignored';
+}
+
+/**
+ * Whether removing the host from the pool revokes its current claim
+ * (PoolGrantRevoked): a Beskar7Machine in another namespace claimed it through
+ * this pool. A claim from the host's own namespace does not depend on the pool.
+ */
+export function claimDependsOnPool(host: PhysicalHost, pool: string): boolean {
+  const ref = host.spec?.consumerRef;
+  return (
+    host.spec?.consumerPool === pool &&
+    ref?.kind === 'Beskar7Machine' &&
+    !!ref.namespace &&
+    ref.namespace !== host.metadata.namespace
+  );
+}

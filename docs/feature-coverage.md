@@ -32,7 +32,7 @@ Fields marked `main` in the "Since" column are on `origin/main` only and are exp
 ### Current state, all kinds
 
 - Gateway: the generic `ResourceService` (List, Get, Watch, Create, Update as a JSON Patch with a leading `resourceVersion` test, Delete with a UID precondition, protected-path enforcement, redaction) exists. It is covered by unit tests only (`gateway/internal/resources/policy_test.go`, `redact_test.go`: diff generation, protected paths, pointer escaping, allowlist, redaction). There are no handler-level, integration or end-to-end tests. Gateway status for allowlisted kinds is therefore "Implemented (unit-tested)" for generic CRUD.
-- Frontend: PhysicalHost (list, detail, registration, credential rotation, YAML edit) and PhysicalHostPool (list, detail, create, YAML edit, delete). Other kinds not started.
+- Frontend: PhysicalHost (list, detail, registration, credential rotation, pool membership, YAML edit) and PhysicalHostPool (list, detail, create, YAML edit, delete). Other kinds not started.
 - Lab: PhysicalHost registration and credential rotation emulator-validated (scenario A). Everything else not yet validated.
 
 ## Summary counts
@@ -398,7 +398,7 @@ Signed annotations carry a sibling `-binding` holding an HMAC-SHA256 keyed by th
 | Enrol host | Create BMC Secret (`username`, `password`, `bmc-addresses`), then create PhysicalHost | Registration wizard: dry runs, then write-only Secret, then PhysicalHost (implemented) |
 | Rotate BMC credentials | Update the Secret; Secret watch triggers reconcile | Host page "Rotate credentials" form (username, password, confirmation): dry run, then `RotateBMCCredentials`; current values never read; only Forge-labelled Secrets; action disabled when patch on the Secret is denied (implemented) |
 | Edit host BMC connection or cleaning mode | Patch `spec.redfishConnection.*`, `spec.cleaning.mode` | Form plus YAML with diff preview (Not started) |
-| Add or remove host from pool | Label `pool.beskar7.infrastructure.cluster.x-k8s.io/<pool>` | Label editor (Not started) |
+| Add or remove host from pool | Label `pool.beskar7.infrastructure.cluster.x-k8s.io/<pool>` | Host pools card on the host page (implemented): one Update per change, pinned to resourceVersion, touching only that label; warns when the pool ignores the host's namespace or does not exist, and shows labels neutrally when pools cannot be listed. Removing the pool a claim from another namespace was made through needs the pool name typed (PoolGrantRevoked); that write is pinned to the host as shown when the confirmation opened, and the confirmation is withdrawn if the claim changes. A claim from the host's own namespace does not depend on the pool, so removal is one click. Not lab-checked |
 | Create, edit, delete pool | `PhysicalHostPool` CRUD; delete waits on finalizer | Create form, YAML edit with dry-run diff, delete confirmation showing the claimed count (implemented) |
 | Release host | Delete the Beskar7Machine, or scale down MachineDeployment or control plane | Dedicated confirmation workflow on Beskar7Machine delete (Not started) |
 | Force release (dead BMC) | Annotate Beskar7Machine `infrastructure.cluster.x-k8s.io/force-release: "true"`, then delete | Dedicated dangerous-operation workflow, Planned (M7) |
