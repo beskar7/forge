@@ -248,7 +248,7 @@ func (s *Service) RotateBMCCredentials(ctx context.Context, req *connect.Request
 	if err != nil {
 		if isTestFailed(err) {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
-				"secret %s was not created by Forge; label it %s=%s to manage it here", m.Name, CredentialsLabel, credentialsValue))
+				"secret %s is not labelled %s=%s, or holds no data; only Secrets Forge created can be rotated here", m.Name, CredentialsLabel, credentialsValue))
 		}
 		return nil, toConnect(err, m.Credentials)
 	}
