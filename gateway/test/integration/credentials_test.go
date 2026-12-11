@@ -8,6 +8,7 @@ package integration
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -160,6 +161,40 @@ func TestBMCCredentials(t *testing.T) {
 		}
 	})
 
+	t.Run("rotate dry run and missing Secret", func(t *testing.T) {
+		rot := &forgev1.RotateBMCCredentialsRequest{Namespace: nsA, Name: "cp0-bmc", DryRun: true,
+			Credentials: &forgev1.BMCCredentials{Username: "admin", Password: "never-stored"}}
+		if _, err := creds.RotateBMCCredentials(ctx, as("rita", registrar, rot)); err != nil {
+			t.Fatal(err)
+		}
+		if string(secret("cp0-bmc").Data["password"]) != "s3cret-rotated" {
+			t.Fatal("dry run changed the Secret")
+		}
+		rot.DryRun = false
+		rot.Name = "absent-bmc"
+		_, err := creds.RotateBMCCredentials(ctx, as("rita", registrar, rot))
+		wantCode(t, err, connect.CodeNotFound)
+	})
+
+	t.Run("rotate reports an immutable Secret as such", func(t *testing.T) {
+		yes := true
+		if _, err := cs.CoreV1().Secrets(nsA).Create(ctx, &corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: "frozen-bmc", Labels: map[string]string{"forge.beskar7.io/credentials": "bmc"}},
+			Data:       map[string][]byte{"username": []byte("u"), "password": []byte("p")},
+			Immutable:  &yes,
+		}, metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		_, err := creds.RotateBMCCredentials(ctx, as("rita", registrar, &forgev1.RotateBMCCredentialsRequest{
+			Namespace: nsA, Name: "frozen-bmc", Credentials: &forgev1.BMCCredentials{Username: "x", Password: "leak-check-pw"}}))
+		if err == nil || connect.CodeOf(err) == connect.CodeFailedPrecondition {
+			t.Fatalf("immutable Secret: %v", err)
+		}
+		if strings.Contains(err.Error(), "leak-check-pw") || strings.Contains(err.Error(), "bGVhay1jaGVjay1wdw") {
+			t.Fatalf("error carries the password: %v", err)
+		}
+	})
+
 	t.Run("access checks answer Secret writes only", func(t *testing.T) {
 		secretKind := &forgev1.KindRef{Kind: "Secret"}
 		res, err := client.CheckAccess(ctx, as("rita", registrar, &forgev1.CheckAccessRequest{Checks: []*forgev1.AccessCheck{
@@ -185,6 +220,8 @@ func TestBMCCredentials(t *testing.T) {
 			"no addresses":     func(r *forgev1.CreateBMCCredentialsRequest) { r.BmcAddresses = nil },
 			"bad address":      func(r *forgev1.CreateBMCCredentialsRequest) { r.BmcAddresses = []string{"10.0.0.1, 10.0.0.2"} },
 			"tld wildcard":     func(r *forgev1.CreateBMCCredentialsRequest) { r.BmcAddresses = []string{"*.com"} },
+			"public suffix":    func(r *forgev1.CreateBMCCredentialsRequest) { r.BmcAddresses = []string{"*.co.uk"} },
+			"wide cidr":        func(r *forgev1.CreateBMCCredentialsRequest) { r.BmcAddresses = []string{"10.0.0.5", "10.0.0.0/4"} },
 			"bad name":         func(r *forgev1.CreateBMCCredentialsRequest) { r.Name = "Bad_Name" },
 			"empty password":   func(r *forgev1.CreateBMCCredentialsRequest) { r.Credentials.Password = "" },
 			"control username": func(r *forgev1.CreateBMCCredentialsRequest) { r.Credentials.Username = "ro\not" },

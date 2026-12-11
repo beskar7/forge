@@ -24,6 +24,7 @@ import {
   bmcHostOf,
   emptyForm,
   hostObject,
+  caSecretFor,
   insecureTransport,
   secretNameFor,
   validate,
@@ -113,6 +114,10 @@ export class HostRegisterComponent {
   }
 
   protected set<K extends keyof RegistrationForm>(key: K, value: RegistrationForm[K]): void {
+    if (key === 'credentials' || key === 'secretName') {
+      // The notice describes reusing that Secret; it no longer applies.
+      this.leftover.set(null);
+    }
     this.form.update((f) => {
       const next = { ...f, [key]: value };
       if (key === 'address') {
@@ -160,7 +165,7 @@ export class HostRegisterComponent {
       credentials: { username: f.username, password: f.password },
       bmcAddresses: addressList(f),
       insecureTransport: insecureTransport(f),
-      caSecretName: f.tls === 'ca' ? f.caSecret : '',
+      caSecretName: caSecretFor(f),
     };
     this.busy.set(true);
     this.error.set(null);

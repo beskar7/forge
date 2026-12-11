@@ -11,12 +11,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
-	"regexp"
+	"net/netip"
 	"strings"
 	"unicode"
 
 	"connectrpc.com/connect"
+	"golang.org/x/net/publicsuffix"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -68,24 +68,50 @@ func NewService(c Clusters, a *audit.Logger) *Service {
 	return &Service{clusters: c, audit: a}
 }
 
-var hostnameRE = regexp.MustCompile(`^(\*\.)?([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$`)
-
-// validAddress accepts the bmc-addresses entry forms Beskar7 understands:
-// an IP address, a CIDR, a hostname, or a *.suffix wildcard.
-func validAddress(s string) bool {
-	if s == "" || len(s) > 253 {
-		return false
+// validAddress applies the rules Beskar7 uses to parse a bmc-addresses entry
+// (controllers/bmc_access.go, parseBMCAllowList). Beskar7 rejects the whole
+// list if any entry fails, so Forge refuses it before writing anything.
+func validAddress(entry string) error {
+	if entry == "" || len(entry) > 253 {
+		return errors.New("is empty or too long")
 	}
-	if net.ParseIP(s) != nil {
-		return true
+	if strings.Contains(entry, "/") {
+		prefix, err := netip.ParsePrefix(entry)
+		if err != nil {
+			return errors.New("is not a valid CIDR")
+		}
+		if prefix.Addr().Is4In6() {
+			return errors.New("is an IPv4-mapped IPv6 CIDR; list the IPv4 CIDR instead")
+		}
+		limit := 32
+		if prefix.Addr().Is4() {
+			limit = 8
+		}
+		if prefix.Bits() < limit {
+			return fmt.Errorf("is wider than /%d", limit)
+		}
+		return nil
 	}
-	if _, _, err := net.ParseCIDR(s); err == nil {
-		return true
+	if addr, err := netip.ParseAddr(entry); err == nil {
+		if addr.Zone() != "" {
+			return errors.New("is an IPv6 address with a zone, which is not supported")
+		}
+		return nil
 	}
-	if strings.HasPrefix(s, "*.") && !strings.Contains(s[2:], ".") {
-		return false // a wildcard over a top-level domain authorizes too much
+	name := strings.ToLower(entry)
+	if suffix, ok := strings.CutPrefix(name, "*."); ok {
+		if len(validation.IsDNS1123Subdomain(suffix)) > 0 {
+			return errors.New("is not a valid *.suffix wildcard")
+		}
+		if ps, _ := publicsuffix.PublicSuffix(suffix); ps == suffix {
+			return errors.New("is a wildcard over a public suffix")
+		}
+		return nil
 	}
-	return hostnameRE.MatchString(s)
+	if len(validation.IsDNS1123Subdomain(name)) > 0 {
+		return errors.New("is not an IP address, CIDR, hostname or *.suffix wildcard")
+	}
+	return nil
 }
 
 func invalid(format string, args ...any) error {
@@ -127,9 +153,9 @@ func (s *Service) CreateBMCCredentials(ctx context.Context, req *connect.Request
 	if len(m.BmcAddresses) == 0 || len(m.BmcAddresses) > maxAddresses {
 		return nil, invalid("between 1 and %d BMC addresses are required", maxAddresses)
 	}
-	for _, a := range m.BmcAddresses {
-		if !validAddress(a) {
-			return nil, invalid("invalid BMC address %q: use an IP address, CIDR, hostname or *.domain wildcard", resources.SanitizeText(a))
+	for i, a := range m.BmcAddresses {
+		if err := validAddress(a); err != nil {
+			return nil, invalid("BMC address %d %v", i+1, err)
 		}
 	}
 	ann := map[string]string{annBMCAddresses: strings.Join(m.BmcAddresses, ",")}
@@ -181,7 +207,7 @@ func (s *Service) CreateBMCCredentials(ctx context.Context, req *connect.Request
 	clear(body)
 	s.write(ctx, "create-bmc-credentials", m.Namespace, m.Name, m.DryRun, err)
 	if err != nil {
-		return nil, resources.ToConnect(err)
+		return nil, toConnect(err, m.Credentials)
 	}
 	return connect.NewResponse(&forgev1.CreateBMCCredentialsResponse{Ref: ref, DryRun: m.DryRun}), nil
 }
@@ -224,7 +250,7 @@ func (s *Service) RotateBMCCredentials(ctx context.Context, req *connect.Request
 			return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
 				"secret %s was not created by Forge; label it %s=%s to manage it here", m.Name, CredentialsLabel, credentialsValue))
 		}
-		return nil, resources.ToConnect(err)
+		return nil, toConnect(err, m.Credentials)
 	}
 	return connect.NewResponse(&forgev1.RotateBMCCredentialsResponse{Ref: ref, DryRun: m.DryRun}), nil
 }
@@ -247,11 +273,17 @@ func (s *Service) rest(ctx context.Context, ref *forgev1.ClusterRef) (restInterf
 func metadataRef(raw []byte, err error) (*forgev1.ObjectRef, error) {
 	defer clear(raw)
 	if err != nil {
+		// Under the metadata-only Accept header client-go cannot decode the
+		// Status, so read it from the body for the real message and causes.
+		var st metav1.Status
+		if json.Unmarshal(raw, &st) == nil && st.Kind == "Status" && st.Status == metav1.StatusFailure {
+			return nil, &apierrors.StatusError{ErrStatus: st}
+		}
 		return nil, err
 	}
 	var pom metav1.PartialObjectMetadata
 	if jerr := json.Unmarshal(raw, &pom); jerr != nil || pom.Kind != "PartialObjectMetadata" {
-		return nil, errors.New("the API server did not return metadata only")
+		return nil, errNotMetadata
 	}
 	return &forgev1.ObjectRef{
 		Kind:      &forgev1.KindRef{Group: "", Kind: "Secret"},
@@ -261,16 +293,79 @@ func metadataRef(raw []byte, err error) (*forgev1.ObjectRef, error) {
 	}, nil
 }
 
-// isTestFailed reports a failed JSON Patch "test" operation. The API server
-// answers it with a bare 400 or 422; the patch Forge sends is otherwise always
-// well-formed, so either here means the label test failed.
+// errNotMetadata means the write was answered with something other than
+// object metadata. The write itself may have succeeded.
+var errNotMetadata = errors.New("the API server did not return metadata only")
+
+// labelTestPath is the JSON Pointer of the label the rotate patch tests.
+var labelTestPath = "/metadata/labels/" + strings.ReplaceAll(CredentialsLabel, "/", "~1")
+
+// genericPatchRejection is the message the API server gives for a JSON Patch
+// it could not apply; it withholds the detail, including a failed test.
+const genericPatchRejection = "the server rejected our request due to an error in our request"
+
+// isTestFailed reports that the rotate patch's label test failed. Depending
+// on the version the API server names the test path, or answers with the
+// bare generic rejection and no causes. Other 400 and 422 answers, such as
+// an immutable Secret, carry their own message and causes and are not this.
 func isTestFailed(err error) bool {
-	return apierrors.IsBadRequest(err) || apierrors.IsInvalid(err)
+	if !apierrors.IsBadRequest(err) && !apierrors.IsInvalid(err) {
+		return false
+	}
+	var se apierrors.APIStatus
+	if !errors.As(err, &se) {
+		return false
+	}
+	st := se.Status()
+	if strings.Contains(st.Message, "testing value "+labelTestPath+" failed") {
+		return true
+	}
+	return st.Message == genericPatchRejection && (st.Details == nil || len(st.Details.Causes) == 0)
+}
+
+// toConnect maps a write error for the browser. Admission webhooks and
+// policies can quote the request in their messages, so every form in which
+// the credentials were sent is removed from the text first.
+func toConnect(err error, c *forgev1.BMCCredentials) error {
+	if errors.Is(err, errNotMetadata) {
+		return connect.NewError(connect.CodeInternal, errors.New(
+			"the API server did not answer with metadata only; the Secret may have been written, check before retrying"))
+	}
+	ce := new(connect.Error)
+	if !errors.As(resources.ToConnect(err), &ce) {
+		return connect.NewError(connect.CodeUnknown, errors.New("the write failed"))
+	}
+	return connect.NewError(ce.Code(), errors.New(redact(ce.Message(), c)))
+}
+
+// redact removes the username and password, plain, JSON-escaped and
+// base64-encoded, from text.
+func redact(text string, c *forgev1.BMCCredentials) string {
+	if c == nil {
+		return text
+	}
+	var forms []string
+	for _, v := range []string{c.Password, c.Username} {
+		if v == "" {
+			continue
+		}
+		j, _ := json.Marshal(v)
+		forms = append(forms, v, strings.Trim(string(j), `"`),
+			base64.StdEncoding.EncodeToString([]byte(v)),
+			base64.RawStdEncoding.EncodeToString([]byte(v)))
+	}
+	for _, f := range forms {
+		text = strings.ReplaceAll(text, f, "[redacted]")
+	}
+	return text
 }
 
 func (s *Service) write(ctx context.Context, action, ns, name string, dryRun bool, err error) {
 	out := "succeeded"
-	if err != nil {
+	switch {
+	case errors.Is(err, errNotMetadata):
+		out = "unknown"
+	case err != nil:
 		out = "failed"
 	}
 	s.audit.Write(ctx, audit.Record{Action: action, Kind: "Secret", Namespace: ns, Name: name, DryRun: dryRun, Outcome: out})

@@ -16,6 +16,7 @@ interface Call {
 class Clients {
   calls: Call[] = [];
   failHostCreate: Code | null = null;
+  failSecretCreate: Code | null = null;
   allowed = [true, true];
 
   resources = {
@@ -34,6 +35,9 @@ class Clients {
   credentials = {
     createBMCCredentials: async (req: Record<string, unknown>) => {
       this.calls.push({ op: 'createSecret', dryRun: !!req['dryRun'], body: JSON.stringify(req) });
+      if (!req['dryRun'] && this.failSecretCreate !== null) {
+        throw new ConnectError('secret refused', this.failSecretCreate);
+      }
       return { ref: { name: req['name'], namespace: req['namespace'] }, dryRun: !!req['dryRun'] };
     },
   };
@@ -149,5 +153,81 @@ describe('HostRegisterComponent', () => {
     clients.allowed = [false, true];
     const t = await setup(clients);
     expect(t.el.textContent).toContain('not permitted to create PhysicalHosts');
+  });
+
+  it('keeps the password and shows no leftover when the Secret itself is refused', async () => {
+    const clients = new Clients();
+    clients.failSecretCreate = Code.PermissionDenied;
+    const t = await setup(clients);
+    await fillAndReview(t);
+    t.button('Register host').click();
+    await t.settle();
+    const alert = t.el.querySelector('[role=alert]')!.textContent!;
+    expect(alert).toContain('secret refused');
+    expect(alert).not.toContain('was created');
+    expect(clients.calls.map((c) => c.op)).toEqual(['createHost', 'createSecret', 'createSecret']);
+    t.button('Back').click();
+    await t.settle();
+    expect(t.field('Password').value).toBe('calvin-example');
+  });
+
+  it('ignores a second click while registering', async () => {
+    const t = await setup();
+    await fillAndReview(t);
+    t.button('Register host').click();
+    t.button('Register host').click();
+    await t.settle();
+    expect(t.clients.calls.filter((c) => !c.dryRun).length).toBe(2);
+  });
+
+  it('does not require a CA Secret once the address is http://', async () => {
+    const t = await setup();
+    t.type('Name', 'cp0');
+    t.type('Redfish address', 'https://10.0.0.5');
+    const ca = [...t.el.querySelectorAll<HTMLInputElement>('input[name=tls]')][1];
+    ca.click();
+    t.f.detectChanges();
+    t.type('Redfish address', 'http://10.0.0.5');
+    t.type('Username', 'root');
+    t.type('Password', 'calvin-example');
+    t.button('Review').click();
+    await t.settle();
+    expect(t.el.querySelector('#review-title')).not.toBeNull();
+    expect(t.el.querySelector('pre')!.textContent).not.toContain('caBundleSecretRef');
+  });
+
+  it('links each error message to its field', async () => {
+    const t = await setup();
+    t.button('Review').click();
+    await t.settle();
+    const name = t.field('Name');
+    expect(name.getAttribute('aria-describedby')).toBe('err-name');
+    expect(t.el.querySelector('#err-name')!.textContent).toContain('Lower-case');
+  });
+
+  it('warns when the user may not create Secrets', async () => {
+    const clients = new Clients();
+    clients.allowed = [true, false];
+    const t = await setup(clients);
+    expect(t.el.textContent).toContain('not permitted to create Secrets');
+  });
+
+  it('drops the leftover notice once the Secret choice changes', async () => {
+    const clients = new Clients();
+    clients.failHostCreate = Code.InvalidArgument;
+    const t = await setup(clients);
+    await fillAndReview(t);
+    t.button('Register host').click();
+    await t.settle();
+    expect(t.el.textContent).toContain('was created');
+    t.button('Back').click();
+    await t.settle();
+    t.type('Secret name', 'other-bmc');
+    t.button('Review').click();
+    await t.settle();
+    t.button('Register host').click();
+    await t.settle();
+    expect(t.el.querySelector('[role=alert]')!.textContent).toContain('host refused');
+    expect(t.el.textContent).not.toContain('was created');
   });
 });

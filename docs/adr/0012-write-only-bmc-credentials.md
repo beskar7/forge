@@ -24,3 +24,5 @@ A separate `CredentialsService` writes BMC credential Secrets and never reads th
 - Forge cannot show, verify or compare stored credentials; whether they work shows in the PhysicalHost's `RedfishConnectionReady` condition.
 - Annotations on existing Secrets (addresses, transport, CA) are not edited through Forge in this version; editing them would need a read or a broader patch. Rotation covers the common change.
 - There is no delete through Forge; a leftover Secret is removed with kubectl.
+- API server error messages reach the user with the credentials removed (plain, JSON-escaped and base64 forms), since admission webhooks and policies can quote the request. A quote in another form, such as inside a larger encoded object, would not be caught; that is a residual risk.
+- Forge applies Beskar7's bmc-addresses rules (CIDR width, IPv4-mapped prefixes, wildcards over public suffixes) before writing, so it never stores a list Beskar7 would reject as a whole.

@@ -45,6 +45,7 @@
               [value]="form().namespace"
               (change)="onInput('namespace', $event)"
               [attr.aria-invalid]="showErrors() && errors().namespace ? true : null"
+              [attr.aria-describedby]="showErrors() && errors().namespace ? 'err-namespace' : null"
             >
               <option value="" disabled>Choose…</option>
               @for (n of ns.known(); track n) {
@@ -58,10 +59,11 @@
               [value]="form().namespace"
               (input)="onInput('namespace', $event)"
               [attr.aria-invalid]="showErrors() && errors().namespace ? true : null"
+              [attr.aria-describedby]="showErrors() && errors().namespace ? 'err-namespace' : null"
             />
           }
           @if (showErrors() && errors().namespace; as e) {
-            <span class="err">{{ e }}</span>
+            <span class="err" id="err-namespace">{{ e }}</span>
           }
         </label>
         <label class="b7-field">
@@ -74,9 +76,10 @@
             autocomplete="off"
             spellcheck="false"
             [attr.aria-invalid]="showErrors() && errors().name ? true : null"
+            [attr.aria-describedby]="showErrors() && errors().name ? 'err-name' : null"
           />
           @if (showErrors() && errors().name; as e) {
-            <span class="err">{{ e }}</span>
+            <span class="err" id="err-name">{{ e }}</span>
           }
         </label>
       </fieldset>
@@ -93,9 +96,10 @@
             autocomplete="off"
             spellcheck="false"
             [attr.aria-invalid]="showErrors() && errors().address ? true : null"
+            [attr.aria-describedby]="showErrors() && errors().address ? 'err-address' : null"
           />
           @if (showErrors() && errors().address; as e) {
-            <span class="err">{{ e }}</span>
+            <span class="err" id="err-address">{{ e }}</span>
           }
         </label>
         @if (plainHttp()) {
@@ -144,9 +148,10 @@
                 [value]="form().caSecret"
                 (input)="onInput('caSecret', $event)"
                 [attr.aria-invalid]="showErrors() && errors().caSecret ? true : null"
+                [attr.aria-describedby]="showErrors() && errors().caSecret ? 'err-caSecret' : null"
               />
               @if (showErrors() && errors().caSecret; as e) {
-                <span class="err">{{ e }}</span>
+                <span class="err" id="err-caSecret">{{ e }}</span>
               }
             </label>
           }
@@ -200,9 +205,10 @@
             [value]="form().secretName"
             (input)="onInput('secretName', $event)"
             [attr.aria-invalid]="showErrors() && errors().secretName ? true : null"
+            [attr.aria-describedby]="showErrors() && errors().secretName ? 'err-secretName' : null"
           />
           @if (showErrors() && errors().secretName; as e) {
-            <span class="err">{{ e }}</span>
+            <span class="err" id="err-secretName">{{ e }}</span>
           }
         </label>
         @if (form().credentials === 'new') {
@@ -214,9 +220,10 @@
               (input)="onInput('username', $event)"
               autocomplete="off"
               [attr.aria-invalid]="showErrors() && errors().username ? true : null"
+              [attr.aria-describedby]="showErrors() && errors().username ? 'err-username' : null"
             />
             @if (showErrors() && errors().username; as e) {
-              <span class="err">{{ e }}</span>
+              <span class="err" id="err-username">{{ e }}</span>
             }
           </label>
           <label class="b7-field">
@@ -228,9 +235,10 @@
               (input)="onInput('password', $event)"
               autocomplete="new-password"
               [attr.aria-invalid]="showErrors() && errors().password ? true : null"
+              [attr.aria-describedby]="showErrors() && errors().password ? 'err-password' : null"
             />
             @if (showErrors() && errors().password; as e) {
-              <span class="err">{{ e }}</span>
+              <span class="err" id="err-password">{{ e }}</span>
             }
           </label>
           <label class="b7-field">
@@ -242,21 +250,24 @@
               autocomplete="off"
               spellcheck="false"
               [attr.aria-invalid]="showErrors() && errors().bmcAddresses ? true : null"
-              aria-describedby="addr-help"
+              [attr.aria-describedby]="
+                showErrors() && errors().bmcAddresses ? 'addr-help err-bmcAddresses' : 'addr-help'
+              "
             />
             <span class="dim" id="addr-help">
               IP addresses, CIDRs, host names or *.domain wildcards, separated by commas. Beskar7
               sends the credentials only to these.
             </span>
             @if (showErrors() && errors().bmcAddresses; as e) {
-              <span class="err">{{ e }}</span>
+              <span class="err" id="err-bmcAddresses">{{ e }}</span>
             }
           </label>
         } @else {
           <p class="dim">
             The Secret must hold <span class="b7-mono">username</span> and
             <span class="b7-mono">password</span>, and its bmc-addresses annotation must list this
-            BMC.
+            BMC. For http:// or unverified TLS it also needs bmc-insecure-transport set to "true";
+            with a CA bundle, bmc-ca-secret must name that Secret.
           </p>
         }
       </fieldset>

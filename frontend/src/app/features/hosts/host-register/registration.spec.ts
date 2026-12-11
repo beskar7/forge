@@ -2,6 +2,8 @@ import {
   type RegistrationForm,
   addressList,
   bmcHostOf,
+  caSecretFor,
+  entryProblem,
   emptyForm,
   hostObject,
   insecureTransport,
@@ -82,5 +84,29 @@ describe('registration', () => {
     });
     expect(validate(f)).toEqual({});
     expect(secretNameFor(f)).toBe('shared-bmc');
+  });
+
+  it('applies no TLS settings to an http:// address', () => {
+    const f = filled({ address: 'http://10.0.0.5', tls: 'ca', caSecret: '' });
+    expect(validate(f)).toEqual({});
+    expect(caSecretFor(f)).toBe('');
+    const h = hostObject(filled({ address: 'http://10.0.0.5', tls: 'insecure' })) as unknown as {
+      spec: { redfishConnection: Record<string, unknown> };
+    };
+    expect(h.spec.redfishConnection).toEqual({
+      address: 'http://10.0.0.5',
+      credentialsSecretRef: 'cp0-bmc',
+    });
+    expect(insecureTransport(f)).toBe(true);
+  });
+
+  it('refuses address entries Beskar7 would reject', () => {
+    expect(entryProblem('10.0.0.0/8')).toBeNull();
+    expect(entryProblem('fd00::/32')).toBeNull();
+    expect(entryProblem('10.0.0.0/4')).toContain('wider than /8');
+    expect(entryProblem('fd00::/16')).toContain('wider than /32');
+    expect(entryProblem('::ffff:10.0.0.0/104')).toContain('IPv4-mapped');
+    expect(entryProblem('*.lab')).toContain('top-level');
+    expect(validate(filled({ bmcAddresses: '10.0.0.5, 10.0.0.0/4' })).bmcAddresses).toContain('/4');
   });
 });

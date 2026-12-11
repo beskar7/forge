@@ -53,9 +53,48 @@ export function addressList(f: RegistrationForm): string[] {
   return f.bmcAddresses.split(/[\s,]+/).filter(Boolean);
 }
 
+/** The TLS mode in effect: none applies to an http:// address. */
+export function tlsMode(f: RegistrationForm): RegistrationForm['tls'] | 'none' {
+  return f.address.startsWith('http://') ? 'none' : f.tls;
+}
+
 /** Whether the Secret must allow insecure transport (http, or no TLS verification). */
 export function insecureTransport(f: RegistrationForm): boolean {
-  return f.address.startsWith('http://') || f.tls === 'insecure';
+  const tls = tlsMode(f);
+  return tls === 'none' || tls === 'insecure';
+}
+
+/** The CA bundle Secret to use, if any. */
+export function caSecretFor(f: RegistrationForm): string {
+  return tlsMode(f) === 'ca' ? f.caSecret : '';
+}
+
+/**
+ * Why Beskar7 would refuse an entry, mirroring the checks it applies. The
+ * gateway applies the full rules (including public suffixes) in its dry run.
+ */
+export function entryProblem(a: string): string | null {
+  if (!ENTRY.test(a) || a === '*') {
+    return `${a} is not an IP address, CIDR, host name or *.domain wildcard.`;
+  }
+  if (/^\*\.[^.]+$/.test(a)) {
+    return `${a} is a wildcard over a top-level domain.`;
+  }
+  const cidr = /^(.+)\/(\d+)$/.exec(a);
+  if (cidr) {
+    const v6 = cidr[1].includes(':');
+    const bits = Number(cidr[2]);
+    if (bits > (v6 ? 128 : 32)) {
+      return `${a} is not a valid CIDR.`;
+    }
+    if (bits < (v6 ? 32 : 8)) {
+      return `${a} is wider than /${v6 ? 32 : 8}.`;
+    }
+    if (/^::ffff:/i.test(cidr[1])) {
+      return `${a} is an IPv4-mapped IPv6 CIDR; list the IPv4 CIDR instead.`;
+    }
+  }
+  return null;
 }
 
 export function secretNameFor(f: RegistrationForm): string {
@@ -75,7 +114,7 @@ export function validate(f: RegistrationForm): FormErrors {
     e.address =
       'An http:// or https:// URL with a host name or IPv4 address, e.g. https://10.0.0.5.';
   }
-  if (f.tls === 'ca' && !SUBDOMAIN.test(f.caSecret)) {
+  if (tlsMode(f) === 'ca' && !SUBDOMAIN.test(f.caSecret)) {
     e.caSecret = 'Name the Secret in this namespace that holds ca.crt.';
   }
   const secret = secretNameFor(f);
@@ -92,8 +131,8 @@ export function validate(f: RegistrationForm): FormErrors {
     const entries = addressList(f);
     if (entries.length === 0) {
       e.bmcAddresses = 'List at least one address the credentials may be sent to.';
-    } else if (entries.some((a) => !ENTRY.test(a) || a === '*' || /^\*\.[^.]+$/.test(a))) {
-      e.bmcAddresses = 'Use IP addresses, CIDRs, host names or *.domain wildcards.';
+    } else if (entries.some((a) => entryProblem(a))) {
+      e.bmcAddresses = entries.map(entryProblem).find(Boolean)!;
     } else {
       const host = bmcHostOf(f.address);
       if (host && !entries.some((a) => covers(a, host))) {
@@ -123,11 +162,11 @@ export function hostObject(f: RegistrationForm): KubeObject {
     address: f.address,
     credentialsSecretRef: secretNameFor(f),
   };
-  if (f.tls === 'insecure') {
+  if (tlsMode(f) === 'insecure') {
     redfish['insecureSkipVerify'] = true;
   }
-  if (f.tls === 'ca') {
-    redfish['caBundleSecretRef'] = f.caSecret;
+  if (caSecretFor(f)) {
+    redfish['caBundleSecretRef'] = caSecretFor(f);
   }
   return {
     apiVersion: 'infrastructure.cluster.x-k8s.io/v1beta2',
