@@ -74,7 +74,8 @@ export function queryHosts(rows: HostRow[], q: HostQuery): HostRow[] {
       v.toLowerCase().includes(text),
     );
   });
-  const dir = q.descending ? -1 : 1;
+  // "Age" is shown, so ascending means youngest first: invert the timestamp.
+  const dir = (q.descending ? -1 : 1) * (q.sort === 'created' ? -1 : 1);
   out.sort((a, b) => dir * compare(a[q.sort], b[q.sort]) || a.key.localeCompare(b.key));
   return out;
 }

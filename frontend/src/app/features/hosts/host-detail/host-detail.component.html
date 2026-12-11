@@ -63,7 +63,7 @@
           class="b7-tab"
           [id]="'tab-' + t.id"
           [attr.aria-selected]="tab() === t.id"
-          [attr.aria-controls]="'panel-' + t.id"
+          [attr.aria-controls]="tab() === t.id ? 'panel-' + t.id : null"
           [tabindex]="tab() === t.id ? 0 : -1"
           (click)="selectTab(t.id)"
         >
@@ -75,7 +75,12 @@
       }
     </div>
 
-    <div role="tabpanel" [id]="'panel-' + tab()" [attr.aria-labelledby]="'tab-' + tab()">
+    <div
+      role="tabpanel"
+      tabindex="0"
+      [id]="'panel-' + tab()"
+      [attr.aria-labelledby]="'tab-' + tab()"
+    >
       @switch (tab()) {
         @case ('summary') {
           <div class="grid-2">

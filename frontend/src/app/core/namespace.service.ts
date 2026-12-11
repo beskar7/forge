@@ -10,6 +10,9 @@ const STORAGE_KEY = 'forge.namespace';
  * The namespace filter. It is a navigation convenience only: authorization
  * is always decided by the API server for the signed-in user.
  */
+/** Upper bound on namespaces offered in the selector. */
+const MAX_NAMESPACES = 5000;
+
 @Injectable({ providedIn: 'root' })
 export class NamespaceService {
   private readonly client = inject(RESOURCE_CLIENT);
@@ -30,8 +33,14 @@ export class NamespaceService {
 
   async refresh(): Promise<void> {
     try {
-      const res = await this.client.list({ kind: Kinds.Namespace, limit: 500n });
-      this.known.set(res.items.map((o) => decodeObject<KubeObject>(o.json).metadata.name).sort());
+      const names: string[] = [];
+      let cont = '';
+      do {
+        const res = await this.client.list({ kind: Kinds.Namespace, limit: 500n, continue: cont });
+        names.push(...res.items.map((o) => decodeObject<KubeObject>(o.json).metadata.name));
+        cont = res.continue;
+      } while (cont && names.length < MAX_NAMESPACES);
+      this.known.set(names.sort());
       this.listable.set(true);
     } catch {
       this.listable.set(false);

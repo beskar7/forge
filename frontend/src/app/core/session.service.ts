@@ -26,6 +26,9 @@ interface SessionResponse {
  * in the gateway; the browser only keeps the CSRF token in memory (never in
  * storage) and the display attributes of the signed-in user.
  */
+/** Raised when the gateway did not confirm the end of the session. */
+export class LogoutError extends Error {}
+
 @Injectable({ providedIn: 'root' })
 export class SessionService {
   private readonly csrf = signal<string | null>(null);
@@ -85,22 +88,44 @@ export class SessionService {
     window.location.assign(this.loginUrl(redirect));
   }
 
+  /**
+   * Ends the session at the gateway. Local state is cleared only once the
+   * gateway confirms the session is gone (2xx, or 401 when it had already
+   * ended); otherwise this throws and the user stays signed in, so a failed
+   * sign-out is never presented as a successful one.
+   * Resolves to the IdP end-session URL, if any.
+   */
   async logout(fetchFn: typeof fetch = fetch): Promise<string | null> {
     const token = this.csrf();
-    let endSessionUrl: string | null = null;
+    let res: Response;
     try {
-      const res = await fetchFn('/auth/logout', {
+      res = await fetchFn('/auth/logout', {
         method: 'POST',
         credentials: 'same-origin',
         headers: token ? { 'X-Forge-CSRF': token } : {},
       });
-      if (res.ok) {
-        const body = (await res.json()) as { endSessionUrl?: string };
-        endSessionUrl = body.endSessionUrl ?? null;
-      }
-    } finally {
-      this.clear('anonymous');
+    } catch {
+      throw new LogoutError(
+        'Sign-out failed: the gateway could not be reached. You are still signed in.',
+      );
     }
+    if (res.status === 401) {
+      this.clear('anonymous');
+      return null;
+    }
+    if (!res.ok) {
+      throw new LogoutError(
+        `Sign-out failed (HTTP ${res.status}). You are still signed in; try again.`,
+      );
+    }
+    let endSessionUrl: string | null = null;
+    try {
+      const body = (await res.json()) as { endSessionUrl?: string };
+      endSessionUrl = body.endSessionUrl ?? null;
+    } catch {
+      // The session ended; the body is optional.
+    }
+    this.clear('anonymous');
     return endSessionUrl;
   }
 

@@ -75,11 +75,14 @@ export class HostDetailComponent {
   protected readonly eventsError = signal<string | null>(null);
   protected readonly eventsLoading = signal(false);
 
+  private readonly uid = computed(() => this.host()?.metadata.uid);
+  private eventsRequest = 0;
+
   constructor() {
-    // Load events once the host (and its UID) is known, and again if it is
-    // recreated under the same name.
+    // Load events once the host's UID is known, and again if the host is
+    // recreated under the same name; ordinary status updates do not refetch.
     effect(() => {
-      const uid = this.host()?.metadata.uid;
+      const uid = this.uid();
       if (uid) {
         untracked(() => void this.loadEvents(uid));
       }
@@ -116,6 +119,7 @@ export class HostDetailComponent {
     if (!uid) {
       return;
     }
+    const request = ++this.eventsRequest;
     this.eventsLoading.set(true);
     try {
       const res = await this.client.listEvents({
@@ -129,13 +133,20 @@ export class HostDetailComponent {
         limit: 200n,
       });
       const items = res.items.map((o) => decodeObject<KubeEvent>(o.json));
+      if (request !== this.eventsRequest) {
+        return; // a newer request superseded this one
+      }
       items.sort((a, b) => eventTime(b).localeCompare(eventTime(a)));
       this.events.set(items);
       this.eventsError.set(null);
     } catch (err) {
-      this.eventsError.set(describeError(err));
+      if (request === this.eventsRequest) {
+        this.eventsError.set(describeError(err));
+      }
     } finally {
-      this.eventsLoading.set(false);
+      if (request === this.eventsRequest) {
+        this.eventsLoading.set(false);
+      }
     }
   }
 

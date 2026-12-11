@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import {
   ActivatedRoute,
   NavigationEnd,
@@ -105,8 +105,17 @@ export class ShellComponent {
     this.ns.select((event.target as HTMLSelectElement | HTMLInputElement).value.trim());
   }
 
+  protected readonly logoutError = signal<string | null>(null);
+
   protected async logout(): Promise<void> {
-    const endSession = await this.session.logout();
+    this.logoutError.set(null);
+    let endSession: string | null;
+    try {
+      endSession = await this.session.logout();
+    } catch (err) {
+      this.logoutError.set(err instanceof Error ? err.message : String(err));
+      return;
+    }
     if (endSession) {
       window.location.assign(endSession);
     } else {

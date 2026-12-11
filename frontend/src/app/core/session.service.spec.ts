@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
-import { SessionService } from './session.service';
+import { LogoutError, SessionService } from './session.service';
 
 function fakeFetch(status: number, body: unknown): typeof fetch {
   return (async () => new Response(JSON.stringify(body), { status })) as typeof fetch;
@@ -67,6 +67,29 @@ describe('SessionService', () => {
     }) as typeof fetch);
     expect(header).toBe('t');
     expect(end).toBe('https://idp.example/logout');
+    expect(s.state()).toBe('anonymous');
+  });
+
+  it('keeps the session when the gateway refuses the sign-out', async () => {
+    await s.load(fakeFetch(200, { authenticated: true, username: 'alice', csrfToken: 't' }));
+    await expect(s.logout(fakeFetch(403, {}))).rejects.toThrow(/still signed in/);
+    expect(s.state()).toBe('authenticated');
+    expect(s.csrfToken()).toBe('t');
+  });
+
+  it('keeps the session when the gateway is unreachable during sign-out', async () => {
+    await s.load(fakeFetch(200, { authenticated: true, username: 'alice', csrfToken: 't' }));
+    await expect(
+      s.logout((async () => {
+        throw new TypeError('network');
+      }) as typeof fetch),
+    ).rejects.toBeInstanceOf(LogoutError);
+    expect(s.state()).toBe('authenticated');
+  });
+
+  it('treats 401 on sign-out as already signed out', async () => {
+    await s.load(fakeFetch(200, { authenticated: true, username: 'alice', csrfToken: 't' }));
+    expect(await s.logout(fakeFetch(401, {}))).toBeNull();
     expect(s.state()).toBe('anonymous');
   });
 });

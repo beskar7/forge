@@ -8,7 +8,7 @@ import { AgePipe } from '../../shared/age.pipe';
 import { LiveIndicatorComponent } from '../../shared/live-indicator.component';
 import { StatusPlateComponent } from '../../shared/status-plate.component';
 import { toneOf } from '../../shared/tone';
-import { countByState, hostRow } from '../hosts/host-view';
+import { type HostRow, countByState, hostRow } from '../hosts/host-view';
 
 /** Fleet summary: host states, attention items and workload counts. */
 @Component({
@@ -35,6 +35,7 @@ export class OverviewComponent {
   protected readonly attention = computed(() =>
     this.hostRows()
       .filter((r) => r.error || toneOf(r.state) === 'error' || toneOf(r.state) === 'unknown')
+      .sort((a, b) => severity(b) - severity(a) || a.key.localeCompare(b.key))
       .slice(0, 10),
   );
 
@@ -48,4 +49,9 @@ export class OverviewComponent {
       .map(([phase, count]) => ({ phase, count }))
       .sort((a, b) => b.count - a.count);
   });
+}
+
+/** Error state outranks an error message, which outranks an unknown state. */
+function severity(r: HostRow): number {
+  return (toneOf(r.state) === 'error' ? 2 : 0) + (r.error ? 1 : 0);
 }

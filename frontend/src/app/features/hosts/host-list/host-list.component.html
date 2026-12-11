@@ -98,7 +98,14 @@
               <td>
                 <app-status-plate [label]="r.deleting ? 'Deleting' : r.state" />
                 @if (r.error) {
-                  <span class="err" [title]="r.error">!</span>
+                  <span
+                    class="err"
+                    role="img"
+                    tabindex="0"
+                    [title]="r.error"
+                    [attr.aria-label]="'Error: ' + r.error"
+                    >!</span
+                  >
                 }
               </td>
               <td class="b7-mono">{{ r.power || '-' }}</td>

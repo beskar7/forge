@@ -7,6 +7,7 @@ describe('toneOf', () => {
     expect(toneOf('in-use')).toBe('claimed');
     expect(toneOf('Provisioned')).toBe('ready');
     expect(toneOf('Inspecting')).toBe('progress');
+    expect(toneOf('Cleaning')).toBe('progress');
     expect(toneOf('Error')).toBe('error');
   });
 

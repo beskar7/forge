@@ -1,4 +1,6 @@
-import { Pipe, PipeTransform } from '@angular/core';
+import { Pipe, PipeTransform, inject } from '@angular/core';
+
+import { ClockService } from './clock.service';
 
 /** Kubernetes-style age: 45s, 12m, 3h, 5d, 2y. Missing timestamps render as an em-free dash. */
 export function formatAge(ts: string | undefined | null, now: number = Date.now()): string {
@@ -28,9 +30,15 @@ export function formatAge(ts: string | undefined | null, now: number = Date.now(
   return `${Math.floor(d / 365)}y`;
 }
 
-@Pipe({ name: 'age' })
+/**
+ * Impure so it re-evaluates as the shared clock advances; reading the clock
+ * signal also marks OnPush views for refresh on each tick.
+ */
+@Pipe({ name: 'age', pure: false })
 export class AgePipe implements PipeTransform {
+  private readonly clock = inject(ClockService);
+
   transform(ts: string | undefined | null): string {
-    return formatAge(ts);
+    return formatAge(ts, this.clock.now());
   }
 }

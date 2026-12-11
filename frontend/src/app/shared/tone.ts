@@ -14,6 +14,7 @@ const tones: Record<string, Tone> = {
   onboarding: 'progress',
   inspecting: 'progress',
   deploying: 'progress',
+  cleaning: 'progress',
   error: 'error',
   unknown: 'unknown',
   // Beskar7Machine phases

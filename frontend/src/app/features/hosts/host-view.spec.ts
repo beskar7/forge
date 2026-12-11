@@ -71,4 +71,17 @@ describe('queryHosts', () => {
     expect(hostStates(rows)).toEqual(['Available', 'InUse', 'Unknown']);
     expect(countByState([...rows, rows[0]])[0]).toEqual({ state: 'Available', count: 2 });
   });
+
+  it('sorts the Age column youngest first when ascending', () => {
+    const old = physicalHost('old');
+    old.metadata.creationTimestamp = '2025-01-01T00:00:00Z';
+    const young = physicalHost('young');
+    young.metadata.creationTimestamp = '2026-06-01T00:00:00Z';
+    const r = [old, young].map(hostRow);
+    expect(queryHosts(r, q({ sort: 'created' })).map((x) => x.name)).toEqual(['young', 'old']);
+    expect(queryHosts(r, q({ sort: 'created', descending: true })).map((x) => x.name)).toEqual([
+      'old',
+      'young',
+    ]);
+  });
 });

@@ -1,3 +1,6 @@
 <span class="live" role="status" [attr.title]="error() || null"
-  ><app-status-plate [label]="label()" [tone]="tone()"
-/></span>
+  ><app-status-plate [label]="label()" [tone]="tone()" />
+  @if (error()) {
+    <span class="visually-hidden">: {{ error() }}</span>
+  }
+</span>

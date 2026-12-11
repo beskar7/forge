@@ -39,6 +39,19 @@ export interface LiveList<T extends KubeObject> {
 
 const PAGE = 500;
 const DEFAULT_MAX = 5000;
+/** A watch that ends sooner than this without events counts as a failure. */
+const MIN_WATCH_MS = 5000;
+/**
+ * Errors that retrying cannot fix: no permission, no session, a bad request,
+ * or a kind the cluster does not serve (CRD not installed).
+ */
+const TERMINAL = new Set<Code>([
+  Code.PermissionDenied,
+  Code.Unauthenticated,
+  Code.InvalidArgument,
+  Code.Unimplemented,
+  Code.NotFound,
+]);
 
 /** Delay before retry n (0-based): exponential from 1s to 30s with full jitter. */
 export function backoffDelay(attempt: number, random: () => number = Math.random): number {
@@ -59,11 +72,15 @@ function isAbort(err: unknown): boolean {
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
-    const t = setTimeout(resolve, ms);
-    signal.addEventListener('abort', () => {
+    const onAbort = () => {
       clearTimeout(t);
       resolve();
-    });
+    };
+    const t = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
   });
 }
 
@@ -92,7 +109,9 @@ export function createLiveList<T extends KubeObject>(
   destroyRef: DestroyRef,
   injector: Injector,
 ): LiveList<T> {
-  const map = new Map<string, T>();
+  // Each run owns its map; only the current run's map is published, so a
+  // superseded run (namespace change, reload) can never leak stale objects.
+  let current = new Map<string, T>();
   const version = signal(0);
   const status = signal<LiveStatus>('loading');
   const error = signal<string | null>(null);
@@ -104,7 +123,7 @@ export function createLiveList<T extends KubeObject>(
 
   const items = computed(() => {
     version();
-    return Array.from(map.values());
+    return Array.from(current.values());
   });
 
   const flush = () => {
@@ -127,18 +146,19 @@ export function createLiveList<T extends KubeObject>(
     labelSelector: string,
     fieldSelector: string,
   ) => {
+    const kindRef = { group: kind.group, kind: kind.kind };
     let attempt = 0;
     let rv = '';
     while (!signal.aborted) {
       try {
         if (!rv) {
-          map.clear();
-          truncated.set(false);
+          const listed = new Map<string, T>();
+          let cut = false;
           let cont = '';
           do {
             const res = await client.list(
               {
-                kind: { group: kind.group, kind: kind.kind },
+                kind: kindRef,
                 namespace,
                 labelSelector,
                 fieldSelector,
@@ -147,32 +167,37 @@ export function createLiveList<T extends KubeObject>(
               },
               { signal },
             );
+            if (signal.aborted) {
+              return;
+            }
             for (const o of res.items) {
-              if (map.size >= max) {
-                truncated.set(true);
+              if (listed.size >= max) {
+                cut = true;
                 break;
               }
               const obj = decodeObject<T>(o.json);
-              map.set(key(obj), obj);
+              listed.set(key(obj), obj);
             }
-            cont = truncated() ? '' : res.continue;
+            cont = cut ? '' : res.continue;
             rv = res.resourceVersion;
-          } while (cont && !signal.aborted);
+          } while (cont);
+          current = listed;
+          truncated.set(cut);
           flush();
         }
         status.set('live');
         error.set(null);
-        attempt = 0;
+        const opened = Date.now();
+        let received = 0;
         for await (const ev of client.watch(
-          {
-            kind: { group: kind.group, kind: kind.kind },
-            namespace,
-            labelSelector,
-            fieldSelector,
-            resourceVersion: rv,
-          },
+          { kind: kindRef, namespace, labelSelector, fieldSelector, resourceVersion: rv },
           { signal },
         )) {
+          if (signal.aborted) {
+            return;
+          }
+          received++;
+          attempt = 0;
           if (ev.resourceVersion) {
             rv = ev.resourceVersion;
           }
@@ -181,15 +206,20 @@ export function createLiveList<T extends KubeObject>(
           }
           const obj = decodeObject<T>(ev.object.json);
           if (ev.type === WatchResponse_Type.DELETED) {
-            map.delete(key(obj));
-          } else if (map.size < max || map.has(key(obj))) {
-            map.set(key(obj), obj);
+            current.delete(key(obj));
+          } else if (current.size < max || current.has(key(obj))) {
+            current.set(key(obj), obj);
           } else {
             truncated.set(true);
           }
           flush();
         }
-        // The server ended the watch (timeout); resume from rv.
+        // The server ended the watch; resume from rv. A stream that closes
+        // at once without events (a proxy or server problem) backs off so it
+        // cannot become a hot reconnect loop.
+        if (received === 0 && Date.now() - opened < MIN_WATCH_MS) {
+          await sleep(backoffDelay(attempt++), signal);
+        }
       } catch (err) {
         if (signal.aborted || isAbort(err)) {
           return;
@@ -198,17 +228,12 @@ export function createLiveList<T extends KubeObject>(
           rv = '';
           continue;
         }
-        if (
-          err instanceof ConnectError &&
-          (err.code === Code.PermissionDenied ||
-            err.code === Code.Unauthenticated ||
-            err.code === Code.InvalidArgument)
-        ) {
+        if (err instanceof ConnectError && TERMINAL.has(err.code)) {
           status.set('error');
           error.set(describeError(err));
           return;
         }
-        status.set(map.size > 0 ? 'reconnecting' : 'error');
+        status.set(current.size > 0 ? 'reconnecting' : 'error');
         error.set(describeError(err));
         await sleep(backoffDelay(attempt++), signal);
         rv = '';
@@ -225,6 +250,10 @@ export function createLiveList<T extends KubeObject>(
       untracked(() => {
         controller?.abort();
         controller = new AbortController();
+        // Never show the previous scope's objects under the new one.
+        current = new Map<string, T>();
+        truncated.set(false);
+        flush();
         status.set('loading');
         error.set(null);
         void run(controller.signal, ns, ls, fs);
