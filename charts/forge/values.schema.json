@@ -147,6 +147,32 @@
         "beskar7Namespace": {
           "type": "string",
           "minLength": 1
+        },
+        "auth": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "oidc",
+                "local"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "localAccounts": {
+          "type": "object",
+          "properties": {
+            "existingSecret": {
+              "type": "string"
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
         }
       }
     },

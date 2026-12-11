@@ -27,3 +27,8 @@ p {
 .note {
   font-size: var(--text-min);
 }
+
+.local {
+  display: grid;
+  gap: var(--space-12);
+}

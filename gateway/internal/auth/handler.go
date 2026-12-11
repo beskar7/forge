@@ -23,6 +23,8 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
+
+	"github.com/beskar7/forge/gateway/internal/localaccounts"
 )
 
 const (
@@ -63,6 +65,11 @@ type Config struct {
 	// token endpoint: "basic", "post", or "auto"/"" (from discovery).
 	// Public clients (no secret) send only client_id in the form.
 	TokenAuthMethod string
+
+	// Accounts is the account source for ModeLocal (ADR-0011).
+	Accounts LocalAccounts
+	// Limiter bounds password guessing in ModeLocal; nil uses the defaults.
+	Limiter *localaccounts.Limiter
 
 	Mapping Mapping
 
@@ -108,6 +115,10 @@ type Authenticator struct {
 	// refreshBackoff maps session ID to the time until which a transient
 	// refresh failure is reused, so queued requests do not each retry.
 	refreshBackoff sync.Map
+
+	// Local mode.
+	limiter   *localaccounts.Limiter
+	verifySem chan struct{}
 
 	now func() time.Time
 }
@@ -184,6 +195,18 @@ func New(ctx context.Context, cfg Config, log *slog.Logger) (*Authenticator, err
 			RedirectURL:  cfg.RedirectURL,
 			Scopes:       scopes,
 		}
+	case ModeLocal:
+		if cfg.Accounts == nil {
+			return nil, errors.New("local mode requires an account file")
+		}
+		if !cfg.SecureCookies {
+			return nil, errors.New("local mode requires secure cookies")
+		}
+		a.limiter = cfg.Limiter
+		if a.limiter == nil {
+			a.limiter = localaccounts.NewLimiter()
+		}
+		a.verifySem = make(chan struct{}, maxConcurrentVerifies)
 	case ModeDev:
 		if cfg.DevUsername == "" {
 			return nil, errors.New("dev mode requires a dev username")
@@ -246,9 +269,13 @@ func (a *Authenticator) setCookie(w http.ResponseWriter, name, value string, max
 
 // Routes registers /auth/login, /auth/callback and /auth/logout.
 func (a *Authenticator) Routes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /auth/logout", a.handleLogout)
+	if a.cfg.Mode == ModeLocal {
+		mux.HandleFunc("POST /auth/local/login", a.handleLocalLogin)
+		return
+	}
 	mux.HandleFunc("GET /auth/login", a.handleLogin)
 	mux.HandleFunc("GET /auth/callback", a.handleCallback)
-	mux.HandleFunc("POST /auth/logout", a.handleLogout)
 }
 
 // SafeRedirect returns a cleaned same-origin relative path for target, or
@@ -617,6 +644,10 @@ func (a *Authenticator) Middleware(next http.Handler) http.Handler {
 			writeConnectError(w, http.StatusForbidden, "permission_denied", err.Error())
 			return
 		}
+		if err := a.checkLocal(sess); err != nil {
+			writeConnectError(w, http.StatusUnauthorized, "unauthenticated", "session ended")
+			return
+		}
 		sess, err := a.refresh(r.Context(), sess)
 		if errors.Is(err, errRefreshUnavailable) {
 			writeConnectError(w, http.StatusServiceUnavailable, "unavailable", err.Error())
@@ -654,6 +685,9 @@ func (a *Authenticator) SessionInfoHandler() http.Handler {
 			return
 		}
 		sess, ok := a.sessionFrom(r)
+		if ok && a.checkLocal(sess) != nil {
+			ok = false
+		}
 		if ok {
 			var err error
 			sess, err = a.refresh(r.Context(), sess)

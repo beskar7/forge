@@ -162,6 +162,20 @@ func (s *Store) DeleteUser(username string) int {
 	return n
 }
 
+// DeleteWhere revokes every session for which match returns true.
+func (s *Store) DeleteWhere(match func(*Session) bool) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for k, v := range s.sessions {
+		if match(v) {
+			s.removeLocked(k)
+			n++
+		}
+	}
+	return n
+}
+
 // Len returns the number of stored sessions.
 func (s *Store) Len() int {
 	s.mu.Lock()

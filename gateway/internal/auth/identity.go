@@ -27,6 +27,10 @@ type Identity struct {
 	Email       string
 	// Subject is the IdP subject, used for audit records.
 	Subject string
+	// Credential fingerprints a local account's password hash (ADR-0011),
+	// so a password change ends the session. Empty for OIDC. Never sent to
+	// the browser.
+	Credential string
 }
 
 type identityKey struct{}

@@ -4,8 +4,8 @@ Forge runs in the management cluster next to Beskar7 and Cluster API.
 Install it after Beskar7: the chart grants the gateway read access to the
 Beskar7 controller Deployments in `gateway.beskar7Namespace` (default
 `capb7-system`), and the install fails if that namespace does not exist. It
-needs an OIDC provider, TLS at the ingress, and RoleBindings for the people
-who use it. Forge images are not published: build them and push them to a
+needs an OIDC provider (or local accounts, for installs without one), TLS at
+the ingress, and RoleBindings for the people who use it. Forge images are not published: build them and push them to a
 registry your cluster can pull from.
 
 ## 1. Build and push the images
@@ -97,6 +97,74 @@ helm install forge charts/forge -n forge --create-namespace -f values.yaml
 The chart refuses to render without `publicUrl` (https only), the issuer and
 the client ID, and refuses an Ingress without TLS. The gateway refuses to
 start if the issuer cannot be discovered.
+
+### Without an identity provider: local accounts
+
+Air-gapped and disconnected sites without an OIDC provider can use Forge's
+own accounts instead (ADR-0011). Prefer OIDC where you have it: local
+accounts have no multi-factor authentication, and password quality and
+rotation are up to you.
+
+Create a password hash for each person with the gateway image. Use only
+hashes it makes: other Argon2id parameters are accepted, but then response
+timing can reveal that the account exists. It reads the
+password without echo (twice) in a terminal, or one line from stdin, and
+requires at least 12 characters:
+
+```bash
+docker run --rm -it registry.example.com/beskar7/forge-gateway:<tag> hash-password
+```
+
+Write the account file and store it in a Secret in Forge's namespace:
+
+```yaml
+# accounts.yaml
+accounts:
+  - username: lena
+    passwordHash: "$argon2id$v=19$m=65536,t=3,p=1$..."
+    groups: [platform-viewers]
+    displayName: Lena Example
+    email: lena@example.com
+  - username: oscar
+    passwordHash: "$argon2id$v=19$m=65536,t=3,p=1$..."
+    groups: [platform-operators]
+```
+
+```bash
+kubectl -n forge create secret generic forge-local-accounts --from-file=accounts.yaml
+```
+
+Then set, instead of `gateway.oidc.issuerUrl` and `clientId`:
+
+```yaml
+gateway:
+  auth:
+    mode: local
+  localAccounts:
+    existingSecret: forge-local-accounts
+```
+
+- Usernames and groups use lower-case letters, digits and `.`, `_`, `@`, `-`
+  (up to 64 characters). They get the same prefixes as OIDC identities, so
+  `lena` in group `platform-viewers` is `forge:lena` in group
+  `forge:platform-viewers`. `gateway.oidc.allowedGroups` also applies.
+- To change accounts, update the Secret. The kubelet delivers the change to
+  the pod after its sync delay (typically one to two minutes; 87 seconds in
+  the end-to-end test) and the gateway reads it within 10 seconds, with no
+  restart. To end someone's access at once, also restart the gateway, which
+  signs everyone out. Removing an account, setting `disabled: true`, changing its
+  groups or changing its password ends that person's sessions, including open
+  live views.
+- A malformed file at startup stops the gateway. A malformed update is
+  rejected and logged, and the previous accounts stay in force.
+- After 5 failed sign-ins within 15 minutes, a username is locked for 15
+  minutes, and each client address is limited to 20 attempts a minute. The
+  address comes from `X-Forwarded-For`, which your ingress should set; without
+  an ingress, all clients may share the frontend's address and its limit. The lockout is kept in gateway memory and resets when the gateway
+  restarts. Sign-in failures and lockouts are logged with the username and
+  client address, never the password.
+- Sign-out ends the Forge session only; there is no identity provider to
+  sign out of.
 
 ## 4. Grant access
 

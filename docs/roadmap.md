@@ -6,7 +6,7 @@ Status as of 2026-12-11. Milestones follow the implementation mandate; each land
 |---|---|---|
 | M0 | Discovery, capability analysis, coverage matrix, ADRs, threat model, CI foundations | Done (PR #1) |
 | M1 | Angular app, design system, shell, theme, gateway, contract, containers, Helm, health | Done (PR #2, PR #3); in-cluster OIDC end to end moves to M2 |
-| M2 | OIDC sessions, impersonation, allowlists, read operations, watches, security tests | In review: integration tests merged (PR #4); OIDC end to end with Keycloak on kind in review |
+| M2 | OIDC sessions, impersonation, allowlists, read operations, watches, security tests | Done (PR #4, PR #5); local accounts for installs without an IdP (ADR-0011) in review |
 | M3 | Overview, host inventory and detail, hardware, conditions, events, host registration, YAML editing | In progress: overview, host list and read-only detail merged (PR #2); registration and YAML editing pending |
 | M4 | PhysicalHostPool, machines, machine templates, safe mutations, field coverage | Not started |
 | M5 | Cluster API inventory, topology, provisioning lifecycle views, guided provisioning | Not started |

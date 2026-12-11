@@ -137,9 +137,39 @@ echo "==> Forge"
 helm install forge charts/forge -n forge-e2e -f test/e2e/oidc/values.yaml --wait --timeout 5m >/dev/null
 kubectl -n forge-e2e get pods
 
-echo "==> e2e tests"
+echo "==> e2e tests: OIDC"
 status=0
-(cd gateway && FORGE_E2E_DIR="$work" go test -tags e2e -count=1 -v -timeout 10m ./test/e2e/...) || status=$?
+(cd gateway && FORGE_E2E_DIR="$work" go test -tags e2e -count=1 -v -timeout 10m -run TestOIDC ./test/e2e/...) || status=$?
+
+if [[ $status -eq 0 ]]; then
+  echo "==> Forge with local accounts"
+  # Hashes come from the shipped image, as docs/install.md describes.
+  python3 - "$work" <<'PY'
+import json, os, secrets, subprocess, sys
+work = sys.argv[1]
+users = {"lena": "viewers", "oscar": "operators", "lockme": "viewers"}
+pw = {u: secrets.token_urlsafe(18) for u in users}
+hashes = {}
+for u in users:
+    out = subprocess.run(["docker", "run", "--rm", "-i", "forge-gateway:e2e", "hash-password"],
+                         input=pw[u] + "\n", capture_output=True, text=True, check=True)
+    hashes[u] = out.stdout.strip()
+    assert hashes[u].startswith("$argon2id$"), "unexpected hash output"
+doc = "accounts:\n" + "".join(
+    f'  - username: {u}\n    passwordHash: "{hashes[u]}"\n    groups: [{g}]\n' for u, g in users.items())
+for name, content in (("local-credentials.json", json.dumps({"users": pw, "hashes": hashes})), ("accounts.yaml", doc)):
+    path = os.path.join(work, name)
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        f.write(content)
+PY
+  kubectl -n forge-e2e create secret generic forge-local-accounts --from-file=accounts.yaml="$work/accounts.yaml" >/dev/null
+  helm upgrade forge charts/forge -n forge-e2e -f test/e2e/oidc/values.yaml \
+    --set gateway.auth.mode=local --set gateway.localAccounts.existingSecret=forge-local-accounts \
+    --set gateway.oidc.issuerUrl= --set gateway.oidc.clientId= --wait --timeout 5m >/dev/null
+  kubectl -n forge-e2e rollout status deployment forge-gateway --timeout=120s >/dev/null
+  echo "==> e2e tests: local accounts"
+  (cd gateway && FORGE_E2E_DIR="$work" FORGE_E2E_PHASE=local go test -tags e2e -count=1 -v -timeout 10m -run TestLocalAccounts ./test/e2e/...) || status=$?
+fi
 if [[ $status -ne 0 ]]; then
   echo "==> gateway logs (last 60 lines)"
   kubectl -n forge-e2e logs deployment/forge-gateway --tail=60 || true
