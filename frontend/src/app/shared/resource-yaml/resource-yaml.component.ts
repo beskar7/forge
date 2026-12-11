@@ -47,6 +47,8 @@ interface Preview {
 export class ResourceYamlComponent {
   readonly kind = input.required<KindId>();
   readonly object = input.required<KubeObject | undefined>();
+  /** When set, the object is shown but never edited here; the text says why. */
+  readonly readOnlyReason = input<string | null>(null);
 
   private readonly client = inject(RESOURCE_CLIENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -124,7 +126,7 @@ export class ResourceYamlComponent {
 
   protected startEdit(): void {
     const o = this.object();
-    if (!o) {
+    if (!o || this.readOnlyReason()) {
       return;
     }
     const unsafe = unsafeIntegerPath(o);

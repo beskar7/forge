@@ -5,7 +5,9 @@
         <button type="button" class="b7-btn b7-btn--secondary b7-btn--sm" (click)="copy()">
           Copy
         </button>
-        @if (canEdit()) {
+        @if (readOnlyReason(); as why) {
+          <span class="dim">Read only: {{ why }}</span>
+        } @else if (canEdit()) {
           <button type="button" class="b7-btn b7-btn--primary b7-btn--sm" (click)="startEdit()">
             Edit
           </button>

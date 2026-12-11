@@ -32,7 +32,7 @@ Fields marked `main` in the "Since" column are on `origin/main` only and are exp
 ### Current state, all kinds
 
 - Gateway: the generic `ResourceService` (List, Get, Watch, Create, Update as a JSON Patch with a leading `resourceVersion` test, Delete with a UID precondition, protected-path enforcement, redaction) exists. It is covered by unit tests only (`gateway/internal/resources/policy_test.go`, `redact_test.go`: diff generation, protected paths, pointer escaping, allowlist, redaction). There are no handler-level, integration or end-to-end tests. Gateway status for allowlisted kinds is therefore "Implemented (unit-tested)" for generic CRUD.
-- Frontend: PhysicalHost (list, detail, registration, credential rotation, pool membership, YAML edit) and PhysicalHostPool (list, detail, create, YAML edit, delete). Other kinds not started.
+- Frontend: PhysicalHost (list, detail, registration, credential rotation, pool membership, YAML edit), PhysicalHostPool (list, detail, create, YAML edit, delete) and Beskar7Machine (list, detail, read-only YAML, release guidance and ownerless delete). Other kinds not started.
 - Lab: PhysicalHost registration and credential rotation emulator-validated (scenario A). Everything else not yet validated.
 
 ## Summary counts
@@ -43,11 +43,11 @@ Writable spec fields, counted as one row per field in the field tables below. `m
 |---|---|---|---|---|---|---|
 | PhysicalHost | 11 | 0 | 11 (host YAML tab) | 2 | 2 | 7 |
 | PhysicalHostPool | 3 | 2 (create form) | 3 (pool YAML tab) | 0 | 0 | 1 (matchExpressions; YAML only) |
-| Beskar7Machine | 14 | 0 | Planned (M3/M4), 14 visible | 1 | 0 | 13 (create only) |
+| Beskar7Machine | 14 | 0 | 0 editable; 14 visible read-only (machine YAML tab, by Forge policy) | 1 | 0 | 0 (machines are created by Cluster API from templates) |
 | Beskar7MachineTemplate | 16 | 0 | Planned (M3/M4), 16 visible | 0 | 1 | 15 |
 | Beskar7Cluster | 3 | 0 | Planned (M3/M4), 3 visible | 0 | 0 | 3 |
 | Beskar7ClusterTemplate | 5 | 0 | Planned (M3/M4), 5 visible | 0 | 2 | 3 |
-| **Total** | **52** | **2** | **14; others planned (M4), 52 visible** | **3** | **5** | **42** |
+| **Total** | **52** | **2** | **14 editable; Beskar7Machine 14 read-only; others planned (M4)** | **3** | **5** | **29** |
 
 "YAML-covered" means the field is visible and, unless protected, editable in the YAML editor (edit, server-side dry-run diff, apply). Protected fields are visible and rejected on edit by the gateway.
 
@@ -194,10 +194,10 @@ Object-level CEL: `self.metadata.name.size() <= 63`.
 | Required RBAC verbs | Read: get, list, watch. Release: delete. Annotate for force release: patch. |
 | Feature gates | `poolRef` needs `--enable-host-pools`. `NodeProviderIDReady` needs `--enable-node-provider-id`. |
 | Safety implications | Delete powers the host off and releases it (cleaning follows if configured). Spec edits during provisioning are not guarded by Beskar7. Terminal failures are not retryable in place. `force-release` skips power-off. |
-| Forge frontend status | Not started |
+| Forge frontend status | Implemented: list (`/machines`; phase with problem marker, cluster, host link, pool, image, filters) and detail (lifecycle, owner Machine, claimed host found by consumerRef or providerID, pool, addresses, image and pinned digest, host requirements, conditions, read-only YAML). Release: owned machines are released through Cluster API (no direct delete); ownerless machines can be deleted with a typed-name confirmation. The host page links its consumer to the machine page |
 | Gateway status | Implemented (unit-tested): generic CRUD; protected path `/spec/providerID`; `force-release` and `release-power-off-requested-at` annotations protected |
-| Automated tests | Gateway unit tests. No frontend tests. |
-| Lab validation | Not validated |
+| Automated tests | Gateway unit tests. Frontend unit tests: view helpers (providerID, owner, claimed host, release plan, problem), list, detail, read-only YAML, owned vs ownerless release, typed delete, withdrawal when the machine gains an owner, denied and refused deletes |
+| Lab validation | Console only, lab-checked on 2026-12-11: an ownerless Beskar7Machine in a `forge-` namespace (inert: the controller waits for an owner) was listed, shown, kept read-only in YAML, and deleted through the confirmation. Machines owned by Cluster API, and real releases, are not validated (no CAPI clusters in the lab) |
 | Known limitations | No `failureReason`/`failureMessage`; terminal failure is `phase=Failed` plus condition reason. No events emitted; UI relies on conditions. |
 
 #### Beskar7Machine writable spec fields
@@ -208,20 +208,20 @@ Forge treats a Beskar7Machine spec as immutable after create, following the Clus
 
 | JSON path | Type | Constraints / immutability | Since | Form coverage | YAML coverage | Forge policy |
 |---|---|---|---|---|---|---|
-| `spec.providerID` | string | minLength 1, maxLength 512. Written by the controller at Ready: `b7://<host-ns>/<host-name>` | v0.4 or earlier | Deliberately omitted (controller-owned) | Planned (M3/M4), read-only | protected-controller-owned |
-| `spec.inspectionImageURL` | string | Required. Pattern `^https?://[^\s]+$` | v0.4 or earlier | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
-| `spec.targetImageURL` | string | Required. Pattern `^https?://[^\s]+$`. Kairos whole-disk raw image | v0.4 | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
-| `spec.targetImageDigest` | string | Pattern `^sha256:[a-f0-9]{64}$`. Exactly one of digest or digest URL | v0.4 | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
-| `spec.targetImageDigestURL` | string | Pattern `^https://[^\s]+$`, maxLength 2048. Resolved once before claim, pinned in status | v0.10.1 | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
-| `spec.targetDisk` | string | Pattern `^[A-Za-z0-9._:/+-]+$`. Kernel name only; `/dev/disk/by-*` fails | v0.4.x | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
-| `spec.staticIP` | string | Pattern `<ip>::[<gw>]:<mask>[:<dns>]` (see CRD). Multi-NIC host needs BOOTIF | contract v3 (v0.10 or earlier) | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
-| `spec.hardwareRequirements.matchAt` | enum `Inspection` \| `Claim` | Default `Inspection`. `Claim` never matches hosts with cleaning `Metadata` | v0.11.0 | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
-| `spec.hardwareRequirements.minCPUCores` | int32 | minimum 1. Sum of `cpus[].cores` | v0.4 or earlier | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
-| `spec.hardwareRequirements.minMemoryGB` | int32 | minimum 1. Sum of DIMM capacities | v0.4 or earlier | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
-| `spec.hardwareRequirements.minDiskGB` | int32 | minimum 1. Sum of all disks | v0.4 or earlier | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
-| `spec.hostSelector.matchLabels` | map[string]string | ANDed with the failure-domain zone | v0.8.x | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
-| `spec.hostSelector.matchExpressions[].{key,operator,values[]}` | []LabelSelectorRequirement, listType atomic | `key`, `operator` required. Unparsable selector is terminal (`InvalidHostSelector`) | v0.8.x | Not started | Planned (M3/M4) | immutable after create (Forge policy) |
-| `spec.poolRef` | string | maxLength 63, DNS subdomain pattern. Cannot be added, removed or changed (CEL) | v0.14.0 | Not started | Planned (M3/M4) | immutable after create (CEL-enforced) |
+| `spec.providerID` | string | minLength 1, maxLength 512. Written by the controller at Ready: `b7://<host-ns>/<host-name>` | v0.4 or earlier | Deliberately omitted (controller-owned) | Read-only (machine YAML tab) | protected-controller-owned |
+| `spec.inspectionImageURL` | string | Required. Pattern `^https?://[^\s]+$` | v0.4 or earlier | Not started | Read-only (machine YAML tab) | immutable after create (Forge policy) |
+| `spec.targetImageURL` | string | Required. Pattern `^https?://[^\s]+$`. Kairos whole-disk raw image | v0.4 | Not started | Read-only (machine YAML tab) | immutable after create (Forge policy) |
+| `spec.targetImageDigest` | string | Pattern `^sha256:[a-f0-9]{64}$`. Exactly one of digest or digest URL | v0.4 | Not started | Read-only (machine YAML tab) | immutable after create (Forge policy) |
+| `spec.targetImageDigestURL` | string | Pattern `^https://[^\s]+$`, maxLength 2048. Resolved once before claim, pinned in status | v0.10.1 | Not started | Read-only (machine YAML tab) | immutable after create (Forge policy) |
+| `spec.targetDisk` | string | Pattern `^[A-Za-z0-9._:/+-]+$`. Kernel name only; `/dev/disk/by-*` fails | v0.4.x | Not started | Read-only (machine YAML tab) | immutable after create (Forge policy) |
+| `spec.staticIP` | string | Pattern `<ip>::[<gw>]:<mask>[:<dns>]` (see CRD). Multi-NIC host needs BOOTIF | contract v3 (v0.10 or earlier) | Not started | Read-only (machine YAML tab) | immutable after create (Forge policy) |
+| `spec.hardwareRequirements.matchAt` | enum `Inspection` \| `Claim` | Default `Inspection`. `Claim` never matches hosts with cleaning `Metadata` | v0.11.0 | Not started | Read-only (machine YAML tab) | immutable after create (Forge policy) |
+| `spec.hardwareRequirements.minCPUCores` | int32 | minimum 1. Sum of `cpus[].cores` | v0.4 or earlier | Not started | Read-only (machine YAML tab) | immutable after create (Forge policy) |
+| `spec.hardwareRequirements.minMemoryGB` | int32 | minimum 1. Sum of DIMM capacities | v0.4 or earlier | Not started | Read-only (machine YAML tab) | immutable after create (Forge policy) |
+| `spec.hardwareRequirements.minDiskGB` | int32 | minimum 1. Sum of all disks | v0.4 or earlier | Not started | Read-only (machine YAML tab) | immutable after create (Forge policy) |
+| `spec.hostSelector.matchLabels` | map[string]string | ANDed with the failure-domain zone | v0.8.x | Not started | Read-only (machine YAML tab) | immutable after create (Forge policy) |
+| `spec.hostSelector.matchExpressions[].{key,operator,values[]}` | []LabelSelectorRequirement, listType atomic | `key`, `operator` required. Unparsable selector is terminal (`InvalidHostSelector`) | v0.8.x | Not started | Read-only (machine YAML tab) | immutable after create (Forge policy) |
+| `spec.poolRef` | string | maxLength 63, DNS subdomain pattern. Cannot be added, removed or changed (CEL) | v0.14.0 | Not started | Read-only (machine YAML tab) | immutable after create (CEL-enforced) |
 
 #### Beskar7Machine read-only status
 
@@ -400,7 +400,7 @@ Signed annotations carry a sibling `-binding` holding an HMAC-SHA256 keyed by th
 | Edit host BMC connection or cleaning mode | Patch `spec.redfishConnection.*`, `spec.cleaning.mode` | Form plus YAML with diff preview (Not started) |
 | Add or remove host from pool | Label `pool.beskar7.infrastructure.cluster.x-k8s.io/<pool>` | Host pools card on the host page (implemented): one Update per change, pinned to resourceVersion, touching only that label; warns when the pool ignores the host's namespace or does not exist, and shows labels neutrally when pools cannot be listed. Removing the pool a claim from another namespace was made through needs the pool name typed (PoolGrantRevoked); that write is pinned to the host as shown when the confirmation opened, and the confirmation is withdrawn if the claim changes. A claim from the host's own namespace does not depend on the pool, so removal is one click. Not lab-checked |
 | Create, edit, delete pool | `PhysicalHostPool` CRUD; delete waits on finalizer | Create form, YAML edit with dry-run diff, delete confirmation showing the claimed count (implemented) |
-| Release host | Delete the Beskar7Machine, or scale down MachineDeployment or control plane | Dedicated confirmation workflow on Beskar7Machine delete (Not started) |
+| Release host | Delete the Beskar7Machine, or scale down MachineDeployment or control plane | Machine page (implemented): for a machine a Cluster API Machine owns, explains releasing through Cluster API (scale down or delete the Machine) and offers no direct delete; for an ownerless machine, typed-name delete pinned to uid and resourceVersion, warning when its finalizer will hold the deletion |
 | Force release (dead BMC) | Annotate Beskar7Machine `infrastructure.cluster.x-k8s.io/force-release: "true"`, then delete | Dedicated dangerous-operation workflow, Planned (M7) |
 | Retry failed cleaning | New non-empty `spec.cleaning.request` while host is held in Error | Dedicated confirmation workflow (Not started) |
 | Skip failed cleaning | Set `spec.cleaning.mode: Disabled` while Cleaning or in Error (host becomes Available unwiped) | Dedicated dangerous-operation workflow (Not started) |

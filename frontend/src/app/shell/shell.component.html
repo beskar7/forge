@@ -73,6 +73,17 @@
           <span class="label">Host pools</span>
         </a>
       }
+      <a
+        routerLink="/machines"
+        routerLinkActive="active"
+        ariaCurrentWhenActive="page"
+        [matTooltip]="collapsed ? 'Beskar7 machines' : ''"
+        matTooltipPosition="right"
+      >
+        <lucide-icon [img]="icons.Cpu" [size]="20" aria-hidden="true" />
+        <span class="label">Beskar7 machines</span>
+        <span class="count">{{ inventory.machines.items().length }}</span>
+      </a>
     </nav>
 
     <div class="ctx">

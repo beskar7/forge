@@ -141,7 +141,7 @@ export interface Beskar7Machine extends KubeObject {
     inspectionImageURL?: string;
     targetDisk?: string;
     staticIP?: string;
-    hostSelector?: { matchLabels?: Record<string, string> };
+    hostSelector?: LabelSelector;
     hardwareRequirements?: {
       minCPUCores?: number;
       minMemoryGB?: number;
@@ -154,6 +154,9 @@ export interface Beskar7Machine extends KubeObject {
     ready?: boolean;
     conditions?: Condition[];
     initialization?: { provisioned?: boolean };
+    addresses?: { type: string; address: string }[];
+    targetImageDigest?: string;
+    targetImageDigestURL?: string;
   };
 }
 

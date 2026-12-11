@@ -97,6 +97,16 @@ describe('ResourceYamlComponent', () => {
     expect(el.textContent).toContain('Read only');
   });
 
+  it('offers no editing when a read-only reason is given, even with permission', async () => {
+    const client = new StubClient();
+    const { f, el, button, settle } = await setup(client);
+    expect(button('Edit')).toBeDefined();
+    f.componentRef.setInput('readOnlyReason', 'changes go through the template.');
+    await settle();
+    expect(button('Edit')).toBeUndefined();
+    expect(el.textContent).toContain('Read only: changes go through the template.');
+  });
+
   it('edits through a dry-run review, then applies', async () => {
     const client = new StubClient();
     const { el, button, settle } = await setup(client);

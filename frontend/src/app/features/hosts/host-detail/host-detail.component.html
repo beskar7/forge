@@ -94,7 +94,21 @@
                 <dt>Power</dt>
                 <dd class="mono">{{ r.power || 'Not observed' }}</dd>
                 <dt>Consumer</dt>
-                <dd class="mono">{{ r.consumer || 'Unclaimed' }}</dd>
+                <dd class="mono">
+                  @if (h.spec?.consumerRef; as c) {
+                    @if (c.kind === 'Beskar7Machine' && c.name) {
+                      <a
+                        class="b7-link"
+                        [routerLink]="['/machines', c.namespace || h.metadata.namespace, c.name]"
+                        >{{ r.consumer }}</a
+                      >
+                    } @else {
+                      {{ r.consumer }}
+                    }
+                  } @else {
+                    Unclaimed
+                  }
+                </dd>
                 <dt>Pool</dt>
                 <dd class="mono">{{ r.pool || '-' }}</dd>
                 <dt>Inspection</dt>

@@ -1,0 +1,326 @@
+<section class="page">
+  <header class="page-head">
+    <div>
+      <p class="b7-overline">
+        Beskar7Machine · <span class="mono">{{ namespace() }}</span>
+      </p>
+      <h1 class="mono">{{ name() }}</h1>
+    </div>
+    <div class="head-side">
+      @if (row(); as r) {
+        <app-status-plate [label]="r.deleting ? 'Deleting' : r.phase || 'Not reported'" />
+      }
+      <app-live-indicator [status]="live.status()" [error]="live.error()" />
+    </div>
+  </header>
+
+  @if (!machine()) {
+    @if (live.status() === 'loading') {
+      <p class="dim">Loading machine…</p>
+    } @else if (live.status() === 'error') {
+      <div class="b7-alert b7-tone-error" role="alert">
+        <div class="b7-alert__title">The machine could not be loaded</div>
+        <div class="b7-alert__body">{{ live.error() }}</div>
+      </div>
+    } @else {
+      <div class="b7-alert b7-tone-warning" role="status">
+        <div class="b7-alert__title">Machine not found</div>
+        <div class="b7-alert__body">
+          No Beskar7Machine <span class="mono">{{ name() }}</span> exists in namespace
+          <span class="mono">{{ namespace() }}</span>, or you cannot read it.
+          <a class="b7-link" routerLink="/machines">Back to Beskar7 machines</a>
+        </div>
+      </div>
+    }
+  } @else {
+    @let m = machine()!;
+    @let r = row()!;
+    @if (r.problem) {
+      <div
+        class="b7-alert"
+        [class]="r.phase === 'Failed' ? 'b7-tone-error' : 'b7-tone-warning'"
+        role="status"
+      >
+        <div class="b7-alert__title">
+          {{ r.phase === 'Failed' ? 'Failed: not retried in place' : 'Not ready' }}
+        </div>
+        <div class="b7-alert__body">{{ r.problem }}</div>
+      </div>
+    }
+    @if (r.deleting) {
+      <div class="b7-alert b7-tone-warning" role="status">
+        <div class="b7-alert__body">
+          This machine is being deleted ({{ m.metadata.deletionTimestamp | age }} ago).
+          @if (plan()?.kind === 'stuck') {
+            No Cluster API Machine owns it, so the Beskar7 controller does not act on it and the
+            deletion waits on its finalizer.
+          } @else {
+            Beskar7 powers its host off, releases it, and then removes the machine.
+          }
+        </div>
+      </div>
+    }
+
+    <div
+      class="b7-tabs"
+      role="tablist"
+      aria-label="Machine sections"
+      tabindex="-1"
+      (keydown)="onTabKey($event)"
+    >
+      @for (t of tabs; track t.id) {
+        <button
+          type="button"
+          role="tab"
+          class="b7-tab"
+          [id]="'tab-' + t.id"
+          [attr.aria-selected]="tab() === t.id"
+          [attr.aria-controls]="tab() === t.id ? 'panel-' + t.id : null"
+          [tabindex]="tab() === t.id ? 0 : -1"
+          (click)="selectTab(t.id)"
+        >
+          {{ t.label }}
+        </button>
+      }
+    </div>
+
+    <div
+      role="tabpanel"
+      tabindex="0"
+      [id]="'panel-' + tab()"
+      [attr.aria-labelledby]="'tab-' + tab()"
+    >
+      @switch (tab()) {
+        @case ('summary') {
+          <div class="grid-2">
+            <section class="b7-card" aria-labelledby="h-lifecycle">
+              <h2 id="h-lifecycle" class="section-title">Lifecycle</h2>
+              <dl class="b7-kv">
+                <dt>Phase</dt>
+                <dd><app-status-plate [label]="r.phase || 'Not reported'" /></dd>
+                <dt>Ready</dt>
+                <dd>{{ r.ready ? 'Yes' : 'No' }}</dd>
+                <dt>Provisioned</dt>
+                <dd>{{ m.status?.initialization?.provisioned ? 'Yes' : 'No' }}</dd>
+                <dt>Cluster</dt>
+                <dd>{{ r.cluster || '-' }}</dd>
+                <dt>Owner Machine</dt>
+                <dd>{{ r.owner || 'None' }}</dd>
+                <dt>Created</dt>
+                <dd [title]="r.created | date: 'medium'">{{ r.created | age }} ago</dd>
+              </dl>
+            </section>
+
+            <section class="b7-card" aria-labelledby="h-host">
+              <h2 id="h-host" class="section-title">Host</h2>
+              <dl class="b7-kv">
+                <dt>Physical host</dt>
+                <dd>
+                  @if (hostKey(); as k) {
+                    <a class="b7-link" [routerLink]="['/hosts', k.namespace, k.name]">{{
+                      k.namespace + '/' + k.name
+                    }}</a>
+                    @if (host(); as h) {
+                      <app-status-plate [label]="h.status?.state || 'Unknown'" />
+                    }
+                  } @else {
+                    Not claimed
+                  }
+                </dd>
+                <dt>Pool</dt>
+                <dd>
+                  @if (r.pool) {
+                    <a class="b7-link" [routerLink]="['/pools', r.pool]">{{ r.pool }}</a>
+                  } @else {
+                    -
+                  }
+                </dd>
+                <dt>Provider ID</dt>
+                <dd>{{ m.spec?.providerID || 'Not set' }}</dd>
+                <dt>Addresses</dt>
+                <dd>
+                  @for (a of m.status?.addresses ?? []; track a.type + a.address) {
+                    <div>
+                      {{ a.address }} <span class="dim">({{ a.type }})</span>
+                    </div>
+                  } @empty {
+                    -
+                  }
+                </dd>
+              </dl>
+            </section>
+
+            <section class="b7-card" aria-labelledby="h-image">
+              <h2 id="h-image" class="section-title">Image</h2>
+              <dl class="b7-kv">
+                <dt>Target image</dt>
+                <dd class="wrap">{{ m.spec?.targetImageURL || '-' }}</dd>
+                <dt>Digest</dt>
+                <dd class="wrap">
+                  {{ m.spec?.targetImageDigest || m.status?.targetImageDigest || 'Not resolved' }}
+                  @if (!m.spec?.targetImageDigest && m.status?.targetImageDigest) {
+                    <span class="dim">(pinned from the digest URL)</span>
+                  }
+                </dd>
+                @if (m.spec?.targetImageDigestURL) {
+                  <dt>Digest URL</dt>
+                  <dd class="wrap">{{ m.spec?.targetImageDigestURL }}</dd>
+                }
+                <dt>Target disk</dt>
+                <dd>{{ m.spec?.targetDisk || 'Chosen by the inspector' }}</dd>
+                <dt>Static IP</dt>
+                <dd>{{ m.spec?.staticIP || 'DHCP' }}</dd>
+                <dt>Inspection image</dt>
+                <dd class="wrap">{{ m.spec?.inspectionImageURL || '-' }}</dd>
+              </dl>
+            </section>
+
+            <section class="b7-card" aria-labelledby="h-placement">
+              <h2 id="h-placement" class="section-title">Host requirements</h2>
+              <dl class="b7-kv">
+                <dt>Host selector</dt>
+                <dd>{{ selector() || 'Any host' }}</dd>
+                @if (m.spec?.hardwareRequirements; as hw) {
+                  <dt>Minimum CPU cores</dt>
+                  <dd>{{ hw.minCPUCores ?? '-' }}</dd>
+                  <dt>Minimum memory (GB)</dt>
+                  <dd>{{ hw.minMemoryGB ?? '-' }}</dd>
+                  <dt>Minimum disk (GB)</dt>
+                  <dd>{{ hw.minDiskGB ?? '-' }}</dd>
+                  <dt>Matched at</dt>
+                  <dd>{{ hw.matchAt || 'Inspection' }}</dd>
+                } @else {
+                  <dt>Hardware</dt>
+                  <dd>No minimums</dd>
+                }
+              </dl>
+            </section>
+          </div>
+
+          <section class="b7-card release" aria-labelledby="h-release">
+            <h2 id="h-release" class="section-title">Release the host</h2>
+            @if (withdrawn(); as w) {
+              <p class="b7-alert b7-tone-warning" role="status">{{ w }}</p>
+            }
+            @switch (plan()?.kind) {
+              @case ('owned') {
+                <p>
+                  Cluster API Machine <span class="mono">{{ r.owner }}</span> owns this machine.
+                  Release the host through Cluster API: scale down the MachineDeployment or control
+                  plane, or delete the Machine. Cluster API then deletes this Beskar7Machine, and
+                  Beskar7 powers the host off and releases it. Deleting the Beskar7Machine directly
+                  would bypass Cluster API, so Forge does not offer it.
+                </p>
+                @if (forceRelease()) {
+                  <p class="b7-alert b7-tone-warning">
+                    <span class="mono">force-release</span> is set: the release skips the BMC
+                    power-off and clearing the boot override.
+                  </p>
+                }
+              }
+              @default {
+                @if (!confirming()) {
+                  <p id="delete-explain">
+                    No Cluster API Machine owns this machine, so the Beskar7 controller does not act
+                    on it.
+                    @if (plan()?.kind === 'stuck') {
+                      It still carries the Beskar7 finalizer from when it had an owner, so deleting
+                      it does not finish until an owner Machine is set again; no host is powered off
+                      or released meanwhile.
+                    } @else {
+                      Deleting it removes only this object.
+                    }
+                  </p>
+                  <div class="row">
+                    <button
+                      id="delete-start"
+                      type="button"
+                      class="b7-btn b7-btn--danger b7-btn--sm"
+                      [disabled]="canDelete() === false || r.deleting"
+                      [attr.aria-describedby]="
+                        'delete-explain' + (canDelete() === false ? ' delete-denied' : '')
+                      "
+                      (click)="startDelete()"
+                    >
+                      Delete machine
+                    </button>
+                    @if (canDelete() === false) {
+                      <span id="delete-denied" class="dim"
+                        >You are not permitted to delete this machine.</span
+                      >
+                    }
+                  </div>
+                  @if (requested()) {
+                    <p id="delete-requested" role="status" tabindex="-1">
+                      Deletion requested. The machine stays, marked as deleting, until its finalizer
+                      is removed.
+                    </p>
+                  }
+                } @else {
+                  <form
+                    class="confirm"
+                    (submit)="$event.preventDefault(); delete()"
+                    aria-labelledby="h-release"
+                  >
+                    <p id="delete-consequence">
+                      Delete Beskar7Machine <span class="mono">{{ m.metadata.name }}</span>?
+                      @if (plan()?.kind === 'stuck') {
+                        It stays in deletion until an owner Machine is set again.
+                      } @else {
+                        Only the object is removed; no host is affected.
+                      }
+                    </p>
+                    @if (deleteError(); as err) {
+                      <div
+                        id="delete-error"
+                        class="b7-alert b7-tone-error"
+                        role="alert"
+                        tabindex="-1"
+                      >
+                        <div class="b7-alert__body">{{ err }}</div>
+                      </div>
+                    }
+                    <label class="b7-field" for="delete-confirm">
+                      <span class="b7-label">Type the machine name to confirm</span>
+                      <input
+                        id="delete-confirm"
+                        class="b7-input b7-input--mono"
+                        [value]="confirmText()"
+                        (input)="onConfirmText($event)"
+                        aria-describedby="delete-consequence"
+                        autocomplete="off"
+                        spellcheck="false"
+                      />
+                    </label>
+                    <div class="row">
+                      <button
+                        type="submit"
+                        class="b7-btn b7-btn--danger b7-btn--sm"
+                        [disabled]="deleting() || confirmText() !== m.metadata.name"
+                      >
+                        {{ deleting() ? 'Deleting…' : 'Delete ' + m.metadata.name }}
+                      </button>
+                      <button
+                        type="button"
+                        class="b7-btn b7-btn--ghost b7-btn--sm"
+                        (click)="cancelDelete()"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                }
+              }
+            }
+          </section>
+        }
+        @case ('conditions') {
+          <app-conditions-table [conditions]="m.status?.conditions ?? []" />
+        }
+        @case ('yaml') {
+          <app-resource-yaml [kind]="kind" [object]="m" [readOnlyReason]="readOnly" />
+        }
+      }
+    </div>
+  }
+</section>
