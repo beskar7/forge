@@ -126,6 +126,14 @@
                 <dd>
                   @if (h.spec?.redfishConnection?.address?.startsWith('http://')) {
                     <span class="b7-status b7-tone-warning">None (plain HTTP)</span>
+                  } @else if (
+                    h.spec?.redfishConnection?.insecureSkipVerify &&
+                    h.spec?.redfishConnection?.caBundleSecretRef
+                  ) {
+                    <span class="b7-status b7-tone-error"
+                      >Conflict: skip-verify and a CA bundle are both set; Beskar7 will not
+                      connect</span
+                    >
                   } @else if (h.spec?.redfishConnection?.insecureSkipVerify) {
                     <span class="b7-status b7-tone-warning">Disabled</span>
                   } @else if (h.spec?.redfishConnection?.caBundleSecretRef) {

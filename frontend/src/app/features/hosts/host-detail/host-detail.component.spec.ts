@@ -72,6 +72,11 @@ describe('HostDetailComponent', () => {
       'Enabled (CA bundle bmc-ca)',
     );
     expect(await text(tls('https://10.0.0.5'))).toBe('Enabled');
+    expect(
+      await text(
+        tls('https://10.0.0.5', { insecureSkipVerify: true, caBundleSecretRef: 'bmc-ca' }),
+      ),
+    ).toContain('Conflict');
   });
 
   it('loads events once per host UID, not on every status update', async () => {
