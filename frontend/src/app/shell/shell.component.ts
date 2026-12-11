@@ -13,6 +13,7 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import {
   LucideAngularModule,
+  Layers,
   Server,
   LayoutDashboard,
   LogOut,
@@ -61,6 +62,7 @@ export class ShellComponent {
   private readonly route = inject(ActivatedRoute);
 
   protected readonly icons = {
+    Layers,
     Server,
     LayoutDashboard,
     LogOut,

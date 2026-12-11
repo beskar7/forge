@@ -1,0 +1,186 @@
+import type { PhysicalHost, PhysicalHostPool } from '../../core/k8s';
+import {
+  emptyPoolForm,
+  labelKeyProblem,
+  parseMatchLabels,
+  poolLabel,
+  poolMembers,
+  poolNameProblem,
+  poolObject,
+  poolRow,
+  selectorSummary,
+  validatePool,
+} from './pool-view';
+
+function pool(name: string, spec: PhysicalHostPool['spec'], status?: PhysicalHostPool['status']) {
+  return {
+    apiVersion: 'infrastructure.cluster.x-k8s.io/v1beta2',
+    kind: 'PhysicalHostPool',
+    metadata: { name, uid: `uid-${name}`, resourceVersion: '1' },
+    spec,
+    status,
+  } as PhysicalHostPool;
+}
+
+function host(
+  namespace: string,
+  name: string,
+  labels: Record<string, string>,
+  consumerPool?: string,
+) {
+  return {
+    apiVersion: 'infrastructure.cluster.x-k8s.io/v1beta2',
+    kind: 'PhysicalHost',
+    metadata: { name, namespace, uid: `${namespace}-${name}`, resourceVersion: '1', labels },
+    spec: { consumerPool },
+  } as PhysicalHost;
+}
+
+describe('pool names and labels', () => {
+  it('accepts DNS subdomains of at most 63 characters', () => {
+    expect(poolNameProblem('rack-a.dc1')).toBeNull();
+    expect(poolNameProblem('')).toContain('Enter');
+    expect(poolNameProblem('Rack')).toContain('lowercase');
+    expect(poolNameProblem('-a')).toContain('lowercase');
+    expect(poolNameProblem('a'.repeat(64))).toContain('63');
+  });
+
+  it('checks label keys with and without a prefix', () => {
+    expect(labelKeyProblem('team')).toBeNull();
+    expect(labelKeyProblem('example.com/team')).toBeNull();
+    expect(labelKeyProblem('Example.com/team')).toContain('prefix');
+    expect(labelKeyProblem('/team')).toContain('prefix');
+    expect(labelKeyProblem('example.com/')).toContain('name');
+    expect(labelKeyProblem('a'.repeat(64))).toContain('name');
+  });
+
+  it('builds the membership label', () => {
+    expect(poolLabel('rack-a')).toBe('pool.beskar7.infrastructure.cluster.x-k8s.io/rack-a');
+  });
+});
+
+describe('parseMatchLabels', () => {
+  it('reads key=value lines and ignores blanks', () => {
+    expect(parseMatchLabels('team=infra\n\n  env = prod \n')).toEqual({
+      labels: { team: 'infra', env: 'prod' },
+    });
+  });
+
+  it('allows an empty value', () => {
+    expect(parseMatchLabels('tenant=').labels).toEqual({ tenant: '' });
+  });
+
+  it('reports the first bad line', () => {
+    expect(parseMatchLabels('team').problem).toContain('key=value');
+    expect(parseMatchLabels('team=a b').problem).toContain('value');
+    expect(parseMatchLabels('team=a\nteam=b').problem).toContain('twice');
+  });
+});
+
+describe('selectorSummary', () => {
+  it('distinguishes no selector, an empty selector and rules', () => {
+    expect(selectorSummary(undefined)).toBe('None');
+    expect(selectorSummary({})).toBe('All namespaces');
+    expect(selectorSummary({ matchLabels: {}, matchExpressions: [] })).toBe('All namespaces');
+    expect(
+      selectorSummary({
+        matchLabels: { team: 'infra' },
+        matchExpressions: [
+          { key: 'env', operator: 'In', values: ['prod', 'stage'] },
+          { key: 'frozen', operator: 'DoesNotExist' },
+        ],
+      }),
+    ).toBe('team=infra, env In (prod, stage), frozen DoesNotExist');
+  });
+});
+
+describe('poolRow', () => {
+  it('reads counts, the grant and ClaimsValid', () => {
+    const r = poolRow(
+      pool(
+        'rack-a',
+        { hostNamespaces: ['hw'], namespaceSelector: {} },
+        {
+          members: 3,
+          available: 1,
+          claimed: 2,
+          conditions: [{ type: 'ClaimsValid', status: 'False', reason: 'PoolGrantRevoked' }],
+        },
+      ),
+    );
+    expect(r).toMatchObject({ members: 3, available: 1, claimed: 2, grantsAll: true });
+    expect(r.claimsValid?.reason).toBe('PoolGrantRevoked');
+    expect(
+      poolRow(pool('b', { hostNamespaces: ['hw'], namespaceSelector: { matchLabels: { a: 'b' } } }))
+        .grantsAll,
+    ).toBe(false);
+    // No selector at all is not "every namespace".
+    expect(poolRow(pool('c', { hostNamespaces: ['hw'] })).grantsAll).toBe(false);
+  });
+});
+
+describe('poolMembers', () => {
+  it('lists labelled hosts, marks ignored namespaces and claims through the pool', () => {
+    const p = pool('rack-a', { hostNamespaces: ['hw'], namespaceSelector: {} });
+    const label = poolLabel('rack-a');
+    const members = poolMembers(p, [
+      host('other', 'x', { [label]: '' }),
+      host('hw', 'b', { [label]: 'true' }, 'rack-a'),
+      host('hw', 'a', { [label]: '' }),
+      host('hw', 'unlabelled', {}),
+      host('hw', 'elsewhere', { [poolLabel('rack-b')]: '' }),
+    ]);
+    expect(members.map((m) => `${m.host.metadata.namespace}/${m.host.metadata.name}`)).toEqual([
+      'hw/a',
+      'hw/b',
+      'other/x',
+    ]);
+    expect(members.map((m) => m.ignored)).toEqual([false, false, true]);
+    expect(members.map((m) => m.claimedHere)).toEqual([false, true, false]);
+  });
+});
+
+describe('validatePool and poolObject', () => {
+  const ok = {
+    name: 'rack-a',
+    hostNamespaces: 'hw, hw2 hw',
+    allNamespaces: false,
+    matchLabels: 'team=infra',
+  };
+
+  it('accepts a complete form and builds the object', () => {
+    expect(validatePool(ok)).toEqual({});
+    expect(poolObject(ok)).toEqual({
+      apiVersion: 'infrastructure.cluster.x-k8s.io/v1beta2',
+      kind: 'PhysicalHostPool',
+      metadata: { name: 'rack-a' },
+      spec: {
+        hostNamespaces: ['hw', 'hw2'],
+        namespaceSelector: { matchLabels: { team: 'infra' } },
+      },
+    });
+  });
+
+  it('requires granting every namespace to be explicit', () => {
+    expect(validatePool({ ...ok, matchLabels: '' }).matchLabels).toContain('explicitly');
+    const all = { ...ok, matchLabels: '', allNamespaces: true };
+    expect(validatePool(all)).toEqual({});
+    expect(poolObject(all).spec?.namespaceSelector).toEqual({});
+  });
+
+  it('checks host namespaces', () => {
+    expect(validatePool({ ...ok, hostNamespaces: ' ' }).hostNamespaces).toContain('at least one');
+    expect(validatePool({ ...ok, hostNamespaces: 'Bad_NS' }).hostNamespaces).toContain('Bad_NS');
+    const many = Array.from({ length: 33 }, (_, i) => `n${i}`).join(',');
+    expect(validatePool({ ...ok, hostNamespaces: many }).hostNamespaces).toContain('32');
+  });
+
+  it('starts from the selected namespace', () => {
+    expect(emptyPoolForm('hw')).toEqual({
+      name: '',
+      hostNamespaces: 'hw',
+      allNamespaces: false,
+      matchLabels: '',
+    });
+  });
+});

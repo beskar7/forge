@@ -157,6 +157,31 @@ export interface Beskar7Machine extends KubeObject {
   };
 }
 
+export interface LabelSelectorRequirement {
+  key: string;
+  operator: 'In' | 'NotIn' | 'Exists' | 'DoesNotExist';
+  values?: string[];
+}
+
+export interface LabelSelector {
+  matchLabels?: Record<string, string>;
+  matchExpressions?: LabelSelectorRequirement[];
+}
+
+/** Cluster-scoped; hosts join with the label Labels.poolPrefix + name. */
+export interface PhysicalHostPool extends KubeObject {
+  spec?: {
+    hostNamespaces?: string[];
+    namespaceSelector?: LabelSelector;
+  };
+  status?: {
+    members?: number;
+    available?: number;
+    claimed?: number;
+    conditions?: Condition[];
+  };
+}
+
 export interface KubeEvent extends KubeObject {
   type?: string;
   reason?: string;

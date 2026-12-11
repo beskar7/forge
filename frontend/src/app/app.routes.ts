@@ -27,6 +27,11 @@ export const routes: Routes = [
         loadChildren: () => import('./features/hosts/hosts.routes').then((m) => m.hostRoutes),
       },
       {
+        path: 'pools',
+        data: { breadcrumb: 'Host pools' },
+        loadChildren: () => import('./features/pools/pools.routes').then((m) => m.poolRoutes),
+      },
+      {
         path: '**',
         title: 'Not found · Beskar7 Forge',
         loadComponent: () => import('./shell/not-found.component').then((m) => m.NotFoundComponent),

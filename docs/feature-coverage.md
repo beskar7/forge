@@ -32,8 +32,8 @@ Fields marked `main` in the "Since" column are on `origin/main` only and are exp
 ### Current state, all kinds
 
 - Gateway: the generic `ResourceService` (List, Get, Watch, Create, Update as a JSON Patch with a leading `resourceVersion` test, Delete with a UID precondition, protected-path enforcement, redaction) exists. It is covered by unit tests only (`gateway/internal/resources/policy_test.go`, `redact_test.go`: diff generation, protected paths, pointer escaping, allowlist, redaction). There are no handler-level, integration or end-to-end tests. Gateway status for allowlisted kinds is therefore "Implemented (unit-tested)" for generic CRUD.
-- Frontend: Not started for every kind, field and workflow.
-- Lab: Not validated for every kind, field and workflow.
+- Frontend: PhysicalHost (list, detail, registration, credential rotation, YAML edit) and PhysicalHostPool (list, detail, create, YAML edit, delete). Other kinds not started.
+- Lab: PhysicalHost registration and credential rotation emulator-validated (scenario A). Everything else not yet validated.
 
 ## Summary counts
 
@@ -42,12 +42,12 @@ Writable spec fields, counted as one row per field in the field tables below. `m
 | Kind | Fields | Form-covered | YAML-covered | Protected (controller-owned) | Omitted from forms | Planned for forms |
 |---|---|---|---|---|---|---|
 | PhysicalHost | 11 | 0 | 11 (host YAML tab) | 2 | 2 | 7 |
-| PhysicalHostPool | 3 | 0 | Planned (M3/M4), 3 visible | 0 | 0 | 3 |
+| PhysicalHostPool | 3 | 2 (create form) | 3 (pool YAML tab) | 0 | 0 | 1 (matchExpressions; YAML only) |
 | Beskar7Machine | 14 | 0 | Planned (M3/M4), 14 visible | 1 | 0 | 13 (create only) |
 | Beskar7MachineTemplate | 16 | 0 | Planned (M3/M4), 16 visible | 0 | 1 | 15 |
 | Beskar7Cluster | 3 | 0 | Planned (M3/M4), 3 visible | 0 | 0 | 3 |
 | Beskar7ClusterTemplate | 5 | 0 | Planned (M3/M4), 5 visible | 0 | 2 | 3 |
-| **Total** | **52** | **0** | **11; others planned (M4), 52 visible** | **3** | **5** | **44** |
+| **Total** | **52** | **2** | **14; others planned (M4), 52 visible** | **3** | **5** | **42** |
 
 "YAML-covered" means the field is visible and, unless protected, editable in the YAML editor (edit, server-side dry-run diff, apply). Protected fields are visible and rejected on edit by the gateway.
 
@@ -159,9 +159,9 @@ There are no CEL rules and no immutable fields on PhysicalHost. `spec` itself is
 | Required RBAC verbs | ClusterRole: get, list, watch; create, patch, update, delete for operators. `namespaces` get, list to show grants. |
 | Feature gates | `--enable-host-pools` (Helm `hostPools.enabled`). Without it the CRD may be served but no controller acts; `poolRef` machines wait with `PoolNotAvailable`. Off in the lab (v0.14.0 controller without the flag). |
 | Safety implications | Not a tenant isolation boundary. Revoking a grant releases nothing (`PoolGrantRevoked`). Deletion waits on finalizer `physicalhostpool.infrastructure.cluster.x-k8s.io` until no host is claimed through the pool. Claims take only hosts whose last release ended in a wipe. |
-| Forge frontend status | Not started |
-| Gateway status | Implemented (unit-tested): generic CRUD; no kind-specific protected paths |
-| Automated tests | Gateway unit tests (allowlist). No frontend tests. |
+| Forge frontend status | Implemented: pool list (`/pools`; counts, grant, `ClaimsValid`), detail (summary, members with namespaces the pool ignores marked, conditions, YAML view and edit with dry-run diff), create form (`/pools/new`; dry run first; granting every namespace must be chosen explicitly), delete with typed-name confirmation pinned to uid and resourceVersion, showing the claimed count and finalizer behaviour. The console warns when the kind is not served, and when it is served but the controller runs without `--enable-host-pools` (capability `beskar7.hostpools` degraded) |
+| Gateway status | Implemented (unit-tested): generic CRUD; no kind-specific protected paths. `GetCapabilities` reports `beskar7.hostpools` degraded when every Beskar7 manager container it can read lacks `--enable-host-pools` |
+| Automated tests | Gateway unit tests (allowlist, flag detection). Frontend unit tests: form rules, selector summary, members, list, detail, delete, create |
 | Lab validation | Not validated (lab controller runs without `--enable-host-pools`) |
 | Known limitations | Pool name max 63 characters (CEL on `metadata.name`). No pool metrics, no pool events. A host in two pools counts in both `available` totals. |
 
@@ -169,9 +169,9 @@ There are no CEL rules and no immutable fields on PhysicalHost. `spec` itself is
 
 | JSON path | Type | Constraints / immutability | Since | Form coverage | YAML coverage | Forge policy |
 |---|---|---|---|---|---|---|
-| `spec.hostNamespaces[]` | []string, listType set | Required. minItems 1, maxItems 32; items maxLength 63, pattern `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` | v0.14.0 | Not started | Planned (M3/M4) | editable |
-| `spec.namespaceSelector.matchLabels` | map[string]string | `namespaceSelector` required; `{}` selects every namespace | v0.14.0 | Not started | Planned (M3/M4) | editable, with warning on empty selector |
-| `spec.namespaceSelector.matchExpressions[].{key,operator,values[]}` | []LabelSelectorRequirement, listType atomic | `key`, `operator` required | v0.14.0 | Not started | Planned (M3/M4) | editable |
+| `spec.hostNamespaces[]` | []string, listType set | Required. minItems 1, maxItems 32; items maxLength 63, pattern `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` | v0.14.0 | Create form | Supported (pool YAML tab) | editable |
+| `spec.namespaceSelector.matchLabels` | map[string]string | `namespaceSelector` required; `{}` selects every namespace | v0.14.0 | Create form (every namespace only by explicit choice, with warning) | Supported (pool YAML tab) | editable, with warning on empty selector |
+| `spec.namespaceSelector.matchExpressions[].{key,operator,values[]}` | []LabelSelectorRequirement, listType atomic | `key`, `operator` required | v0.14.0 | Shown in list and detail; not in the form (use YAML) | Supported (pool YAML tab) | editable |
 
 Object-level CEL: `self.metadata.name.size() <= 63`.
 
@@ -399,7 +399,7 @@ Signed annotations carry a sibling `-binding` holding an HMAC-SHA256 keyed by th
 | Rotate BMC credentials | Update the Secret; Secret watch triggers reconcile | Host page "Rotate credentials" form (username, password, confirmation): dry run, then `RotateBMCCredentials`; current values never read; only Forge-labelled Secrets; action disabled when patch on the Secret is denied (implemented) |
 | Edit host BMC connection or cleaning mode | Patch `spec.redfishConnection.*`, `spec.cleaning.mode` | Form plus YAML with diff preview (Not started) |
 | Add or remove host from pool | Label `pool.beskar7.infrastructure.cluster.x-k8s.io/<pool>` | Label editor (Not started) |
-| Create, edit, delete pool | `PhysicalHostPool` CRUD; delete waits on finalizer | Form plus YAML; delete confirmation shows claimed count (Not started) |
+| Create, edit, delete pool | `PhysicalHostPool` CRUD; delete waits on finalizer | Create form, YAML edit with dry-run diff, delete confirmation showing the claimed count (implemented) |
 | Release host | Delete the Beskar7Machine, or scale down MachineDeployment or control plane | Dedicated confirmation workflow on Beskar7Machine delete (Not started) |
 | Force release (dead BMC) | Annotate Beskar7Machine `infrastructure.cluster.x-k8s.io/force-release: "true"`, then delete | Dedicated dangerous-operation workflow, Planned (M7) |
 | Retry failed cleaning | New non-empty `spec.cleaning.request` while host is held in Error | Dedicated confirmation workflow (Not started) |

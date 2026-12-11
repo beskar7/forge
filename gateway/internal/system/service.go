@@ -6,6 +6,7 @@ package system
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"time"
 
@@ -119,18 +120,57 @@ func (s *Service) GetCapabilities(ctx context.Context, req *connect.Request[forg
 			LabelSelector: "control-plane=controller-manager",
 		})
 		if err == nil {
+			managers, pools := 0, false
 			for _, d := range deps.Items {
 				for _, ct := range d.Spec.Template.Spec.Containers {
 					if ct.Name == "manager" {
+						managers++
+						pools = pools || hostPoolsEnabled(ct.Args)
 						resp.Components = append(resp.Components, &forgev1.ComponentVersion{
 							Name: "beskar7-controller-manager", Version: imageTag(ct.Image), Source: "Deployment " + s.beskar7Namespace + "/" + d.Name,
 						})
 					}
 				}
 			}
+			if managers > 0 && !pools {
+				degradeHostPools(resp.Capabilities)
+			}
 		}
 	}
 	return connect.NewResponse(resp), nil
+}
+
+// hostPoolsReason explains a served PhysicalHostPool kind that no controller
+// acts on.
+const hostPoolsReason = "PhysicalHostPool is served, but the Beskar7 controller runs without --enable-host-pools: pools are not reconciled and machines with poolRef wait with PoolNotAvailable"
+
+// degradeHostPools marks an available beskar7.hostpools capability degraded.
+func degradeHostPools(caps []*forgev1.Capability) {
+	for _, c := range caps {
+		if c.Id == "beskar7.hostpools" && c.State == forgev1.Capability_STATE_AVAILABLE {
+			c.State = forgev1.Capability_STATE_DEGRADED
+			c.Reason = hostPoolsReason
+		}
+	}
+}
+
+// hostPoolsEnabled reports whether manager arguments turn on host pools, as
+// Go's flag package would parse them (-flag, --flag, --flag=<bool>).
+func hostPoolsEnabled(args []string) bool {
+	on := false
+	for _, a := range args {
+		name, value, hasValue := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if !strings.HasPrefix(a, "-") || name != "enable-host-pools" {
+			continue
+		}
+		if !hasValue {
+			on = true
+			continue
+		}
+		b, err := strconv.ParseBool(value)
+		on = err == nil && b
+	}
+	return on
 }
 
 func appendCRDVersion(cs []*forgev1.ComponentVersion, k capCheck, v string) []*forgev1.ComponentVersion {

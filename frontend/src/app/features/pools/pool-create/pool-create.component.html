@@ -1,0 +1,165 @@
+<section class="page">
+  <header class="page-head">
+    <div>
+      <h1>Create a host pool</h1>
+      <p>
+        A pool lets Beskar7Machines in other namespaces claim hosts. It is not a tenant isolation
+        boundary.
+      </p>
+    </div>
+  </header>
+
+  <app-pools-availability />
+
+  @if (canCreate() === false) {
+    <div class="b7-alert b7-tone-warning" role="status">
+      <div class="b7-alert__body">
+        You are not permitted to create PhysicalHostPools. Creating one will be refused.
+      </div>
+    </div>
+  }
+
+  @if (error(); as err) {
+    <div class="b7-alert b7-tone-error" role="alert" tabindex="-1">
+      <div class="b7-alert__body">{{ err }}</div>
+    </div>
+  }
+
+  @if (step() === 'form') {
+    <form class="b7-card form" (submit)="$event.preventDefault(); toReview()" novalidate>
+      <fieldset>
+        <legend class="b7-h3">Pool</legend>
+        <label class="b7-field" for="name">
+          <span class="b7-label">Name</span>
+          <input
+            id="name"
+            class="b7-input b7-input--mono"
+            [value]="form().name"
+            (input)="onInput('name', $event)"
+            autocomplete="off"
+            spellcheck="false"
+            [attr.aria-invalid]="showErrors() && errors().name ? true : null"
+            [attr.aria-describedby]="
+              showErrors() && errors().name ? 'name-hint err-name' : 'name-hint'
+            "
+          />
+          <span class="dim" id="name-hint"
+            >Hosts join with the label <span class="mono">{{ label() }}</span> (any value).</span
+          >
+          @if (showErrors() && errors().name; as e) {
+            <span class="err" id="err-name">{{ e }}</span>
+          }
+        </label>
+        <label class="b7-field" for="host-namespaces">
+          <span class="b7-label">Host namespaces</span>
+          <input
+            id="host-namespaces"
+            class="b7-input b7-input--mono"
+            [value]="form().hostNamespaces"
+            (input)="onInput('hostNamespaces', $event)"
+            autocomplete="off"
+            spellcheck="false"
+            [attr.aria-invalid]="showErrors() && errors().hostNamespaces ? true : null"
+            [attr.aria-describedby]="
+              showErrors() && errors().hostNamespaces ? 'ns-hint err-host-namespaces' : 'ns-hint'
+            "
+          />
+          <span class="dim" id="ns-hint"
+            >Separated by commas or spaces, up to 32. A labelled host in any other namespace is
+            ignored.</span
+          >
+          @if (showErrors() && errors().hostNamespaces; as e) {
+            <span class="err" id="err-host-namespaces">{{ e }}</span>
+          }
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend class="b7-h3">Who may claim</legend>
+        <label class="choice">
+          <input
+            type="radio"
+            name="grant"
+            [checked]="!form().allNamespaces"
+            (change)="set('allNamespaces', false)"
+          />
+          Namespaces with these labels
+        </label>
+        <label class="choice">
+          <input
+            type="radio"
+            name="grant"
+            [checked]="form().allNamespaces"
+            (change)="set('allNamespaces', true)"
+          />
+          Every namespace
+        </label>
+        @if (form().allNamespaces) {
+          <div class="b7-alert b7-tone-warning" role="status">
+            <div class="b7-alert__body">
+              Any namespace, including ones created later, may claim this pool's hosts.
+            </div>
+          </div>
+        } @else {
+          <label class="b7-field" for="match-labels">
+            <span class="b7-label">Namespace labels</span>
+            <textarea
+              id="match-labels"
+              class="b7-input b7-input--mono"
+              rows="3"
+              [value]="form().matchLabels"
+              (input)="onInput('matchLabels', $event)"
+              spellcheck="false"
+              [attr.aria-invalid]="showErrors() && errors().matchLabels ? true : null"
+              [attr.aria-describedby]="
+                showErrors() && errors().matchLabels
+                  ? 'labels-hint err-match-labels'
+                  : 'labels-hint'
+              "
+            ></textarea>
+            <span class="dim" id="labels-hint"
+              >One <span class="mono">key=value</span> per line; a namespace must carry all of them.
+              For set-based rules, edit the pool's YAML after creating it.</span
+            >
+            @if (showErrors() && errors().matchLabels; as e) {
+              <span class="err" id="err-match-labels">{{ e }}</span>
+            }
+          </label>
+        }
+      </fieldset>
+
+      <div class="actions">
+        <button type="submit" class="b7-btn b7-btn--primary">Review</button>
+        <a class="b7-btn b7-btn--ghost" routerLink="/pools">Cancel</a>
+      </div>
+    </form>
+  } @else {
+    <div class="b7-card form">
+      <h2 class="b7-h3" id="review-title" tabindex="-1">Review</h2>
+      <dl class="facts">
+        <dt>Takes hosts from</dt>
+        <dd class="b7-mono">{{ namespaces().join(', ') }}</dd>
+        <dt>Membership label</dt>
+        <dd class="b7-mono">{{ label() }}</dd>
+        <dt>May be claimed by</dt>
+        <dd>
+          @if (form().allNamespaces) {
+            <span class="b7-status b7-tone-warning">Every namespace</span>
+          } @else {
+            Namespaces labelled as listed below
+          }
+        </dd>
+      </dl>
+      <pre class="code" tabindex="0" aria-label="PhysicalHostPool YAML">{{ yaml() }}</pre>
+      <p class="dim">Checked with a server-side dry run before it is created.</p>
+      <div class="actions">
+        <button type="button" class="b7-btn b7-btn--primary" (click)="create()" [disabled]="busy()">
+          {{ busy() ? 'Creating…' : 'Create pool' }}
+        </button>
+        <button type="button" class="b7-btn b7-btn--secondary" (click)="back()" [disabled]="busy()">
+          Back
+        </button>
+      </div>
+    </div>
+  }
+</section>

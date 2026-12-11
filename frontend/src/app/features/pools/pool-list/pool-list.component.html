@@ -1,0 +1,89 @@
+<section class="page">
+  <header class="page-head">
+    <div>
+      <h1>Host pools</h1>
+      <p>
+        Share physical hosts across namespaces. A host joins a pool through a label; a pool says
+        which namespaces may claim its members.
+      </p>
+    </div>
+    <div class="head-actions">
+      <app-live-indicator [status]="pools.status()" [error]="pools.error()" />
+      @if (canCreate() !== false) {
+        <a class="b7-btn b7-btn--primary b7-btn--sm" routerLink="/pools/new">Create pool</a>
+      }
+    </div>
+  </header>
+
+  <app-pools-availability />
+
+  @if (pools.status() === 'loading' && rows().length === 0) {
+    <p class="dim">Loading pools…</p>
+  } @else if (pools.status() === 'error' && rows().length === 0) {
+    <div class="b7-alert b7-tone-error" role="alert">
+      <div class="b7-alert__title">Pools could not be loaded</div>
+      <div class="b7-alert__body">{{ pools.error() }}</div>
+    </div>
+  } @else if (rows().length === 0) {
+    <div class="b7-card empty">
+      <h2 class="b7-h3">No host pools</h2>
+      <p class="sub">
+        Without pools, a machine claims only hosts in its own namespace. A pool is not a tenant
+        isolation boundary: it controls which namespaces may claim which hosts.
+      </p>
+    </div>
+  } @else {
+    <div class="b7-table-wrap">
+      <table class="b7-table">
+        <caption class="visually-hidden">
+          Host pools
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">Host namespaces</th>
+            <th scope="col">Granted to</th>
+            <th scope="col" class="num">Members</th>
+            <th scope="col" class="num">Available</th>
+            <th scope="col" class="num">Claimed</th>
+            <th scope="col">Claims</th>
+            <th scope="col">Age</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of rows(); track r.key) {
+            <tr [class.deleting]="r.deleting">
+              <td class="b7-mono">
+                <a [routerLink]="['/pools', r.name]">{{ r.name }}</a>
+                @if (r.deleting) {
+                  <span class="dim"> (deleting)</span>
+                }
+              </td>
+              <td class="b7-mono">{{ r.hostNamespaces.join(', ') }}</td>
+              <td class="b7-mono">
+                @if (r.grantsAll) {
+                  <span class="b7-status b7-tone-warning">All namespaces</span>
+                } @else {
+                  {{ r.grant }}
+                }
+              </td>
+              <td class="num">{{ r.members }}</td>
+              <td class="num">{{ r.available }}</td>
+              <td class="num">{{ r.claimed }}</td>
+              <td>
+                @if (r.claimsValid; as c) {
+                  <app-status-plate
+                    [label]="c.status === 'True' ? 'Valid' : c.reason || 'Invalid'"
+                  />
+                } @else {
+                  <span class="dim">-</span>
+                }
+              </td>
+              <td [title]="r.created | date: 'medium'">{{ r.created | age }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

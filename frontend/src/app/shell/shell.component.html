@@ -61,6 +61,18 @@
         <span class="label">Physical hosts</span>
         <span class="count">{{ inventory.hosts.items().length }}</span>
       </a>
+      @if (!caps.unavailable('beskar7.hostpools')) {
+        <a
+          routerLink="/pools"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          [matTooltip]="collapsed ? 'Host pools' : ''"
+          matTooltipPosition="right"
+        >
+          <lucide-icon [img]="icons.Layers" [size]="20" aria-hidden="true" />
+          <span class="label">Host pools</span>
+        </a>
+      }
     </nav>
 
     <div class="ctx">
