@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -328,6 +329,8 @@ func TestHostileShapes(t *testing.T) {
 		"just too deep":         nest(maxDepth+1, "a", "1"),
 		"long names, many ends": nest(50, strings.Repeat("k", 8_000), wide.String()),
 		"one long name":         nest(1, strings.Repeat("k", maxPathLen), "1"),
+		"many values":           []byte(`{"a":[0` + strings.Repeat(",0", maxValues) + "]}"),
+		"many maps":             []byte(`{"a":[0` + strings.Repeat(",{}", maxValues/2) + "]}"),
 		"deep lists":            []byte(`{"a":` + strings.Repeat("[", 5_000) + strings.Repeat("]", 5_000) + "}"),
 	} {
 		if len(body) > maxObjectBytes {
@@ -338,26 +341,33 @@ func TestHostileShapes(t *testing.T) {
 		}
 	}
 	// The worst that is let through stays cheap.
-	worst := nest(7, strings.Repeat("k", 550), wide.String())
+	var ends strings.Builder
+	ends.WriteString(`{"a":[0`)
+	ends.WriteString(strings.Repeat(",{}", maxValues/2-50))
+	ends.WriteString("]}")
+	worst := nest(7, strings.Repeat("k", 550), ends.String())
 	o, err := decode(&forgev1.Object{Json: worst})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
+	start := time.Now()
 	protectedInCreate(o.Object, nil, "/metadata")
 	if err := checkOps(diff(map[string]any{}, o.Object), map[string]any{}, nil); err != nil {
 		t.Fatal(err)
 	}
-	runtime.GC()
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("took %s", d)
+	}
 	runtime.ReadMemStats(&after)
-	if grown := int64(after.HeapAlloc) - int64(before.HeapAlloc); grown > 32<<20 {
-		t.Errorf("kept %d MiB", grown>>20)
+	if used := (after.TotalAlloc - before.TotalAlloc) >> 20; used > 16 {
+		t.Errorf("used %d MiB", used)
 	}
 	// Protected entries are not all listed.
 	var b strings.Builder
 	b.WriteString(`{"spec":{"l":[0`)
-	for range 5_000 {
+	for range 1_000 {
 		b.WriteString(`,{"metadata":{"annotations":{"` + forceRelease + `":""}}}`)
 	}
 	b.WriteString("]}}")
@@ -367,5 +377,16 @@ func TestHostileShapes(t *testing.T) {
 	}
 	if got := protectedInCreate(o.Object, nil); len(got) != maxReported {
 		t.Errorf("%d paths reported", len(got))
+	}
+}
+
+// Text that only looks like structure does not count.
+func TestCostIgnoresStrings(t *testing.T) {
+	long := strings.Repeat(`[{,\\\"`, 20_000)
+	if _, err := decode(&forgev1.Object{Json: []byte(`{"a":"` + long + `"}`)}); err != nil {
+		t.Error(err)
+	}
+	if err := checkCost([]byte(`{"a":"x\\","b":` + strings.Repeat("[", maxDepth+1))); err == nil {
+		t.Error("a string that ends in a backslash hid what follows")
 	}
 }

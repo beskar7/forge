@@ -158,13 +158,16 @@ func decode(o *forgev1.Object) (*unstructured.Unstructured, error) {
 	if len(o.Json) > maxObjectBytes {
 		return nil, invalid("object exceeds %d bytes", maxObjectBytes)
 	}
+	if err := checkCost(o.Json); err != nil {
+		return nil, err
+	}
 	m := map[string]any{}
 	// utiljson keeps integers as int64, so large values are not rounded
 	// through float64.
 	if err := utiljson.Unmarshal(o.Json, &m); err != nil {
 		return nil, invalid("object is not valid JSON: %v", err)
 	}
-	if err := checkShape(m, 0, 0); err != nil {
+	if err := checkPaths(m, 0); err != nil {
 		return nil, err
 	}
 	return &unstructured.Unstructured{Object: m}, nil

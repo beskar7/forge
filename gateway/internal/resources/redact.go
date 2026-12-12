@@ -30,6 +30,14 @@ var bearerRE = regexp.MustCompile(`(?i)(bearer\s+)[A-Za-z0-9\-._~+/]+=*`)
 // is only encoded.
 var basicRE = regexp.MustCompile(`(?i)(authorization[\\"']*\s*[:=]\s*[\\"'\[]*basic\s+)[A-Za-z0-9+/]+=*`)
 
+// authorityRE matches an authority without a path, and splitRE the word after
+// it when that looks like the rest of credentials that contain white space or
+// a quote.
+var (
+	authorityRE = regexp.MustCompile(`^[^/?#\s"]+$`)
+	splitRE     = regexp.MustCompile(`^["\s]+[^\s"]*@`)
+)
+
 // maxPassword bounds the search for the "@" after a password that contains
 // white space or quotes.
 const maxPassword = 128
@@ -86,6 +94,12 @@ func sanitizeURL(s string) string {
 			return marker + s[i+1:]
 		}
 		return "[redacted]" + s[len(bad):]
+	}
+	// https://admin:12 34@bmc: what looks like a port is half a password. A
+	// colon is needed, or any address after a URL would count.
+	if rest := splitRE.FindString(s[end:]); rest != "" && authorityRE.MatchString(s[:end]) &&
+		(strings.Contains(strings.TrimRight(s[:end], ":"), ":") || strings.Contains(rest, ":")) {
+		return marker + s[end+len(rest):]
 	}
 	return s
 }

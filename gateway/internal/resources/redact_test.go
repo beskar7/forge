@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -31,7 +32,7 @@ func TestSanitizeText(t *testing.T) {
 func TestSanitizeTextUnescapedPasswords(t *testing.T) {
 	// Passwords as people write them, in the errors they cause.
 	for _, password := range []string{"hunter2", "hunter2/x", "hunter2#x", "hunter2?x", "hunter2@x", "hunter2:x", "hunter2 x",
-		"12/34hunter2", "hunter2\"x", "hunter2%zz", "@hunter2", "/hunter2", "hunter2@", "#hunter2"} {
+		"12/34hunter2", "hunter2\"x", "hunter2%zz", "@hunter2", "/hunter2", "hunter2@", "#hunter2", "12 34hunter2", "12\"hunter2", "12\thunter2"} {
 		u := "https://admin:" + password + "@bmc.example.test/redfish"
 		_, err := url.Parse(u)
 		texts := map[string]string{"plain": u, "in a list": "https://registry:5000/a," + u, "after an address": "ops@example.test " + u}
@@ -50,6 +51,7 @@ func TestSanitizeTextUnescapedPasswords(t *testing.T) {
 		}
 	}
 	for in, want := range map[string]string{
+		"https://ad min:hunter2@bmc":                                 "https://[redacted]@bmc",
 		"https://token@bmc":                                          "https://[redacted]@bmc",
 		"https://user@corp:hunter2@bmc":                              "https://[redacted]@bmc",
 		"GET: Authorization: Basic YWRtaW46aHVudGVyMg== refused":     "GET: Authorization: Basic [redacted] refused",
@@ -68,6 +70,8 @@ func TestSanitizeTextUnescapedPasswords(t *testing.T) {
 		"https://bmc.example.test:8443: basic authentication failed",
 		`Get "https://[fd00::1]/redfish/v1": dial tcp [fd00::1]:443: connect: connection refused`,
 		"https://bmc.example.test: no route to host",
+		"https://bmc.example.test:8443: refused; ask ops@example.test",
+		"https://bmc.example.test is down, ask ops@example.test",
 		"oci://registry.example.test/a:v1, https://b.example.test/c?d=e:f#g",
 	} {
 		if got := SanitizeText(harmless); got != harmless {
@@ -111,6 +115,19 @@ func TestRedactReachesEveryPlace(t *testing.T) {
 		if b, _ := json.Marshal(o); strings.Contains(string(b), leak) {
 			t.Errorf("%s: %s", name, b)
 		}
+	}
+}
+
+func TestLongErrorsAreCut(t *testing.T) {
+	for _, at := range []int{0, maxErrorText - 30, maxErrorText - 5, maxErrorText, maxErrorText + 1000} {
+		s := strings.Repeat("é", at/2) + " https://admin:hunter2@bmc " + strings.Repeat("x", 1<<20)
+		got := ToConnect(apierrors.NewBadRequest(s)).Error()
+		if strings.Contains(got, "hunter2") || len(got) > maxErrorText+100 || !utf8.ValidString(got) || !strings.HasSuffix(got, "(shortened)") {
+			t.Errorf("at %d: %d bytes, ending %q", at, len(got), got[len(got)-60:])
+		}
+	}
+	if got := errorText("short"); got != "short" {
+		t.Error(got)
 	}
 }
 

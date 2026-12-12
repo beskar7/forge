@@ -26,7 +26,18 @@ import (
 
 // MaxRequestBytes bounds every request body, compressed or not. Connect
 // would otherwise decompress a body before the handler runs.
-const MaxRequestBytes = 4 << 20
+const MaxRequestBytes = 2 << 20
+
+// maxMessage is how large the message of a procedure may be once unpacked.
+// Decoding can take a hundred times the memory of a message made of many
+// empty parts, so each gets only what it can need.
+func maxMessage(procedure string) int {
+	switch procedure {
+	case forgev1alpha1connect.ResourceServiceCreateProcedure, forgev1alpha1connect.ResourceServiceUpdateProcedure:
+		return 2 << 20 // one object of 1 MiB, in base64 within JSON
+	}
+	return 64 << 10
+}
 
 // bodyTimeout bounds how long a client may take to send a request body, so
 // that slow senders cannot hold connections. It does not limit the response:
@@ -57,7 +68,9 @@ func Handler(o Options) http.Handler {
 	mux := http.NewServeMux()
 
 	connectOpts := []connect.HandlerOption{
-		connect.WithReadMaxBytes(MaxRequestBytes),
+		connect.WithConditionalHandlerOptions(func(s connect.Spec) []connect.HandlerOption {
+			return []connect.HandlerOption{connect.WithReadMaxBytes(maxMessage(s.Procedure))}
+		}),
 		connect.WithSendMaxBytes(64 << 20),
 		connect.WithInterceptors(o.Audit.Interceptor(true)),
 	}

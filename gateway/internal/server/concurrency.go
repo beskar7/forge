@@ -39,7 +39,8 @@ func (l *concurrencyLimit) wrap(next http.Handler) http.Handler {
 		select {
 		case u.slots <- struct{}{}:
 			defer func() { <-u.slots }()
-			next.ServeHTTP(w, r)
+			// The time spent waiting does not count against the body.
+			limitBodyTime(next).ServeHTTP(w, r)
 		case <-r.Context().Done():
 		}
 	})

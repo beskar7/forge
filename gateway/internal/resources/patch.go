@@ -122,48 +122,60 @@ func normalizeNumbers(v any) any {
 	return v
 }
 
-// walk calls visit with the path of v and of everything below it, in no
-// particular order. Where visit returns false, walk does not go deeper.
-// Nothing is collected: an object of one MiB can hold a hundred thousand
-// fields below a long path.
-func walk(path string, v any, visit func(path string) bool) {
-	if !visit(path) {
-		return
-	}
-	switch t := v.(type) {
-	case map[string]any:
-		for k, e := range t {
-			walk(path+"/"+escapePointer(k), e, visit)
-		}
-	case []any:
-		for i, e := range t {
-			walk(path+"/"+strconv.Itoa(i), e, visit)
-		}
-	}
-}
-
 const (
 	maxDepth   = 64
+	maxValues  = 10_000
 	maxPathLen = 4096
 )
 
-// checkShape refuses objects nested so deeply, or with names so long, that
-// handling every path in them would cost far more than their size. Kubernetes
-// objects stay well below both limits.
-func checkShape(v any, depth, pathLen int) error {
-	if depth > maxDepth || pathLen > maxPathLen {
-		return invalid("the object is nested deeper than %d levels or has a path longer than %d characters", maxDepth, maxPathLen)
+// checkCost refuses JSON that would cost far more to handle than its size
+// suggests: a MiB can hold half a million values, each of which takes up many
+// times its length once decoded, and is then copied and compared. It reads
+// the text only, so that nothing is spent on what is refused. Kubernetes
+// objects stay well below the limits.
+func checkCost(b []byte) error {
+	depth, values, quoted := 0, 1, false
+	for i := 0; i < len(b); i++ {
+		switch c := b[i]; {
+		case quoted:
+			if c == '\\' {
+				i++
+			} else if c == '"' {
+				quoted = false
+			}
+		case c == '"':
+			quoted = true
+		case c == '{', c == '[':
+			depth++
+			values++
+		case c == '}', c == ']':
+			depth--
+		case c == ',':
+			values++
+		}
+		if depth > maxDepth || values > maxValues {
+			return invalid("the object is nested deeper than %d levels or holds more than %d values", maxDepth, maxValues)
+		}
+	}
+	return nil
+}
+
+// checkPaths refuses an object in which the names along a path add up to
+// more than maxPathLen, since an edit may list as many paths as it changes.
+func checkPaths(v any, pathLen int) error {
+	if pathLen > maxPathLen {
+		return invalid("the object has a path longer than %d characters", maxPathLen)
 	}
 	switch t := v.(type) {
 	case map[string]any:
 		for k, e := range t {
-			if err := checkShape(e, depth+1, pathLen+1+len(k)); err != nil {
+			if err := checkPaths(e, pathLen+1+len(k)); err != nil {
 				return err
 			}
 		}
 	case []any:
 		for _, e := range t {
-			if err := checkShape(e, depth+1, pathLen+7); err != nil {
+			if err := checkPaths(e, pathLen+1); err != nil {
 				return err
 			}
 		}
@@ -173,25 +185,31 @@ func checkShape(v any, depth, pathLen int) error {
 
 // lookup returns the value at a JSON pointer within obj.
 func lookup(obj map[string]any, pointer string) any {
-	if pointer == "" {
-		return obj
-	}
-	var cur any = obj
-	for _, seg := range splitPointer(pointer) {
-		switch t := cur.(type) {
+	v, _ := find(obj, splitPointer(pointer))
+	return v
+}
+
+// find returns the value at a path below v, and whether there is one.
+func find(v any, path []string) (any, bool) {
+	for _, seg := range path {
+		switch t := v.(type) {
 		case map[string]any:
-			cur = t[seg]
+			e, ok := t[seg]
+			if !ok {
+				return nil, false
+			}
+			v = e
 		case []any:
 			i, err := strconv.Atoi(seg)
 			if err != nil || i < 0 || i >= len(t) {
-				return nil
+				return nil, false
 			}
-			cur = t[i]
+			v = t[i]
 		default:
-			return nil
+			return nil, false
 		}
 	}
-	return cur
+	return v, true
 }
 
 func splitPointer(p string) []string {
@@ -224,17 +242,15 @@ const maxReported = 20
 // checkOps rejects operations touching protected paths. An operation that
 // writes a whole map or list counts for everything in it, before and after.
 func checkOps(ops []Op, live map[string]any, extra []string, metaRoots ...string) error {
+	places := append(slices.Clone(globalProtected), extra...)
+	roots := append([]string{"/metadata"}, metaRoots...)
 	var bad []string
 	for _, op := range ops {
-		hit := false
-		visit := func(p string) bool {
-			hit = hit || pathProtected(p, extra, metaRoots...)
-			return !hit
-		}
-		walk(op.Path, op.Value, visit)
-		if op.Op != "add" {
+		hit := pathProtected(op.Path, extra, metaRoots...) ||
+			len(findProtected(op.Path, op.Value, places, roots, 1)) > 0
+		if !hit && op.Op != "add" {
 			// remove/replace also touch whatever was there before.
-			walk(op.Path, lookup(live, op.Path), visit)
+			hit = len(findProtected(op.Path, lookup(live, op.Path), places, roots, 1)) > 0
 		}
 		if hit && len(bad) < maxReported {
 			bad = append(bad, op.Path)
@@ -248,22 +264,106 @@ func checkOps(ops []Op, live map[string]any, extra []string, metaRoots ...string
 }
 
 // protectedInCreate returns the kind-specific protected paths that a new
-// object sets. Global identity paths (name, namespace, kind) are naturally
-// present on create and are validated separately.
+// object sets. Its identity (name, namespace, kind) is naturally present, and
+// its own metadata is checked separately.
 func protectedInCreate(obj map[string]any, extra []string, metaRoots ...string) []string {
-	var bad []string
-	walk("", obj, func(p string) bool {
-		if len(bad) >= maxReported {
-			return false
+	spec := make(map[string]any, len(obj))
+	for k, v := range obj {
+		if k != "metadata" {
+			spec[k] = v
 		}
-		if slices.Contains(extra, p) || protectedMetaKey(p, metaRoots) {
-			bad = append(bad, p)
-			return false
-		}
-		return true
-	})
+	}
+	bad := findProtected("", spec, extra, metaRoots, maxReported)
 	sort.Strings(bad)
 	return bad
+}
+
+// findProtected returns up to limit protected paths below path, where value v
+// is. Places are protected paths, labelRoots the metadata whose labels are
+// protected; protected annotations are found in any metadata. It looks at
+// each value once and builds a path only to report it, because the paths of
+// an object can add up to far more than the object.
+func findProtected(path string, v any, places, labelRoots []string, limit int) []string {
+	var found []string
+	for _, place := range places {
+		if rest, ok := strings.CutPrefix(place, path+"/"); ok {
+			if _, ok := find(v, splitPointer("/"+rest)); ok {
+				found = append(found, place)
+			}
+		}
+	}
+	for _, root := range labelRoots {
+		at := root + "/labels"
+		rest, below := strings.CutPrefix(at, path+"/")
+		if !below && at != path {
+			continue
+		}
+		labels := v
+		if below {
+			labels, _ = find(v, splitPointer("/"+rest))
+		}
+		if m, ok := labels.(map[string]any); ok {
+			for k := range m {
+				if protectedLabel(k) {
+					found = append(found, at+"/"+escapePointer(k))
+				}
+			}
+		}
+	}
+
+	// where counts how much of metadata/annotations the path ends with.
+	var scan func(at *step, where int, v any)
+	scan = func(at *step, where int, v any) {
+		switch t := v.(type) {
+		case map[string]any:
+			for k, e := range t {
+				if len(found) >= limit {
+					return
+				}
+				next := &step{up: at, key: k}
+				switch {
+				case where == 2 && protectedAnnotation(k):
+					found = append(found, path+next.String())
+				case where == 1 && k == "annotations":
+					scan(next, 2, e)
+				case k == "metadata":
+					scan(next, 1, e)
+				default:
+					scan(next, 0, e)
+				}
+			}
+		case []any:
+			for i, e := range t {
+				scan(&step{up: at, index: i, list: true}, 0, e)
+			}
+		}
+	}
+	where := 0
+	if strings.HasSuffix(path, "/metadata") {
+		where = 1
+	} else if strings.HasSuffix(path, "/metadata/annotations") {
+		where = 2
+	}
+	scan(nil, where, v)
+	return found[:min(len(found), limit)]
+}
+
+// step is one step of a path, linked to the one before.
+type step struct {
+	up    *step
+	key   string
+	index int
+	list  bool
+}
+
+func (s *step) String() string {
+	if s == nil {
+		return ""
+	}
+	if s.list {
+		return s.up.String() + "/" + strconv.Itoa(s.index)
+	}
+	return s.up.String() + "/" + escapePointer(s.key)
 }
 
 // checkStatusUnchanged refuses an edit whose status differs from the live

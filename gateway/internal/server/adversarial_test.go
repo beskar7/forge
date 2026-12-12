@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -350,5 +351,51 @@ func TestCallLimitIsInPlace(t *testing.T) {
 			t.Errorf("%s: the waiting call was never answered: %v", path, err)
 		}
 		_ = next.Close()
+	}
+}
+
+// TestMessageLimits: a message of many empty parts takes far more memory
+// decoded than sent, so only calls that carry an object may be large.
+func TestMessageLimits(t *testing.T) {
+	h, sess := testGateway(t)
+	send := func(path string, body []byte) (int, uint64) {
+		r := rpc(path, sess, bytes.NewReader(body))
+		r.Header.Set("Content-Type", "application/proto")
+		w := httptest.NewRecorder()
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		h.ServeHTTP(w, r)
+		runtime.ReadMemStats(&after)
+		return w.Code, (after.TotalAlloc - before.TotalAlloc) >> 20
+	}
+	parts := bytes.Repeat([]byte{0x12, 0x00}, 1<<19)
+	if code, used := send("/forge.v1alpha1.ResourceService/CheckAccess", parts); code != http.StatusTooManyRequests || used > 8 {
+		t.Errorf("many empty checks: %d, %d MiB", code, used)
+	}
+	if code, used := send("/forge.v1alpha1.ResourceService/CheckAccess", parts[:64<<10]); code == http.StatusTooManyRequests || used > 16 {
+		t.Errorf("the most that is let through: %d, %d MiB", code, used)
+	}
+	large := 0
+	protoregistry.GlobalFiles.RangeFilesByPackage("forge.v1alpha1", func(f protoreflect.FileDescriptor) bool {
+		for i := range f.Services().Len() {
+			svc := f.Services().Get(i)
+			for j := range svc.Methods().Len() {
+				if m := svc.Methods().Get(j); !m.IsStreamingServer() {
+					path := fmt.Sprintf("/%s/%s", svc.FullName(), m.Name())
+					// An unknown field is ignored, so only the size matters.
+					body := append([]byte{0xfa, 0x7f, 0x81, 0x80, 0x04}, make([]byte, 64<<10+1)...)
+					if code, _ := send(path, body); code != http.StatusTooManyRequests {
+						large++
+						if n := string(m.Name()); n != "Create" && n != "Update" {
+							t.Errorf("%s takes a large message: %d", path, code)
+						}
+					}
+				}
+			}
+		}
+		return true
+	})
+	if large != 2 {
+		t.Errorf("%d calls take a large message", large)
 	}
 }
