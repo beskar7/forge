@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file forge/v1alpha1/system.proto.
  */
 export const file_forge_v1alpha1_system: GenFile = /*@__PURE__*/
-  fileDesc("Chtmb3JnZS92MWFscGhhMS9zeXN0ZW0ucHJvdG8SDmZvcmdlLnYxYWxwaGExIhAKDkdldEluZm9SZXF1ZXN0IogBCg9HZXRJbmZvUmVzcG9uc2USFwoPZ2F0ZXdheV92ZXJzaW9uGAEgASgJEhIKCmdpdF9jb21taXQYAiABKAkSEwoLYXBpX3ZlcnNpb24YAyABKAkSMwoIY2x1c3RlcnMYBCADKAsyIS5mb3JnZS52MWFscGhhMS5NYW5hZ2VtZW50Q2x1c3RlciJIChFNYW5hZ2VtZW50Q2x1c3RlchIMCgRuYW1lGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIPCgdkZWZhdWx0GAMgASgIIhMKEUdldFNlc3Npb25SZXF1ZXN0IpYBChJHZXRTZXNzaW9uUmVzcG9uc2USEAoIdXNlcm5hbWUYASABKAkSDgoGZ3JvdXBzGAIgAygJEhQKDGRpc3BsYXlfbmFtZRgDIAEoCRINCgVlbWFpbBgEIAEoCRISCgpleHBpcmVzX2F0GAUgASgDEhIKCmNzcmZfdG9rZW4YBiABKAkSEQoJYXV0aF9tb2RlGAcgASgJIkUKFkdldENhcGFiaWxpdGllc1JlcXVlc3QSKwoHY2x1c3RlchgBIAEoCzIaLmZvcmdlLnYxYWxwaGExLkNsdXN0ZXJSZWYizgEKCkNhcGFiaWxpdHkSCgoCaWQYASABKAkSLwoFc3RhdGUYAiABKA4yIC5mb3JnZS52MWFscGhhMS5DYXBhYmlsaXR5LlN0YXRlEg4KBnJlYXNvbhgDIAEoCSJzCgVTdGF0ZRIVChFTVEFURV9VTlNQRUNJRklFRBAAEhMKD1NUQVRFX0FWQUlMQUJMRRABEhUKEVNUQVRFX1VOQVZBSUxBQkxFEAISEwoPU1RBVEVfRk9SQklEREVOEAMSEgoOU1RBVEVfREVHUkFERUQQBCJBChBDb21wb25lbnRWZXJzaW9uEgwKBG5hbWUYASABKAkSDwoHdmVyc2lvbhgCIAEoCRIOCgZzb3VyY2UYAyABKAkiygEKF0dldENhcGFiaWxpdGllc1Jlc3BvbnNlEisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmEhoKEmt1YmVybmV0ZXNfdmVyc2lvbhgCIAEoCRIwCgxjYXBhYmlsaXRpZXMYAyADKAsyGi5mb3JnZS52MWFscGhhMS5DYXBhYmlsaXR5EjQKCmNvbXBvbmVudHMYBCADKAsyIC5mb3JnZS52MWFscGhhMS5Db21wb25lbnRWZXJzaW9uMqMCCg1TeXN0ZW1TZXJ2aWNlEk8KB0dldEluZm8SHi5mb3JnZS52MWFscGhhMS5HZXRJbmZvUmVxdWVzdBofLmZvcmdlLnYxYWxwaGExLkdldEluZm9SZXNwb25zZSIDkAIBElgKCkdldFNlc3Npb24SIS5mb3JnZS52MWFscGhhMS5HZXRTZXNzaW9uUmVxdWVzdBoiLmZvcmdlLnYxYWxwaGExLkdldFNlc3Npb25SZXNwb25zZSIDkAIBEmcKD0dldENhcGFiaWxpdGllcxImLmZvcmdlLnYxYWxwaGExLkdldENhcGFiaWxpdGllc1JlcXVlc3QaJy5mb3JnZS52MWFscGhhMS5HZXRDYXBhYmlsaXRpZXNSZXNwb25zZSIDkAIBQkNaQWdpdGh1Yi5jb20vYmVza2FyNy9mb3JnZS9nYXRld2F5L2dlbi9mb3JnZS92MWFscGhhMTtmb3JnZXYxYWxwaGExYgZwcm90bzM", [file_forge_v1alpha1_common]);
+  fileDesc("Chtmb3JnZS92MWFscGhhMS9zeXN0ZW0ucHJvdG8SDmZvcmdlLnYxYWxwaGExIhAKDkdldEluZm9SZXF1ZXN0IogBCg9HZXRJbmZvUmVzcG9uc2USFwoPZ2F0ZXdheV92ZXJzaW9uGAEgASgJEhIKCmdpdF9jb21taXQYAiABKAkSEwoLYXBpX3ZlcnNpb24YAyABKAkSMwoIY2x1c3RlcnMYBCADKAsyIS5mb3JnZS52MWFscGhhMS5NYW5hZ2VtZW50Q2x1c3RlciJIChFNYW5hZ2VtZW50Q2x1c3RlchIMCgRuYW1lGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIPCgdkZWZhdWx0GAMgASgIIhMKEUdldFNlc3Npb25SZXF1ZXN0IpYBChJHZXRTZXNzaW9uUmVzcG9uc2USEAoIdXNlcm5hbWUYASABKAkSDgoGZ3JvdXBzGAIgAygJEhQKDGRpc3BsYXlfbmFtZRgDIAEoCRINCgVlbWFpbBgEIAEoCRISCgpleHBpcmVzX2F0GAUgASgDEhIKCmNzcmZfdG9rZW4YBiABKAkSEQoJYXV0aF9tb2RlGAcgASgJIkUKFkdldENhcGFiaWxpdGllc1JlcXVlc3QSKwoHY2x1c3RlchgBIAEoCzIaLmZvcmdlLnYxYWxwaGExLkNsdXN0ZXJSZWYizgEKCkNhcGFiaWxpdHkSCgoCaWQYASABKAkSLwoFc3RhdGUYAiABKA4yIC5mb3JnZS52MWFscGhhMS5DYXBhYmlsaXR5LlN0YXRlEg4KBnJlYXNvbhgDIAEoCSJzCgVTdGF0ZRIVChFTVEFURV9VTlNQRUNJRklFRBAAEhMKD1NUQVRFX0FWQUlMQUJMRRABEhUKEVNUQVRFX1VOQVZBSUxBQkxFEAISEwoPU1RBVEVfRk9SQklEREVOEAMSEgoOU1RBVEVfREVHUkFERUQQBCJBChBDb21wb25lbnRWZXJzaW9uEgwKBG5hbWUYASABKAkSDwoHdmVyc2lvbhgCIAEoCRIOCgZzb3VyY2UYAyABKAkiygEKF0dldENhcGFiaWxpdGllc1Jlc3BvbnNlEisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmEhoKEmt1YmVybmV0ZXNfdmVyc2lvbhgCIAEoCRIwCgxjYXBhYmlsaXRpZXMYAyADKAsyGi5mb3JnZS52MWFscGhhMS5DYXBhYmlsaXR5EjQKCmNvbXBvbmVudHMYBCADKAsyIC5mb3JnZS52MWFscGhhMS5Db21wb25lbnRWZXJzaW9uIk8KIEdldENvbXBvbmVudENvbmZpZ3VyYXRpb25SZXF1ZXN0EisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmIpsBCiFHZXRDb21wb25lbnRDb25maWd1cmF0aW9uUmVzcG9uc2USKwoHY2x1c3RlchgBIAEoCzIaLmZvcmdlLnYxYWxwaGExLkNsdXN0ZXJSZWYSEQoJbmFtZXNwYWNlGAIgASgJEjYKCG1hbmFnZXJzGAMgAygLMiQuZm9yZ2UudjFhbHBoYTEuTWFuYWdlckNvbmZpZ3VyYXRpb24ijQIKFE1hbmFnZXJDb25maWd1cmF0aW9uEhIKCmRlcGxveW1lbnQYASABKAkSDQoFaW1hZ2UYAiABKAkSDwoHdmVyc2lvbhgDIAEoCRIQCghyZXBsaWNhcxgEIAEoBRISCgpyb2xsZWRfb3V0GAUgASgIEhQKDGhlbG1fcmVsZWFzZRgGIAEoCRIeChZoZWxtX3JlbGVhc2VfbmFtZXNwYWNlGAcgASgJEhIKCmhlbG1fY2hhcnQYCCABKAkSKgoFZmxhZ3MYCSADKAsyGy5mb3JnZS52MWFscGhhMS5NYW5hZ2VyRmxhZxISCgppbmNvbXBsZXRlGAogASgIEhEKCWVudl9uYW1lcxgLIAMoCSLPAQoLTWFuYWdlckZsYWcSDAoEbmFtZRgBIAEoCRIwCgVzdGF0ZRgCIAEoDjIhLmZvcmdlLnYxYWxwaGExLk1hbmFnZXJGbGFnLlN0YXRlEg0KBXZhbHVlGAMgASgJInEKBVN0YXRlEhUKEVNUQVRFX1VOU1BFQ0lGSUVEEAASDwoLU1RBVEVfS05PV04QARISCg5TVEFURV9SRURBQ1RFRBACEhQKEFNUQVRFX1VOUkVTT0xWRUQQAxIWChJTVEFURV9VTktOT1dOX0ZMQUcQBDKrAwoNU3lzdGVtU2VydmljZRJPCgdHZXRJbmZvEh4uZm9yZ2UudjFhbHBoYTEuR2V0SW5mb1JlcXVlc3QaHy5mb3JnZS52MWFscGhhMS5HZXRJbmZvUmVzcG9uc2UiA5ACARJYCgpHZXRTZXNzaW9uEiEuZm9yZ2UudjFhbHBoYTEuR2V0U2Vzc2lvblJlcXVlc3QaIi5mb3JnZS52MWFscGhhMS5HZXRTZXNzaW9uUmVzcG9uc2UiA5ACARJnCg9HZXRDYXBhYmlsaXRpZXMSJi5mb3JnZS52MWFscGhhMS5HZXRDYXBhYmlsaXRpZXNSZXF1ZXN0GicuZm9yZ2UudjFhbHBoYTEuR2V0Q2FwYWJpbGl0aWVzUmVzcG9uc2UiA5ACARKFAQoZR2V0Q29tcG9uZW50Q29uZmlndXJhdGlvbhIwLmZvcmdlLnYxYWxwaGExLkdldENvbXBvbmVudENvbmZpZ3VyYXRpb25SZXF1ZXN0GjEuZm9yZ2UudjFhbHBoYTEuR2V0Q29tcG9uZW50Q29uZmlndXJhdGlvblJlc3BvbnNlIgOQAgFCQ1pBZ2l0aHViLmNvbS9iZXNrYXI3L2ZvcmdlL2dhdGV3YXkvZ2VuL2ZvcmdlL3YxYWxwaGExO2ZvcmdldjFhbHBoYTFiBnByb3RvMw", [file_forge_v1alpha1_common]);
 
 /**
  * @generated from message forge.v1alpha1.GetInfoRequest
@@ -306,6 +306,216 @@ export const GetCapabilitiesResponseSchema: GenMessage<GetCapabilitiesResponse> 
   messageDesc(file_forge_v1alpha1_system, 8);
 
 /**
+ * @generated from message forge.v1alpha1.GetComponentConfigurationRequest
+ */
+export type GetComponentConfigurationRequest = Message<"forge.v1alpha1.GetComponentConfigurationRequest"> & {
+  /**
+   * @generated from field: forge.v1alpha1.ClusterRef cluster = 1;
+   */
+  cluster?: ClusterRef | undefined;
+};
+
+/**
+ * Describes the message forge.v1alpha1.GetComponentConfigurationRequest.
+ * Use `create(GetComponentConfigurationRequestSchema)` to create a new message.
+ */
+export const GetComponentConfigurationRequestSchema: GenMessage<GetComponentConfigurationRequest> = /*@__PURE__*/
+  messageDesc(file_forge_v1alpha1_system, 9);
+
+/**
+ * @generated from message forge.v1alpha1.GetComponentConfigurationResponse
+ */
+export type GetComponentConfigurationResponse = Message<"forge.v1alpha1.GetComponentConfigurationResponse"> & {
+  /**
+   * @generated from field: forge.v1alpha1.ClusterRef cluster = 1;
+   */
+  cluster?: ClusterRef | undefined;
+
+  /**
+   * Namespace the managers were looked up in.
+   *
+   * @generated from field: string namespace = 2;
+   */
+  namespace: string;
+
+  /**
+   * Empty when no Beskar7 manager runs there.
+   *
+   * @generated from field: repeated forge.v1alpha1.ManagerConfiguration managers = 3;
+   */
+  managers: ManagerConfiguration[];
+};
+
+/**
+ * Describes the message forge.v1alpha1.GetComponentConfigurationResponse.
+ * Use `create(GetComponentConfigurationResponseSchema)` to create a new message.
+ */
+export const GetComponentConfigurationResponseSchema: GenMessage<GetComponentConfigurationResponse> = /*@__PURE__*/
+  messageDesc(file_forge_v1alpha1_system, 10);
+
+/**
+ * ManagerConfiguration is one Beskar7 manager Deployment.
+ *
+ * @generated from message forge.v1alpha1.ManagerConfiguration
+ */
+export type ManagerConfiguration = Message<"forge.v1alpha1.ManagerConfiguration"> & {
+  /**
+   * @generated from field: string deployment = 1;
+   */
+  deployment: string;
+
+  /**
+   * @generated from field: string image = 2;
+   */
+  image: string;
+
+  /**
+   * Image tag or digest; "unknown" when the image names neither.
+   *
+   * @generated from field: string version = 3;
+   */
+  version: string;
+
+  /**
+   * @generated from field: int32 replicas = 4;
+   */
+  replicas: number;
+
+  /**
+   * False while the Deployment's current spec is not fully rolled out, so
+   * running Pods may still use earlier flags.
+   *
+   * @generated from field: bool rolled_out = 5;
+   */
+  rolledOut: boolean;
+
+  /**
+   * Helm release that owns the Deployment; empty when Helm did not install it.
+   *
+   * @generated from field: string helm_release = 6;
+   */
+  helmRelease: string;
+
+  /**
+   * @generated from field: string helm_release_namespace = 7;
+   */
+  helmReleaseNamespace: string;
+
+  /**
+   * The helm.sh/chart label. Set without helm_release when another tool
+   * applied the rendered chart.
+   *
+   * @generated from field: string helm_chart = 8;
+   */
+  helmChart: string;
+
+  /**
+   * Flags passed to the manager, each name once (the last one wins).
+   *
+   * @generated from field: repeated forge.v1alpha1.ManagerFlag flags = 9;
+   */
+  flags: ManagerFlag[];
+
+  /**
+   * True when the arguments could not be read completely, for example
+   * because one of them is a $(VAR) reference. A flag missing from the list
+   * is then not known to be unset.
+   *
+   * @generated from field: bool incomplete = 10;
+   */
+  incomplete: boolean;
+
+  /**
+   * Names of the container's environment variables. Values are never sent.
+   *
+   * @generated from field: repeated string env_names = 11;
+   */
+  envNames: string[];
+};
+
+/**
+ * Describes the message forge.v1alpha1.ManagerConfiguration.
+ * Use `create(ManagerConfigurationSchema)` to create a new message.
+ */
+export const ManagerConfigurationSchema: GenMessage<ManagerConfiguration> = /*@__PURE__*/
+  messageDesc(file_forge_v1alpha1_system, 11);
+
+/**
+ * @generated from message forge.v1alpha1.ManagerFlag
+ */
+export type ManagerFlag = Message<"forge.v1alpha1.ManagerFlag"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: forge.v1alpha1.ManagerFlag.State state = 2;
+   */
+  state: ManagerFlag_State;
+
+  /**
+   * Booleans are normalized to "true" or "false" when valid.
+   *
+   * @generated from field: string value = 3;
+   */
+  value: string;
+};
+
+/**
+ * Describes the message forge.v1alpha1.ManagerFlag.
+ * Use `create(ManagerFlagSchema)` to create a new message.
+ */
+export const ManagerFlagSchema: GenMessage<ManagerFlag> = /*@__PURE__*/
+  messageDesc(file_forge_v1alpha1_system, 12);
+
+/**
+ * @generated from enum forge.v1alpha1.ManagerFlag.State
+ */
+export enum ManagerFlag_State {
+  /**
+   * @generated from enum value: STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * value is what the manager receives.
+   *
+   * @generated from enum value: STATE_KNOWN = 1;
+   */
+  KNOWN = 1,
+
+  /**
+   * Credentials, query or fragment were removed from value; empty when
+   * nothing could safely be shown.
+   *
+   * @generated from enum value: STATE_REDACTED = 2;
+   */
+  REDACTED = 2,
+
+  /**
+   * The value uses a $(VAR) reference that Kubernetes expands; value is
+   * empty.
+   *
+   * @generated from enum value: STATE_UNRESOLVED = 3;
+   */
+  UNRESOLVED = 3,
+
+  /**
+   * The gateway does not know this flag; value is empty.
+   *
+   * @generated from enum value: STATE_UNKNOWN_FLAG = 4;
+   */
+  UNKNOWN_FLAG = 4,
+}
+
+/**
+ * Describes the enum forge.v1alpha1.ManagerFlag.State.
+ */
+export const ManagerFlag_StateSchema: GenEnum<ManagerFlag_State> = /*@__PURE__*/
+  enumDesc(file_forge_v1alpha1_system, 12, 0);
+
+/**
  * SystemService reports gateway identity, the signed-in user, and what the
  * connected management cluster supports.
  *
@@ -335,6 +545,18 @@ export const SystemService: GenService<{
     methodKind: "unary";
     input: typeof GetCapabilitiesRequestSchema;
     output: typeof GetCapabilitiesResponseSchema;
+  },
+  /**
+   * GetComponentConfiguration reports how the Beskar7 manager Deployments
+   * are configured. They are read as the signed-in user, who needs list on
+   * Deployments in the Beskar7 namespace.
+   *
+   * @generated from rpc forge.v1alpha1.SystemService.GetComponentConfiguration
+   */
+  getComponentConfiguration: {
+    methodKind: "unary";
+    input: typeof GetComponentConfigurationRequestSchema;
+    output: typeof GetComponentConfigurationResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_forge_v1alpha1_system, 0);

@@ -180,6 +180,7 @@ rbacProfiles:
   bindings:
     viewer: [platform-viewers]
     operator: [platform-operators]
+    configuration: [platform-operators]
 ```
 
 `viewer` reads the Beskar7 and Cluster API inventory and events. `operator`
@@ -187,6 +188,11 @@ also edits machines, machine templates, clusters, MachineDeployments and
 MachineHealthChecks. Neither grants PhysicalHost or pool writes: those choose
 BMC endpoints and boot images and belong in a role you define deliberately.
 Neither grants Secrets; Forge never reads them.
+
+`configuration` opens the Configuration page: a Role in
+`gateway.beskar7Namespace` that lists Deployments. Holders can read the
+Deployments there in full with kubectl, including credentials in the manager's
+`--bmc-proxy` argument, which Forge itself does not show. Grant it accordingly.
 
 ## Registering hosts from the console
 

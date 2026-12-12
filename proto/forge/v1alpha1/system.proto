@@ -23,6 +23,13 @@ service SystemService {
   rpc GetCapabilities(GetCapabilitiesRequest) returns (GetCapabilitiesResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+
+  // GetComponentConfiguration reports how the Beskar7 manager Deployments
+  // are configured. They are read as the signed-in user, who needs list on
+  // Deployments in the Beskar7 namespace.
+  rpc GetComponentConfiguration(GetComponentConfigurationRequest) returns (GetComponentConfigurationResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 }
 
 message GetInfoRequest {}
@@ -90,4 +97,62 @@ message GetCapabilitiesResponse {
   string kubernetes_version = 2;
   repeated Capability capabilities = 3;
   repeated ComponentVersion components = 4;
+}
+
+message GetComponentConfigurationRequest {
+  ClusterRef cluster = 1;
+}
+
+message GetComponentConfigurationResponse {
+  ClusterRef cluster = 1;
+  // Namespace the managers were looked up in.
+  string namespace = 2;
+  // Empty when no Beskar7 manager runs there.
+  repeated ManagerConfiguration managers = 3;
+}
+
+// ManagerConfiguration is one Beskar7 manager Deployment.
+message ManagerConfiguration {
+  string deployment = 1;
+  string image = 2;
+  // Image tag or digest; "unknown" when the image names neither.
+  string version = 3;
+  int32 replicas = 4;
+  // False while the Deployment's current spec is not fully rolled out, so
+  // running Pods may still use earlier flags.
+  bool rolled_out = 5;
+  // Helm release that owns the Deployment; empty when Helm did not install it.
+  string helm_release = 6;
+  string helm_release_namespace = 7;
+  // The helm.sh/chart label. Set without helm_release when another tool
+  // applied the rendered chart.
+  string helm_chart = 8;
+  // Flags passed to the manager, each name once (the last one wins).
+  repeated ManagerFlag flags = 9;
+  // True when the arguments could not be read completely, for example
+  // because one of them is a $(VAR) reference. A flag missing from the list
+  // is then not known to be unset.
+  bool incomplete = 10;
+  // Names of the container's environment variables. Values are never sent.
+  repeated string env_names = 11;
+}
+
+message ManagerFlag {
+  string name = 1;
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    // value is what the manager receives.
+    STATE_KNOWN = 1;
+    // Credentials, query or fragment were removed from value; empty when
+    // nothing could safely be shown.
+    STATE_REDACTED = 2;
+    // The value uses a $(VAR) reference that Kubernetes expands; value is
+    // empty.
+    STATE_UNRESOLVED = 3;
+    // The gateway does not know this flag; value is empty.
+    STATE_UNKNOWN_FLAG = 4;
+  }
+  State state = 2;
+  // Booleans are normalized to "true" or "false" when valid.
+  string value = 3;
 }

@@ -218,6 +218,12 @@
               "items": {
                 "type": "string"
               }
+            },
+            "configuration": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           }
         }

@@ -57,6 +57,15 @@ export const routes: Routes = [
           import('./features/workspace/workspace.component').then((m) => m.WorkspaceComponent),
       },
       {
+        path: 'configuration',
+        title: 'Beskar7 configuration · Beskar7 Forge',
+        data: { breadcrumb: 'Configuration' },
+        loadComponent: () =>
+          import('./features/configuration/configuration.component').then(
+            (m) => m.ConfigurationComponent,
+          ),
+      },
+      {
         path: '**',
         title: 'Not found · Beskar7 Forge',
         loadComponent: () => import('./shell/not-found.component').then((m) => m.NotFoundComponent),

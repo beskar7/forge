@@ -115,6 +115,16 @@
         <lucide-icon [img]="icons.FileCode" [size]="20" aria-hidden="true" />
         <span class="label">YAML workspace</span>
       </a>
+      <a
+        routerLink="/configuration"
+        routerLinkActive="active"
+        ariaCurrentWhenActive="page"
+        [matTooltip]="collapsed ? 'Configuration' : ''"
+        matTooltipPosition="right"
+      >
+        <lucide-icon [img]="icons.SlidersHorizontal" [size]="20" aria-hidden="true" />
+        <span class="label">Configuration</span>
+      </a>
     </nav>
 
     <div class="ctx">

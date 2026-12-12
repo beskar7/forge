@@ -6,7 +6,6 @@ package system
 
 import (
 	"context"
-	"strconv"
 	"strings"
 	"time"
 
@@ -184,37 +183,16 @@ func managerArgs(ct corev1.Container) []string {
 	return append(out, ct.Args...)
 }
 
-// hostPoolsFlag reads --enable-host-pools as Go's flag package does: -flag,
-// --flag or --flag=<bool>, the last one wins, and parsing stops at "--".
-// Unlike the flag package it does not stop at the first positional argument,
-// because without the manager's flag types a value such as ":8080" after
-// --metrics-bind-address cannot be told apart from one. known is false when
-// the value is a $(VAR) reference Kubernetes expands at runtime.
+// hostPoolsFlag reads --enable-host-pools. known is false when the value is
+// decided at runtime or the arguments could not be read completely.
 func hostPoolsFlag(args []string) (on, known bool) {
-	known = true
-	for _, a := range args {
-		if a == "--" {
-			break
-		}
-		trimmed := strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-")
-		if trimmed == a || strings.HasPrefix(trimmed, "-") {
-			continue // not a flag, or bad syntax the manager would reject
-		}
-		name, value, hasValue := strings.Cut(trimmed, "=")
-		if name != "enable-host-pools" {
-			continue
-		}
-		switch {
-		case !hasValue:
-			on, known = true, true
-		case strings.Contains(value, "$("):
-			on, known = false, false
-		default:
-			b, err := strconv.ParseBool(value)
-			on, known = err == nil && b, true
+	flags, complete := parseFlags(args)
+	for _, f := range flags {
+		if f.Name == "enable-host-pools" {
+			return f.Value == "true", f.State == forgev1.ManagerFlag_STATE_KNOWN
 		}
 	}
-	return on, known
+	return false, complete
 }
 
 func appendCRDVersion(cs []*forgev1.ComponentVersion, k capCheck, v string) []*forgev1.ComponentVersion {
