@@ -17,7 +17,14 @@ function setup(client: KindResourceClient) {
     providers: [
       provideRouter([]),
       { provide: RESOURCE_CLIENT, useValue: client.asClient() },
-      { provide: CapabilitiesService, useValue: { clusterName: () => 'test' } },
+      {
+        provide: CapabilitiesService,
+        useValue: {
+          clusterName: () => 'test',
+          unavailable: () => false,
+          load: async () => undefined,
+        },
+      },
     ],
   });
   const f = TestBed.createComponent(OverviewComponent);

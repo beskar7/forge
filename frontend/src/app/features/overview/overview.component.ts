@@ -5,6 +5,7 @@ import { CapabilitiesService } from '../../core/capabilities.service';
 import { InventoryStore } from '../../core/inventory.store';
 import { NamespaceService } from '../../core/namespace.service';
 import { ClockService } from '../../shared/clock.service';
+import { ControllerNoticeComponent } from '../../shared/controller-notice.component';
 import { LiveIndicatorComponent } from '../../shared/live-indicator.component';
 import { StatusPlateComponent } from '../../shared/status-plate.component';
 import { toneOf } from '../../shared/tone';
@@ -16,7 +17,13 @@ import { countByState, hostRow } from '../hosts/host-view';
 /** Fleet summary: host states, attention items and workload counts. */
 @Component({
   selector: 'app-overview',
-  imports: [RouterLink, LiveIndicatorComponent, ProblemListComponent, StatusPlateComponent],
+  imports: [
+    ControllerNoticeComponent,
+    RouterLink,
+    LiveIndicatorComponent,
+    ProblemListComponent,
+    StatusPlateComponent,
+  ],
   templateUrl: './overview.component.html',
   styleUrl: './overview.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

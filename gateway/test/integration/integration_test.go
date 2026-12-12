@@ -120,7 +120,7 @@ func run(m *testing.M) int {
 	path, h = forgev1alpha1connect.NewProvisioningServiceHandler(provisioning.NewService(clusters.NewRegistry(cluster),
 		audit.New(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})))))
 	mux.Handle(path, identityFromHeaders(h))
-	path, h = forgev1alpha1connect.NewSystemServiceHandler(system.New(clusters.NewRegistry(cluster), "oidc", nsB))
+	path, h = forgev1alpha1connect.NewSystemServiceHandler(system.New(clusters.NewRegistry(cluster), "oidc", nsB, nsA))
 	mux.Handle(path, identityFromHeaders(h))
 	srv := httptest.NewServer(mux)
 	defer srv.Close()

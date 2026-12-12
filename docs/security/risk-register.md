@@ -11,3 +11,4 @@
 | R-07 | Deleting a claimed PhysicalHost removes it immediately without power off or wipe | High | Open (M7) | Delete workflow shows claim state and requires typed confirmation; blocks by default when `consumerRef` is set. |
 | R-08 | Event, condition and object text may contain unexpected secrets | Medium | Mitigated (partial) | Userinfo and bearer redaction in text; inline kubeadm bootstrap file contents and passwords blanked in objects; extend patterns as found. |
 | R-09 | Angular 20 LTS ends 2027-05 | Low | Tracked | Upgrade ADR before EOL. |
+| R-10 | An open tab keeps an unattended session alive: live lists reconnect every 5 to 10 minutes and status views poll, and each request resets the idle timer | Medium | Open (M7) | The absolute lifetime (12 h by default) and sign-out still end sessions. Plan: background requests no longer count as activity. |

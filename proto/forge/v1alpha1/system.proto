@@ -30,6 +30,13 @@ service SystemService {
   rpc GetComponentConfiguration(GetComponentConfigurationRequest) returns (GetComponentConfigurationResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+
+  // GetComponentHealth reports whether the Beskar7 and Cluster API
+  // controllers run. Their Deployments and Pods are read as the signed-in
+  // user, in the namespaces the gateway is configured with.
+  rpc GetComponentHealth(GetComponentHealthRequest) returns (GetComponentHealthResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 }
 
 message GetInfoRequest {}
@@ -159,4 +166,69 @@ message ManagerFlag {
   State state = 2;
   // Booleans are normalized to "true" or "false" when valid.
   string value = 3;
+}
+
+message GetComponentHealthRequest {
+  ClusterRef cluster = 1;
+}
+
+message GetComponentHealthResponse {
+  ClusterRef cluster = 1;
+  repeated ComponentNamespace namespaces = 2;
+}
+
+// ComponentNamespace is what one configured namespace runs.
+message ComponentNamespace {
+  string namespace = 1;
+  // Controllers found. Empty without an error when there are none.
+  repeated ComponentHealth components = 2;
+  // Why the Deployments could not be read, or not completely.
+  string error = 3;
+  // Why the Pods could not be read, or not completely.
+  string pods_error = 4;
+}
+
+// ComponentHealth is one controller Deployment.
+message ComponentHealth {
+  string deployment = 1;
+  // Cluster API provider name, for example "infrastructure-beskar7"; empty
+  // when the Deployment does not carry the provider label.
+  string provider = 2;
+  // Image tag or digest; "unknown" when the image names neither.
+  string version = 3;
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    // All wanted replicas are current and available.
+    STATE_HEALTHY = 1;
+    // A rollout is in progress; some replica is available.
+    STATE_PROGRESSING = 2;
+    // Some replicas are available, fewer than wanted.
+    STATE_DEGRADED = 3;
+    // No replica is available.
+    STATE_UNAVAILABLE = 4;
+    // The Deployment is scaled to zero.
+    STATE_STOPPED = 5;
+  }
+  State state = 4;
+  // What the Deployment's conditions report as wrong, if anything.
+  string message = 5;
+  int32 desired_replicas = 6;
+  int32 available_replicas = 7;
+  repeated ComponentPod pods = 8;
+}
+
+message ComponentPod {
+  string name = 1;
+  string phase = 2;
+  bool ready = 3;
+  // Restarts of all containers.
+  int32 restarts = 4;
+  // Why a container does not run, for example CrashLoopBackOff.
+  string waiting_reason = 5;
+  // Reason and exit code of the most recent termination of a container.
+  string last_termination = 6;
+  // Unix seconds of that termination; 0 when unknown.
+  int64 last_terminated_at = 7;
+  // Unix seconds at which the Pod was created.
+  int64 created_at = 8;
 }

@@ -42,6 +42,7 @@ type options struct {
 	clusterName   string
 	clusterTitle  string
 	beskar7NS     string
+	componentNS   string
 
 	authMode       string
 	issuer         string
@@ -97,6 +98,7 @@ func main() {
 	flag.StringVar(&o.clusterName, "cluster-name", env("FORGE_CLUSTER_NAME", "default"), "management cluster name")
 	flag.StringVar(&o.clusterTitle, "cluster-display-name", env("FORGE_CLUSTER_DISPLAY_NAME", "Management cluster"), "management cluster display name")
 	flag.StringVar(&o.beskar7NS, "beskar7-namespace", env("FORGE_BESKAR7_NAMESPACE", "capb7-system"), "namespace of the Beskar7 controller, for version reporting")
+	flag.StringVar(&o.componentNS, "component-namespaces", env("FORGE_COMPONENT_NAMESPACES", "capi-system,capi-kubeadm-bootstrap-system,capi-kubeadm-control-plane-system"), "comma-separated namespaces of further controllers shown in component health, read as the signed-in user")
 
 	flag.StringVar(&o.authMode, "auth-mode", env("FORGE_AUTH_MODE", "oidc"), "oidc or dev")
 	flag.StringVar(&o.issuer, "oidc-issuer-url", env("FORGE_OIDC_ISSUER_URL", ""), "OIDC issuer URL")
@@ -276,7 +278,7 @@ func run(o options, log *slog.Logger) error {
 		Auth:         a,
 		Registry:     reg,
 		Resources:    resources.NewService(reg, resources.DefaultPolicies(), al, o.maxWatches),
-		System:       system.New(reg, string(mode), o.beskar7NS),
+		System:       system.New(reg, string(mode), o.beskar7NS, splitList(o.componentNS)...),
 		Credentials:  credentials.NewService(reg, al),
 		Provisioning: provisioning.NewService(reg, al),
 		Log:          log,

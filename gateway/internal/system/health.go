@@ -1,0 +1,261 @@
+// Copyright 2026 The Beskar7 Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+package system
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"connectrpc.com/connect"
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/client-go/kubernetes"
+
+	forgev1 "github.com/beskar7/forge/gateway/gen/forge/v1alpha1"
+	"github.com/beskar7/forge/gateway/internal/resources"
+)
+
+const (
+	controllerLabel = "control-plane"
+	// healthListLimit bounds each list; these namespaces hold a few controllers.
+	healthListLimit = 200
+)
+
+// GetComponentHealth implements SystemService. It reads as the signed-in
+// user (ADR-0017). A namespace that cannot be read reports why, so the
+// others are still shown.
+func (s *Service) GetComponentHealth(ctx context.Context, req *connect.Request[forgev1.GetComponentHealthRequest]) (*connect.Response[forgev1.GetComponentHealthResponse], error) {
+	c, err := s.registry.Resolve(req.Msg.Cluster)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	cs, err := c.Typed(ctx)
+	if err != nil {
+		return nil, resources.ToConnect(err)
+	}
+	var namespaces []string
+	for _, ns := range append([]string{s.beskar7Namespace}, s.componentNamespaces...) {
+		if ns != "" && !slices.Contains(namespaces, ns) {
+			namespaces = append(namespaces, ns)
+		}
+	}
+	resp := &forgev1.GetComponentHealthResponse{
+		Cluster:    &forgev1.ClusterRef{Name: c.Name},
+		Namespaces: make([]*forgev1.ComponentNamespace, len(namespaces)),
+	}
+	var wg sync.WaitGroup
+	for i, ns := range namespaces {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			resp.Namespaces[i] = namespaceHealth(ctx, cs, ns)
+		}()
+	}
+	wg.Wait()
+	return connect.NewResponse(resp), nil
+}
+
+func namespaceHealth(ctx context.Context, cs kubernetes.Interface, ns string) *forgev1.ComponentNamespace {
+	out := &forgev1.ComponentNamespace{Namespace: ns}
+	deps, err := cs.AppsV1().Deployments(ns).List(ctx, metav1.ListOptions{Limit: healthListLimit})
+	if err != nil {
+		out.Error = readError(err)
+		return out
+	}
+	if deps.Continue != "" {
+		out.Error = fmt.Sprintf("more than %d Deployments; some are not shown", healthListLimit)
+	}
+	pods, err := cs.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{Limit: healthListLimit})
+	if err != nil {
+		out.PodsError = readError(err)
+		pods = &corev1.PodList{}
+	} else if pods.Continue != "" {
+		out.PodsError = fmt.Sprintf("more than %d Pods; some are not shown", healthListLimit)
+	}
+	for i := range deps.Items {
+		if isController(&deps.Items[i]) {
+			out.Components = append(out.Components, componentHealth(&deps.Items[i], pods.Items))
+		}
+	}
+	return out
+}
+
+func readError(err error) string {
+	err = resources.ToConnect(err)
+	var ce *connect.Error
+	if errors.As(err, &ce) {
+		return resources.SanitizeText(ce.Message())
+	}
+	return resources.SanitizeText(err.Error())
+}
+
+// isController reports whether the Deployment is a controller manager by the
+// labels Cluster API providers carry.
+func isController(d *appsv1.Deployment) bool {
+	return d.Labels[providerLabel] != "" || d.Labels[controllerLabel] != ""
+}
+
+func componentHealth(d *appsv1.Deployment, pods []corev1.Pod) *forgev1.ComponentHealth {
+	h := &forgev1.ComponentHealth{
+		Deployment:        d.Name,
+		Provider:          d.Labels[providerLabel],
+		Version:           "unknown",
+		DesiredReplicas:   wantedReplicas(d),
+		AvailableReplicas: d.Status.AvailableReplicas,
+	}
+	if cts := d.Spec.Template.Spec.Containers; len(cts) > 0 {
+		ct := cts[0]
+		for _, c := range cts {
+			if c.Name == managerContainer {
+				ct = c
+			}
+		}
+		h.Version = imageTag(ct.Image)
+	}
+	h.State = deploymentState(d)
+	if h.State != forgev1.ComponentHealth_STATE_HEALTHY && h.State != forgev1.ComponentHealth_STATE_STOPPED {
+		h.Message = deploymentMessage(d)
+	}
+	sel, err := metav1.LabelSelectorAsSelector(d.Spec.Selector)
+	if err != nil || sel.Empty() {
+		return h
+	}
+	for i := range pods {
+		if sel.Matches(labels.Set(pods[i].Labels)) {
+			h.Pods = append(h.Pods, podHealth(&pods[i]))
+		}
+	}
+	return h
+}
+
+func wantedReplicas(d *appsv1.Deployment) int32 {
+	if d.Spec.Replicas != nil {
+		return *d.Spec.Replicas
+	}
+	return 1
+}
+
+func deploymentState(d *appsv1.Deployment) forgev1.ComponentHealth_State {
+	want, st := wantedReplicas(d), d.Status
+	current := st.ObservedGeneration >= d.Generation
+	switch {
+	case want == 0:
+		return forgev1.ComponentHealth_STATE_STOPPED
+	case st.AvailableReplicas == 0:
+		return forgev1.ComponentHealth_STATE_UNAVAILABLE
+	case current && st.UpdatedReplicas == want && st.Replicas == want && st.AvailableReplicas == want:
+		return forgev1.ComponentHealth_STATE_HEALTHY
+	case (!current || st.UpdatedReplicas < want || st.Replicas > want) && !rolloutFailed(d):
+		return forgev1.ComponentHealth_STATE_PROGRESSING
+	default:
+		return forgev1.ComponentHealth_STATE_DEGRADED
+	}
+}
+
+// rolloutFailed reports a rollout that ran into its deadline or cannot create
+// Pods: it is not progressing, whatever the replica counts suggest.
+func rolloutFailed(d *appsv1.Deployment) bool {
+	for _, c := range d.Status.Conditions {
+		if c.Type == appsv1.DeploymentProgressing && c.Status == corev1.ConditionFalse ||
+			c.Type == appsv1.DeploymentReplicaFailure && c.Status == corev1.ConditionTrue {
+			return true
+		}
+	}
+	return false
+}
+
+func deploymentMessage(d *appsv1.Deployment) string {
+	var out []string
+	for _, c := range d.Status.Conditions {
+		bad := corev1.ConditionFalse
+		if c.Type == appsv1.DeploymentReplicaFailure {
+			bad = corev1.ConditionTrue
+		}
+		if c.Status == bad && c.Message != "" {
+			out = append(out, resources.SanitizeText(c.Message))
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+func podHealth(p *corev1.Pod) *forgev1.ComponentPod {
+	out := &forgev1.ComponentPod{Name: p.Name, Phase: string(p.Status.Phase), CreatedAt: p.CreationTimestamp.Unix()}
+	if p.DeletionTimestamp != nil {
+		out.Phase = "Terminating"
+	}
+	for _, c := range p.Status.Conditions {
+		if c.Type == corev1.PodReady {
+			out.Ready = c.Status == corev1.ConditionTrue
+		}
+	}
+	var last *corev1.ContainerStateTerminated
+	for _, cs := range slices.Concat(p.Status.InitContainerStatuses, p.Status.ContainerStatuses) {
+		out.Restarts += cs.RestartCount
+		if w := cs.State.Waiting; w != nil && out.WaitingReason == "" {
+			out.WaitingReason = w.Reason
+		}
+		// Only reasons and codes: a termination message is the program's own
+		// text and may hold anything.
+		if t := cs.LastTerminationState.Terminated; t != nil && (last == nil || last.FinishedAt.Before(&t.FinishedAt)) {
+			last = t
+		}
+	}
+	if last != nil {
+		out.LastTermination = fmt.Sprintf("%s (exit code %d)", cmp.Or(last.Reason, "Terminated"), last.ExitCode)
+		if !last.FinishedAt.IsZero() {
+			out.LastTerminatedAt = last.FinishedAt.Unix()
+		}
+	}
+	return out
+}
+
+// controllerCapability says whether a Beskar7 manager that reconciles is
+// available. Every signed-in user may know: without one nothing Forge
+// changes takes effect.
+func controllerCapability(namespace string, deps []appsv1.Deployment) *forgev1.Capability {
+	out := &forgev1.Capability{Id: "beskar7.controller", State: forgev1.Capability_STATE_UNAVAILABLE}
+	found, stopped := false, true
+	for i := range deps {
+		m := managerConfiguration(&deps[i])
+		if m == nil || callbackOnly(m) {
+			continue
+		}
+		found = true
+		if deps[i].Status.AvailableReplicas > 0 {
+			out.State = forgev1.Capability_STATE_AVAILABLE
+			return out
+		}
+		stopped = stopped && m.Replicas == 0
+	}
+	switch {
+	case !found:
+		out.Reason = "No Beskar7 manager Deployment was found in namespace " + namespace
+	case stopped:
+		out.Reason = "The Beskar7 manager in namespace " + namespace + " is scaled to zero"
+	default:
+		out.Reason = "The Beskar7 manager in namespace " + namespace + " has no available replica"
+	}
+	return out
+}
+
+// callbackOnly reports an instance that serves callbacks and runs no
+// controller.
+func callbackOnly(m *forgev1.ManagerConfiguration) bool {
+	for _, f := range m.Flags {
+		if f.Name == "controllers" {
+			return f.Value == "none"
+		}
+	}
+	return false
+}

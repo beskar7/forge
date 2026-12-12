@@ -2,10 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Code } from '@connectrpc/connect';
 
-import { RESOURCE_CLIENT } from '../../core/api';
+import { RESOURCE_CLIENT, SYSTEM_CLIENT } from '../../core/api';
 import type { KubeEvent, KubeObject } from '../../core/k8s';
 import { physicalHost } from '../../../testing/fixtures';
 import { KindResourceClient } from '../../../testing/kind-resource-client';
+import { FakeSystemClient } from '../../../testing/system-client';
 import { DiagnosticsComponent } from './diagnostics.component';
 
 const broken = physicalHost('cp0', {
@@ -35,7 +36,11 @@ const event: KubeEvent = {
 function setup(client: KindResourceClient) {
   TestBed.configureTestingModule({
     imports: [DiagnosticsComponent],
-    providers: [provideRouter([]), { provide: RESOURCE_CLIENT, useValue: client.asClient() }],
+    providers: [
+      provideRouter([]),
+      { provide: RESOURCE_CLIENT, useValue: client.asClient() },
+      { provide: SYSTEM_CLIENT, useValue: new FakeSystemClient().asClient() },
+    ],
   });
   const f = TestBed.createComponent(DiagnosticsComponent);
   const el = f.nativeElement as HTMLElement;
@@ -100,5 +105,21 @@ describe('DiagnosticsComponent', () => {
     await shows('Second one');
     f.destroy();
     await vi.waitFor(() => expect(client.watching('Event')).toBe(false));
+  });
+
+  it('moves through all tabs with the arrow keys', async () => {
+    const { f, el, shows } = setup(new KindResourceClient());
+    await shows('No problems found');
+    const key = (k: string) => {
+      el.querySelector('[role=tablist]')!.dispatchEvent(new KeyboardEvent('keydown', { key: k }));
+      f.detectChanges();
+      return el.querySelector('[aria-selected=true]')?.id;
+    };
+    expect(key('ArrowRight')).toBe('tab-events');
+    expect(key('ArrowRight')).toBe('tab-components');
+    expect(key('ArrowRight')).toBe('tab-problems');
+    expect(key('ArrowLeft')).toBe('tab-components');
+    expect(key('Home')).toBe('tab-problems');
+    expect(key('End')).toBe('tab-components');
   });
 });

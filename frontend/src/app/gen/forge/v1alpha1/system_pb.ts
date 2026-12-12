@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file forge/v1alpha1/system.proto.
  */
 export const file_forge_v1alpha1_system: GenFile = /*@__PURE__*/
-  fileDesc("Chtmb3JnZS92MWFscGhhMS9zeXN0ZW0ucHJvdG8SDmZvcmdlLnYxYWxwaGExIhAKDkdldEluZm9SZXF1ZXN0IogBCg9HZXRJbmZvUmVzcG9uc2USFwoPZ2F0ZXdheV92ZXJzaW9uGAEgASgJEhIKCmdpdF9jb21taXQYAiABKAkSEwoLYXBpX3ZlcnNpb24YAyABKAkSMwoIY2x1c3RlcnMYBCADKAsyIS5mb3JnZS52MWFscGhhMS5NYW5hZ2VtZW50Q2x1c3RlciJIChFNYW5hZ2VtZW50Q2x1c3RlchIMCgRuYW1lGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIPCgdkZWZhdWx0GAMgASgIIhMKEUdldFNlc3Npb25SZXF1ZXN0IpYBChJHZXRTZXNzaW9uUmVzcG9uc2USEAoIdXNlcm5hbWUYASABKAkSDgoGZ3JvdXBzGAIgAygJEhQKDGRpc3BsYXlfbmFtZRgDIAEoCRINCgVlbWFpbBgEIAEoCRISCgpleHBpcmVzX2F0GAUgASgDEhIKCmNzcmZfdG9rZW4YBiABKAkSEQoJYXV0aF9tb2RlGAcgASgJIkUKFkdldENhcGFiaWxpdGllc1JlcXVlc3QSKwoHY2x1c3RlchgBIAEoCzIaLmZvcmdlLnYxYWxwaGExLkNsdXN0ZXJSZWYizgEKCkNhcGFiaWxpdHkSCgoCaWQYASABKAkSLwoFc3RhdGUYAiABKA4yIC5mb3JnZS52MWFscGhhMS5DYXBhYmlsaXR5LlN0YXRlEg4KBnJlYXNvbhgDIAEoCSJzCgVTdGF0ZRIVChFTVEFURV9VTlNQRUNJRklFRBAAEhMKD1NUQVRFX0FWQUlMQUJMRRABEhUKEVNUQVRFX1VOQVZBSUxBQkxFEAISEwoPU1RBVEVfRk9SQklEREVOEAMSEgoOU1RBVEVfREVHUkFERUQQBCJBChBDb21wb25lbnRWZXJzaW9uEgwKBG5hbWUYASABKAkSDwoHdmVyc2lvbhgCIAEoCRIOCgZzb3VyY2UYAyABKAkiygEKF0dldENhcGFiaWxpdGllc1Jlc3BvbnNlEisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmEhoKEmt1YmVybmV0ZXNfdmVyc2lvbhgCIAEoCRIwCgxjYXBhYmlsaXRpZXMYAyADKAsyGi5mb3JnZS52MWFscGhhMS5DYXBhYmlsaXR5EjQKCmNvbXBvbmVudHMYBCADKAsyIC5mb3JnZS52MWFscGhhMS5Db21wb25lbnRWZXJzaW9uIk8KIEdldENvbXBvbmVudENvbmZpZ3VyYXRpb25SZXF1ZXN0EisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmIpsBCiFHZXRDb21wb25lbnRDb25maWd1cmF0aW9uUmVzcG9uc2USKwoHY2x1c3RlchgBIAEoCzIaLmZvcmdlLnYxYWxwaGExLkNsdXN0ZXJSZWYSEQoJbmFtZXNwYWNlGAIgASgJEjYKCG1hbmFnZXJzGAMgAygLMiQuZm9yZ2UudjFhbHBoYTEuTWFuYWdlckNvbmZpZ3VyYXRpb24iogIKFE1hbmFnZXJDb25maWd1cmF0aW9uEhIKCmRlcGxveW1lbnQYASABKAkSDQoFaW1hZ2UYAiABKAkSDwoHdmVyc2lvbhgDIAEoCRIQCghyZXBsaWNhcxgEIAEoBRISCgpyb2xsZWRfb3V0GAUgASgIEhQKDGhlbG1fcmVsZWFzZRgGIAEoCRIeChZoZWxtX3JlbGVhc2VfbmFtZXNwYWNlGAcgASgJEhIKCmhlbG1fY2hhcnQYCCABKAkSKgoFZmxhZ3MYCSADKAsyGy5mb3JnZS52MWFscGhhMS5NYW5hZ2VyRmxhZxISCgppbmNvbXBsZXRlGAogASgIEhEKCWVudl9uYW1lcxgLIAMoCRITCgtnaXRvcHNfdG9vbBgMIAEoCSLPAQoLTWFuYWdlckZsYWcSDAoEbmFtZRgBIAEoCRIwCgVzdGF0ZRgCIAEoDjIhLmZvcmdlLnYxYWxwaGExLk1hbmFnZXJGbGFnLlN0YXRlEg0KBXZhbHVlGAMgASgJInEKBVN0YXRlEhUKEVNUQVRFX1VOU1BFQ0lGSUVEEAASDwoLU1RBVEVfS05PV04QARISCg5TVEFURV9SRURBQ1RFRBACEhQKEFNUQVRFX1VOUkVTT0xWRUQQAxIWChJTVEFURV9VTktOT1dOX0ZMQUcQBDKrAwoNU3lzdGVtU2VydmljZRJPCgdHZXRJbmZvEh4uZm9yZ2UudjFhbHBoYTEuR2V0SW5mb1JlcXVlc3QaHy5mb3JnZS52MWFscGhhMS5HZXRJbmZvUmVzcG9uc2UiA5ACARJYCgpHZXRTZXNzaW9uEiEuZm9yZ2UudjFhbHBoYTEuR2V0U2Vzc2lvblJlcXVlc3QaIi5mb3JnZS52MWFscGhhMS5HZXRTZXNzaW9uUmVzcG9uc2UiA5ACARJnCg9HZXRDYXBhYmlsaXRpZXMSJi5mb3JnZS52MWFscGhhMS5HZXRDYXBhYmlsaXRpZXNSZXF1ZXN0GicuZm9yZ2UudjFhbHBoYTEuR2V0Q2FwYWJpbGl0aWVzUmVzcG9uc2UiA5ACARKFAQoZR2V0Q29tcG9uZW50Q29uZmlndXJhdGlvbhIwLmZvcmdlLnYxYWxwaGExLkdldENvbXBvbmVudENvbmZpZ3VyYXRpb25SZXF1ZXN0GjEuZm9yZ2UudjFhbHBoYTEuR2V0Q29tcG9uZW50Q29uZmlndXJhdGlvblJlc3BvbnNlIgOQAgFCQ1pBZ2l0aHViLmNvbS9iZXNrYXI3L2ZvcmdlL2dhdGV3YXkvZ2VuL2ZvcmdlL3YxYWxwaGExO2ZvcmdldjFhbHBoYTFiBnByb3RvMw", [file_forge_v1alpha1_common]);
+  fileDesc("Chtmb3JnZS92MWFscGhhMS9zeXN0ZW0ucHJvdG8SDmZvcmdlLnYxYWxwaGExIhAKDkdldEluZm9SZXF1ZXN0IogBCg9HZXRJbmZvUmVzcG9uc2USFwoPZ2F0ZXdheV92ZXJzaW9uGAEgASgJEhIKCmdpdF9jb21taXQYAiABKAkSEwoLYXBpX3ZlcnNpb24YAyABKAkSMwoIY2x1c3RlcnMYBCADKAsyIS5mb3JnZS52MWFscGhhMS5NYW5hZ2VtZW50Q2x1c3RlciJIChFNYW5hZ2VtZW50Q2x1c3RlchIMCgRuYW1lGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIPCgdkZWZhdWx0GAMgASgIIhMKEUdldFNlc3Npb25SZXF1ZXN0IpYBChJHZXRTZXNzaW9uUmVzcG9uc2USEAoIdXNlcm5hbWUYASABKAkSDgoGZ3JvdXBzGAIgAygJEhQKDGRpc3BsYXlfbmFtZRgDIAEoCRINCgVlbWFpbBgEIAEoCRISCgpleHBpcmVzX2F0GAUgASgDEhIKCmNzcmZfdG9rZW4YBiABKAkSEQoJYXV0aF9tb2RlGAcgASgJIkUKFkdldENhcGFiaWxpdGllc1JlcXVlc3QSKwoHY2x1c3RlchgBIAEoCzIaLmZvcmdlLnYxYWxwaGExLkNsdXN0ZXJSZWYizgEKCkNhcGFiaWxpdHkSCgoCaWQYASABKAkSLwoFc3RhdGUYAiABKA4yIC5mb3JnZS52MWFscGhhMS5DYXBhYmlsaXR5LlN0YXRlEg4KBnJlYXNvbhgDIAEoCSJzCgVTdGF0ZRIVChFTVEFURV9VTlNQRUNJRklFRBAAEhMKD1NUQVRFX0FWQUlMQUJMRRABEhUKEVNUQVRFX1VOQVZBSUxBQkxFEAISEwoPU1RBVEVfRk9SQklEREVOEAMSEgoOU1RBVEVfREVHUkFERUQQBCJBChBDb21wb25lbnRWZXJzaW9uEgwKBG5hbWUYASABKAkSDwoHdmVyc2lvbhgCIAEoCRIOCgZzb3VyY2UYAyABKAkiygEKF0dldENhcGFiaWxpdGllc1Jlc3BvbnNlEisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmEhoKEmt1YmVybmV0ZXNfdmVyc2lvbhgCIAEoCRIwCgxjYXBhYmlsaXRpZXMYAyADKAsyGi5mb3JnZS52MWFscGhhMS5DYXBhYmlsaXR5EjQKCmNvbXBvbmVudHMYBCADKAsyIC5mb3JnZS52MWFscGhhMS5Db21wb25lbnRWZXJzaW9uIk8KIEdldENvbXBvbmVudENvbmZpZ3VyYXRpb25SZXF1ZXN0EisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmIpsBCiFHZXRDb21wb25lbnRDb25maWd1cmF0aW9uUmVzcG9uc2USKwoHY2x1c3RlchgBIAEoCzIaLmZvcmdlLnYxYWxwaGExLkNsdXN0ZXJSZWYSEQoJbmFtZXNwYWNlGAIgASgJEjYKCG1hbmFnZXJzGAMgAygLMiQuZm9yZ2UudjFhbHBoYTEuTWFuYWdlckNvbmZpZ3VyYXRpb24iogIKFE1hbmFnZXJDb25maWd1cmF0aW9uEhIKCmRlcGxveW1lbnQYASABKAkSDQoFaW1hZ2UYAiABKAkSDwoHdmVyc2lvbhgDIAEoCRIQCghyZXBsaWNhcxgEIAEoBRISCgpyb2xsZWRfb3V0GAUgASgIEhQKDGhlbG1fcmVsZWFzZRgGIAEoCRIeChZoZWxtX3JlbGVhc2VfbmFtZXNwYWNlGAcgASgJEhIKCmhlbG1fY2hhcnQYCCABKAkSKgoFZmxhZ3MYCSADKAsyGy5mb3JnZS52MWFscGhhMS5NYW5hZ2VyRmxhZxISCgppbmNvbXBsZXRlGAogASgIEhEKCWVudl9uYW1lcxgLIAMoCRITCgtnaXRvcHNfdG9vbBgMIAEoCSLPAQoLTWFuYWdlckZsYWcSDAoEbmFtZRgBIAEoCRIwCgVzdGF0ZRgCIAEoDjIhLmZvcmdlLnYxYWxwaGExLk1hbmFnZXJGbGFnLlN0YXRlEg0KBXZhbHVlGAMgASgJInEKBVN0YXRlEhUKEVNUQVRFX1VOU1BFQ0lGSUVEEAASDwoLU1RBVEVfS05PV04QARISCg5TVEFURV9SRURBQ1RFRBACEhQKEFNUQVRFX1VOUkVTT0xWRUQQAxIWChJTVEFURV9VTktOT1dOX0ZMQUcQBCJIChlHZXRDb21wb25lbnRIZWFsdGhSZXF1ZXN0EisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmIoEBChpHZXRDb21wb25lbnRIZWFsdGhSZXNwb25zZRIrCgdjbHVzdGVyGAEgASgLMhouZm9yZ2UudjFhbHBoYTEuQ2x1c3RlclJlZhI2CgpuYW1lc3BhY2VzGAIgAygLMiIuZm9yZ2UudjFhbHBoYTEuQ29tcG9uZW50TmFtZXNwYWNlIn8KEkNvbXBvbmVudE5hbWVzcGFjZRIRCgluYW1lc3BhY2UYASABKAkSMwoKY29tcG9uZW50cxgCIAMoCzIfLmZvcmdlLnYxYWxwaGExLkNvbXBvbmVudEhlYWx0aBINCgVlcnJvchgDIAEoCRISCgpwb2RzX2Vycm9yGAQgASgJIvoCCg9Db21wb25lbnRIZWFsdGgSEgoKZGVwbG95bWVudBgBIAEoCRIQCghwcm92aWRlchgCIAEoCRIPCgd2ZXJzaW9uGAMgASgJEjQKBXN0YXRlGAQgASgOMiUuZm9yZ2UudjFhbHBoYTEuQ29tcG9uZW50SGVhbHRoLlN0YXRlEg8KB21lc3NhZ2UYBSABKAkSGAoQZGVzaXJlZF9yZXBsaWNhcxgGIAEoBRIaChJhdmFpbGFibGVfcmVwbGljYXMYByABKAUSKgoEcG9kcxgIIAMoCzIcLmZvcmdlLnYxYWxwaGExLkNvbXBvbmVudFBvZCKGAQoFU3RhdGUSFQoRU1RBVEVfVU5TUEVDSUZJRUQQABIRCg1TVEFURV9IRUFMVEhZEAESFQoRU1RBVEVfUFJPR1JFU1NJTkcQAhISCg5TVEFURV9ERUdSQURFRBADEhUKEVNUQVRFX1VOQVZBSUxBQkxFEAQSEQoNU1RBVEVfU1RPUFBFRBAFIq4BCgxDb21wb25lbnRQb2QSDAoEbmFtZRgBIAEoCRINCgVwaGFzZRgCIAEoCRINCgVyZWFkeRgDIAEoCBIQCghyZXN0YXJ0cxgEIAEoBRIWCg53YWl0aW5nX3JlYXNvbhgFIAEoCRIYChBsYXN0X3Rlcm1pbmF0aW9uGAYgASgJEhoKEmxhc3RfdGVybWluYXRlZF9hdBgHIAEoAxISCgpjcmVhdGVkX2F0GAggASgDMp0ECg1TeXN0ZW1TZXJ2aWNlEk8KB0dldEluZm8SHi5mb3JnZS52MWFscGhhMS5HZXRJbmZvUmVxdWVzdBofLmZvcmdlLnYxYWxwaGExLkdldEluZm9SZXNwb25zZSIDkAIBElgKCkdldFNlc3Npb24SIS5mb3JnZS52MWFscGhhMS5HZXRTZXNzaW9uUmVxdWVzdBoiLmZvcmdlLnYxYWxwaGExLkdldFNlc3Npb25SZXNwb25zZSIDkAIBEmcKD0dldENhcGFiaWxpdGllcxImLmZvcmdlLnYxYWxwaGExLkdldENhcGFiaWxpdGllc1JlcXVlc3QaJy5mb3JnZS52MWFscGhhMS5HZXRDYXBhYmlsaXRpZXNSZXNwb25zZSIDkAIBEoUBChlHZXRDb21wb25lbnRDb25maWd1cmF0aW9uEjAuZm9yZ2UudjFhbHBoYTEuR2V0Q29tcG9uZW50Q29uZmlndXJhdGlvblJlcXVlc3QaMS5mb3JnZS52MWFscGhhMS5HZXRDb21wb25lbnRDb25maWd1cmF0aW9uUmVzcG9uc2UiA5ACARJwChJHZXRDb21wb25lbnRIZWFsdGgSKS5mb3JnZS52MWFscGhhMS5HZXRDb21wb25lbnRIZWFsdGhSZXF1ZXN0GiouZm9yZ2UudjFhbHBoYTEuR2V0Q29tcG9uZW50SGVhbHRoUmVzcG9uc2UiA5ACAUJDWkFnaXRodWIuY29tL2Jlc2thcjcvZm9yZ2UvZ2F0ZXdheS9nZW4vZm9yZ2UvdjFhbHBoYTE7Zm9yZ2V2MWFscGhhMWIGcHJvdG8z", [file_forge_v1alpha1_common]);
 
 /**
  * @generated from message forge.v1alpha1.GetInfoRequest
@@ -525,6 +525,259 @@ export const ManagerFlag_StateSchema: GenEnum<ManagerFlag_State> = /*@__PURE__*/
   enumDesc(file_forge_v1alpha1_system, 12, 0);
 
 /**
+ * @generated from message forge.v1alpha1.GetComponentHealthRequest
+ */
+export type GetComponentHealthRequest = Message<"forge.v1alpha1.GetComponentHealthRequest"> & {
+  /**
+   * @generated from field: forge.v1alpha1.ClusterRef cluster = 1;
+   */
+  cluster?: ClusterRef | undefined;
+};
+
+/**
+ * Describes the message forge.v1alpha1.GetComponentHealthRequest.
+ * Use `create(GetComponentHealthRequestSchema)` to create a new message.
+ */
+export const GetComponentHealthRequestSchema: GenMessage<GetComponentHealthRequest> = /*@__PURE__*/
+  messageDesc(file_forge_v1alpha1_system, 13);
+
+/**
+ * @generated from message forge.v1alpha1.GetComponentHealthResponse
+ */
+export type GetComponentHealthResponse = Message<"forge.v1alpha1.GetComponentHealthResponse"> & {
+  /**
+   * @generated from field: forge.v1alpha1.ClusterRef cluster = 1;
+   */
+  cluster?: ClusterRef | undefined;
+
+  /**
+   * @generated from field: repeated forge.v1alpha1.ComponentNamespace namespaces = 2;
+   */
+  namespaces: ComponentNamespace[];
+};
+
+/**
+ * Describes the message forge.v1alpha1.GetComponentHealthResponse.
+ * Use `create(GetComponentHealthResponseSchema)` to create a new message.
+ */
+export const GetComponentHealthResponseSchema: GenMessage<GetComponentHealthResponse> = /*@__PURE__*/
+  messageDesc(file_forge_v1alpha1_system, 14);
+
+/**
+ * ComponentNamespace is what one configured namespace runs.
+ *
+ * @generated from message forge.v1alpha1.ComponentNamespace
+ */
+export type ComponentNamespace = Message<"forge.v1alpha1.ComponentNamespace"> & {
+  /**
+   * @generated from field: string namespace = 1;
+   */
+  namespace: string;
+
+  /**
+   * Controllers found. Empty without an error when there are none.
+   *
+   * @generated from field: repeated forge.v1alpha1.ComponentHealth components = 2;
+   */
+  components: ComponentHealth[];
+
+  /**
+   * Why the Deployments could not be read, or not completely.
+   *
+   * @generated from field: string error = 3;
+   */
+  error: string;
+
+  /**
+   * Why the Pods could not be read, or not completely.
+   *
+   * @generated from field: string pods_error = 4;
+   */
+  podsError: string;
+};
+
+/**
+ * Describes the message forge.v1alpha1.ComponentNamespace.
+ * Use `create(ComponentNamespaceSchema)` to create a new message.
+ */
+export const ComponentNamespaceSchema: GenMessage<ComponentNamespace> = /*@__PURE__*/
+  messageDesc(file_forge_v1alpha1_system, 15);
+
+/**
+ * ComponentHealth is one controller Deployment.
+ *
+ * @generated from message forge.v1alpha1.ComponentHealth
+ */
+export type ComponentHealth = Message<"forge.v1alpha1.ComponentHealth"> & {
+  /**
+   * @generated from field: string deployment = 1;
+   */
+  deployment: string;
+
+  /**
+   * Cluster API provider name, for example "infrastructure-beskar7"; empty
+   * when the Deployment does not carry the provider label.
+   *
+   * @generated from field: string provider = 2;
+   */
+  provider: string;
+
+  /**
+   * Image tag or digest; "unknown" when the image names neither.
+   *
+   * @generated from field: string version = 3;
+   */
+  version: string;
+
+  /**
+   * @generated from field: forge.v1alpha1.ComponentHealth.State state = 4;
+   */
+  state: ComponentHealth_State;
+
+  /**
+   * What the Deployment's conditions report as wrong, if anything.
+   *
+   * @generated from field: string message = 5;
+   */
+  message: string;
+
+  /**
+   * @generated from field: int32 desired_replicas = 6;
+   */
+  desiredReplicas: number;
+
+  /**
+   * @generated from field: int32 available_replicas = 7;
+   */
+  availableReplicas: number;
+
+  /**
+   * @generated from field: repeated forge.v1alpha1.ComponentPod pods = 8;
+   */
+  pods: ComponentPod[];
+};
+
+/**
+ * Describes the message forge.v1alpha1.ComponentHealth.
+ * Use `create(ComponentHealthSchema)` to create a new message.
+ */
+export const ComponentHealthSchema: GenMessage<ComponentHealth> = /*@__PURE__*/
+  messageDesc(file_forge_v1alpha1_system, 16);
+
+/**
+ * @generated from enum forge.v1alpha1.ComponentHealth.State
+ */
+export enum ComponentHealth_State {
+  /**
+   * @generated from enum value: STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * All wanted replicas are current and available.
+   *
+   * @generated from enum value: STATE_HEALTHY = 1;
+   */
+  HEALTHY = 1,
+
+  /**
+   * A rollout is in progress; some replica is available.
+   *
+   * @generated from enum value: STATE_PROGRESSING = 2;
+   */
+  PROGRESSING = 2,
+
+  /**
+   * Some replicas are available, fewer than wanted.
+   *
+   * @generated from enum value: STATE_DEGRADED = 3;
+   */
+  DEGRADED = 3,
+
+  /**
+   * No replica is available.
+   *
+   * @generated from enum value: STATE_UNAVAILABLE = 4;
+   */
+  UNAVAILABLE = 4,
+
+  /**
+   * The Deployment is scaled to zero.
+   *
+   * @generated from enum value: STATE_STOPPED = 5;
+   */
+  STOPPED = 5,
+}
+
+/**
+ * Describes the enum forge.v1alpha1.ComponentHealth.State.
+ */
+export const ComponentHealth_StateSchema: GenEnum<ComponentHealth_State> = /*@__PURE__*/
+  enumDesc(file_forge_v1alpha1_system, 16, 0);
+
+/**
+ * @generated from message forge.v1alpha1.ComponentPod
+ */
+export type ComponentPod = Message<"forge.v1alpha1.ComponentPod"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string phase = 2;
+   */
+  phase: string;
+
+  /**
+   * @generated from field: bool ready = 3;
+   */
+  ready: boolean;
+
+  /**
+   * Restarts of all containers.
+   *
+   * @generated from field: int32 restarts = 4;
+   */
+  restarts: number;
+
+  /**
+   * Why a container does not run, for example CrashLoopBackOff.
+   *
+   * @generated from field: string waiting_reason = 5;
+   */
+  waitingReason: string;
+
+  /**
+   * Reason and exit code of the most recent termination of a container.
+   *
+   * @generated from field: string last_termination = 6;
+   */
+  lastTermination: string;
+
+  /**
+   * Unix seconds of that termination; 0 when unknown.
+   *
+   * @generated from field: int64 last_terminated_at = 7;
+   */
+  lastTerminatedAt: bigint;
+
+  /**
+   * Unix seconds at which the Pod was created.
+   *
+   * @generated from field: int64 created_at = 8;
+   */
+  createdAt: bigint;
+};
+
+/**
+ * Describes the message forge.v1alpha1.ComponentPod.
+ * Use `create(ComponentPodSchema)` to create a new message.
+ */
+export const ComponentPodSchema: GenMessage<ComponentPod> = /*@__PURE__*/
+  messageDesc(file_forge_v1alpha1_system, 17);
+
+/**
  * SystemService reports gateway identity, the signed-in user, and what the
  * connected management cluster supports.
  *
@@ -566,6 +819,18 @@ export const SystemService: GenService<{
     methodKind: "unary";
     input: typeof GetComponentConfigurationRequestSchema;
     output: typeof GetComponentConfigurationResponseSchema;
+  },
+  /**
+   * GetComponentHealth reports whether the Beskar7 and Cluster API
+   * controllers run. Their Deployments and Pods are read as the signed-in
+   * user, in the namespaces the gateway is configured with.
+   *
+   * @generated from rpc forge.v1alpha1.SystemService.GetComponentHealth
+   */
+  getComponentHealth: {
+    methodKind: "unary";
+    input: typeof GetComponentHealthRequestSchema;
+    output: typeof GetComponentHealthResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_forge_v1alpha1_system, 0);

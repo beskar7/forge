@@ -1,15 +1,22 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 
 import { NamespaceService } from '../../core/namespace.service';
+import { ControllerNoticeComponent } from '../../shared/controller-notice.component';
+import { ComponentsPanelComponent } from './components-panel.component';
 import { EventsPanelComponent } from './events-panel.component';
 import { ProblemsPanelComponent } from './problems-panel.component';
 
-type Tab = 'problems' | 'events';
+type Tab = 'problems' | 'events' | 'components';
 
-/** What needs attention, and the events Kubernetes still holds. */
+/** What needs attention, the events Kubernetes still holds, and whether the controllers run. */
 @Component({
   selector: 'app-diagnostics',
-  imports: [EventsPanelComponent, ProblemsPanelComponent],
+  imports: [
+    ComponentsPanelComponent,
+    ControllerNoticeComponent,
+    EventsPanelComponent,
+    ProblemsPanelComponent,
+  ],
   template: `
     <section class="page">
       <header class="page-head">
@@ -21,6 +28,7 @@ type Tab = 'problems' | 'events';
           </p>
         </div>
       </header>
+      <app-controller-notice />
       <div
         class="b7-tabs"
         role="tablist"
@@ -51,8 +59,10 @@ type Tab = 'problems' | 'events';
       >
         @if (tab() === 'problems') {
           <app-problems-panel />
-        } @else {
+        } @else if (tab() === 'events') {
           <app-events-panel />
+        } @else {
+          <app-components-panel />
         }
       </div>
     </section>
@@ -65,6 +75,7 @@ export class DiagnosticsComponent {
   protected readonly tabs: { id: Tab; label: string }[] = [
     { id: 'problems', label: 'Problems' },
     { id: 'events', label: 'Events' },
+    { id: 'components', label: 'Components' },
   ];
 
   protected onTabKey(e: KeyboardEvent): void {
@@ -72,15 +83,14 @@ export class DiagnosticsComponent {
       return;
     }
     e.preventDefault();
-    // Two tabs: either arrow reaches the other one.
-    const next: Tab =
+    const ids = this.tabs.map((t) => t.id);
+    const at = ids.indexOf(this.tab());
+    const next =
       e.key === 'Home'
-        ? 'problems'
+        ? ids[0]
         : e.key === 'End'
-          ? 'events'
-          : this.tab() === 'problems'
-            ? 'events'
-            : 'problems';
+          ? ids[ids.length - 1]
+          : ids[(at + (e.key === 'ArrowRight' ? 1 : ids.length - 1)) % ids.length];
     this.tab.set(next);
     (e.currentTarget as HTMLElement).querySelector<HTMLElement>(`#tab-${next}`)?.focus();
   }

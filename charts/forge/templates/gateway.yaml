@@ -114,6 +114,8 @@ spec:
               value: {{ .Values.gateway.cluster.displayName | quote }}
             - name: FORGE_BESKAR7_NAMESPACE
               value: {{ .Values.gateway.beskar7Namespace | quote }}
+            - name: FORGE_COMPONENT_NAMESPACES
+              value: {{ join "," .Values.gateway.componentNamespaces | quote }}
             - name: FORGE_LOG_LEVEL
               value: {{ .Values.gateway.logLevel | quote }}
             - name: GOMEMLIMIT

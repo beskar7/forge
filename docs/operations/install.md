@@ -181,6 +181,7 @@ rbacProfiles:
     viewer: [platform-viewers]
     operator: [platform-operators]
     configuration: [platform-operators]
+    components: [platform-operators]
 ```
 
 `viewer` reads the Beskar7 and Cluster API inventory and events. `operator`
@@ -193,6 +194,12 @@ Neither grants Secrets; Forge never reads them.
 `gateway.beskar7Namespace` that lists Deployments. Holders can read the
 Deployments there in full with kubectl, including credentials in the manager's
 `--bmc-proxy` argument, which Forge itself does not show. Grant it accordingly.
+
+`components` opens the Components tab of the Diagnostics page: a ClusterRole
+that lists Deployments and Pods, bound only in `gateway.beskar7Namespace` and
+`gateway.componentNamespaces`. The same caution applies. The namespaces must
+exist when you install the chart with this binding: set the list to the Cluster
+API providers you run.
 
 ## Registering hosts from the console
 

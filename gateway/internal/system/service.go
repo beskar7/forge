@@ -29,13 +29,16 @@ type Service struct {
 	// Beskar7Namespace is where the Beskar7 controller Deployment runs; the
 	// gateway reads its image tag with its own narrowly scoped Role.
 	beskar7Namespace string
+	// componentNamespaces are further namespaces whose controllers
+	// GetComponentHealth reports, read as the signed-in user.
+	componentNamespaces []string
 }
 
 var _ forgev1alpha1connect.SystemServiceHandler = (*Service)(nil)
 
 // New returns a SystemService.
-func New(r *clusters.Registry, authMode, beskar7Namespace string) *Service {
-	return &Service{registry: r, authMode: authMode, beskar7Namespace: beskar7Namespace}
+func New(r *clusters.Registry, authMode, beskar7Namespace string, componentNamespaces ...string) *Service {
+	return &Service{registry: r, authMode: authMode, beskar7Namespace: beskar7Namespace, componentNamespaces: componentNamespaces}
 }
 
 // GetInfo implements SystemService.
@@ -131,6 +134,7 @@ func (s *Service) GetCapabilities(ctx context.Context, req *connect.Request[forg
 					}
 				}
 			}
+			resp.Capabilities = append(resp.Capabilities, controllerCapability(s.beskar7Namespace, deps.Items))
 			if hostPoolsOff(deps.Items) {
 				degradeHostPools(resp.Capabilities)
 			}
