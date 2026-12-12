@@ -77,17 +77,16 @@ func ToConnect(err error) error {
 const maxErrorText = 8 << 10
 
 // errorText is an API server message fit to show. Some repeat the whole
-// object, so it is cut, with a margin first so that the cut does not hide
-// from SanitizeText what a credential looks like.
+// object, so it is cut: between words, and before a URL close to the end,
+// because SanitizeText knows a password in a URL only by what follows it.
 func errorText(s string) string {
-	const margin = 1 << 10
-	long := len(s) > maxErrorText
-	if len(s) > maxErrorText+margin {
-		s = s[:maxErrorText+margin]
+	if len(s) <= maxErrorText {
+		return SanitizeText(s)
 	}
-	s = SanitizeText(s)
-	if long {
-		s = strings.ToValidUTF8(s[:min(len(s), maxErrorText)], "") + "… (shortened)"
+	s = s[:maxErrorText]
+	if i := strings.LastIndex(s, "://"); i >= 0 && len(s)-i < 2*maxPassword {
+		s = s[:i]
 	}
-	return s
+	s = s[:max(strings.LastIndexAny(s, " \t\n"), 0)]
+	return SanitizeText(s) + "… (shortened)"
 }

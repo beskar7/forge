@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"testing"
 )
@@ -146,6 +147,22 @@ func TestUnsafeStartIsRefused(t *testing.T) {
 	for _, l := range []string{"127.0.0.1:8080", "[::1]:8080", "localhost:8080"} {
 		if !isLoopback(l) {
 			t.Errorf("%s is not taken for loopback", l)
+		}
+	}
+}
+
+func TestLimitMemory(t *testing.T) {
+	before := debug.SetMemoryLimit(-1)
+	defer debug.SetMemoryLimit(before)
+	if err := limitMemory("1000000", "900000"); err != nil || debug.SetMemoryLimit(-1) != before {
+		t.Error("GOMEMLIMIT was not left alone", err)
+	}
+	if err := limitMemory("1000000000", ""); err != nil || debug.SetMemoryLimit(-1) != 800000000 {
+		t.Error(debug.SetMemoryLimit(-1), err)
+	}
+	for _, bad := range []string{"256Mi", "-1", "0"} {
+		if limitMemory(bad, "") == nil {
+			t.Error(bad, "accepted")
 		}
 	}
 }

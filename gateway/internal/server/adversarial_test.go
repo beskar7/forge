@@ -23,6 +23,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
+	"github.com/beskar7/forge/gateway/gen/forge/v1alpha1/forgev1alpha1connect"
 	"github.com/beskar7/forge/gateway/internal/audit"
 	"github.com/beskar7/forge/gateway/internal/auth"
 	"github.com/beskar7/forge/gateway/internal/clusters"
@@ -386,7 +387,7 @@ func TestMessageLimits(t *testing.T) {
 					body := append([]byte{0xfa, 0x7f, 0x81, 0x80, 0x04}, make([]byte, 64<<10+1)...)
 					if code, _ := send(path, body); code != http.StatusTooManyRequests {
 						large++
-						if n := string(m.Name()); n != "Create" && n != "Update" {
+						if n := string(m.Name()); n != "Create" && n != "Update" && n != "ProvisionNode" {
 							t.Errorf("%s takes a large message: %d", path, code)
 						}
 					}
@@ -395,7 +396,84 @@ func TestMessageLimits(t *testing.T) {
 		}
 		return true
 	})
-	if large != 2 {
+	if large != 3 {
 		t.Errorf("%d calls take a large message", large)
+	}
+}
+
+// openCall sends a request with the body {}, short of the given length.
+func openCall(t *testing.T, addr, path string, sess *auth.Session, length int) net.Conn {
+	t.Helper()
+	c, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	kind := "json"
+	if path == "Watch" {
+		kind = "connect+json"
+	}
+	_, _ = fmt.Fprintf(c, "POST /forge.v1alpha1.ResourceService/%s HTTP/1.1\r\nHost: forge.example\r\nContent-Type: application/%s\r\nOrigin: %s\r\n%s: %s\r\nCookie: __Host-forge-session=%s\r\nContent-Length: %d\r\n\r\n{}",
+		path, kind, origin, auth.CSRFHeader, sess.CSRFToken, sess.ID, length)
+	return c
+}
+
+// TestOpenCallLimit: beyond a number of open requests a user is refused at
+// once, without waiting for the body.
+func TestOpenCallLimit(t *testing.T) {
+	for path, limit := range map[string]int{"List": maxOpenCalls, "Watch": maxOpenWatches} {
+		h, sess := testGateway(t)
+		srv := httptest.NewServer(h)
+		var held []net.Conn
+		for range limit {
+			held = append(held, openCall(t, srv.Listener.Addr().String(), path, sess, 100))
+		}
+		time.Sleep(300 * time.Millisecond)
+		c := openCall(t, srv.Listener.Addr().String(), path, sess, 100)
+		_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+		answer, err := io.ReadAll(c) // to the end: the connection is closed
+		if err != nil || !strings.HasPrefix(string(answer), "HTTP/1.1 429") || !strings.Contains(string(answer), "resource_exhausted") {
+			t.Errorf("%s over the limit: %q, %v", path, answer, err)
+		}
+		_ = held[0].SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+		if n, _ := held[0].Read(make([]byte, 1)); n != 0 {
+			t.Errorf("%s: a call within the limit was answered", path)
+		}
+		for _, c := range held {
+			_ = c.Close()
+		}
+		srv.CloseClientConnections()
+		srv.Close()
+	}
+}
+
+// TestWaitingDoesNotCountAgainstTheBody: a call that waited longer than a
+// body may take is still read.
+func TestWaitingDoesNotCountAgainstTheBody(t *testing.T) {
+	defer func(d time.Duration) { bodyTimeout = d }(bodyTimeout)
+	bodyTimeout = time.Second
+	h, sess := testGateway(t)
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	addr := srv.Listener.Addr().String()
+	// Two rounds of calls that each hold their place until their time is up.
+	for range 2 * maxConcurrentCalls {
+		openCall(t, addr, "List", sess, 100)
+	}
+	time.Sleep(200 * time.Millisecond)
+	c := openCall(t, addr, "List", sess, 4)
+	time.Sleep(1500 * time.Millisecond) // past the first deadline, still waiting
+	_, _ = io.WriteString(c, "  ")
+	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
+	buf := make([]byte, 4096)
+	n, err := c.Read(buf)
+	if err != nil || !strings.HasPrefix(string(buf[:n]), "HTTP/1.1 ") || strings.Contains(string(buf[:n]), "timeout") || strings.Contains(string(buf[:n]), "deadline") {
+		t.Errorf("%q, %v", buf[:n], err)
+	}
+}
+
+func TestBodyLimitFitsTheLargestMessage(t *testing.T) {
+	if want := maxMessage(forgev1alpha1connect.ResourceServiceCreateProcedure); MaxRequestBytes != want {
+		t.Errorf("bodies up to %d, messages up to %d", MaxRequestBytes, want)
 	}
 }

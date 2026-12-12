@@ -146,7 +146,7 @@ spec:
             {{- end }}
             - name: FORGE_LOG_LEVEL
               value: {{ .Values.gateway.logLevel | quote }}
-            - name: GOMEMLIMIT
+            - name: FORGE_MEMORY_LIMIT
               valueFrom:
                 resourceFieldRef:
                   resource: limits.memory

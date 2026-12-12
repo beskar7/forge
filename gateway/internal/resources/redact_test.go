@@ -126,6 +126,21 @@ func TestLongErrorsAreCut(t *testing.T) {
 			t.Errorf("at %d: %d bytes, ending %q", at, len(got), got[len(got)-60:])
 		}
 	}
+	// Redactions before the cut must not bring a half password back into view.
+	many := strings.Repeat("https://user:"+strings.Repeat("p", 100)+"@bmc ", 60)
+	for pad := range 400 {
+		s := many + strings.Repeat("x", maxErrorText-len(many)-200+pad) + " https://admin:83726152@bmc " + strings.Repeat("y ", 5000)
+		if got := errorText(s); strings.Contains(got, "8372") || strings.Contains(got, "pp") {
+			t.Fatalf("pad %d: %q", pad, got[len(got)-80:])
+		}
+	}
+	for pad := range 40 {
+		s := strings.Repeat("x ", 4000) + strings.Repeat("z", 170+pad) + " https://admin:12 34hunter2@bmc " + strings.Repeat("y ", 500)
+		got := errorText(s)
+		if strings.Contains(got, "admin") || strings.HasSuffix(got, "https… (shortened)") {
+			t.Fatalf("pad %d: %q", pad, got[len(got)-60:])
+		}
+	}
 	if got := errorText("short"); got != "short" {
 		t.Error(got)
 	}

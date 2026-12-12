@@ -17,9 +17,13 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"runtime/debug"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/net/netutil"
 
 	"github.com/beskar7/forge/gateway/internal/audit"
 	"github.com/beskar7/forge/gateway/internal/auth"
@@ -178,7 +182,31 @@ const (
 	shutdownTimeout = 15 * time.Second
 )
 
+// limitMemory tells the Go runtime to collect garbage harder from four fifths
+// of the container's limit on. At the limit itself that comes too late, and
+// the kernel ends the process. GOMEMLIMIT, if set, is followed as it is.
+func limitMemory(container, goMemLimit string) error {
+	if container == "" || goMemLimit != "" {
+		return nil
+	}
+	n, err := strconv.ParseInt(container, 10, 64)
+	if err != nil || n <= 0 {
+		return errors.New("FORGE_MEMORY_LIMIT must be a number of bytes")
+	}
+	debug.SetMemoryLimit(n / 5 * 4)
+	return nil
+}
+
+// maxConnections bounds the connections open at once; more wait to be
+// accepted. Each can hold some 90 KiB, most of it a body in the kernel's
+// buffers that nobody has read yet, which counts as the container's memory.
+// An open page needs about five.
+const maxConnections = 1000
+
 func run(o options, log *slog.Logger) error {
+	if err := limitMemory(os.Getenv("FORGE_MEMORY_LIMIT"), os.Getenv("GOMEMLIMIT")); err != nil {
+		return err
+	}
 	// sig ends on the first signal; ctx, which the gateway's own work runs
 	// under, ends only once draining is over.
 	sig, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -340,7 +368,7 @@ func run(o options, log *slog.Logger) error {
 	errCh := make(chan error, 1)
 	go func() {
 		log.Info("gateway listening", "addr", ln.Addr().String(), "version", version.Version, "authMode", mode)
-		errCh <- srv.Serve(ln)
+		errCh <- srv.Serve(netutil.LimitListener(ln, maxConnections))
 	}()
 	select {
 	case err := <-errCh:

@@ -35,6 +35,10 @@ func maxMessage(procedure string) int {
 	switch procedure {
 	case forgev1alpha1connect.ResourceServiceCreateProcedure, forgev1alpha1connect.ResourceServiceUpdateProcedure:
 		return 2 << 20 // one object of 1 MiB, in base64 within JSON
+	case forgev1alpha1connect.ProvisioningServiceProvisionNodeProcedure:
+		return 256 << 10 // 16 SSH keys of up to 8 KiB
+	case forgev1alpha1connect.ResourceServiceWatchProcedure:
+		return 8 << 10
 	}
 	return 64 << 10
 }
