@@ -13,6 +13,7 @@ import {
 export class FakeSystemClient {
   capabilities: { id: string; state: Capability_State; reason?: string }[] = [];
   health: MessageInitShape<typeof GetComponentHealthResponseSchema> = {};
+  failCapabilities: Error | null = null;
   failHealth: Error | null = null;
   healthCalls = 0;
   capabilityCalls = 0;
@@ -27,6 +28,9 @@ export class FakeSystemClient {
 
   async getCapabilities() {
     this.capabilityCalls++;
+    if (this.failCapabilities) {
+      throw this.failCapabilities;
+    }
     return create(GetCapabilitiesResponseSchema, {
       kubernetesVersion: 'v1.35.0',
       capabilities: this.capabilities,

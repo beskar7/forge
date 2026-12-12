@@ -30,12 +30,14 @@ export function componentTitle(c: ComponentHealth): string {
   return PROVIDERS[c.provider] ?? (c.provider || c.deployment);
 }
 
-/** What is wrong with a Pod, or empty. */
+/** Waiting reasons of an ordinary start. */
+const STARTING = new Set(['ContainerCreating', 'PodInitializing']);
+
 export function podState(p: ComponentPod): { label: string; tone: Tone } {
   if (p.phase === 'Terminating') {
     return { label: 'Terminating', tone: 'progress' };
   }
-  if (p.waitingReason && p.waitingReason !== 'ContainerCreating') {
+  if (p.waitingReason && !STARTING.has(p.waitingReason)) {
     return { label: p.waitingReason, tone: 'error' };
   }
   if (p.ready) {

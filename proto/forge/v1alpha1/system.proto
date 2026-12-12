@@ -82,6 +82,7 @@ message Capability {
   // "console.serial".
   string id = 1;
   enum State {
+    // Could not be determined; reason says why.
     STATE_UNSPECIFIED = 0;
     STATE_AVAILABLE = 1;
     STATE_UNAVAILABLE = 2;
@@ -186,6 +187,8 @@ message ComponentNamespace {
   string error = 3;
   // Why the Pods could not be read, or not completely.
   string pods_error = 4;
+  // True when Kubernetes RBAC refused one of the two.
+  bool forbidden = 5;
 }
 
 // ComponentHealth is one controller Deployment.
@@ -202,7 +205,8 @@ message ComponentHealth {
     STATE_HEALTHY = 1;
     // A rollout is in progress; some replica is available.
     STATE_PROGRESSING = 2;
-    // Some replicas are available, fewer than wanted.
+    // Some replicas are available, but fewer than wanted or the rollout does
+    // not proceed.
     STATE_DEGRADED = 3;
     // No replica is available.
     STATE_UNAVAILABLE = 4;

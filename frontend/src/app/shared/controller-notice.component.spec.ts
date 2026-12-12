@@ -32,6 +32,22 @@ describe('ControllerNoticeComponent', () => {
       f.detectChanges();
       expect(el.textContent?.trim()).toBe('');
 
+      client.capabilities = [
+        { id: 'beskar7.controller', state: Capability_State.UNSPECIFIED, reason: 'timed out' },
+      ];
+      await vi.advanceTimersByTimeAsync(60_000);
+      f.detectChanges();
+      expect(el.textContent).toContain('could not check whether the Beskar7 controller runs');
+
+      // A failed read must not leave an earlier "available" standing.
+      client.capabilities = [{ id: 'beskar7.controller', state: Capability_State.AVAILABLE }];
+      await vi.advanceTimersByTimeAsync(60_000);
+      client.failCapabilities = new Error('gateway gone');
+      await vi.advanceTimersByTimeAsync(60_000);
+      f.detectChanges();
+      expect(el.textContent).toContain('could not check whether the Beskar7 controller runs');
+      expect(el.textContent).toContain('gateway gone');
+
       const calls = client.capabilityCalls;
       f.destroy();
       await vi.advanceTimersByTimeAsync(120_000);

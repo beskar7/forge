@@ -27,6 +27,7 @@ const (
 type Capability_State int32
 
 const (
+	// Could not be determined; reason says why.
 	Capability_STATE_UNSPECIFIED Capability_State = 0
 	Capability_STATE_AVAILABLE   Capability_State = 1
 	Capability_STATE_UNAVAILABLE Capability_State = 2
@@ -148,7 +149,8 @@ const (
 	ComponentHealth_STATE_HEALTHY ComponentHealth_State = 1
 	// A rollout is in progress; some replica is available.
 	ComponentHealth_STATE_PROGRESSING ComponentHealth_State = 2
-	// Some replicas are available, fewer than wanted.
+	// Some replicas are available, but fewer than wanted or the rollout does
+	// not proceed.
 	ComponentHealth_STATE_DEGRADED ComponentHealth_State = 3
 	// No replica is available.
 	ComponentHealth_STATE_UNAVAILABLE ComponentHealth_State = 4
@@ -1156,7 +1158,9 @@ type ComponentNamespace struct {
 	// Why the Deployments could not be read, or not completely.
 	Error string `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
 	// Why the Pods could not be read, or not completely.
-	PodsError     string `protobuf:"bytes,4,opt,name=pods_error,json=podsError,proto3" json:"pods_error,omitempty"`
+	PodsError string `protobuf:"bytes,4,opt,name=pods_error,json=podsError,proto3" json:"pods_error,omitempty"`
+	// True when Kubernetes RBAC refused one of the two.
+	Forbidden     bool `protobuf:"varint,5,opt,name=forbidden,proto3" json:"forbidden,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1217,6 +1221,13 @@ func (x *ComponentNamespace) GetPodsError() string {
 		return x.PodsError
 	}
 	return ""
+}
+
+func (x *ComponentNamespace) GetForbidden() bool {
+	if x != nil {
+		return x.Forbidden
+	}
+	return false
 }
 
 // ComponentHealth is one controller Deployment.
@@ -1524,7 +1535,7 @@ const file_forge_v1alpha1_system_proto_rawDesc = "" +
 	"\acluster\x18\x01 \x01(\v2\x1a.forge.v1alpha1.ClusterRefR\acluster\x12B\n" +
 	"\n" +
 	"namespaces\x18\x02 \x03(\v2\".forge.v1alpha1.ComponentNamespaceR\n" +
-	"namespaces\"\xa8\x01\n" +
+	"namespaces\"\xc6\x01\n" +
 	"\x12ComponentNamespace\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12?\n" +
 	"\n" +
@@ -1532,7 +1543,8 @@ const file_forge_v1alpha1_system_proto_rawDesc = "" +
 	"components\x12\x14\n" +
 	"\x05error\x18\x03 \x01(\tR\x05error\x12\x1d\n" +
 	"\n" +
-	"pods_error\x18\x04 \x01(\tR\tpodsError\"\xd3\x03\n" +
+	"pods_error\x18\x04 \x01(\tR\tpodsError\x12\x1c\n" +
+	"\tforbidden\x18\x05 \x01(\bR\tforbidden\"\xd3\x03\n" +
 	"\x0fComponentHealth\x12\x1e\n" +
 	"\n" +
 	"deployment\x18\x01 \x01(\tR\n" +

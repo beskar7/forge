@@ -4,13 +4,49 @@
 package system
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"connectrpc.com/connect"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/client-go/rest"
 
 	forgev1 "github.com/beskar7/forge/gateway/gen/forge/v1alpha1"
+	"github.com/beskar7/forge/gateway/internal/clusters"
+	"github.com/beskar7/forge/gateway/internal/kube"
 )
+
+// An API server that fails says nothing about what it serves or runs.
+func TestCapabilitiesAreUnknownWhenTheClusterFails(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "broken", http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	cluster, err := kube.New("test", "Test", &rest.Config{Host: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := New(clusters.NewRegistry(cluster), "oidc", "b7").GetCapabilities(context.Background(), connect.NewRequest(&forgev1.GetCapabilitiesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, c := range res.Msg.Capabilities {
+		if c.Id != controllerCapabilityID && c.Id != "beskar7.hostpools" {
+			continue
+		}
+		seen++
+		if c.State != forgev1.Capability_STATE_UNSPECIFIED || c.Reason == "" {
+			t.Errorf("%s is %v (%q), want unknown with a reason", c.Id, c.State, c.Reason)
+		}
+	}
+	if seen != 2 {
+		t.Errorf("got %d of the 2 capabilities", seen)
+	}
+}
 
 func TestHostPoolsFlag(t *testing.T) {
 	for _, tc := range []struct {

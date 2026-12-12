@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
@@ -108,7 +109,11 @@ func (s *Service) GetCapabilities(ctx context.Context, req *connect.Request[forg
 	}
 	for _, k := range kindCapabilities {
 		capb := &forgev1.Capability{Id: k.id, State: forgev1.Capability_STATE_AVAILABLE}
-		if m, err := c.Mapping(k.gk, ""); err != nil {
+		if m, err := c.Mapping(k.gk, ""); err != nil && !meta.IsNoMatchError(err) {
+			// Discovery failed: that says nothing about the kind.
+			capb.State = forgev1.Capability_STATE_UNSPECIFIED
+			capb.Reason = "the API discovery failed"
+		} else if err != nil {
 			capb.State = forgev1.Capability_STATE_UNAVAILABLE
 			capb.Reason = "the management cluster does not serve " + k.gk.String()
 		} else {
@@ -124,7 +129,9 @@ func (s *Service) GetCapabilities(ctx context.Context, req *connect.Request[forg
 		deps, err := c.GatewayClient().AppsV1().Deployments(s.beskar7Namespace).List(cctx, metav1.ListOptions{
 			LabelSelector: "control-plane=controller-manager",
 		})
-		if err == nil {
+		if err != nil {
+			resp.Capabilities = append(resp.Capabilities, controllerUnknown(readError(err)))
+		} else {
 			for _, d := range deps.Items {
 				for _, ct := range d.Spec.Template.Spec.Containers {
 					if ct.Name == "manager" {

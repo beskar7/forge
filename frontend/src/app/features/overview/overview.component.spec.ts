@@ -22,6 +22,7 @@ function setup(client: KindResourceClient) {
         useValue: {
           clusterName: () => 'test',
           unavailable: () => false,
+          unknown: () => false,
           load: async () => undefined,
         },
       },

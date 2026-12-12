@@ -16,6 +16,7 @@ import (
 	"connectrpc.com/connect"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/kubernetes"
@@ -25,7 +26,8 @@ import (
 )
 
 const (
-	controllerLabel = "control-plane"
+	controllerLabel        = "control-plane"
+	controllerCapabilityID = "beskar7.controller"
 	// healthListLimit bounds each list; these namespaces hold a few controllers.
 	healthListLimit = 200
 )
@@ -70,7 +72,7 @@ func namespaceHealth(ctx context.Context, cs kubernetes.Interface, ns string) *f
 	out := &forgev1.ComponentNamespace{Namespace: ns}
 	deps, err := cs.AppsV1().Deployments(ns).List(ctx, metav1.ListOptions{Limit: healthListLimit})
 	if err != nil {
-		out.Error = readError(err)
+		out.Error, out.Forbidden = readError(err), apierrors.IsForbidden(err)
 		return out
 	}
 	if deps.Continue != "" {
@@ -78,7 +80,7 @@ func namespaceHealth(ctx context.Context, cs kubernetes.Interface, ns string) *f
 	}
 	pods, err := cs.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{Limit: healthListLimit})
 	if err != nil {
-		out.PodsError = readError(err)
+		out.PodsError, out.Forbidden = readError(err), apierrors.IsForbidden(err)
 		pods = &corev1.PodList{}
 	} else if pods.Continue != "" {
 		out.PodsError = fmt.Sprintf("more than %d Pods; some are not shown", healthListLimit)
@@ -127,16 +129,27 @@ func componentHealth(d *appsv1.Deployment, pods []corev1.Pod) *forgev1.Component
 	if h.State != forgev1.ComponentHealth_STATE_HEALTHY && h.State != forgev1.ComponentHealth_STATE_STOPPED {
 		h.Message = deploymentMessage(d)
 	}
+	if d.Spec.Paused && h.State == forgev1.ComponentHealth_STATE_DEGRADED {
+		h.Message = strings.TrimSpace("The rollout is paused. " + h.Message)
+	}
 	sel, err := metav1.LabelSelectorAsSelector(d.Spec.Selector)
 	if err != nil || sel.Empty() {
 		return h
 	}
 	for i := range pods {
-		if sel.Matches(labels.Set(pods[i].Labels)) {
+		if sel.Matches(labels.Set(pods[i].Labels)) && ownedBy(&pods[i], d.Name) {
 			h.Pods = append(h.Pods, podHealth(&pods[i]))
 		}
 	}
 	return h
+}
+
+// ownedBy tells a Deployment's Pods from those of another one with an
+// overlapping selector: they belong to its ReplicaSet, named after both.
+func ownedBy(p *corev1.Pod, deployment string) bool {
+	o := metav1.GetControllerOf(p)
+	return o != nil && o.Kind == "ReplicaSet" &&
+		o.Name == deployment+"-"+p.Labels[appsv1.DefaultDeploymentUniqueLabelKey]
 }
 
 func wantedReplicas(d *appsv1.Deployment) int32 {
@@ -163,9 +176,13 @@ func deploymentState(d *appsv1.Deployment) forgev1.ComponentHealth_State {
 	}
 }
 
-// rolloutFailed reports a rollout that ran into its deadline or cannot create
-// Pods: it is not progressing, whatever the replica counts suggest.
+// rolloutFailed reports a rollout that is paused, ran into its deadline or
+// cannot create Pods: it is not progressing, whatever the replica counts
+// suggest.
 func rolloutFailed(d *appsv1.Deployment) bool {
+	if d.Spec.Paused {
+		return true
+	}
 	for _, c := range d.Status.Conditions {
 		if c.Type == appsv1.DeploymentProgressing && c.Status == corev1.ConditionFalse ||
 			c.Type == appsv1.DeploymentReplicaFailure && c.Status == corev1.ConditionTrue {
@@ -224,21 +241,30 @@ func podHealth(p *corev1.Pod) *forgev1.ComponentPod {
 // available. Every signed-in user may know: without one nothing Forge
 // changes takes effect.
 func controllerCapability(namespace string, deps []appsv1.Deployment) *forgev1.Capability {
-	out := &forgev1.Capability{Id: "beskar7.controller", State: forgev1.Capability_STATE_UNAVAILABLE}
-	found, stopped := false, true
+	out := &forgev1.Capability{Id: controllerCapabilityID, State: forgev1.Capability_STATE_UNAVAILABLE}
+	found, stopped, unclear := false, true, false
 	for i := range deps {
 		m := managerConfiguration(&deps[i])
-		if m == nil || callbackOnly(m) {
+		if m == nil {
+			continue
+		}
+		reconciles, known := runsControllers(m)
+		if known && !reconciles {
 			continue
 		}
 		found = true
 		if deps[i].Status.AvailableReplicas > 0 {
-			out.State = forgev1.Capability_STATE_AVAILABLE
-			return out
+			if known {
+				out.State = forgev1.Capability_STATE_AVAILABLE
+				return out
+			}
+			unclear = true
 		}
 		stopped = stopped && m.Replicas == 0
 	}
 	switch {
+	case unclear:
+		return controllerUnknown("the arguments of the manager in namespace " + namespace + " do not tell whether it runs controllers")
 	case !found:
 		out.Reason = "No Beskar7 manager Deployment was found in namespace " + namespace
 	case stopped:
@@ -249,13 +275,20 @@ func controllerCapability(namespace string, deps []appsv1.Deployment) *forgev1.C
 	return out
 }
 
-// callbackOnly reports an instance that serves callbacks and runs no
-// controller.
-func callbackOnly(m *forgev1.ManagerConfiguration) bool {
+// controllerUnknown reports that the check itself failed, so that nobody takes
+// a missing warning for a running controller.
+func controllerUnknown(reason string) *forgev1.Capability {
+	return &forgev1.Capability{Id: controllerCapabilityID, State: forgev1.Capability_STATE_UNSPECIFIED, Reason: reason}
+}
+
+// runsControllers reports whether the manager reconciles, rather than only
+// serving callbacks (--controllers=none, which Beskar7 compares without case
+// and surrounding space). known is false when the arguments do not say.
+func runsControllers(m *forgev1.ManagerConfiguration) (reconciles, known bool) {
 	for _, f := range m.Flags {
 		if f.Name == "controllers" {
-			return f.Value == "none"
+			return !strings.EqualFold(strings.TrimSpace(f.Value), "none"), f.State == forgev1.ManagerFlag_STATE_KNOWN
 		}
 	}
-	return false
+	return true, !m.Incomplete
 }

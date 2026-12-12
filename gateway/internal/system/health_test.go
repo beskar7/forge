@@ -62,9 +62,12 @@ func TestDeploymentState(t *testing.T) {
 		"change not observed yet":     {1, old, forgev1.ComponentHealth_STATE_PROGRESSING},
 		"rollout past its deadline":   {1, status(2, 1, 1, stuck), forgev1.ComponentHealth_STATE_DEGRADED},
 		"cannot create Pods":          {2, status(1, 1, 1, quota), forgev1.ComponentHealth_STATE_DEGRADED},
+		"paused during a rollout":     {1, status(2, 1, 1), forgev1.ComponentHealth_STATE_DEGRADED},
+		"paused, nothing to roll":     {1, status(1, 1, 1), forgev1.ComponentHealth_STATE_HEALTHY},
 		"one of two":                  {2, status(2, 2, 1), forgev1.ComponentHealth_STATE_DEGRADED},
 	} {
 		d := controller(tc.want, tc.st)
+		d.Spec.Paused = strings.HasPrefix(name, "paused")
 		if got := deploymentState(&d); got != tc.is {
 			t.Errorf("%s: got %v, want %v", name, got, tc.is)
 		}
@@ -94,9 +97,16 @@ func TestNamespaceHealth(t *testing.T) {
 			},
 		},
 	}
+	isController := true
+	pod.Labels[appsv1.DefaultDeploymentUniqueLabelKey] = "abc"
+	pod.OwnerReferences = []metav1.OwnerReference{{Kind: "ReplicaSet", Name: d.Name + "-abc", Controller: &isController}}
+	// Matches the selector, but belongs to another Deployment.
+	overlapping := pod.DeepCopy()
+	overlapping.Name = "callback-1"
+	overlapping.OwnerReferences[0].Name = "callback-abc"
 	foreign := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "web", Namespace: "b7", Labels: map[string]string{"app": "web"}}}
 
-	got := namespaceHealth(context.Background(), fake.NewClientset(&d, &other, pod, foreign), "b7")
+	got := namespaceHealth(context.Background(), fake.NewClientset(&d, &other, pod, overlapping, foreign), "b7")
 	if got.Error != "" || got.PodsError != "" || len(got.Components) != 1 {
 		t.Fatalf("unexpected result: %v", got)
 	}
@@ -119,12 +129,19 @@ func TestNamespaceHealth(t *testing.T) {
 
 func TestNamespaceHealthReportsWhatItCannotRead(t *testing.T) {
 	d := controller(1, status(1, 1, 1))
-	for _, resource := range []string{"deployments", "pods"} {
+	for i, resource := range []string{"deployments", "pods", "deployments", "pods"} {
+		timeout := i > 1
 		cs := fake.NewClientset(&d)
 		cs.PrependReactor("list", resource, func(ktesting.Action) (bool, runtime.Object, error) {
+			if timeout {
+				return true, nil, context.DeadlineExceeded
+			}
 			return true, nil, apierrors.NewForbidden(schema.GroupResource{Resource: resource}, "", nil)
 		})
 		got := namespaceHealth(context.Background(), cs, "b7")
+		if got.Forbidden == timeout {
+			t.Errorf("%s, timeout %v: forbidden is %v", resource, timeout, got.Forbidden)
+		}
 		if resource == "deployments" && (got.Error == "" || len(got.Components) != 0) {
 			t.Errorf("refused Deployments look like none: %v", got)
 		}
@@ -148,6 +165,9 @@ func TestControllerCapability(t *testing.T) {
 		"crashing":               {[]appsv1.Deployment{controller(1, status(1, 1, 0))}, forgev1.Capability_STATE_UNAVAILABLE, "no available replica"},
 		"none":                   {[]appsv1.Deployment{other}, forgev1.Capability_STATE_UNAVAILABLE, "No Beskar7 manager"},
 		"only a callback server": {[]appsv1.Deployment{controller(1, status(1, 1, 1), "--controllers=none")}, forgev1.Capability_STATE_UNAVAILABLE, "No Beskar7 manager"},
+		"callback, other case":   {[]appsv1.Deployment{controller(1, status(1, 1, 1), "--controllers= None")}, forgev1.Capability_STATE_UNAVAILABLE, "No Beskar7 manager"},
+		"unresolved":             {[]appsv1.Deployment{controller(1, status(1, 1, 1), "--controllers=$(C)")}, forgev1.Capability_STATE_UNSPECIFIED, "do not tell"},
+		"unresolved and stopped": {[]appsv1.Deployment{controller(0, status(0, 0, 0), "$(ARGS)")}, forgev1.Capability_STATE_UNAVAILABLE, "scaled to zero"},
 		"callback and stopped":   {[]appsv1.Deployment{controller(1, status(1, 1, 1), "--controllers=none"), controller(0, status(0, 0, 0))}, forgev1.Capability_STATE_UNAVAILABLE, "scaled to zero"},
 	} {
 		got := controllerCapability("b7", tc.deps)

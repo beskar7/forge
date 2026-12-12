@@ -20,6 +20,13 @@ const REFRESH_MS = 60_000;
             the last state it recorded, and changes to them have no effect.
           </div>
         </div>
+      } @else if (caps.unknown(id)) {
+        <div class="b7-alert b7-tone-warning">
+          <div class="b7-alert__body">
+            Forge could not check whether the Beskar7 controller runs: {{ caps.reason(id) }}. If it
+            does not, hosts and machines show an old state and changes have no effect.
+          </div>
+        </div>
       }
     </div>
   `,

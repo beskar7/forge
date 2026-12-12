@@ -79,7 +79,7 @@ describe('ComponentsPanelComponent', () => {
     const client = new FakeSystemClient();
     client.health = {
       namespaces: [
-        { namespace: 'capb7-system', error: 'deployments.apps is forbidden' },
+        { namespace: 'capb7-system', error: 'deployments.apps is forbidden', forbidden: true },
         { namespace: 'capi-system' },
       ],
     };
@@ -87,6 +87,14 @@ describe('ComponentsPanelComponent', () => {
     await shows('Namespace capb7-system could not be read completely');
     expect(text()).toContain('No controllers in namespace capi-system');
     expect(text()).toContain('components role of the Forge chart');
+  });
+
+  it('does not blame permissions for a timeout', async () => {
+    const client = new FakeSystemClient();
+    client.health = { namespaces: [{ namespace: 'capi-system', error: 'request timed out' }] };
+    const { text, shows } = setup(client);
+    await shows('request timed out');
+    expect(text()).not.toContain('components role');
   });
 
   it('keeps the last result when a later read fails, and says so', async () => {
@@ -117,6 +125,10 @@ describe('component view', () => {
     // One container runs, another crashes.
     expect(pod({ phase: 'Running', waitingReason: 'CrashLoopBackOff' })).toBe('CrashLoopBackOff');
     expect(pod({ phase: 'Pending', waitingReason: 'ContainerCreating' })).toBe('ContainerCreating');
+    expect(
+      podState(create(ComponentPodSchema, { phase: 'Pending', waitingReason: 'PodInitializing' }))
+        .tone,
+    ).toBe('warning');
     expect(pod({ phase: 'Pending' })).toBe('Pending');
   });
 

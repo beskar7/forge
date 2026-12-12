@@ -16,6 +16,8 @@ import { StatusPlateComponent } from '../../shared/status-plate.component';
 import { componentTitle, isoTime, podState, stateView } from './component-view';
 
 const REFRESH_MS = 30_000;
+/** Longer than the gateway's own limit for reading the cluster. */
+const TIMEOUT_MS = 20_000;
 
 /** Whether the controllers run, and which APIs the cluster serves (ADR-0017). */
 @Component({
@@ -40,9 +42,7 @@ export class ComponentsPanelComponent {
     (this.caps.capabilities()?.components ?? []).filter((c) => c.source === 'API discovery'),
   );
 
-  protected readonly refused = computed(() =>
-    (this.namespaces() ?? []).some((n) => n.error && !n.components.length),
-  );
+  protected readonly refused = computed(() => (this.namespaces() ?? []).some((n) => n.forbidden));
 
   protected readonly title = componentTitle;
   protected readonly state = stateView;
@@ -64,7 +64,7 @@ export class ComponentsPanelComponent {
     }
     this.loading.set(true);
     try {
-      const res = await this.client.getComponentHealth({});
+      const res = await this.client.getComponentHealth({}, { timeoutMs: TIMEOUT_MS });
       if (!this.gone) {
         this.namespaces.set(res.namespaces);
         this.readAt.set(new Date().toISOString());
