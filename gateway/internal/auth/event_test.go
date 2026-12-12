@@ -164,7 +164,9 @@ func summary(events []Event) string {
 // idp is an identity provider that signs whatever claims it is given.
 type idp struct {
 	*httptest.Server
-	claims map[string]any
+	claims   map[string]any
+	tamper   func(token string) string // changes the signed token, when set
+	verifier string                    // the PKCE verifier of the last exchange
 }
 
 func newIDP(t *testing.T) *idp {
@@ -192,8 +194,13 @@ func newIDP(t *testing.T) *idp {
 			signed := b64([]byte(`{"alg":"RS256","kid":"k"}`)) + "." + b64(body)
 			sum := sha256.Sum256([]byte(signed))
 			sig, _ := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, sum[:])
+			idToken := signed + "." + b64(sig)
+			if p.tamper != nil {
+				idToken = p.tamper(idToken)
+			}
+			p.verifier = r.FormValue("code_verifier")
 			out = map[string]any{"access_token": "a", "token_type": "Bearer", "refresh_token": "r", "expires_in": 1,
-				"id_token": signed + "." + b64(sig)}
+				"id_token": idToken}
 		}
 		_ = json.NewEncoder(w).Encode(out)
 	}))

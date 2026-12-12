@@ -5,7 +5,7 @@ Go 1.27, `connectrpc.com/connect`, client-go 0.35. Single binary `forge-gateway`
 ## Request path
 
 1. `securityHeaders` sets `nosniff`, `DENY` framing, `no-referrer`, `no-store` and a deny-all CSP for gateway responses.
-2. `limitBody` rejects bodies over 4 MiB before any decompression.
+2. `limitBody` rejects bodies over 2 MiB before any decompression; the limit per call after decompression is 64 KiB, or 2 MiB where the call carries an object.
 3. `stripIdentityHeaders` removes `Impersonate-*`, `X-Remote-*`, `X-Forwarded-User/Groups/Email` and `Authorization`.
 4. `/auth/*` routes handle login, callback, session bootstrap and logout. `/forge.v1alpha1.*` RPCs pass `Authenticator.Middleware`: session cookie, origin check, CSRF header, token refresh.
 5. Handlers resolve the `ClusterRef`, check the kind allowlist and verb policy, then call the API server with an impersonating client.
@@ -32,4 +32,4 @@ Kubernetes errors are mapped to Connect codes (`NotFound`, `PermissionDenied`, `
 
 ## Health
 
-`/healthz` is process liveness. `/readyz` checks API server reachability with the gateway's own credentials.
+`/healthz` is process liveness. The probes use a listener of their own (`--health-listen`, port 8081 in the chart), so they get through when all connections are taken. `/readyz` checks API server reachability with the gateway's own credentials.

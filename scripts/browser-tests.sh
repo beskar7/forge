@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 root=$PWD
 # Must match @playwright/test in test/browser/package.json.
 PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
-HELM_IMAGE=alpine/helm:3.17.2
+HELM_IMAGE=alpine/helm:3.17.2@sha256:b80eb190fca14707e94a5090235a3f1bf2f206f26761f2890d16a1e570386236
 : "${KUBEBUILDER_ASSETS:?run this through make browser-test}"
 : "${GATEWAY:?run this through make browser-test}"
 
@@ -25,11 +25,11 @@ cleanup() {
     wait "$stack" 2>/dev/null || true
   fi
   docker rm -f "$name-frontend" >/dev/null 2>&1 || true
-  if [[ $status -ne 0 && -f $work/gateway.log ]]; then
-    echo "==> last gateway log lines" >&2
-    tail -n 20 "$work/gateway.log" >&2
-  fi
+  # Remove the files before printing: the terminal may be gone.
+  local log=
+  if [[ $status -ne 0 && -f $work/gateway.log ]]; then log=$(tail -n 20 "$work/gateway.log"); fi
   rm -rf "$work"
+  if [[ -n $log ]]; then printf '==> last gateway log lines\n%s\n' "$log" >&2 || true; fi
   exit "$status"
 }
 trap cleanup EXIT
@@ -75,3 +75,34 @@ docker run --rm --name "$name-tests" --init --ipc=host --network host --user "$(
   -e FORGE_STACK=/stack/ready.json -v "$work/ready.json:/stack/ready.json:ro" \
   -v "$root/test/browser:/work" -w /work "$PLAYWRIGHT_IMAGE" npx playwright test "$@" &
 wait $!
+
+# Everything the tests did is in the log now; none of it may be a credential.
+# A full run must have written a BMC password, or there was nothing to find.
+echo "==> looking for passwords in the gateway log"
+python3 - "$work" "$#" <<'EOF'
+import base64, json, sys
+
+work, args = sys.argv[1], int(sys.argv[2])
+log = open(work + "/gateway.log", "rb").read()
+
+
+def forms(secret):
+    """The secret as it is, and within base64 at each of the three offsets."""
+    raw = secret.encode()
+    yield raw
+    for offset in range(3):
+        for encode in base64.b64encode, base64.urlsafe_b64encode:
+            # Leave out the characters that depend on the neighbours.
+            first = (offset * 8 + 5) // 6
+            last = (offset + len(raw)) * 8 // 6
+            yield encode(b"\0" * offset + raw + b"\0\0\0")[first:last]
+
+
+# The marker is part of every BMC password the tests type.
+passwords = json.load(open(work + "/ready.json"))["passwords"].values()
+for name, secret in [("an account", p) for p in passwords] + [("a BMC", "leak-marker"), ("a Secret", "do-not-show")]:
+    if any(f in log for f in forms(secret)):
+        sys.exit(f"the gateway log contains the password of {name}")
+if args == 0 and b'"action":"create-bmc-credentials"' not in log:
+    sys.exit("no BMC password was written, so this check shows nothing")
+EOF

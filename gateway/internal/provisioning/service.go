@@ -367,7 +367,7 @@ func pinSelectedBy(ctx context.Context, ss *session, value string) (string, erro
 	if err != nil {
 		ce := resources.ToConnect(err)
 		return "", connect.NewError(connect.CodeOf(ce), fmt.Errorf(
-			"the host is pinned; checking whether a Beskar7Machine still selects the pin: %s", connect.NewError(connect.CodeOf(ce), err).Message()))
+			"the host is pinned; checking whether a Beskar7Machine still selects the pin: %s", resources.SanitizeText(connect.NewError(connect.CodeOf(ce), err).Message())))
 	}
 	for _, m := range list.Items {
 		if selectsPin(m.Object, value) {

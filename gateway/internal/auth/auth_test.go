@@ -56,7 +56,10 @@ func TestMapIdentityRejects(t *testing.T) {
 	if _, err := unprefixed.Map(map[string]any{"sub": "system:admin"}); err == nil {
 		t.Error("system: username must be rejected")
 	}
-	id, err := unprefixed.Map(map[string]any{"sub": "bob", "groups": []any{"system:masters", "dev"}})
+	if _, err := unprefixed.Map(map[string]any{"sub": " system:admin"}); err == nil {
+		t.Error("white space hid a system: username")
+	}
+	id, err := unprefixed.Map(map[string]any{"sub": "bob", "groups": []any{"system:masters", " system:masters", "\tsystem:masters", "dev ", "a\nb", "dev"}})
 	if err != nil {
 		t.Fatal(err)
 	}

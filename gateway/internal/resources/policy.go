@@ -206,9 +206,18 @@ const embeddedAnnotations = "/metadata/annotations/"
 // machines that are running. Labels are checked under the roots only: a
 // machine template rightly names its cluster.
 func protectedMetaKey(p string, roots []string) bool {
-	if i := strings.Index(p, embeddedAnnotations); i > 0 &&
-		protectedAnnotation(unescapePointer(firstSegment(p[i+len(embeddedAnnotations):]))) {
-		return true
+	for at, rest := 0, p; ; {
+		i := strings.Index(rest, embeddedAnnotations)
+		if i < 0 {
+			break
+		}
+		at += i
+		if at > 0 && protectedAnnotation(unescapePointer(firstSegment(rest[i+len(embeddedAnnotations):]))) {
+			return true
+		}
+		// Keep the last "/": the next match may begin with it.
+		at += len(embeddedAnnotations) - 1
+		rest = p[at:]
 	}
 	for _, root := range roots {
 		if k, ok := strings.CutPrefix(p, root+"/annotations/"); ok {

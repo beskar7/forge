@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"connectrpc.com/connect"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -40,7 +41,7 @@ func ToConnect(err error) error {
 	}
 	var se apierrors.APIStatus
 	if errors.As(err, &se) {
-		msg := errors.New(SanitizeText(se.Status().Message))
+		msg := errors.New(errorText(se.Status().Message))
 		switch {
 		case apierrors.IsNotFound(err):
 			return connect.NewError(connect.CodeNotFound, msg)
@@ -70,4 +71,22 @@ func ToConnect(err error) error {
 		return connect.NewError(connect.CodeUnknown, msg)
 	}
 	return connect.NewError(connect.CodeUnavailable, errors.New("the management cluster API is unavailable"))
+}
+
+// maxErrorText is more than any useful message has.
+const maxErrorText = 8 << 10
+
+// errorText is an API server message fit to show. Some repeat the whole
+// object, so it is cut: between words, and before a URL close to the end,
+// because SanitizeText knows a password in a URL only by what follows it.
+func errorText(s string) string {
+	if len(s) <= maxErrorText {
+		return SanitizeText(s)
+	}
+	s = s[:maxErrorText]
+	if i := strings.LastIndex(s, "://"); i >= 0 && len(s)-i < 2*maxPassword {
+		s = s[:i]
+	}
+	s = s[:max(strings.LastIndexAny(s, " \t\n"), 0)]
+	return SanitizeText(s) + "… (shortened)"
 }

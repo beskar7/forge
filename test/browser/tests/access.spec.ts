@@ -135,6 +135,41 @@ test('a Secret stays unreadable for someone who may read it with kubectl', async
   }
 });
 
+test('every answer of the web server carries the security headers', async ({ page, request }) => {
+  const shell = await request.get('/');
+  const script = /src="([^"]+\.js)"/.exec(await shell.text())?.[1];
+  expect(script).toBeTruthy();
+  for (const path of ['/', '/hosts/any/where', `/${script}`, '/missing.js', '/auth/session']) {
+    const headers = (await request.get(path)).headers();
+    expect(headers['x-frame-options'], path).toBe('DENY');
+    expect(headers['x-content-type-options'], path).toBe('nosniff');
+    const csp = headers['content-security-policy'] ?? '';
+    expect(csp, path).toContain("default-src 'none'");
+    expect(csp, path).toContain("frame-ancestors 'none'");
+    expect(csp, path).not.toMatch(/unsafe|\*|https?:/);
+  }
+  // The nonce for styles is new on every load.
+  const nonce = async () =>
+    /'nonce-([^']+)'/.exec(
+      (await request.get('/')).headers()['content-security-policy'] ?? '',
+    )?.[1];
+  const first = await nonce();
+  expect(first).toMatch(/^[0-9a-f]{32}$/);
+  expect(await nonce()).not.toBe(first);
+
+  // No script can reach the session.
+  await page.goto('/hosts');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  const reachable = await page.evaluate(() =>
+    JSON.stringify([document.cookie, { ...localStorage }, { ...sessionStorage }]),
+  );
+  const { csrfToken } = (await (await page.request.get('/auth/session')).json()) as {
+    csrfToken: string;
+  };
+  expect(reachable).not.toContain(csrfToken);
+  expect(reachable).not.toMatch(/forge-session|token/i);
+});
+
 test('text from the cluster is shown as text', async ({ page, unique }) => {
   const name = unique;
   const { obj, status } = host(name, 'Error');

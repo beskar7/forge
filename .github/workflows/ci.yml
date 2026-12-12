@@ -127,7 +127,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - run: cd frontend && npm ci
+      - run: cd frontend && npm ci --ignore-scripts
       - run: make frontend-lint
       - run: make frontend-test
       - run: make frontend-build
@@ -144,7 +144,7 @@ jobs:
           persist-credentials: false
       - name: gitleaks
         run: |
-          docker run --rm -v "$PWD:/repo" -w /repo zricethezav/gitleaks:v8.30.1 \
+          docker run --rm -v "$PWD:/repo" -w /repo zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
             git --redact --no-banner --exit-code 1 .
 
   licenses-and-vulns:
@@ -156,7 +156,7 @@ jobs:
           persist-credentials: false
       - name: vulnerabilities, secrets, misconfiguration and licenses
         run: |
-          docker run --rm -v "$PWD:/src" -w /src aquasec/trivy:0.77.0 fs \
+          docker run --rm -v "$PWD:/src" -w /src aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 fs \
             --scanners vuln,secret,misconfig,license \
             --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed \
             --config trivy.yaml --ignorefile .trivyignore.yaml \
@@ -173,7 +173,7 @@ jobs:
         run: ./scripts/check-chart.sh
       - name: misconfiguration scan of the rendered chart
         run: |
-          docker run --rm -v "$PWD:/src" -w /src aquasec/trivy:0.77.0 config \
+          docker run --rm -v "$PWD:/src" -w /src aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 config \
             --severity MEDIUM,HIGH,CRITICAL --exit-code 1 --ignorefile .trivyignore \
             build/chart
 
@@ -192,7 +192,7 @@ jobs:
       - name: scan images
         run: |
           for img in forge-gateway:ci forge-frontend:ci; do
-            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 image \
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image \
               --scanners vuln,secret --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed "$img"
           done
       - name: images run as non-root

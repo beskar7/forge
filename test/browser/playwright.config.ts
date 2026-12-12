@@ -19,7 +19,7 @@ export default defineConfig({
     ignoreHTTPSErrors: true,
     locale: 'en-GB',
     timezoneId: 'UTC',
-    screenshot: 'only-on-failure',
+    screenshot: ci ? 'off' : 'only-on-failure',
     // Traces hold passwords and cookies, if only of a throwaway stack: they
     // stay on the machine of whoever runs the tests.
     trace: ci ? 'off' : 'retain-on-failure',

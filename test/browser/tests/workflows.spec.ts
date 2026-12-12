@@ -77,7 +77,8 @@ test('streams events', async ({ page, unique }) => {
 });
 
 test('registers a host without ever showing the password again', async ({ page, unique }) => {
-  const password = `pw-${unique}-secret`;
+  // scripts/browser-tests.sh looks for the marker in the gateway's log.
+  const password = `pw-leak-marker-${unique}`;
   const answers: string[] = [];
   page.on('response', async (r) => {
     if (r.url().includes('/forge.v1alpha1.') && !r.url().endsWith('/Watch')) {

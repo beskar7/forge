@@ -3,7 +3,7 @@
 # values are refused. Renders into build/chart for the misconfiguration scan.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-HELM_IMAGE=alpine/helm:3.17.2
+HELM_IMAGE=alpine/helm:3.17.2@sha256:b80eb190fca14707e94a5090235a3f1bf2f206f26761f2890d16a1e570386236
 helm() {
   if command -v helm >/dev/null 2>&1; then command helm "$@"; else
     docker run --rm -v "$PWD:/apps" -w /apps "$HELM_IMAGE" "$@"; fi

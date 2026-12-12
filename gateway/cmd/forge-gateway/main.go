@@ -17,9 +17,13 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"runtime/debug"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/net/netutil"
 
 	"github.com/beskar7/forge/gateway/internal/audit"
 	"github.com/beskar7/forge/gateway/internal/auth"
@@ -37,6 +41,7 @@ import (
 
 type options struct {
 	listen        string
+	healthListen  string
 	shutdownDelay time.Duration
 	kubeconfig    string
 	kubeContext   string
@@ -97,6 +102,7 @@ func splitList(s string) []string {
 func main() {
 	var o options
 	flag.StringVar(&o.listen, "listen", env("FORGE_LISTEN", ":8080"), "HTTP listen address")
+	flag.StringVar(&o.healthListen, "health-listen", env("FORGE_HEALTH_LISTEN", ""), "second listen address that serves only /healthz and /readyz, so that probes get through when all connections are taken; empty for none")
 	flag.DurationVar(&o.shutdownDelay, "shutdown-delay", 0, "keep serving this long after SIGTERM before shutting down, so load balancers stop routing to the pod first (the Helm chart sets 5s)")
 	flag.StringVar(&o.kubeconfig, "kubeconfig", env("KUBECONFIG", ""), "kubeconfig path; empty uses the in-cluster service account")
 	flag.StringVar(&o.kubeContext, "kube-context", env("FORGE_KUBE_CONTEXT", ""), "kubeconfig context")
@@ -178,7 +184,31 @@ const (
 	shutdownTimeout = 15 * time.Second
 )
 
+// limitMemory tells the Go runtime to collect garbage harder from four fifths
+// of the container's limit on. At the limit itself that comes too late, and
+// the kernel ends the process. GOMEMLIMIT, if set, is followed as it is.
+func limitMemory(container, goMemLimit string) error {
+	if container == "" || goMemLimit != "" {
+		return nil
+	}
+	n, err := strconv.ParseInt(container, 10, 64)
+	if err != nil || n <= 0 {
+		return errors.New("FORGE_MEMORY_LIMIT must be a number of bytes")
+	}
+	debug.SetMemoryLimit(n / 5 * 4)
+	return nil
+}
+
+// maxConnections bounds the connections open at once; more wait to be
+// accepted. Each can hold some 90 KiB, most of it a body in the kernel's
+// buffers that nobody has read yet, which counts as the container's memory.
+// An open page needs about five.
+const maxConnections = 1000
+
 func run(o options, log *slog.Logger) error {
+	if err := limitMemory(os.Getenv("FORGE_MEMORY_LIMIT"), os.Getenv("GOMEMLIMIT")); err != nil {
+		return err
+	}
 	// sig ends on the first signal; ctx, which the gateway's own work runs
 	// under, ends only once draining is over.
 	sig, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -337,10 +367,23 @@ func run(o options, log *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", o.listen, err)
 	}
+	if o.healthListen != "" {
+		hl, err := net.Listen("tcp", o.healthListen)
+		if err != nil {
+			return fmt.Errorf("listen %s: %w", o.healthListen, err)
+		}
+		hs := &http.Server{Handler: server.HealthHandler(reg), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 5 * time.Second}
+		defer func() { _ = hs.Close() }()
+		go func() {
+			if err := hs.Serve(hl); !errors.Is(err, http.ErrServerClosed) {
+				log.Error("health endpoints ended", "error", err)
+			}
+		}()
+	}
 	errCh := make(chan error, 1)
 	go func() {
 		log.Info("gateway listening", "addr", ln.Addr().String(), "version", version.Version, "authMode", mode)
-		errCh <- srv.Serve(ln)
+		errCh <- srv.Serve(netutil.LimitListener(ln, maxConnections))
 	}()
 	select {
 	case err := <-errCh:

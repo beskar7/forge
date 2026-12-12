@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 )
 
 // Identity is the Kubernetes identity a session acts as. It is derived only
@@ -64,10 +65,13 @@ type Mapping struct {
 // acceptable Kubernetes identity.
 var ErrIdentityRejected = errors.New("identity rejected")
 
-// reserved reports whether a Kubernetes user or group name is reserved for
-// the system and must never be impersonated through Forge.
-func reserved(name string) bool {
-	return strings.HasPrefix(name, "system:") || name == ""
+// Reserved reports whether a Kubernetes user or group name must never be
+// impersonated through Forge: names of the system, and names that would not
+// arrive as they are. HTTP drops white space around a header value, which
+// would turn " system:masters" into the real thing.
+func Reserved(name string) bool {
+	return name == "" || strings.HasPrefix(name, "system:") ||
+		strings.TrimSpace(name) != name || strings.ContainsFunc(name, unicode.IsControl)
 }
 
 // Validate checks the mapping configuration.
@@ -93,7 +97,7 @@ func (m Mapping) Map(claims map[string]any) (*Identity, error) {
 		}
 	}
 	username := m.UsernamePrefix + raw
-	if reserved(username) {
+	if Reserved(username) {
 		return nil, fmt.Errorf("%w: reserved username", ErrIdentityRejected)
 	}
 
@@ -116,7 +120,7 @@ func (m Mapping) Map(claims map[string]any) (*Identity, error) {
 			continue
 		}
 		k := m.GroupsPrefix + g
-		if reserved(k) || seen[k] {
+		if Reserved(k) || seen[k] {
 			continue
 		}
 		seen[k] = true
