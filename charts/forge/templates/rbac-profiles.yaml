@@ -87,7 +87,43 @@ rules:
   # Secrets (the bootstrap data) are deliberately not granted here, as for
   # BMC credentials (ADR-0012): add create and delete on secrets with a
   # namespaced Role in each provisioning namespace.
-{{- range $role, $groups := .Values.rbacProfiles.bindings }}
+---
+# Configuration page (ADR-0016): read the Beskar7 manager's Deployment. Its
+# arguments can hold the BMC proxy's credentials, which a holder can read with
+# kubectl, so this is separate from viewer.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $full }}-configuration
+  namespace: {{ required "gateway.beskar7Namespace is required" .Values.gateway.beskar7Namespace | quote }}
+  labels:
+    {{- include "forge.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [list]
+{{- $bindings := .Values.rbacProfiles.bindings | default dict }}
+{{- with $bindings.configuration }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $full }}-configuration
+  namespace: {{ $.Values.gateway.beskar7Namespace | quote }}
+  labels:
+    {{- include "forge.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $full }}-configuration
+subjects:
+  {{- range . }}
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: {{ printf "%s%s" $prefix . | quote }}
+  {{- end }}
+{{- end }}
+{{- range $role, $groups := omit $bindings "configuration" }}
 {{- if $groups }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1

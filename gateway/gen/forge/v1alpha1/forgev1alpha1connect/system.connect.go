@@ -44,6 +44,9 @@ const (
 	// SystemServiceGetCapabilitiesProcedure is the fully-qualified name of the SystemService's
 	// GetCapabilities RPC.
 	SystemServiceGetCapabilitiesProcedure = "/forge.v1alpha1.SystemService/GetCapabilities"
+	// SystemServiceGetComponentConfigurationProcedure is the fully-qualified name of the
+	// SystemService's GetComponentConfiguration RPC.
+	SystemServiceGetComponentConfigurationProcedure = "/forge.v1alpha1.SystemService/GetComponentConfiguration"
 )
 
 // SystemServiceClient is a client for the forge.v1alpha1.SystemService service.
@@ -51,6 +54,10 @@ type SystemServiceClient interface {
 	GetInfo(context.Context, *connect.Request[v1alpha1.GetInfoRequest]) (*connect.Response[v1alpha1.GetInfoResponse], error)
 	GetSession(context.Context, *connect.Request[v1alpha1.GetSessionRequest]) (*connect.Response[v1alpha1.GetSessionResponse], error)
 	GetCapabilities(context.Context, *connect.Request[v1alpha1.GetCapabilitiesRequest]) (*connect.Response[v1alpha1.GetCapabilitiesResponse], error)
+	// GetComponentConfiguration reports how the Beskar7 manager Deployments
+	// are configured. They are read as the signed-in user, who needs list on
+	// Deployments in the Beskar7 namespace.
+	GetComponentConfiguration(context.Context, *connect.Request[v1alpha1.GetComponentConfigurationRequest]) (*connect.Response[v1alpha1.GetComponentConfigurationResponse], error)
 }
 
 // NewSystemServiceClient constructs a client for the forge.v1alpha1.SystemService service. By
@@ -85,14 +92,22 @@ func NewSystemServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getComponentConfiguration: connect.NewClient[v1alpha1.GetComponentConfigurationRequest, v1alpha1.GetComponentConfigurationResponse](
+			httpClient,
+			baseURL+SystemServiceGetComponentConfigurationProcedure,
+			connect.WithSchema(systemServiceMethods.ByName("GetComponentConfiguration")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // systemServiceClient implements SystemServiceClient.
 type systemServiceClient struct {
-	getInfo         *connect.Client[v1alpha1.GetInfoRequest, v1alpha1.GetInfoResponse]
-	getSession      *connect.Client[v1alpha1.GetSessionRequest, v1alpha1.GetSessionResponse]
-	getCapabilities *connect.Client[v1alpha1.GetCapabilitiesRequest, v1alpha1.GetCapabilitiesResponse]
+	getInfo                   *connect.Client[v1alpha1.GetInfoRequest, v1alpha1.GetInfoResponse]
+	getSession                *connect.Client[v1alpha1.GetSessionRequest, v1alpha1.GetSessionResponse]
+	getCapabilities           *connect.Client[v1alpha1.GetCapabilitiesRequest, v1alpha1.GetCapabilitiesResponse]
+	getComponentConfiguration *connect.Client[v1alpha1.GetComponentConfigurationRequest, v1alpha1.GetComponentConfigurationResponse]
 }
 
 // GetInfo calls forge.v1alpha1.SystemService.GetInfo.
@@ -110,11 +125,20 @@ func (c *systemServiceClient) GetCapabilities(ctx context.Context, req *connect.
 	return c.getCapabilities.CallUnary(ctx, req)
 }
 
+// GetComponentConfiguration calls forge.v1alpha1.SystemService.GetComponentConfiguration.
+func (c *systemServiceClient) GetComponentConfiguration(ctx context.Context, req *connect.Request[v1alpha1.GetComponentConfigurationRequest]) (*connect.Response[v1alpha1.GetComponentConfigurationResponse], error) {
+	return c.getComponentConfiguration.CallUnary(ctx, req)
+}
+
 // SystemServiceHandler is an implementation of the forge.v1alpha1.SystemService service.
 type SystemServiceHandler interface {
 	GetInfo(context.Context, *connect.Request[v1alpha1.GetInfoRequest]) (*connect.Response[v1alpha1.GetInfoResponse], error)
 	GetSession(context.Context, *connect.Request[v1alpha1.GetSessionRequest]) (*connect.Response[v1alpha1.GetSessionResponse], error)
 	GetCapabilities(context.Context, *connect.Request[v1alpha1.GetCapabilitiesRequest]) (*connect.Response[v1alpha1.GetCapabilitiesResponse], error)
+	// GetComponentConfiguration reports how the Beskar7 manager Deployments
+	// are configured. They are read as the signed-in user, who needs list on
+	// Deployments in the Beskar7 namespace.
+	GetComponentConfiguration(context.Context, *connect.Request[v1alpha1.GetComponentConfigurationRequest]) (*connect.Response[v1alpha1.GetComponentConfigurationResponse], error)
 }
 
 // NewSystemServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -145,6 +169,13 @@ func NewSystemServiceHandler(svc SystemServiceHandler, opts ...connect.HandlerOp
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	systemServiceGetComponentConfigurationHandler := connect.NewUnaryHandler(
+		SystemServiceGetComponentConfigurationProcedure,
+		svc.GetComponentConfiguration,
+		connect.WithSchema(systemServiceMethods.ByName("GetComponentConfiguration")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/forge.v1alpha1.SystemService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SystemServiceGetInfoProcedure:
@@ -153,6 +184,8 @@ func NewSystemServiceHandler(svc SystemServiceHandler, opts ...connect.HandlerOp
 			systemServiceGetSessionHandler.ServeHTTP(w, r)
 		case SystemServiceGetCapabilitiesProcedure:
 			systemServiceGetCapabilitiesHandler.ServeHTTP(w, r)
+		case SystemServiceGetComponentConfigurationProcedure:
+			systemServiceGetComponentConfigurationHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -172,4 +205,8 @@ func (UnimplementedSystemServiceHandler) GetSession(context.Context, *connect.Re
 
 func (UnimplementedSystemServiceHandler) GetCapabilities(context.Context, *connect.Request[v1alpha1.GetCapabilitiesRequest]) (*connect.Response[v1alpha1.GetCapabilitiesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("forge.v1alpha1.SystemService.GetCapabilities is not implemented"))
+}
+
+func (UnimplementedSystemServiceHandler) GetComponentConfiguration(context.Context, *connect.Request[v1alpha1.GetComponentConfigurationRequest]) (*connect.Response[v1alpha1.GetComponentConfigurationResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("forge.v1alpha1.SystemService.GetComponentConfiguration is not implemented"))
 }

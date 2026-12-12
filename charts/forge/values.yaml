@@ -158,3 +158,6 @@ rbacProfiles:
   bindings:
     viewer: []
     operator: []
+    # Reads the Beskar7 manager's Deployment for the Configuration page, in
+    # gateway.beskar7Namespace only.
+    configuration: []

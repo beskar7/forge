@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of 2026-12-11. Milestones follow the implementation mandate; each lands as one or more reviewed pull requests.
+Status as of 2026-12-12. Milestones follow the implementation mandate; each lands as one or more reviewed pull requests.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -10,14 +10,14 @@ Status as of 2026-12-11. Milestones follow the implementation mandate; each land
 | M3 | Overview, host inventory and detail, hardware, conditions, events, host registration, YAML editing | Done: overview, host list and detail (PR #2); YAML view and edit with dry-run diff (PR #7); host registration with write-only BMC credentials (PR #8, ADR-0012); lab fixes (PR #9); BMC credential rotation from the host page (PR #10); graceful gateway and frontend rollouts (PR #11). Registration and rotation emulator-validated in the lab (scenario A) over plain HTTP; TLS BMCs and the CA bundle path are not yet lab-validated |
 | M4 | PhysicalHostPool, machines, machine templates, safe mutations, field coverage | Done: host pools and pool membership (PR #13, PR #14), Beskar7Machine pages (PR #15), Beskar7MachineTemplate pages with create and clone to edit (PR #16). Pool reconciliation smoke-checked in the lab on 2026-12-11 (finalizer and `ClaimsValid` on an empty pool); claims through a pool are not lab-validated |
 | M5 | Cluster API inventory, topology, provisioning lifecycle views, guided provisioning | Done: M5a cluster inventory and topology, read-only (PR #17); M5b provisioning steps per machine and host (PR #18); M5c guided single-node provisioning from Beskar7's proven Kairos example, with dry run and undo (ADR-0013, PR #19); M5d guided provisioning VM-lab-validated on a disposable host, to a Ready node (validation scenario D; undo on a real cluster, multi-node and physical hardware not covered) |
-| M6 | Schema-derived forms, YAML workspace, multi-document import, diff, component configuration, Helm values export | In progress: M6a YAML workspace (ADR-0014) and M6b schema-derived Form tab for hosts and pools (ADR-0015) done and lab-checked; M6c component configuration and Helm values export next |
+| M6 | Schema-derived forms, YAML workspace, multi-document import, diff, component configuration, Helm values export | Done: M6a YAML workspace (ADR-0014, PR #23); M6b schema-derived Form tab for hosts and pools (ADR-0015, PR #24); M6c component configuration and Helm values export (ADR-0016). All lab-checked; the limits are in validation scenario E |
 | M7 | Events and diagnostics, component health, metrics, dangerous-operation workflows, audit | Not started |
 | M8 | Lab qualification, adversarial tests, browsers, accessibility, performance, Helm upgrade, disconnected install | Not started |
-| M9 | Release candidate readiness review (private; no tag or release) | Not started |
+| M9 | Release candidate readiness review (no tag or release) | Not started |
 
 ## Discovery baseline
 
-- Beskar7 target: `origin/main` `c3156a8` (2026-12-10) and release v0.14.0 (`6628678`). The local checkout at `/home/wrkode/code/beskar7` is a detached HEAD at `f1a7e2a` (2026-11-01), older than v0.11; it was not modified.
+- Beskar7 target: `origin/main` `c3156a8` (2026-12-10) and release v0.14.0 (`6628678`). Beskar7 sources are read-only for this project.
 - Lab management cluster runs Beskar7 v0.14.0. Since 2026-12-11 the controller runs with `--enable-host-pools` and the upstream `config/host-pools` ClusterRole (installed by clusterctl, changed in place); before that no controller acted on pools.
 - Design system: `beskar7/design` `b7af127`.
 
