@@ -199,7 +199,7 @@ export function observe(s: Setting, m: ManagerConfiguration, namespace: string):
         : 'it is set to a value Forge does not show',
     };
   } else if (f.state !== ManagerFlag_State.KNOWN) {
-    return { known: false, reason: 'its value comes from a variable set when the Pod starts' };
+    return { known: false, reason: 'its value depends on a variable set when the Pod starts' };
   } else if (s.kind === 'bool') {
     if (f.value !== 'true' && f.value !== 'false') {
       return { known: false, reason: 'its value is not a valid boolean' };
@@ -409,7 +409,8 @@ function policyAllows(proxy: Value | undefined): boolean {
  * settings here, and the chart does not deploy it.
  */
 export function callbackOnly(m: ManagerConfiguration): boolean {
-  return flagNamed(m, 'controllers')?.value === 'none';
+  // The manager ignores case and spaces here.
+  return flagNamed(m, 'controllers')?.value.trim().toLowerCase() === 'none';
 }
 
 export interface OtherFlag {
@@ -433,8 +434,10 @@ export function otherFlags(m: ManagerConfiguration): OtherFlag[] {
           lost: true,
           note:
             f.state === ManagerFlag_State.UNRESOLVED
-              ? 'From a variable set when the Pod starts'
-              : 'Forge does not know this flag',
+              ? 'Depends on a variable set when the Pod starts'
+              : f.state === ManagerFlag_State.REDACTED
+                ? 'Set to a value Forge does not show'
+                : 'Forge does not know this flag',
         };
       }
       const fixed = CHART_FIXED[f.name];

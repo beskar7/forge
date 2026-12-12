@@ -180,17 +180,21 @@ func parseFlags(args []string) (flags []*forgev1.ManagerFlag, complete bool) {
 		}
 		flags = append(flags, f)
 	}
+	// An argument decided at runtime may turn out to be any flag, and the last
+	// one wins.
+	runtimeArg := func() {
+		complete = false
+		for _, f := range flags {
+			if f.State != forgev1.ManagerFlag_STATE_UNKNOWN_FLAG {
+				f.State, f.Value = forgev1.ManagerFlag_STATE_UNRESOLVED, ""
+			}
+		}
+	}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		name, value, hasValue := strings.Cut(a, "=")
 		if strings.Contains(name, "$(") {
-			// It may turn out to be any flag, and the last one wins.
-			complete = false
-			for _, f := range flags {
-				if f.State != forgev1.ManagerFlag_STATE_UNKNOWN_FLAG {
-					f.State, f.Value = forgev1.ManagerFlag_STATE_UNRESOLVED, ""
-				}
-			}
+			runtimeArg()
 			continue
 		}
 		if a == "--" || len(a) < 2 || a[0] != '-' {
@@ -207,9 +211,10 @@ func parseFlags(args []string) (flags []*forgev1.ManagerFlag, complete bool) {
 		case !known:
 			if !hasValue && next && args[i+1] != "--" && !isKnownFlag(args[i+1]) {
 				i++
-				// Another flag, or a value that starts with a dash.
-				if strings.HasPrefix(args[i], "-") || strings.Contains(args[i], "$(") {
-					complete = false
+				if strings.Contains(args[i], "$(") {
+					runtimeArg()
+				} else if strings.HasPrefix(args[i], "-") {
+					complete = false // another flag, or a value that starts with a dash
 				}
 			}
 			set(&forgev1.ManagerFlag{Name: name, State: forgev1.ManagerFlag_STATE_UNKNOWN_FLAG})
@@ -249,6 +254,11 @@ func knownFlag(name, value string, kind flagKind) *forgev1.ManagerFlag {
 		}
 	case kindURL:
 		f.Value, ok = publicURL(value)
+		// The manager allows no path here, so one is a sign of a password
+		// with an unescaped "/".
+		if u, err := url.Parse(f.Value); name == "bmc-proxy" && (err != nil || strings.Trim(u.Path, "/") != "") {
+			f.Value, ok = "", false
+		}
 	case kindText:
 		if !plainText(value) {
 			f.Value, ok = "", false
@@ -260,13 +270,15 @@ func knownFlag(name, value string, kind flagKind) *forgev1.ManagerFlag {
 	return f
 }
 
+var looksLikeFlag = regexp.MustCompile(`^--?[A-Za-z]`)
+
 // plainText reports whether value can be a duration, number, address, path or
 // comma-separated list, and not also hold another argument or a URL that was
 // joined to it by mistake. Spaces are allowed only around commas.
 func plainText(value string) bool {
 	for _, part := range strings.Split(value, ",") {
 		part = strings.TrimSpace(part)
-		if strings.ContainsAny(part, "@=") || strings.Contains(part, "://") ||
+		if strings.ContainsAny(part, "@=") || strings.Contains(part, "://") || looksLikeFlag.MatchString(part) ||
 			strings.ContainsFunc(part, func(r rune) bool { return unicode.IsSpace(r) || !unicode.IsPrint(r) }) {
 			return false
 		}

@@ -6,6 +6,7 @@ import {
   SETTINGS,
   type Drafts,
   advice,
+  callbackOnly,
   durationMs,
   exportValues,
   flagChanges,
@@ -186,6 +187,17 @@ describe('the rest', () => {
         .filter((f) => f.lost)
         .map((f) => f.name),
     ).toEqual(['max-concurrent-reconciles', 'new-flag']);
+  });
+
+  it('says why a flag has no value', () => {
+    const m = withFlag(chartManager(), 'leader-elect', ManagerFlag_State.REDACTED);
+    expect(otherFlags(m).find((f) => f.name === 'leader-elect')?.note).toContain('does not show');
+  });
+
+  it('recognizes a callback-only instance as the manager does', () => {
+    expect(callbackOnly(manager({ controllers: ' None ' }))).toBe(true);
+    expect(callbackOnly(manager({ controllers: 'all' }))).toBe(false);
+    expect(callbackOnly(manager({}))).toBe(false);
   });
 
   it('lists argument changes for an install without Helm', () => {

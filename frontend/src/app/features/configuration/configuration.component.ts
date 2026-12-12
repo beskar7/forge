@@ -158,7 +158,7 @@ export class ConfigurationComponent {
 
   protected onText(s: Setting, known: boolean, event: Event): void {
     const text = (event.target as HTMLInputElement).value;
-    if (!known && !text.trim()) {
+    if (!known && !(s.kind === 'list' ? splitList(text).length : text.trim())) {
       // Erasing the text of an unreadable setting must not mean "remove it".
       this.reset(s);
     } else {

@@ -108,6 +108,13 @@ describe('ConfigurationComponent', () => {
     expect(el.querySelector('#bmcProxy')?.getAttribute('placeholder')).toContain('Set to empty');
   });
 
+  it('does not take a lone comma for an empty list', async () => {
+    await open([withFlag(chartManager(), 'watch-namespaces', ManagerFlag_State.UNRESOLVED)]);
+    await enter('watchNamespaces', 'a,');
+    await enter('watchNamespaces', ',');
+    expect(values()).not.toContain('watchNamespaces: ');
+  });
+
   it('gives no Helm command when Flux manages the release', async () => {
     await open([chartManager({}, { gitopsTool: 'Flux' })]);
     expect(el.querySelector('[aria-label="Helm command"]')).toBeNull();
