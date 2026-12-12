@@ -524,12 +524,9 @@ func message(err error) string {
 }
 
 func (s *Service) record(ctx context.Context, action string, st step, ns, uid string, dry bool, err error) {
-	out := "succeeded"
-	if err != nil {
-		out = "failed"
-	}
+	out, code := audit.Result(err, resources.ToConnect(err), dry)
 	s.audit.Write(ctx, audit.Record{
 		Action: action + "-" + st.action, Group: st.gk.Group, Kind: st.gk.Kind,
-		Namespace: ns, Name: st.name, UID: uid, DryRun: dry, Outcome: out,
+		Namespace: ns, Name: st.name, UID: uid, DryRun: dry, Outcome: out, Code: code,
 	})
 }

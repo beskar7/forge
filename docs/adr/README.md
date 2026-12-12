@@ -22,5 +22,6 @@
 | [0018](0018-metrics.md) | Metrics: fixed queries to an existing Prometheus | Accepted |
 | [0019](0019-host-operations.md) | Host operations: explain the state, block deleting a claimed host | Accepted |
 | [0020](0020-cluster-operations.md) | Cluster operations: scale, delete a Machine, pause | Accepted |
+| [0021](0021-audit.md) | Audit: one record per change, matched to the API server's log | Accepted |
 
 New ADRs use the next number and the template in [template.md](template.md).

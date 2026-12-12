@@ -238,7 +238,10 @@ func run(o options, log *slog.Logger) error {
 	} else if o.accountsFile != "" {
 		return errors.New("--local-accounts-file is only used in local auth mode")
 	}
+	// Records go to stdout, apart from the log on stderr, and have no level.
+	al := audit.New(os.Stdout)
 	a, err := auth.New(ctx, auth.Config{
+		OnEvent:         al.Session,
 		Mode:            mode,
 		IssuerURL:       o.issuer,
 		ClientID:        o.clientID,
@@ -289,7 +292,6 @@ func run(o options, log *slog.Logger) error {
 		return err
 	}
 	reg := clusters.NewRegistry(c)
-	al := audit.New(log)
 
 	h := server.Handler(server.Options{
 		Auth:         a,
@@ -299,6 +301,7 @@ func run(o options, log *slog.Logger) error {
 		Credentials:  credentials.NewService(reg, al),
 		Provisioning: provisioning.NewService(reg, al),
 		Log:          log,
+		Audit:        al,
 		AllowedHosts: hosts,
 	})
 

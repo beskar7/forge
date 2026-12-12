@@ -25,6 +25,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 	"k8s.io/client-go/transport"
 
+	"github.com/beskar7/forge/gateway/internal/audit"
 	"github.com/beskar7/forge/gateway/internal/auth"
 )
 
@@ -116,8 +117,20 @@ func (c *Cluster) userConfig(ctx context.Context) (*rest.Config, *http.Client, e
 	}
 	cfg := rest.CopyConfig(c.base)
 	imp := transport.ImpersonationConfig{UserName: id.Username, Groups: append([]string(nil), id.Groups...)}
-	hc := &http.Client{Transport: transport.NewImpersonatingRoundTripper(imp, c.baseRT)}
+	hc := &http.Client{Transport: transport.NewImpersonatingRoundTripper(imp, auditIDs{c.baseRT})}
 	return cfg, hc, nil
+}
+
+// auditIDs sends the audit request ID as Audit-ID. The API server uses it as
+// the audit ID of its own audit events, so the two logs can be matched.
+type auditIDs struct{ next http.RoundTripper }
+
+func (t auditIDs) RoundTrip(r *http.Request) (*http.Response, error) {
+	if id := audit.RequestID(r.Context()); id != "" {
+		r = r.Clone(r.Context())
+		r.Header.Set("Audit-ID", id)
+	}
+	return t.next.RoundTrip(r)
 }
 
 // Dynamic returns a dynamic client acting as the identity in ctx.

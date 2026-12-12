@@ -4,11 +4,13 @@
 package resources
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"strings"
 	"sync"
 	"time"
 
@@ -424,11 +426,32 @@ func dryRunOpt(dry bool) []string {
 	return nil
 }
 
-func outcome(err error) string {
-	if err == nil {
-		return "success"
+// wrote records the answer to a write sent to the API server. The interceptor
+// records requests that end before one (audit.Logger.Interceptor). An API
+// server message can quote the object, so only its code is recorded.
+func (s *Service) wrote(ctx context.Context, dryRun bool, err error, detail string) {
+	outcome, code := audit.Result(err, ToConnect(err), dryRun)
+	s.audit.Write(ctx, audit.Record{Outcome: outcome, Code: code, Detail: detail})
+}
+
+func auditObject(ctx context.Context, u *unstructured.Unstructured, dryRun bool) {
+	gvk := u.GroupVersionKind()
+	audit.Target(ctx, audit.Record{Group: gvk.Group, Kind: gvk.Kind, Namespace: u.GetNamespace(),
+		Name: cmp.Or(u.GetName(), u.GetGenerateName()), UID: string(u.GetUID()), DryRun: dryRun})
+}
+
+func auditRef(ctx context.Context, k *forgev1.KindRef, ref *forgev1.ObjectRef, dryRun bool) {
+	audit.Target(ctx, audit.Record{Group: k.GetGroup(), Kind: k.GetKind(), Namespace: ref.GetNamespace(),
+		Name: ref.GetName(), UID: ref.GetUid(), DryRun: dryRun})
+}
+
+// paths lists what an update changes, without the values.
+func paths(ops []Op) string {
+	out := make([]string, len(ops))
+	for i, op := range ops {
+		out[i] = op.Op + " " + op.Path
 	}
-	return connect.CodeOf(ToConnect(err)).String()
+	return strings.Join(out, ", ")
 }
 
 // Create implements ResourceService.
@@ -437,6 +460,7 @@ func (s *Service) Create(ctx context.Context, req *connect.Request[forgev1.Creat
 	if err != nil {
 		return nil, err
 	}
+	auditObject(ctx, u, req.Msg.DryRun)
 	r, err := s.resolve(req.Msg.Cluster, s.kindFromObject(u), VerbCreate)
 	if err != nil {
 		return nil, err
@@ -476,8 +500,10 @@ func (s *Service) Create(ctx context.Context, req *connect.Request[forgev1.Creat
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
 	out, err := ri.Create(ctx, u, metav1.CreateOptions{DryRun: dryRunOpt(req.Msg.DryRun), FieldManager: fieldManager, FieldValidation: "Strict"})
-	s.audit.Write(ctx, audit.Record{Action: "create", Group: r.mapping.GVK.Group, Kind: r.mapping.GVK.Kind,
-		Namespace: u.GetNamespace(), Name: u.GetName(), DryRun: req.Msg.DryRun, Outcome: outcome(err)})
+	if err == nil {
+		auditObject(ctx, out, req.Msg.DryRun) // with its UID, and its name if that was generated
+	}
+	s.wrote(ctx, req.Msg.DryRun, err, "")
 	if err != nil {
 		return nil, ToConnect(err)
 	}
@@ -494,6 +520,7 @@ func (s *Service) Update(ctx context.Context, req *connect.Request[forgev1.Updat
 	if err != nil {
 		return nil, err
 	}
+	auditObject(ctx, desired, req.Msg.DryRun)
 	r, err := s.resolve(req.Msg.Cluster, s.kindFromObject(desired), VerbUpdate)
 	if err != nil {
 		return nil, err
@@ -530,9 +557,6 @@ func (s *Service) Update(ctx context.Context, req *connect.Request[forgev1.Updat
 	// Status belongs to the controller and is dropped from the diff below;
 	// an edited status is refused rather than silently ignored.
 	if err := checkStatusUnchanged(desired.Object, liveView.Object); err != nil {
-		s.audit.Write(ctx, audit.Record{Action: "update", Group: r.mapping.GVK.Group, Kind: r.mapping.GVK.Kind,
-			Namespace: live.GetNamespace(), Name: live.GetName(), UID: string(live.GetUID()), DryRun: req.Msg.DryRun,
-			Outcome: "rejected", Detail: err.Error()})
 		return nil, ToConnect(err)
 	}
 	stripServerFields(liveView.Object)
@@ -541,15 +565,9 @@ func (s *Service) Update(ctx context.Context, req *connect.Request[forgev1.Updat
 
 	ops := diff(liveView.Object, want.Object)
 	if err := checkOps(ops, liveView.Object, r.policy.ProtectedPaths, r.policy.MetadataRoots...); err != nil {
-		s.audit.Write(ctx, audit.Record{Action: "update", Group: r.mapping.GVK.Group, Kind: r.mapping.GVK.Kind,
-			Namespace: live.GetNamespace(), Name: live.GetName(), UID: string(live.GetUID()), DryRun: req.Msg.DryRun,
-			Outcome: "rejected", Detail: err.Error()})
 		return nil, ToConnect(err)
 	}
 	if err := restoreRedacted(ops, liveView.Object, live.Object); err != nil {
-		s.audit.Write(ctx, audit.Record{Action: "update", Group: r.mapping.GVK.Group, Kind: r.mapping.GVK.Kind,
-			Namespace: live.GetNamespace(), Name: live.GetName(), UID: string(live.GetUID()), DryRun: req.Msg.DryRun,
-			Outcome: "rejected", Detail: err.Error()})
 		return nil, err
 	}
 	resp := &forgev1.UpdateResponse{Result: &forgev1.MutationResult{DryRun: req.Msg.DryRun}}
@@ -572,9 +590,7 @@ func (s *Service) Update(ctx context.Context, req *connect.Request[forgev1.Updat
 	out, err := ri.Patch(ctx, live.GetName(), types.JSONPatchType, body, metav1.PatchOptions{
 		DryRun: dryRunOpt(req.Msg.DryRun), FieldManager: fieldManager, FieldValidation: "Strict",
 	})
-	s.audit.Write(ctx, audit.Record{Action: "update", Group: r.mapping.GVK.Group, Kind: r.mapping.GVK.Kind,
-		Namespace: live.GetNamespace(), Name: live.GetName(), UID: string(live.GetUID()), DryRun: req.Msg.DryRun,
-		Outcome: outcome(err), Detail: fmt.Sprintf("%d operations", len(ops))})
+	s.wrote(ctx, req.Msg.DryRun, err, paths(ops))
 	if err != nil {
 		// A failed JSON Patch test means the object moved between our read and
 		// the patch.
@@ -596,6 +612,7 @@ func (s *Service) Update(ctx context.Context, req *connect.Request[forgev1.Updat
 // Delete implements ResourceService.
 func (s *Service) Delete(ctx context.Context, req *connect.Request[forgev1.DeleteRequest]) (*connect.Response[forgev1.DeleteResponse], error) {
 	ref := req.Msg.Ref
+	auditRef(ctx, ref.GetKind(), ref, req.Msg.DryRun)
 	if ref == nil || ref.Name == "" || ref.Uid == "" {
 		return nil, invalid("delete requires name and uid")
 	}
@@ -618,33 +635,24 @@ func (s *Service) Delete(ctx context.Context, req *connect.Request[forgev1.Delet
 	uid := types.UID(ref.Uid)
 	rv := req.Msg.ResourceVersion
 	detail := ""
-	record := func(outcome string) {
-		s.audit.Write(ctx, audit.Record{Action: "delete", Group: r.mapping.GVK.Group, Kind: r.mapping.GVK.Kind,
-			Namespace: ref.Namespace, Name: ref.Name, UID: ref.Uid, DryRun: req.Msg.DryRun, Outcome: outcome, Detail: detail})
-	}
 	if r.policy.GroupKind == physicalHostKind || r.policy.GroupKind == machineKind {
 		// The resourceVersion precondition ties the delete to the state seen here.
 		live, err := ri.Get(ctx, ref.Name, metav1.GetOptions{})
 		if err != nil {
-			record(outcome(err))
 			return nil, ToConnect(err)
 		}
 		if live.GetResourceVersion() != rv || live.GetUID() != uid {
-			detail = "the object changed"
-			record("rejected")
 			return nil, connect.NewError(connect.CodeAborted, errors.New("the object changed since it was loaded; review it and confirm again"))
 		}
 		if r.policy.GroupKind == machineKind {
 			if owner := controlPlaneOwner(live); owner != "" {
-				detail = "managed by " + owner
-				record("rejected")
 				return nil, connect.NewError(connect.CodeFailedPrecondition,
 					fmt.Errorf("the machine is managed by %s; change the control plane instead", owner))
 			}
 		} else if consumer := claimedBy(live.Object); consumer != "" {
+			// Deleted all the same, if the request says so.
 			detail = "claimed by " + consumer
 			if !req.Msg.AllowClaimed {
-				record("rejected")
 				return nil, connect.NewError(connect.CodeFailedPrecondition,
 					fmt.Errorf("the host is claimed by %s; release it by deleting that machine first", consumer))
 			}
@@ -653,7 +661,7 @@ func (s *Service) Delete(ctx context.Context, req *connect.Request[forgev1.Delet
 	pre := &metav1.Preconditions{UID: &uid, ResourceVersion: &rv}
 	policy := metav1.DeletePropagationBackground
 	err = ri.Delete(ctx, ref.Name, metav1.DeleteOptions{Preconditions: pre, DryRun: dryRunOpt(req.Msg.DryRun), PropagationPolicy: &policy})
-	record(outcome(err))
+	s.wrote(ctx, req.Msg.DryRun, err, detail)
 	if err != nil {
 		return nil, ToConnect(err)
 	}

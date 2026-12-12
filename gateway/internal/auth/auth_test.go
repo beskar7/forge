@@ -375,7 +375,7 @@ func TestRevocationCancelsRequests(t *testing.T) {
 	r.Header.Set(CSRFHeader, csrf)
 	go h.ServeHTTP(httptest.NewRecorder(), r)
 	<-started
-	a.Store().Delete(cookie.Value)
+	a.Store().Delete(cookie.Value, "test")
 	select {
 	case <-ended:
 	case <-time.After(2 * time.Second):

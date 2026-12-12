@@ -5,7 +5,7 @@ package integration
 import (
 	"context"
 	"encoding/json"
-	"log/slog"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -58,7 +58,7 @@ func afterRead(t *testing.T, path string, change func()) *resources.Service {
 			t.Error("the object was never read")
 		}
 	})
-	return resources.NewService(clusters.NewRegistry(c), resources.DefaultPolicies(), audit.New(slog.New(slog.DiscardHandler)), 1)
+	return resources.NewService(clusters.NewRegistry(c), resources.DefaultPolicies(), audit.New(io.Discard), 1)
 }
 
 // A claim that lands between the gateway's check and its delete must win.

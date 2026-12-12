@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -89,6 +90,10 @@ type Config struct {
 	SessionIdleTimeout time.Duration
 	MaxSessions        int
 
+	// OnEvent is told of refused sign-ins and of session starts and ends, for
+	// the audit log. It may be called concurrently.
+	OnEvent func(Event)
+
 	// SecureCookies sets the Secure attribute and the __Host- prefix.
 	// Disabling it is permitted only in dev mode.
 	SecureCookies bool
@@ -156,6 +161,7 @@ func New(ctx context.Context, cfg Config, log *slog.Logger) (*Authenticator, err
 		loginAEAD: aead,
 		now:       time.Now,
 	}
+	a.store.onEnd = func(s *Session, reason string) { a.sessionEvent("session-end", s, reason, nil) }
 	switch cfg.Mode {
 	case ModeOIDC:
 		if cfg.IssuerURL == "" || cfg.ClientID == "" || cfg.RedirectURL == "" {
@@ -350,10 +356,11 @@ func (a *Authenticator) handleLogin(w http.ResponseWriter, r *http.Request) {
 		a.endPrevious(r)
 		sess, err := a.store.Create(*id, nil, a.now().Add(a.cfg.SessionMaxLifetime))
 		if err != nil {
+			a.signInRefused(r, id.Username, "session limit reached")
 			http.Error(w, "too many sessions", http.StatusServiceUnavailable)
 			return
 		}
-		a.log.Info("session created", "user", id.Username, "mode", "dev")
+		a.sessionEvent("session-start", sess, "", r)
 		a.setCookie(w, a.sessionCookieName(), sess.ID, 0)
 		redirect(w, target)
 		return
@@ -379,7 +386,7 @@ func (a *Authenticator) handleLogin(w http.ResponseWriter, r *http.Request) {
 // fresh login never leaves an older session usable.
 func (a *Authenticator) endPrevious(r *http.Request) {
 	if old, ok := a.sessionFrom(r); ok {
-		a.store.Delete(old.ID)
+		a.store.Delete(old.ID, "signed in again")
 	}
 }
 
@@ -407,6 +414,7 @@ func (a *Authenticator) handleCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	if e := q.Get("error"); e != "" {
 		a.log.Warn("identity provider returned an error", "error", e)
+		a.signInRefused(r, "", "identity provider returned an error")
 		http.Error(w, "the identity provider refused the login", http.StatusUnauthorized)
 		return
 	}
@@ -416,12 +424,14 @@ func (a *Authenticator) handleCallback(w http.ResponseWriter, r *http.Request) {
 	tok, err := a.oauth.Exchange(a.idpContext(ctx), q.Get("code"), oauth2.VerifierOption(p.Verifier))
 	if err != nil {
 		a.log.Warn("code exchange failed", "error", err)
+		a.signInRefused(r, "", "code exchange failed")
 		http.Error(w, "login failed", http.StatusUnauthorized)
 		return
 	}
 	id, idTokExp, err := a.verify(ctx, tok, p.Nonce)
 	if err != nil {
 		a.log.Warn("id token rejected", "error", err)
+		a.signInRefused(r, "", "identity not accepted")
 		http.Error(w, "login failed", http.StatusUnauthorized)
 		return
 	}
@@ -432,10 +442,11 @@ func (a *Authenticator) handleCallback(w http.ResponseWriter, r *http.Request) {
 	a.endPrevious(r)
 	sess, err := a.store.Create(*id, tok, expires)
 	if err != nil {
+		a.signInRefused(r, id.Username, "session limit reached")
 		http.Error(w, "too many sessions", http.StatusServiceUnavailable)
 		return
 	}
-	a.log.Info("session created", "user", id.Username, "subject", id.Subject, "mode", "oidc")
+	a.sessionEvent("session-start", sess, "", r)
 	a.setCookie(w, a.sessionCookieName(), sess.ID, 0)
 	redirect(w, SafeRedirect(p.Redirect))
 }
@@ -472,8 +483,7 @@ func (a *Authenticator) handleLogout(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusForbidden)
 			return
 		}
-		a.store.Delete(sess.ID)
-		a.log.Info("session ended", "user", sess.Identity.Username)
+		a.store.Delete(sess.ID, "signed out")
 	}
 	a.setCookie(w, a.sessionCookieName(), "", -1)
 	w.Header().Set("Content-Type", "application/json")
@@ -585,8 +595,7 @@ func (a *Authenticator) refresh(ctx context.Context, sess *Session) (*Session, e
 	nt, err := a.oauth.TokenSource(a.idpContext(rctx), &oauth2.Token{RefreshToken: ct.RefreshToken}).Token()
 	if err != nil {
 		if refreshRejected(err) {
-			a.store.Delete(sess.ID)
-			a.log.Info("session ended: refresh rejected", "user", sess.Identity.Username)
+			a.store.Delete(sess.ID, "identity provider refused the refresh")
 			return nil, errSessionEnded
 		}
 		// Transient failure (network, IdP 5xx): keep the session. Continue
@@ -608,7 +617,7 @@ func (a *Authenticator) refresh(ctx context.Context, sess *Session) (*Session, e
 	if _, ok := nt.Extra("id_token").(string); ok {
 		id, _, err := a.verify(rctx, nt, "")
 		if err != nil || id.Username != cur.Identity.Username {
-			a.store.Delete(sess.ID)
+			a.store.Delete(sess.ID, "identity changed at refresh")
 			return nil, errSessionEnded
 		}
 		ident = *id
@@ -621,6 +630,9 @@ func (a *Authenticator) refresh(ctx context.Context, sess *Session) (*Session, e
 	out, ok := a.store.Get(sess.ID)
 	if !ok {
 		return nil, errSessionEnded
+	}
+	if !slices.Equal(out.Identity.Groups, cur.Identity.Groups) {
+		a.sessionEvent("session-change", out, "groups changed at the identity provider", nil)
 	}
 	return out, nil
 }
@@ -644,6 +656,8 @@ func (a *Authenticator) Middleware(next http.Handler) http.Handler {
 			return
 		}
 		if err := a.checkRequest(r, sess); err != nil {
+			a.event(Event{Action: "request", Refused: true, Reason: err.Error(), Username: sess.Identity.Username,
+				Subject: sess.Identity.Subject, Session: sess.Ref(), Client: clientKey(r)})
 			writeConnectError(w, http.StatusForbidden, "permission_denied", err.Error())
 			return
 		}

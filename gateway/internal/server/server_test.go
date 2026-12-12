@@ -4,6 +4,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"log/slog"
@@ -11,8 +12,14 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/beskar7/forge/gateway/internal/audit"
 	"github.com/beskar7/forge/gateway/internal/auth"
+	"github.com/beskar7/forge/gateway/internal/clusters"
+	"github.com/beskar7/forge/gateway/internal/credentials"
+	"github.com/beskar7/forge/gateway/internal/provisioning"
+	"github.com/beskar7/forge/gateway/internal/resources"
 )
 
 func TestHostAllowlist(t *testing.T) {
@@ -86,6 +93,58 @@ func TestRPCRoutes(t *testing.T) {
 		h.ServeHTTP(rec, req)
 		if rec.Code != want {
 			t.Errorf("%s: got %d, want %d", path, rec.Code, want)
+		}
+	}
+}
+
+// TestChangesAreAudited checks the wiring: a call that a service refuses
+// leaves a record, with the session that made it.
+func TestChangesAreAudited(t *testing.T) {
+	var buf bytes.Buffer
+	al := audit.New(&buf)
+	a, err := auth.New(context.Background(), auth.Config{
+		Mode: auth.ModeDev, DevUsername: "dev@example.com", SecureCookies: true, OnEvent: al.Session,
+		Mapping:            auth.Mapping{UsernameClaim: "email", UsernamePrefix: "forge:", GroupsClaim: "groups", GroupsPrefix: "forge:"},
+		AllowedOrigins:     []string{"https://forge.example"},
+		SessionIdleTimeout: time.Hour, MaxSessions: 10,
+	}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := clusters.NewRegistry()
+	h := Handler(Options{
+		Auth: a, AllowedHosts: []string{"forge.example"}, Audit: al, Registry: reg,
+		Resources:    resources.NewService(reg, resources.DefaultPolicies(), al, 1),
+		Credentials:  credentials.NewService(reg, al),
+		Provisioning: provisioning.NewService(reg, al),
+	})
+	sess, err := a.Store().Create(auth.Identity{Username: "forge:dev"}, nil, time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, action := range map[string]string{
+		"ResourceService/Create":                  "create",
+		"ResourceService/Update":                  "update",
+		"ResourceService/Delete":                  "delete",
+		"ResourceService/ForceRelease":            "force-release",
+		"CredentialsService/CreateBMCCredentials": "create-bmc-credentials",
+		"CredentialsService/RotateBMCCredentials": "rotate-bmc-credentials",
+		"ProvisioningService/ProvisionNode":       "provision-node",
+	} {
+		buf.Reset()
+		req := httptest.NewRequest("POST", "https://forge.example/forge.v1alpha1."+path, strings.NewReader("{}"))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(auth.CSRFHeader, sess.CSRFToken)
+		req.AddCookie(&http.Cookie{Name: "__Host-forge-session", Value: sess.ID})
+		h.ServeHTTP(httptest.NewRecorder(), req)
+		out := buf.String()
+		for _, want := range []string{`"action":"` + action + `"`, `"outcome":"refused"`, `"user":"forge:dev"`, `"session":"` + sess.Ref() + `"`} {
+			if strings.Count(out, "\n") != 1 || !strings.Contains(out, want) {
+				t.Errorf("%s: no %s in %s", path, want, out)
+			}
+		}
+		if strings.Contains(out, sess.ID) {
+			t.Errorf("%s: session ID in the record", path)
 		}
 	}
 }

@@ -19,7 +19,7 @@ Go 1.27, `connectrpc.com/connect`, client-go 0.35. Single binary `forge-gateway`
 | `internal/clusters` | ClusterRef resolution |
 | `internal/resources` | Allowlist policy, protected paths, JSON Patch diff, redaction, error mapping, ResourceService |
 | `internal/system` | SystemService: info, session, capabilities |
-| `internal/audit` | Structured audit records |
+| `internal/audit` | Audit records for changes and sessions, request IDs (ADR-0021) |
 | `internal/server` | HTTP assembly, health |
 
 ## Watches
