@@ -94,7 +94,11 @@
   </button>
   @if (withdrawn()) {
     <p data-part="withdrawn" role="status" tabindex="-1">
-      The cluster was paused or resumed meanwhile. The count was not changed; review it again.
+      @if (withdrawn() === 'failed') {
+        The cluster was paused or resumed after the request failed. Review the count as it is now.
+      } @else {
+        The cluster was paused or resumed meanwhile. The count was not changed; review it again.
+      }
     </p>
   }
   @if (done(); as d) {

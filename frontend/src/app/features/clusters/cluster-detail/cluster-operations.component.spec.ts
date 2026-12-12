@@ -140,6 +140,18 @@ describe('ScaleDeploymentComponent while things change', () => {
     expect(client.writes).toHaveLength(0);
   });
 
+  it('does not claim that nothing changed after a lost answer', async () => {
+    const { client, f, el, settle, submit } = await typed();
+    client.failWrite = Code.Unavailable;
+    submit().click();
+    await settle();
+    expect(el.querySelector('[data-part=error]')).not.toBeNull();
+    f.componentRef.setInput('clusterPaused', false);
+    await settle();
+    expect(el.querySelector('[data-part=withdrawn]')).not.toBeNull();
+    expect(el.textContent).not.toContain('was not changed');
+  });
+
   it('sends one request however often it is submitted', async () => {
     const { client, f, el, settle } = await typed();
     let answer!: () => void;
@@ -183,6 +195,25 @@ describe('PauseClusterComponent', () => {
     await settle();
     expect(el.querySelector('form')).toBeNull();
     expect(el.textContent).toContain('Resume');
+  });
+
+  it('drops its result when somebody else changes the state back', async () => {
+    const client = new KindResourceClient();
+    const { f, el, settle, submit } = await render(PauseClusterComponent, client, {
+      cluster: cluster(),
+    });
+    el.querySelector<HTMLButtonElement>('#pause-start')!.click();
+    await settle();
+    submit().click();
+    await settle();
+    const paused = cluster();
+    paused.spec!.paused = true;
+    f.componentRef.setInput('cluster', paused);
+    await settle();
+    expect(el.querySelector('#pause-saved')).not.toBeNull();
+    f.componentRef.setInput('cluster', cluster());
+    await settle();
+    expect(el.querySelector('#pause-saved')).toBeNull();
   });
 
   it('does not resume a cluster that is being deleted', async () => {

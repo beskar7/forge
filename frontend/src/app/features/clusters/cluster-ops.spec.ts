@@ -100,9 +100,9 @@ describe('deleting a machine', () => {
     expect(text({})).not.toContain('paused');
     expect(text({ clusterPaused: true })).toContain('none of this happens');
     expect(text({ clusterPaused: undefined })).toContain('could not read');
-    expect(text({ releasePaused: true })).toContain('replacement do not wait');
+    expect(text({ releasePaused: true })).toContain('nothing replaces the machine, until');
     m.metadata.annotations = { [PAUSED_ANNOTATION]: '' };
-    expect(text({})).toContain('The Machine is paused by an annotation');
+    expect(text({})).toContain('not drained, released or replaced until');
   });
 
   it('says who replaces it', () => {

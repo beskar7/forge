@@ -65,8 +65,8 @@ export class ScaleDeploymentComponent {
     const d = this.done();
     return d ? scaleWaits(d.annotated, this.clusterPaused()) : '';
   });
-  /** The form was closed because the cluster was paused or resumed. */
-  protected readonly withdrawn = signal(false);
+  /** The form was closed because the cluster was paused or resumed; after a failed request, too. */
+  protected readonly withdrawn = signal<'' | 'unsent' | 'failed'>('');
 
   constructor() {
     let before: boolean | undefined;
@@ -77,8 +77,8 @@ export class ScaleDeploymentComponent {
         // request already sent reports its own result.
         if (before !== undefined && before !== paused && this.current() && !this.busy()) {
           this.current.set(null);
+          this.withdrawn.set(this.error() ? 'failed' : 'unsent');
           this.error.set(null);
-          this.withdrawn.set(true);
           this.focus('withdrawn');
         }
         before = paused;
@@ -113,7 +113,7 @@ export class ScaleDeploymentComponent {
     this.busy.set(true);
     this.error.set(null);
     this.done.set(null);
-    this.withdrawn.set(false);
+    this.withdrawn.set('');
     const d = await this.read();
     this.busy.set(false);
     if (d) {

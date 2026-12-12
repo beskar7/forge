@@ -56,6 +56,6 @@
     {{ paused() ? 'Resume' : 'Pause' }}
   </button>
   @if (saved(); as text) {
-    <p id="pause-saved" role="status" tabindex="-1">{{ text }}</p>
+    <p id="pause-saved" role="status" tabindex="-1">The cluster was {{ text }}.</p>
   }
 }

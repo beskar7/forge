@@ -163,7 +163,7 @@ export function machineDeleteEffects({
     'Cluster API drains the node, which can wait for as long as workloads refuse to move, unless a drain timeout is set. ' +
       RELEASE,
     set
-      ? `MachineSet ${set.name} creates a replacement, which claims an available host and overwrites its disks. To have one machine less, scale down instead.`
+      ? `MachineSet ${set.name} creates a replacement once this machine is gone. It claims an available host and overwrites its disks. To have one machine less, scale down instead.`
       : other
         ? `${other.kind} ${other.name} manages this machine and may replace it.`
         : 'Nothing replaces this machine.',
@@ -180,12 +180,12 @@ export function machineDeleteEffects({
       : []),
     ...(objectPaused(m)
       ? [
-          'The Machine is paused by an annotation: it is not drained or released until that is removed. A replacement can come earlier.',
+          'The Machine is paused by an annotation: it is not drained, released or replaced until that is removed.',
         ]
       : []),
     ...(releasePaused
       ? [
-          'The Beskar7Machine is paused by an annotation: its host is not powered off or released until that is removed. The drain and the replacement do not wait for it.',
+          'The Beskar7Machine is paused by an annotation: the node is drained, but its host is not powered off or released, and nothing replaces the machine, until that is removed.',
         ]
       : []),
   ];

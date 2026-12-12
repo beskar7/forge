@@ -166,6 +166,12 @@ describe('ClusterDetailComponent', () => {
 
   it('scales a deployment and pauses the cluster from the page', async () => {
     const client = full();
+    // Answer lists late, as a server does, so the page is drawn meanwhile.
+    const list = client.list.bind(client);
+    client.list = async (req) => {
+      await new Promise((r) => setTimeout(r, 20));
+      return list(req);
+    };
     configure(client);
     const { el, settle, text } = await render(ClusterDetailComponent, {
       namespace: 'team-a',
@@ -189,12 +195,40 @@ describe('ClusterDetailComponent', () => {
     (await there('app-scale-deployment button[type=submit]')).click();
     // The page reads the machines again without losing the result or focus.
     await there('app-scale-deployment [data-part=done]');
+    await new Promise((r) => setTimeout(r, 60));
     await settle();
     expect(text()).toContain('Set to 3');
+    expect(document.activeElement?.getAttribute('data-part')).toBe('done');
     expect(client.writes.map((w) => (w.body as KubeObject).kind)).toEqual([
       'Cluster',
       'MachineDeployment',
     ]);
+  });
+
+  it('tells the scale form that the cluster is paused', async () => {
+    const client = full();
+    const c = cluster();
+    c.spec!.paused = true;
+    client.objects['Cluster'] = [c];
+    configure(client);
+    const { el, settle, text } = await render(ClusterDetailComponent, {
+      namespace: 'team-a',
+      name: 'prod',
+    });
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.querySelector('app-scale-deployment [data-part=start]')).not.toBeNull();
+    });
+    el.querySelector<HTMLButtonElement>('app-scale-deployment [data-part=start]')!.click();
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.querySelector('app-scale-deployment [data-part=count]')).not.toBeNull();
+    });
+    const count = el.querySelector<HTMLInputElement>('app-scale-deployment [data-part=count]')!;
+    count.value = '3';
+    count.dispatchEvent(new Event('input'));
+    await settle();
+    expect(text()).toContain('it happens once the cluster is resumed');
   });
 
   it('says the node sets its own provider ID when Beskar7 does not', async () => {

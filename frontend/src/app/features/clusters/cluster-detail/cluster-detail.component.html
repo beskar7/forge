@@ -54,7 +54,8 @@
         <div class="b7-alert__body">
           @if (allPaused()) {
             Reconciliation is paused: Cluster API and Beskar7 do not act on this cluster or its
-            machines until it is resumed. A server that was already being installed goes on.
+            machines until it is resumed. A server that was already being inspected or installed
+            goes on.
           } @else {
             Only the Cluster object is paused, by an annotation. Cluster API and Beskar7 still act
             on its machines.

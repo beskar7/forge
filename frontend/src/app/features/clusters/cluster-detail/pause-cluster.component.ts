@@ -39,7 +39,7 @@ export class PauseClusterComponent {
   protected readonly confirming = signal(false);
   protected readonly busy = signal(false);
   /** What was just saved, until the next confirmation opens. */
-  protected readonly saved = signal('');
+  protected readonly saved = signal<'' | 'paused' | 'resumed'>('');
   protected readonly error = signal<string | null>(null);
 
   private facts = '';
@@ -53,6 +53,10 @@ export class PauseClusterComponent {
           this.facts = facts;
           this.confirming.set(false);
           this.error.set(null);
+          // Somebody else changed it back.
+          if (this.saved() && (this.saved() === 'paused') !== this.paused()) {
+            this.saved.set('');
+          }
         }
       });
     });
@@ -93,7 +97,7 @@ export class PauseClusterComponent {
       const desired = withPaused(this.cluster(), pause);
       await this.client.update({ object: { json: encodeObject(desired) } });
       this.confirming.set(false);
-      this.saved.set(pause ? 'The cluster was paused.' : 'The cluster was resumed.');
+      this.saved.set(pause ? 'paused' : 'resumed');
       this.focus('#pause-saved');
     } catch (err) {
       if (facts === this.state()) {
