@@ -2,6 +2,10 @@
 const REPLACE =
   'delete the Cluster API Machine. A control plane or MachineSet then replaces it; a Machine that was created on its own must be created again.';
 
+/** Changing the template reference rolls out every machine, healthy ones too. */
+const ROLLOUT =
+  'clone the machine template, correct the clone and point the MachineDeployment or control plane at it. That replaces every machine made from the old template and wipes their hosts, healthy ones included.';
+
 /**
  * What a Beskar7 condition reason means for an operator, from the v0.14 API
  * documentation and troubleshooting guide. Reasons that are not listed are
@@ -68,8 +72,8 @@ export const ADVICE: Readonly<Record<string, string>> = {
   // Beskar7Machine: terminal
   BootstrapDataUnavailable: `The bootstrap data Secret was not found. This failure is final: ${REPLACE}`,
   PhysicalHostError: `The claimed host is in an error that needs a change, such as wrong credentials or a rejected certificate. Correct the host, then ${REPLACE}`,
-  InvalidHostSelector: `The host selector cannot be evaluated. This failure is final: clone the machine template with a correct selector, point the MachineDeployment or control plane at the clone, then ${REPLACE}`,
-  HardwareRequirementsNotMet: `The host has less CPU, memory or disk than the machine asks for. This failure is final: clone the machine template with lower requirements or another host selector, point the MachineDeployment or control plane at the clone, then ${REPLACE}`,
+  InvalidHostSelector: `The host selector cannot be evaluated. This failure is final, and a replacement from the same template fails too. To correct it, ${ROLLOUT}`,
+  HardwareRequirementsNotMet: `The host has less CPU, memory or disk than the machine asks for. This failure is final. To keep the requirements, first make sure this host is not chosen again, for example by changing the labels the host selector matches, then ${REPLACE} To change the requirements instead, ${ROLLOUT}`,
   InspectionTimedOut: `The inspector did not report in time. Usually the host did not boot it over the network, or could not reach the Beskar7 callback URL. Check the host’s console, PXE setup and the callback URL, then ${REPLACE}`,
   DeploymentFailed: `The inspector reported that writing the image failed: the download, the digest check or the disk. Correct the cause, then ${REPLACE}`,
   DeploymentTimedOut: `The image was not written in time. Check that the host can reach the image server, or raise the manager’s deployment timeout for slow storage, then ${REPLACE}`,

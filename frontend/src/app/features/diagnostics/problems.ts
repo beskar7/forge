@@ -287,7 +287,12 @@ function heldMachine(m: Beskar7Machine, link: string[], now: number): Problem[] 
             advice:
               'The machine already ran on the host its provider ID names, and that host is missing or no longer claimed by it. Another host cannot take its place, so do not free or relabel one for it. Find out what happened to that host.',
           }
-        : {}),
+        : m.status?.ready && reason === 'WaitingForHostAdoption'
+          ? {
+              advice:
+                'The machine lost the host its provider ID names and then claimed another one, which it can never use. It does not recover by itself. Find out what happened to the first host before you replace the machine.',
+            }
+          : {}),
     }),
   ];
 }

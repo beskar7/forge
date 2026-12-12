@@ -172,6 +172,16 @@ describe('machineProblems', () => {
     expect(p.advice).not.toBe('');
   });
 
+  it('warns that a corrected template replaces healthy machines too', () => {
+    for (const reason of ['InvalidHostSelector', 'HardwareRequirementsNotMet']) {
+      const m = machine({
+        phase: 'Failed',
+        conditions: [falseCondition('InfrastructureReady', reason)],
+      });
+      expect(machineProblems(m, NOW)[0].advice).toContain('healthy ones included');
+    }
+  });
+
   it('reports the first step held up, once it lasts', () => {
     const held = (minutes: number) =>
       machine({
@@ -242,6 +252,7 @@ describe('machineProblems', () => {
       ],
     });
     expect(brief(machineProblems(m, NOW))).toEqual(['warning WaitingForHostAdoption']);
+    expect(machineProblems(m, NOW)[0].advice).toContain('does not recover by itself');
   });
 
   it('reports a machine no controller has picked up', () => {
