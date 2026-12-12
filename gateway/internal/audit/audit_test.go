@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -70,13 +71,43 @@ type fake struct {
 	forgev1alpha1connect.UnimplementedResourceServiceHandler
 	log *Logger
 	ids []string
+
+	auditIDs []string
+	handle   func(context.Context) error
 }
+
+func (f *fake) Update(ctx context.Context, _ *connect.Request[forgev1.UpdateRequest]) (*connect.Response[forgev1.UpdateResponse], error) {
+	return connect.NewResponse(&forgev1.UpdateResponse{}), f.handle(ctx)
+}
+
+// send passes a request through Transport to a server that gives each answer
+// in turn; 0 is a lost connection.
+func (f *fake) send(ctx context.Context, method, url string, answers ...int) {
+	for _, code := range answers {
+		req, _ := http.NewRequestWithContext(ctx, method, "https://api.invalid"+url, nil)
+		res, err := Transport(roundTrip(func(r *http.Request) (*http.Response, error) {
+			f.auditIDs = append(f.auditIDs, r.Header.Get("Audit-ID"))
+			if code == 0 {
+				return nil, errors.New("connection reset")
+			}
+			return &http.Response{StatusCode: code, Body: http.NoBody}, nil
+		})).RoundTrip(req)
+		if err == nil {
+			_ = res.Body.Close()
+		}
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func (f *fake) Delete(ctx context.Context, req *connect.Request[forgev1.DeleteRequest]) (*connect.Response[forgev1.DeleteResponse], error) {
 	f.ids = append(f.ids, RequestID(ctx))
 	Target(ctx, Record{Group: "g", Kind: "Widget", Namespace: "ns", Name: req.Msg.Ref.Name})
 	switch req.Msg.Ref.Name {
 	case "written":
+		f.send(ctx, "DELETE", "/apis/g/v1/widgets/written", http.StatusConflict)
 		f.log.Write(ctx, Record{Outcome: Failed, Code: "aborted"})
 		return nil, connect.NewError(connect.CodeAborted, errors.New("conflict"))
 	case "same":
@@ -109,7 +140,7 @@ func lines(t *testing.T, b *bytes.Buffer) []map[string]any {
 func TestInterceptor(t *testing.T) {
 	for _, messages := range []bool{true, false} {
 		var buf bytes.Buffer
-		l := New(&buf)
+		l := New(&buf, slog.New(slog.DiscardHandler))
 		f := &fake{log: l}
 		_, h := forgev1alpha1connect.NewResourceServiceHandler(f, connect.WithInterceptors(l.Interceptor(messages)))
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -175,9 +206,112 @@ func TestResult(t *testing.T) {
 
 func TestSessionRecord(t *testing.T) {
 	var buf bytes.Buffer
-	New(&buf).Session(auth.Event{Action: "sign-in", Refused: true, Reason: "locked", Username: "eve", Client: "192.0.2.1"})
+	New(&buf, slog.New(slog.DiscardHandler)).Session(auth.Event{Action: "sign-in", Refused: true, Reason: "locked", Username: "eve", Client: "192.0.2.1"})
 	got := lines(t, &buf)[0]
 	if got["outcome"] != Refused || got["detail"] != "locked" || got["client"] != "192.0.2.1" || got["audit"] != true {
 		t.Errorf("%v", got)
+	}
+}
+
+// What the transport saw decides between refused, failed and unknown.
+func TestOutcomeFollowsTheTransport(t *testing.T) {
+	const url = "/apis/g/v1/widgets/w"
+	var buf bytes.Buffer
+	l := New(&buf, slog.New(slog.DiscardHandler))
+	f := &fake{log: l}
+	_, h := forgev1alpha1connect.NewResourceServiceHandler(f, connect.WithInterceptors(l.Interceptor(true)))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if recover() != nil {
+				w.WriteHeader(http.StatusInternalServerError)
+			}
+		}()
+		h.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	c := forgev1alpha1connect.NewResourceServiceClient(srv.Client(), srv.URL)
+	failed := Record{Outcome: Failed, Code: "aborted"}
+	for name, tc := range map[string]struct {
+		handle func(context.Context) error
+		want   []string
+	}{
+		"refused by the API server": {func(ctx context.Context) error {
+			f.send(ctx, "PATCH", url, 409)
+			l.Write(ctx, failed)
+			return nil
+		}, []string{Failed}},
+		"applied, answer lost, then tried again": {func(ctx context.Context) error {
+			f.send(ctx, "PATCH", url, 0, 409)
+			l.Write(ctx, failed)
+			return nil
+		}, []string{Unknown}},
+		"server error, then tried again": {func(ctx context.Context) error {
+			f.send(ctx, "POST", url, 500, 409)
+			l.Write(ctx, failed)
+			return nil
+		}, []string{Unknown}},
+		"each write on its own": {func(ctx context.Context) error {
+			f.send(ctx, "POST", url, 0)
+			l.Write(ctx, Record{Outcome: Unknown})
+			f.send(ctx, "POST", url, 409)
+			l.Write(ctx, failed)
+			l.Write(ctx, failed)
+			return nil
+		}, []string{Unknown, Failed, Refused}},
+		"a read, a dry run and an access check send nothing": {func(ctx context.Context) error {
+			f.send(ctx, "GET", url, 0)
+			f.send(ctx, "POST", url+"?dryRun=All", 0)
+			f.send(ctx, "POST", "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews", 0)
+			return connect.NewError(connect.CodeUnavailable, errors.New("down"))
+		}, []string{Refused}},
+		"sent and not recorded": {func(ctx context.Context) error {
+			f.send(ctx, "PATCH", url, 200)
+			return nil
+		}, []string{Unknown}},
+		"panic after a write": {func(ctx context.Context) error {
+			f.send(ctx, "PATCH", url, 200)
+			panic("boom")
+		}, []string{Unknown}},
+		"panic before a write": {func(context.Context) error { panic("boom") }, []string{Refused}},
+		"dry run without an answer": {func(ctx context.Context) error {
+			l.Write(ctx, Record{Outcome: Failed, DryRun: true, Kind: "Widget"})
+			return nil
+		}, []string{Failed}},
+	} {
+		buf.Reset()
+		f.handle, f.auditIDs = tc.handle, nil
+		_, _ = c.Update(t.Context(), connect.NewRequest(&forgev1.UpdateRequest{}))
+		var got []string
+		for _, r := range lines(t, &buf) {
+			got = append(got, r["outcome"].(string))
+			for _, id := range f.auditIDs {
+				if id != r["request"] || id == "" {
+					t.Errorf("%s: Audit-ID %q, request %q", name, id, r["request"])
+				}
+			}
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+type brokenWriter struct{}
+
+func (brokenWriter) Write([]byte) (int, error) { return 0, errors.New("disk full") }
+
+func TestLostRecordIsReported(t *testing.T) {
+	var buf bytes.Buffer
+	New(brokenWriter{}, slog.New(slog.NewTextHandler(&buf, nil))).Write(t.Context(), Record{Outcome: Success})
+	if !strings.Contains(buf.String(), "disk full") {
+		t.Errorf("log: %q", buf.String())
+	}
+}
+
+func TestName(t *testing.T) {
+	for in, want := range map[string]string{"": "", "host-1": "host-1", "S3cret!": "(invalid)"} {
+		if got := Name(in); got != want {
+			t.Errorf("%q: %q", in, got)
+		}
 	}
 }

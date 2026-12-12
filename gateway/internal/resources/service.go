@@ -9,7 +9,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -445,13 +447,25 @@ func auditRef(ctx context.Context, k *forgev1.KindRef, ref *forgev1.ObjectRef, d
 		Name: ref.GetName(), UID: ref.GetUid(), DryRun: dryRun})
 }
 
-// paths lists what an update changes, without the values.
+// paths lists what an update changes, without the values. A list too long for
+// a record is reduced to the parts of the object that change, each with its
+// number of changes, so that long keys cannot push a change out of it.
 func paths(ops []Op) string {
 	out := make([]string, len(ops))
+	parts := map[string]int{}
 	for i, op := range ops {
 		out[i] = op.Op + " " + op.Path
+		seg := strings.SplitN(op.Path, "/", 4)
+		parts[strings.Join(seg[:min(3, len(seg))], "/")]++
 	}
-	return strings.Join(out, ", ")
+	if s := strings.Join(out, ", "); len(s) <= audit.MaxDetail {
+		return s
+	}
+	out = out[:0]
+	for _, p := range slices.Sorted(maps.Keys(parts)) {
+		out = append(out, fmt.Sprintf("%s (%d)", p, parts[p]))
+	}
+	return fmt.Sprintf("%d changes: %s", len(ops), strings.Join(out, ", "))
 }
 
 // Create implements ResourceService.
@@ -542,7 +556,11 @@ func (s *Service) Update(ctx context.Context, req *connect.Request[forgev1.Updat
 	if err != nil {
 		return nil, ToConnect(err)
 	}
-	if uid := desired.GetUID(); uid != "" && uid != live.GetUID() {
+	uid := desired.GetUID()
+	if uid == "" {
+		auditObject(ctx, live, req.Msg.DryRun) // for its UID
+	}
+	if uid != "" && uid != live.GetUID() {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the object was deleted and recreated since it was loaded"))
 	}
 	if live.GetResourceVersion() != baseRV {

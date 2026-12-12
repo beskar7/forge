@@ -100,6 +100,9 @@ func run(m *testing.M) int {
 kind: Policy
 omitStages: [RequestReceived]
 rules:
+  - level: None
+    users: ["`+gatewayUser+`"]
+    resources: [{group: authorization.k8s.io}]
   - level: Metadata
     users: ["`+gatewayUser+`"]
     verbs: [create, update, patch, delete]
@@ -136,15 +139,15 @@ rules:
 		return 1
 	}
 	svc := resources.NewService(clusters.NewRegistry(cluster), resources.DefaultPolicies(),
-		audit.New(io.Discard), 8)
+		audit.New(io.Discard, slog.New(slog.DiscardHandler)), 8)
 	path, h := forgev1alpha1connect.NewResourceServiceHandler(svc)
 	mux := http.NewServeMux()
 	mux.Handle(path, identityFromHeaders(h))
 	path, h = forgev1alpha1connect.NewCredentialsServiceHandler(credentials.NewService(clusters.NewRegistry(cluster),
-		audit.New(io.Discard)))
+		audit.New(io.Discard, slog.New(slog.DiscardHandler))))
 	mux.Handle(path, identityFromHeaders(h))
 	path, h = forgev1alpha1connect.NewProvisioningServiceHandler(provisioning.NewService(clusters.NewRegistry(cluster),
-		audit.New(io.Discard)))
+		audit.New(io.Discard, slog.New(slog.DiscardHandler))))
 	mux.Handle(path, identityFromHeaders(h))
 	promSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		promQueries.Add(1)

@@ -144,10 +144,10 @@ func validCredentials(c *forgev1.BMCCredentials) error {
 // CreateBMCCredentials creates a credentials Secret. It never overwrites.
 func (s *Service) CreateBMCCredentials(ctx context.Context, req *connect.Request[forgev1.CreateBMCCredentialsRequest]) (*connect.Response[forgev1.CreateBMCCredentialsResponse], error) {
 	m := req.Msg
+	audit.Target(ctx, audit.Record{Kind: "Secret", Namespace: audit.Name(m.Namespace), Name: audit.Name(m.Name), DryRun: m.DryRun})
 	if err := validName(m.Namespace, m.Name); err != nil {
 		return nil, err
 	}
-	audit.Target(ctx, audit.Record{Kind: "Secret", Namespace: m.Namespace, Name: m.Name, DryRun: m.DryRun})
 	if err := validCredentials(m.Credentials); err != nil {
 		return nil, err
 	}
@@ -218,10 +218,10 @@ func (s *Service) CreateBMCCredentials(ctx context.Context, req *connect.Request
 // other Secret and needs no read.
 func (s *Service) RotateBMCCredentials(ctx context.Context, req *connect.Request[forgev1.RotateBMCCredentialsRequest]) (*connect.Response[forgev1.RotateBMCCredentialsResponse], error) {
 	m := req.Msg
+	audit.Target(ctx, audit.Record{Kind: "Secret", Namespace: audit.Name(m.Namespace), Name: audit.Name(m.Name), DryRun: m.DryRun})
 	if err := validName(m.Namespace, m.Name); err != nil {
 		return nil, err
 	}
-	audit.Target(ctx, audit.Record{Kind: "Secret", Namespace: m.Namespace, Name: m.Name, DryRun: m.DryRun})
 	if err := validCredentials(m.Credentials); err != nil {
 		return nil, err
 	}

@@ -110,6 +110,7 @@ func (a *Authenticator) handleLocalLogin(w http.ResponseWriter, r *http.Request)
 	w.Header().Set("Cache-Control", "no-store")
 	// Login CSRF: an allowed Origin and the custom header are both required.
 	if o := r.Header.Get("Origin"); o == "" || !a.originAllowed(o, r) || r.Header.Get(LoginHeader) != "1" {
+		a.signInRefused(r, "", "origin or login header not allowed")
 		writeConnectError(w, http.StatusForbidden, "permission_denied", "login request not allowed")
 		return
 	}

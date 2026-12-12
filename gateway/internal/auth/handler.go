@@ -399,16 +399,19 @@ func (a *Authenticator) handleCallback(w http.ResponseWriter, r *http.Request) {
 	state := q.Get("state")
 	c, err := r.Cookie(a.loginCookieName())
 	if state == "" || err != nil {
+		a.signInRefused(r, "", "login state missing")
 		http.Error(w, "login state missing; start the login again", http.StatusBadRequest)
 		return
 	}
 	a.setCookie(w, a.loginCookieName(), "", -1)
 	p, err := a.open(c.Value)
 	if err != nil || subtle.ConstantTimeCompare([]byte(p.State), []byte(state)) != 1 {
+		a.signInRefused(r, "", "login state mismatch")
 		http.Error(w, "login state mismatch; start the login again", http.StatusBadRequest)
 		return
 	}
 	if a.now().Sub(time.Unix(p.Created, 0)) > loginTTL {
+		a.signInRefused(r, "", "login expired")
 		http.Error(w, "login expired; start the login again", http.StatusBadRequest)
 		return
 	}
@@ -431,7 +434,11 @@ func (a *Authenticator) handleCallback(w http.ResponseWriter, r *http.Request) {
 	id, idTokExp, err := a.verify(ctx, tok, p.Nonce)
 	if err != nil {
 		a.log.Warn("id token rejected", "error", err)
-		a.signInRefused(r, "", "identity not accepted")
+		e := Event{Action: "sign-in", Refused: true, Reason: "identity not accepted", Client: clientKey(r)}
+		if id != nil {
+			e.Subject = id.Subject
+		}
+		a.event(e)
 		http.Error(w, "login failed", http.StatusUnauthorized)
 		return
 	}
@@ -452,7 +459,8 @@ func (a *Authenticator) handleCallback(w http.ResponseWriter, r *http.Request) {
 }
 
 // verify validates the ID token in tok. nonce is checked when non-empty
-// (refresh responses carry no nonce).
+// (refresh responses carry no nonce). When only the mapping refuses a
+// verified token, the identity returned with the error has just a subject.
 func (a *Authenticator) verify(ctx context.Context, tok *oauth2.Token, nonce string) (*Identity, time.Time, error) {
 	raw, ok := tok.Extra("id_token").(string)
 	if !ok || raw == "" {
@@ -471,7 +479,7 @@ func (a *Authenticator) verify(ctx context.Context, tok *oauth2.Token, nonce str
 	}
 	id, err := a.cfg.Mapping.Map(claims)
 	if err != nil {
-		return nil, time.Time{}, err
+		return &Identity{Subject: idt.Subject}, time.Time{}, err
 	}
 	return id, idt.Expiry, nil
 }
@@ -480,6 +488,7 @@ func (a *Authenticator) handleLogout(w http.ResponseWriter, r *http.Request) {
 	sess, ok := a.sessionFrom(r)
 	if ok {
 		if err := a.checkRequest(r, sess); err != nil {
+			a.requestRefused(r, sess, err.Error())
 			http.Error(w, err.Error(), http.StatusForbidden)
 			return
 		}
@@ -616,7 +625,12 @@ func (a *Authenticator) refresh(ctx context.Context, sess *Session) (*Session, e
 	ident := cur.Identity
 	if _, ok := nt.Extra("id_token").(string); ok {
 		id, _, err := a.verify(rctx, nt, "")
-		if err != nil || id.Username != cur.Identity.Username {
+		if err != nil {
+			a.log.Warn("id token rejected at refresh", "user", cur.Identity.Username, "error", err)
+			a.store.Delete(sess.ID, "identity not accepted at refresh")
+			return nil, errSessionEnded
+		}
+		if id.Username != cur.Identity.Username {
 			a.store.Delete(sess.ID, "identity changed at refresh")
 			return nil, errSessionEnded
 		}
@@ -631,7 +645,7 @@ func (a *Authenticator) refresh(ctx context.Context, sess *Session) (*Session, e
 	if !ok {
 		return nil, errSessionEnded
 	}
-	if !slices.Equal(out.Identity.Groups, cur.Identity.Groups) {
+	if !slices.Equal(slices.Sorted(slices.Values(out.Identity.Groups)), slices.Sorted(slices.Values(cur.Identity.Groups))) {
 		a.sessionEvent("session-change", out, "groups changed at the identity provider", nil)
 	}
 	return out, nil
@@ -656,8 +670,7 @@ func (a *Authenticator) Middleware(next http.Handler) http.Handler {
 			return
 		}
 		if err := a.checkRequest(r, sess); err != nil {
-			a.event(Event{Action: "request", Refused: true, Reason: err.Error(), Username: sess.Identity.Username,
-				Subject: sess.Identity.Subject, Session: sess.Ref(), Client: clientKey(r)})
+			a.requestRefused(r, sess, err.Error())
 			writeConnectError(w, http.StatusForbidden, "permission_denied", err.Error())
 			return
 		}

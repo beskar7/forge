@@ -239,7 +239,7 @@ func run(o options, log *slog.Logger) error {
 		return errors.New("--local-accounts-file is only used in local auth mode")
 	}
 	// Records go to stdout, apart from the log on stderr, and have no level.
-	al := audit.New(os.Stdout)
+	al := audit.New(os.Stdout, log)
 	a, err := auth.New(ctx, auth.Config{
 		OnEvent:         al.Session,
 		Mode:            mode,

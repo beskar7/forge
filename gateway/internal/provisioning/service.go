@@ -178,6 +178,11 @@ func (s *session) pin(host *unstructured.Unstructured, value string) step {
 				// "changed": re-read to tell them apart.
 				if live, gerr := rc.Get(ctx, host.GetName(), metav1.GetOptions{}); gerr == nil &&
 					live.GetResourceVersion() != host.GetResourceVersion() {
+					// Only this request knows the value, so the patch was
+					// applied and its answer was lost.
+					if !dry && live.GetLabels()[PinLabel] == value {
+						return string(live.GetUID()), nil
+					}
 					return "", connect.NewError(connect.CodeAborted, fmt.Errorf(
 						"host %s changed since it was checked; review again", host.GetName()))
 				}
@@ -200,7 +205,11 @@ func (s *session) pin(host *unstructured.Unstructured, value string) step {
 
 // ProvisionNode implements the single-node Kairos k3s flow.
 func (s *Service) ProvisionNode(ctx context.Context, req *connect.Request[forgev1.ProvisionNodeRequest]) (*connect.Response[forgev1.ProvisionNodeResponse], error) {
-	in, err := validate(req.Msg)
+	m := req.Msg
+	audit.Target(ctx, audit.Record{Group: gkMachine.Group, Kind: gkMachine.Kind, Namespace: audit.Name(m.Namespace),
+		Name: audit.Name(m.MachineName), DryRun: m.DryRun,
+		Detail: "host " + audit.Name(m.HostName) + ", cluster " + audit.Name(m.ClusterName)})
+	in, err := validate(m)
 	if err != nil {
 		return nil, err
 	}
@@ -252,6 +261,9 @@ func (s *Service) ProvisionNode(ctx context.Context, req *connect.Request[forgev
 		s.record(ctx, "provision-node", st, in.namespace, "", true, err)
 		if err != nil {
 			res.Steps[i].Outcome, res.Steps[i].Message = outFailed, message(err)
+			if !m.DryRun {
+				s.audit.Write(ctx, audit.Record{Outcome: audit.Refused, Code: connect.CodeOf(resources.ToConnect(err)).String()})
+			}
 			return connect.NewResponse(res), nil
 		}
 		res.Steps[i].Outcome = outDryRun

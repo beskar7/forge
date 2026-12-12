@@ -101,7 +101,7 @@ func TestRPCRoutes(t *testing.T) {
 // leaves a record, with the session that made it.
 func TestChangesAreAudited(t *testing.T) {
 	var buf bytes.Buffer
-	al := audit.New(&buf)
+	al := audit.New(&buf, slog.New(slog.DiscardHandler))
 	a, err := auth.New(context.Background(), auth.Config{
 		Mode: auth.ModeDev, DevUsername: "dev@example.com", SecureCookies: true, OnEvent: al.Session,
 		Mapping:            auth.Mapping{UsernameClaim: "email", UsernamePrefix: "forge:", GroupsClaim: "groups", GroupsPrefix: "forge:"},
@@ -142,6 +142,14 @@ func TestChangesAreAudited(t *testing.T) {
 			if strings.Count(out, "\n") != 1 || !strings.Contains(out, want) {
 				t.Errorf("%s: no %s in %s", path, want, out)
 			}
+		}
+		// Only these services may have a refusal's message in the record.
+		want := `"detail":""`
+		if action == "provision-node" {
+			want = `"detail":"host , cluster "`
+		}
+		if quiet := !strings.HasPrefix(path, "ResourceService/"); quiet != strings.Contains(out, want) {
+			t.Errorf("%s: detail in %s", path, out)
 		}
 		if strings.Contains(out, sess.ID) {
 			t.Errorf("%s: session ID in the record", path)

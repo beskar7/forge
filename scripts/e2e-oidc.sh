@@ -179,6 +179,15 @@ PY
   echo "==> e2e tests: local accounts"
   (cd gateway && FORGE_E2E_DIR="$work" FORGE_E2E_PHASE=local go test -tags e2e -count=1 -v -timeout 10m -run TestLocalAccounts ./test/e2e/...) || status=$?
 fi
+if [[ $status -eq 0 ]]; then
+  echo "==> audit records on standard output"
+  # The node tags each line with its stream, which kubectl logs does not show.
+  for want in session-start session-end sign-in; do
+    docker exec "$cluster-control-plane" sh -c 'cat /var/log/pods/forge-e2e_forge-gateway-*/*/*.log' |
+      grep -E "^[^ ]+ stdout F .*\"audit\":true.*\"action\":\"$want\"" >/dev/null ||
+      { echo "no $want record on standard output" >&2; status=1; }
+  done
+fi
 if [[ $status -ne 0 ]]; then
   echo "==> gateway logs (last 60 lines)"
   kubectl -n forge-e2e logs deployment/forge-gateway --tail=60 || true

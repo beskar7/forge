@@ -291,34 +291,39 @@ kubectl -n <namespace> logs --tail=-1 -l app.kubernetes.io/component=gateway | g
 
 | Field | Meaning |
 |---|---|
-| `user`, `subject` | Kubernetes user name, and the identity provider's subject |
+| `user`, `subject` | Kubernetes user name, and the identity provider's subject. A refused local sign-in has the name that was typed, without the prefix |
 | `session` | Joins the records of one session |
 | `request` | Joins the records of one request; the audit ID in the API server's log |
 | `action` | Such as `update`, `delete`, `force-release`, `session-start`, `session-end`, `sign-in` |
-| `outcome` | `success`, `refused` (by Forge, nothing was sent), `failed` (refused by the API server), `unknown` (may have taken effect) |
+| `outcome` | `success`, `refused` (by Forge, nothing was sent), `failed` (refused by the API server, or a dry run that did not succeed), `unknown` (may have taken effect) |
 | `detail` | The reason, or the fields an update changed, never their values |
 | `client` | Forwarded address chain of a sign-in. A client can add false entries at its start |
 
-The records are lost with the Pod unless you collect them. Ship them to a
+The node keeps only the newest part of a container's output and deletes it with
+the Pod, and `kubectl logs` shows only the current file. Ship the records to a
 store that the cluster's users cannot write to, and keep them as long as your
-rules require.
+rules require. Anybody who can reach the sign-in page can cause records, so
+limit the rate of requests to `/auth/` at your ingress.
 
 For evidence that does not depend on Forge, turn on auditing in the API
 server. Its events name the gateway's service account as `user` and the person
-as `impersonatedUser`. This rule keeps the changes made through Forge without
-their contents:
+as `impersonatedUser`. These rules keep the changes made through Forge without
+their contents, and leave out the console's permission checks:
 
 ```yaml
 apiVersion: audit.k8s.io/v1
 kind: Policy
 omitStages: [RequestReceived]
 rules:
+  - level: None
+    users: ["system:serviceaccount:<namespace>:<service account>"]
+    resources: [{group: authorization.k8s.io}]
   - level: Metadata
     users: ["system:serviceaccount:<namespace>:<service account>"]
     verbs: [create, update, patch, delete]
 ```
 
-Put it before broader rules: the first match decides.
+Put them before broader rules: the first match decides.
 
 ## What the gateway itself may do
 

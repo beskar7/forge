@@ -40,6 +40,11 @@ func (a *Authenticator) sessionEvent(action string, sess *Session, reason string
 	a.event(e)
 }
 
+func (a *Authenticator) requestRefused(r *http.Request, sess *Session, reason string) {
+	a.event(Event{Action: "request", Refused: true, Reason: reason, Username: sess.Identity.Username,
+		Subject: sess.Identity.Subject, Session: sess.Ref(), Client: clientKey(r)})
+}
+
 func (a *Authenticator) signInRefused(r *http.Request, username, reason string) {
 	a.event(Event{Action: "sign-in", Refused: true, Reason: reason, Username: username, Client: clientKey(r)})
 }
