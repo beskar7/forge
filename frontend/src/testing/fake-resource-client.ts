@@ -8,6 +8,7 @@ export type WatchStep =
   | { type: 'ADDED' | 'MODIFIED' | 'DELETED'; object: KubeObject; rv?: string }
   | { type: 'BOOKMARK'; rv: string }
   | { error: Code }
+  | { wait: number }
   | { end: true };
 
 export interface ListCall {
@@ -80,6 +81,10 @@ export class FakeResourceClient {
       await Promise.resolve();
       if ('error' in step) {
         throw new ConnectError('scripted', step.error);
+      }
+      if ('wait' in step) {
+        await new Promise((r) => setTimeout(r, step.wait));
+        continue;
       }
       if ('end' in step) {
         return;

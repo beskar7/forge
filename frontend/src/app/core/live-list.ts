@@ -173,6 +173,7 @@ export function createLiveList<T extends KubeObject>(
     signal.addEventListener('abort', stopListening);
     while (!signal.aborted) {
       stream = null;
+      let opened = 0;
       try {
         if (!rv) {
           const listed = new Map<string, T>();
@@ -207,7 +208,6 @@ export function createLiveList<T extends KubeObject>(
           current = listed;
           truncated.set(cut);
           flush();
-          attempt = 0;
         }
         if (tab.away) {
           status.set('reconnecting');
@@ -217,7 +217,7 @@ export function createLiveList<T extends KubeObject>(
         status.set('live');
         error.set(null);
         stream = new AbortController();
-        const opened = Date.now();
+        opened = Date.now();
         let received = 0;
         for await (const ev of client.watch(
           { kind: kindRef, namespace, labelSelector, fieldSelector, resourceVersion: rv },
@@ -271,6 +271,11 @@ export function createLiveList<T extends KubeObject>(
           status.set('error');
           error.set(describeError(err));
           return;
+        }
+        // A list that works does not end the backoff, only a stream that does:
+        // where streams are refused, this would load the list every second.
+        if (opened && Date.now() - opened >= MIN_WATCH_MS) {
+          attempt = 0;
         }
         status.set(current.size > 0 ? 'reconnecting' : 'error');
         error.set(describeError(err));

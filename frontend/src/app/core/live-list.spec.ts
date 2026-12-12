@@ -115,6 +115,51 @@ describe('createLiveList', () => {
     expect(names(l)).toEqual(['a', 'b']);
   });
 
+  it('lists less and less often while streams are refused', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(1); // the longest waits
+    try {
+      const client = new FakeResourceClient(
+        Array.from({ length: 50 }, () => [physicalHost('a')]),
+        [...Array.from({ length: 8 }, () => [{ error: Code.Unavailable }]), [], []],
+      );
+      const l = start(client);
+      await vi.advanceTimersByTimeAsync(60_000);
+      // After 0, 1, 3, 7, 15 and 31 seconds.
+      expect(client.listCalls.length).toBe(6);
+      expect(names(l)).toEqual(['a']);
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(client.openWatches).toBe(1);
+      expect(l.status()).toBe('live');
+    } finally {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  });
+
+  it('starts over with short waits after a stream that worked', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(1);
+    try {
+      const client = new FakeResourceClient(
+        Array.from({ length: 9 }, () => [physicalHost('a')]),
+        [
+          ...Array.from({ length: 4 }, () => [{ error: Code.Unavailable }]),
+          [{ wait: 60_000 }, { error: Code.Unavailable }],
+          [],
+        ],
+      );
+      start(client);
+      await vi.advanceTimersByTimeAsync(15_000 + 60_000);
+      expect(client.watchCalls.length).toBe(5);
+      await vi.advanceTimersByTimeAsync(1_100);
+      expect(client.watchCalls.length).toBe(6);
+    } finally {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  });
+
   it('relists when the resource version expired', async () => {
     const client = new FakeResourceClient(
       [[physicalHost('a')], [physicalHost('b')]],
