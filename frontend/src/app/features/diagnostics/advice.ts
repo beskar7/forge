@@ -7,7 +7,7 @@ const ROLLOUT =
   'clone the machine template, correct the clone and point the MachineDeployment or control plane at it. That replaces every machine made from the old template and wipes their hosts, healthy ones included.';
 
 /**
- * What a Beskar7 condition reason means for an operator, from the v0.14 API
+ * What a Beskar7 condition reason means for an operator, from the v0.15 API
  * documentation and troubleshooting guide. Reasons that are not listed are
  * shown with Beskar7's own message only; Forge does not guess.
  */

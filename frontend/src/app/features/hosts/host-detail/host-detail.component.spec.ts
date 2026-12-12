@@ -84,6 +84,16 @@ describe('HostDetailComponent', () => {
     expect(steps).toEqual(['Claimed Done', 'Inspection Done', 'Image written In progress']);
   });
 
+  it('shows the contract version the inspector reported', async () => {
+    const h = inspectedHost('cp0', 'Available');
+    h.status!.inspectionReport!.contractVersion = 'v4.6';
+    const { f, el } = await setup(new FakeResourceClient([[h]], [[]]));
+    el.querySelector<HTMLButtonElement>('#tab-hardware')!.click();
+    f.detectChanges();
+    const dt = [...el.querySelectorAll('dt')].find((d) => d.textContent === 'Inspector contract')!;
+    expect(dt.nextElementSibling!.textContent).toBe('v4.6');
+  });
+
   it('describes the TLS state of the BMC connection', async () => {
     const tls = (address: string, extra: Record<string, unknown> = {}) => {
       const h = inspectedHost('cp0', 'Available');

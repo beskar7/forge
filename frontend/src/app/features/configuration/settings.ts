@@ -8,9 +8,10 @@ import {
 
 /**
  * What the Beskar7 manager's flags mean and which Helm value sets each one
- * (ADR-0016). Written for Beskar7 v0.14; review it for every release.
+ * (ADR-0016). The flags and the chart defaults mapped here are the same in
+ * these releases; review it for every new one.
  */
-export const MAPPED_VERSION = '0.14';
+export const MAPPED_VERSIONS = ['0.14', '0.15'];
 
 export type Value = boolean | string | string[];
 
@@ -373,7 +374,7 @@ export function advice(
   }
   if (changed.has('nodeProviderID') && values['nodeProviderID'] === true) {
     out.push(
-      'If the chart’s network policy is on, list workload API server ports other than 443 and 6443 in nodeProviderID.apiServerPorts.',
+      'If the chart’s network policy is on, list every workload API server port other than 443 in nodeProviderID.apiServerPorts. Chart 0.14 allows 6443 only while it is in that list.',
     );
   }
   if (changed.has('webhook') && values['webhook'] === false) {
@@ -385,15 +386,18 @@ export function advice(
     );
     if (!policyAllows(values['bmcProxy'])) {
       out.push(
-        'The chart’s network policy does not allow the proxy’s port. If networkPolicy.enabled is on, every BMC becomes unreachable unless another policy allows it.',
+        'The chart’s network policy may not allow the proxy’s port. If networkPolicy.enabled is on, check that a policy allows it, or every BMC becomes unreachable.',
       );
     }
   }
   return out;
 }
 
-/** TCP ports the chart's NetworkPolicy lets the manager connect to. */
-const POLICY_PORTS = new Set(['53', '80', '443', '6443', '8000', '8443']);
+/**
+ * TCP ports the chart's NetworkPolicy lets the manager connect to in every
+ * mapped release. From 0.15 it also allows 6443.
+ */
+const POLICY_PORTS = new Set(['53', '80', '443', '8000', '8443']);
 
 function policyAllows(proxy: Value | undefined): boolean {
   try {
@@ -486,7 +490,7 @@ export function exportValues(m: ManagerConfiguration, namespace: string, drafts:
   }
   const lost = otherFlags(m).filter((f) => f.lost);
   const head = [
-    `Values for the Beskar7 chart ${MAPPED_VERSION}, from Deployment ${namespace}/${m.deployment}.`,
+    `Values for the Beskar7 chart, as of ${MAPPED_VERSIONS.join(' and ')}, from Deployment ${namespace}/${m.deployment}.`,
     'Holds only settings of the manager that differ from the chart defaults or were changed in Forge.',
     'Settings equal to the chart defaults are left out. If the release sets them to something else, compare with: helm get values',
     'Not included: replicas, image, resources, environment variables, certificates, callback Service and network policy.',
@@ -562,5 +566,6 @@ export const FILE_NAME = 'beskar7-values.yaml';
 
 /** Whether the mapping was written for this manager. */
 export function mappedVersion(version: string): boolean {
-  return new RegExp(`^v?${MAPPED_VERSION.replace('.', '\\.')}\\.\\d+`).test(version);
+  const release = /^v?(\d+\.\d+)\.\d+/.exec(version)?.[1];
+  return !!release && MAPPED_VERSIONS.includes(release);
 }

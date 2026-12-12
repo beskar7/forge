@@ -147,6 +147,22 @@ describe('ResourceFormComponent', () => {
     expect(t.fake.sent).toHaveLength(0);
   });
 
+  it('sets the inspector consoles in order and checks each one', async () => {
+    const t = await setup(host(hostSpec()));
+    expect(t.text()).toContain('Kernel consoles');
+    await t.click('Add console');
+    await t.type('spec.inspector.console[0]', 'tty0');
+    await t.click('Add console');
+    await t.type('spec.inspector.console[1]', 'ttyS0 115200');
+    expect(t.text()).toContain('Does not match the required format');
+    await t.type('spec.inspector.console[1]', 'ttyS0,115200n8');
+    await t.click('Review changes');
+    expect(t.fake.sent[0].object['spec']).toEqual({
+      ...hostSpec(),
+      inspector: { console: ['tty0', 'ttyS0,115200n8'] },
+    });
+  });
+
   it('removes a cleared optional field and the group it leaves empty', async () => {
     const t = await setup(host({ ...hostSpec(), cleaning: { mode: 'Metadata' } }));
     await t.type('spec.cleaning.mode', '', 'change');

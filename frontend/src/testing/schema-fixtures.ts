@@ -1,6 +1,6 @@
 import type { JsonSchema } from '../app/shared/schema-form/schema';
 
-/** Schemas as the lab API server publishes them (Beskar7 v0.14.0), spec only. */
+/** Schemas as the lab API server publishes them (Beskar7 v0.15.1), spec only. */
 export const PHYSICALHOST_SCHEMA: JsonSchema = {
   type: 'object',
   properties: {
@@ -53,6 +53,35 @@ export const PHYSICALHOST_SCHEMA: JsonSchema = {
             },
           },
           'x-kubernetes-map-type': 'atomic',
+        },
+        inspection: {
+          type: 'object',
+          required: ['imageURL'],
+          properties: {
+            imageURL: {
+              type: 'string',
+              pattern: '^https?://[^\\s]+$',
+            },
+            request: {
+              type: 'string',
+              maxLength: 253,
+            },
+          },
+        },
+        inspector: {
+          type: 'object',
+          properties: {
+            console: {
+              type: 'array',
+              maxItems: 4,
+              items: {
+                type: 'string',
+                maxLength: 32,
+                pattern: '^[A-Za-z][A-Za-z0-9]{0,15}(,[0-9]{1,7}([noe][5-8]?r?)?)?$',
+              },
+              'x-kubernetes-list-type': 'atomic',
+            },
+          },
         },
         networkDataSecretRef: {
           type: 'string',

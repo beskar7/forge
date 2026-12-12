@@ -11,14 +11,14 @@ Status as of 2026-12-12. Milestones follow the implementation mandate; each land
 | M4 | PhysicalHostPool, machines, machine templates, safe mutations, field coverage | Done: host pools and pool membership (PR #13, PR #14), Beskar7Machine pages (PR #15), Beskar7MachineTemplate pages with create and clone to edit (PR #16). Pool reconciliation smoke-checked in the lab on 2026-12-11 (finalizer and `ClaimsValid` on an empty pool); claims through a pool are not lab-validated |
 | M5 | Cluster API inventory, topology, provisioning lifecycle views, guided provisioning | Done: M5a cluster inventory and topology, read-only (PR #17); M5b provisioning steps per machine and host (PR #18); M5c guided single-node provisioning from Beskar7's proven Kairos example, with dry run and undo (ADR-0013, PR #19); M5d guided provisioning VM-lab-validated on a disposable host, to a Ready node (validation scenario D; undo on a real cluster, multi-node and physical hardware not covered) |
 | M6 | Schema-derived forms, YAML workspace, multi-document import, diff, component configuration, Helm values export | Done: M6a YAML workspace (ADR-0014, PR #23); M6b schema-derived Form tab for hosts and pools (ADR-0015, PR #24); M6c component configuration and Helm values export (ADR-0016). All lab-checked; the limits are in validation scenario E |
-| M7 | Events and diagnostics, component health, metrics, dangerous-operation workflows, audit | In progress: M7a Diagnostics page (problems across hosts, machines and clusters with advice; live events; PR #26); M7b component health (ADR-0017, PR #27), an idle timeout that open tabs do not defeat (R-10, PR #28), metrics from an existing Prometheus (ADR-0018, PR #29); M7c host operations (delete, retry or skip cleaning, pause, force release; ADR-0019, PR #30) and cluster operations (scale, delete a Machine, pause; ADR-0020, PR #31). M7d audit (every change and session leaves a record, matched to the API server's audit log; R-04, ADR-0021) |
+| M7 | Events and diagnostics, component health, metrics, dangerous-operation workflows, audit | Done: M7a Diagnostics page (problems across hosts, machines and clusters with advice; live events; PR #26); M7b component health (ADR-0017, PR #27), an idle timeout that open tabs do not defeat (R-10, PR #28), metrics from an existing Prometheus (ADR-0018, PR #29); M7c host operations (delete, retry or skip cleaning, pause, force release; ADR-0019, PR #30) and cluster operations (scale, delete a Machine, pause; ADR-0020, PR #31). M7d audit (every change and session leaves a record, matched to the API server's audit log; R-04, ADR-0021, PR #32). Controller logs in the console and a diagnostic export, both optional, are not built |
 | M8 | Lab qualification, adversarial tests, browsers, accessibility, performance, Helm upgrade, disconnected install | Not started |
 | M9 | Release candidate readiness review (no tag or release) | Not started |
 
 ## Discovery baseline
 
-- Beskar7 target: `origin/main` `c3156a8` (2026-12-10) and release v0.14.0 (`6628678`). Beskar7 sources are read-only for this project.
-- Lab management cluster runs Beskar7 v0.14.0. Since 2026-12-11 the controller runs with `--enable-host-pools` and the upstream `config/host-pools` ClusterRole (installed by clusterctl, changed in place); before that no controller acted on pools.
+- Beskar7 target: release v0.15.1 (`7bb9144`, 2026-12-12). Milestones up to M7 were built against `c3156a8` and v0.14.0. Beskar7 sources are read-only for this project.
+- Lab management cluster runs Beskar7 v0.15.1 (v0.14.0 until 2026-12-12). Since 2026-12-11 the controller runs with `--enable-host-pools` and the upstream `config/host-pools` ClusterRole (installed by clusterctl, changed in place); before that no controller acted on pools.
 - Design system: `beskar7/design` `b7af127`.
 
 ## Upstream dependencies (outside Forge)
@@ -27,7 +27,7 @@ Status as of 2026-12-12. Milestones follow the implementation mandate; each land
 |---|---|---|
 | Interactive console (SOL, Redfish, KVM) | Not implemented | Reported unavailable (ADR-0008) |
 | Operator power actions | Proposed (beskar7#388) | Reported unavailable |
-| Standalone inspection / re-inspection | Onboarding API on `main`, controller does not act on it (beskar7#289) | Fields shown read-only and marked planned |
+| Standalone inspection / re-inspection | Onboarding API in v0.15, controller does not act on it (beskar7#289) | Not offered; the fields appear only in YAML |
 | Maintenance mode | Pause does not prevent claims | Not presented as maintenance |
 | Secure erase | Only `cleaning.mode: Metadata` | Wipe workflow labelled as metadata wipe |
 | Accelerator inventory | Inspector does not report GPUs or PCI devices | Shown as not reported |

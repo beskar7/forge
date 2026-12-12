@@ -188,8 +188,8 @@ func (c *Client) queries(window string) []query {
 	}
 	ok := `outcome="success"`
 	return []query{
-		// Not beskar7_controller_reconciliation_total: Beskar7 v0.14.0
-		// records it for clusters only.
+		// Not beskar7_controller_reconciliation_total: Beskar7
+		// (seen up to v0.15.1) records it for clusters only.
 		{forgev1.MetricSample_METRIC_RECONCILES, "controller", "", sum("controller", "controller_runtime_reconcile_total", beskar7Controllers)},
 		{forgev1.MetricSample_METRIC_RECONCILE_ERRORS, "controller", "", sum("controller", "controller_runtime_reconcile_total", beskar7Controllers+`,result="error"`)},
 		{forgev1.MetricSample_METRIC_BMC_CONNECTIONS, "outcome", "", sum("outcome", p+"physicalhost_redfish_connections_total", "")},

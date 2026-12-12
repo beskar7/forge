@@ -233,11 +233,21 @@ describe('the rest', () => {
     const changed = new Set(['bmcProxy']);
     expect(advice({ bmcProxy: 'http://p:3128' }, changed).join()).toContain('networkPolicy');
     expect(advice({ bmcProxy: 'https://p' }, changed).join()).not.toContain('networkPolicy');
+    // Allowed from chart 0.15 only.
+    expect(advice({ bmcProxy: 'http://p:6443' }, changed).join()).toContain('networkPolicy');
+  });
+
+  it('keeps 6443 in the list of workload API server ports', () => {
+    const on = advice({ nodeProviderID: true }, new Set(['nodeProviderID'])).join();
+    expect(on).toContain('every workload API server port other than 443 in');
+    expect(on).toContain('0.14 allows 6443 only while it is in that list');
   });
 
   it('knows the version it was written for', () => {
     expect(mappedVersion('v0.14.2')).toBe(true);
-    expect(mappedVersion('v0.15.0')).toBe(false);
+    expect(mappedVersion('v0.15.1')).toBe(true);
+    expect(mappedVersion('v0.16.0')).toBe(false);
+    expect(mappedVersion('v0.150.0')).toBe(false);
     expect(mappedVersion('sha256:abc')).toBe(false);
   });
 });
