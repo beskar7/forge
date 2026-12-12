@@ -30,6 +30,9 @@ import (
 const (
 	// CSRFHeader carries the session's CSRF token on every RPC.
 	CSRFHeader = "X-Forge-CSRF"
+	// BackgroundHeader marks requests the console sends on its own, such as
+	// polls and reconnecting watches: they do not restart the idle timer.
+	BackgroundHeader = "X-Forge-Background"
 
 	loginTTL = 10 * time.Minute
 	loginAAD = "forge-login-v1"
@@ -657,6 +660,9 @@ func (a *Authenticator) Middleware(next http.Handler) http.Handler {
 			writeConnectError(w, http.StatusUnauthorized, "unauthenticated", "session ended")
 			return
 		}
+		if r.Header.Get(BackgroundHeader) == "" {
+			a.store.Touch(sess.ID)
+		}
 		// Long-lived requests (watch streams) end when the session ends.
 		reqCtx, cancel := context.WithCancel(r.Context())
 		defer cancel()
@@ -696,6 +702,9 @@ func (a *Authenticator) SessionInfoHandler() http.Handler {
 				return
 			}
 			ok = err == nil
+		}
+		if ok {
+			a.store.Touch(sess.ID) // loading the page is user activity
 		}
 		w.Header().Set("Content-Type", "application/json")
 		if !ok {

@@ -60,7 +60,8 @@ sign-out. Forge checks with the IdP when it refreshes, which happens on the
 first request after the access token nears expiry. The session therefore
 ends with the first request after one access token lifetime. An open live
 view (watch) keeps streaming until it reconnects, which happens every 5 to
-10 minutes; an idle session ends when it is next used or times out.
+10 minutes. A session without user input ends after `sessions.idleTimeout`,
+also while a tab with live views stays open.
 
 ## 3. Install the chart
 

@@ -107,10 +107,16 @@ func (s *Service) GetCapabilities(ctx context.Context, req *connect.Request[forg
 		Cluster:           &forgev1.ClusterRef{Name: c.Name},
 		KubernetesVersion: c.ServerVersion(),
 	}
+	// One failed discovery is enough: each further attempt would wait as long.
+	failed := false
 	for _, k := range kindCapabilities {
 		capb := &forgev1.Capability{Id: k.id, State: forgev1.Capability_STATE_AVAILABLE}
-		if m, err := c.Mapping(k.gk, ""); err != nil && !meta.IsNoMatchError(err) {
+		if failed || ctx.Err() != nil {
+			capb.State = forgev1.Capability_STATE_UNSPECIFIED
+			capb.Reason = "the API discovery failed"
+		} else if m, err := c.Mapping(k.gk, ""); err != nil && !meta.IsNoMatchError(err) {
 			// Discovery failed: that says nothing about the kind.
+			failed = true
 			capb.State = forgev1.Capability_STATE_UNSPECIFIED
 			capb.Reason = "the API discovery failed"
 		} else if err != nil {

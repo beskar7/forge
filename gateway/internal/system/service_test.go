@@ -7,6 +7,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -21,7 +22,9 @@ import (
 
 // An API server that fails says nothing about what it serves or runs.
 func TestCapabilitiesAreUnknownWhenTheClusterFails(t *testing.T) {
+	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
 		http.Error(w, "broken", http.StatusInternalServerError)
 	}))
 	defer srv.Close()
@@ -32,6 +35,10 @@ func TestCapabilitiesAreUnknownWhenTheClusterFails(t *testing.T) {
 	res, err := New(clusters.NewRegistry(cluster), "oidc", "b7").GetCapabilities(context.Background(), connect.NewRequest(&forgev1.GetCapabilitiesRequest{}))
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Not one attempt for each kind.
+	if n := requests.Load(); n > 10 {
+		t.Errorf("%d requests to a failing API server", n)
 	}
 	seen := 0
 	for _, c := range res.Msg.Capabilities {
