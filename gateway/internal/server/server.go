@@ -28,6 +28,11 @@ import (
 // would otherwise decompress a body before the handler runs.
 const MaxRequestBytes = 4 << 20
 
+// bodyTimeout bounds how long a client may take to send a request body, so
+// that slow senders cannot hold connections. It does not limit the response:
+// watch streams stay open far longer. A variable for tests.
+var bodyTimeout = time.Minute
+
 // Options configures the handler.
 type Options struct {
 	Auth      *auth.Authenticator
@@ -95,7 +100,7 @@ func Handler(o Options) http.Handler {
 		_, _ = w.Write([]byte("ok"))
 	})
 
-	return securityHeaders(hostAllowlist(o.AllowedHosts, limitBody(stripIdentityHeaders(mux))))
+	return securityHeaders(hostAllowlist(o.AllowedHosts, limitBody(limitBodyTime(stripIdentityHeaders(mux)))))
 }
 
 func hostAllowlist(hosts []string, next http.Handler) http.Handler {
@@ -119,6 +124,16 @@ func limitBody(next http.Handler) http.Handler {
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, MaxRequestBytes)
+		next.ServeHTTP(w, r)
+	})
+}
+
+func limitBodyTime(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength != 0 {
+			// net/http lifts this deadline itself once the body has arrived.
+			_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(bodyTimeout))
+		}
 		next.ServeHTTP(w, r)
 	})
 }

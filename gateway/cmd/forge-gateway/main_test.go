@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/pem"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -113,6 +114,34 @@ func TestIDPRedirectPolicy(t *testing.T) {
 	for _, h := range hits {
 		if strings.Contains(h, "other") {
 			t.Fatalf("request reached the other host: %v", hits)
+		}
+	}
+}
+
+// TestUnsafeStartIsRefused: a mode meant for development must not start
+// where others can reach it.
+func TestUnsafeStartIsRefused(t *testing.T) {
+	for name, tc := range map[string]struct {
+		o    options
+		want string
+	}{
+		"dev mode on all interfaces":  {options{authMode: "dev", listen: ":8080"}, "loopback"},
+		"dev mode on any IPv4":        {options{authMode: "dev", listen: "0.0.0.0:8080"}, "loopback"},
+		"dev mode on any IPv6":        {options{authMode: "dev", listen: "[::]:8080"}, "loopback"},
+		"dev mode on a private IP":    {options{authMode: "dev", listen: "192.0.2.1:8080"}, "loopback"},
+		"dev mode on a name":          {options{authMode: "dev", listen: "localhost.example:8080"}, "loopback"},
+		"insecure cookies with OIDC":  {options{authMode: "oidc", listen: "127.0.0.1:0", insecureCookie: true}, "dev-insecure-cookies"},
+		"insecure cookies, local":     {options{authMode: "local", listen: "127.0.0.1:0", insecureCookie: true}, "dev-insecure-cookies"},
+		"no origins":                  {options{authMode: "oidc", listen: "127.0.0.1:0"}, "allowed-origins"},
+		"local mode without accounts": {options{authMode: "local", listen: "127.0.0.1:0", allowedOrigins: "https://forge.example"}, "local accounts"},
+	} {
+		if err := run(tc.o, slog.New(slog.DiscardHandler)); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for _, l := range []string{"127.0.0.1:8080", "[::1]:8080", "localhost:8080"} {
+		if !isLoopback(l) {
+			t.Errorf("%s is not taken for loopback", l)
 		}
 	}
 }

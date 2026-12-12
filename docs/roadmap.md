@@ -13,8 +13,8 @@ Status as of 2026-12-12. Milestones follow the implementation mandate; each land
 | M6 | Schema-derived forms, YAML workspace, multi-document import, diff, component configuration, Helm values export | Done: M6a YAML workspace (ADR-0014, PR #23); M6b schema-derived Form tab for hosts and pools (ADR-0015, PR #24); M6c component configuration and Helm values export (ADR-0016). All lab-checked; the limits are in validation scenario E |
 | M7 | Events and diagnostics, component health, metrics, dangerous-operation workflows, audit | Done: M7a Diagnostics page (problems across hosts, machines and clusters with advice; live events; PR #26); M7b component health (ADR-0017, PR #27), an idle timeout that open tabs do not defeat (R-10, PR #28), metrics from an existing Prometheus (ADR-0018, PR #29); M7c host operations (delete, retry or skip cleaning, pause, force release; ADR-0019, PR #30) and cluster operations (scale, delete a Machine, pause; ADR-0020, PR #31). M7d audit (every change and session leaves a record, matched to the API server's audit log; R-04, ADR-0021, PR #32). Controller logs in the console and a diagnostic export, both optional, are not built |
 | M8 | Hardening and lab qualification, in five parts | In progress |
-| M8a | Browser suite in three engines, accessibility, visual review | In review |
-| M8b | Adversarial tests and closing the threat model | Not started |
+| M8a | Browser suite in three engines, accessibility, visual review | Done |
+| M8b | Adversarial tests and closing the threat model | In review |
 | M8c | Performance with 1,000 hosts, watch streams of hidden tabs | Not started |
 | M8d | Helm upgrade and rollback, disconnected install | Not started |
 | M8e | Host lifecycle in the lab through the console | Not started |

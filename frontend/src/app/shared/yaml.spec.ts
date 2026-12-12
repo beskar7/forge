@@ -1,5 +1,41 @@
 import { parseYamlDocuments, parseYamlValue } from './yaml';
 
+describe('hostile YAML', () => {
+  it('refuses aliases that multiply', () => {
+    const levels = ['a0: &a0 [x, x, x, x, x, x, x, x, x]'];
+    for (let i = 1; i < 10; i++) {
+      const alias = Array(9)
+        .fill(`*a${i - 1}`)
+        .join(', ');
+      levels.push(`a${i}: &a${i} [${alias}]`);
+    }
+    const start = performance.now();
+    expect(() => parseYamlValue(levels.join('\n'))).toThrow(/alias/i);
+    const [doc] = parseYamlDocuments(levels.join('\n'));
+    expect(doc.error).toMatch(/alias/i);
+    expect(performance.now() - start).toBeLessThan(5000);
+  });
+
+  it('refuses an alias to itself and does not set prototypes', () => {
+    expect(() => parseYamlValue('a: &a [*a]')).toThrow();
+    const value = parseYamlValue('__proto__: {polluted: true}\nb: 1') as Record<string, unknown>;
+    expect(value['polluted']).toBeUndefined();
+    expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
+  });
+
+  it('builds nothing but plain values from tags', () => {
+    for (const tag of ['!!js/function', '!!python/object/apply:os.system', '!custom']) {
+      let value: unknown = 'refused';
+      try {
+        value = parseYamlValue(`a: ${tag} "x"`);
+      } catch {
+        continue;
+      }
+      expect(value).toEqual({ a: 'x' });
+    }
+  });
+});
+
 describe('parseYamlDocuments', () => {
   it('splits documents, skips empty ones and keeps their lines', () => {
     const docs = parseYamlDocuments('---\na: 1\n---\n# only a comment\n---\nb: 2\nc: 3\n---\n');

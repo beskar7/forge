@@ -77,12 +77,13 @@ func New(name, displayName string, cfg *rest.Config) (*Cluster, error) {
 	if err != nil {
 		return nil, err
 	}
-	dc, err := discovery.NewDiscoveryClientForConfig(cfg)
+	own := &http.Client{Transport: rt, Timeout: cfg.Timeout, CheckRedirect: noRedirect}
+	dc, err := discovery.NewDiscoveryClientForConfigAndClient(cfg, own)
 	if err != nil {
 		return nil, err
 	}
 	cached := memory.NewMemCacheClient(dc)
-	cs, err := kubernetes.NewForConfig(cfg)
+	cs, err := kubernetes.NewForConfigAndClient(cfg, own)
 	if err != nil {
 		return nil, err
 	}
@@ -96,6 +97,11 @@ func New(name, displayName string, cfg *rest.Config) (*Cluster, error) {
 		gatewayCS:   cs,
 	}, nil
 }
+
+// noRedirect keeps requests on the configured API server. The transport adds
+// the gateway's token to whatever it sends, so following a redirect, for
+// example from an aggregated API server, would hand the token to its target.
+func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 // ErrNoIdentity is returned when a user client is requested without an
 // authenticated identity in the context.
@@ -117,7 +123,7 @@ func (c *Cluster) userConfig(ctx context.Context) (*rest.Config, *http.Client, e
 	}
 	cfg := rest.CopyConfig(c.base)
 	imp := transport.ImpersonationConfig{UserName: id.Username, Groups: append([]string(nil), id.Groups...)}
-	hc := &http.Client{Transport: transport.NewImpersonatingRoundTripper(imp, audit.Transport(c.baseRT))}
+	hc := &http.Client{Transport: transport.NewImpersonatingRoundTripper(imp, audit.Transport(c.baseRT)), CheckRedirect: noRedirect}
 	return cfg, hc, nil
 }
 

@@ -25,11 +25,11 @@ cleanup() {
     wait "$stack" 2>/dev/null || true
   fi
   docker rm -f "$name-frontend" >/dev/null 2>&1 || true
-  if [[ $status -ne 0 && -f $work/gateway.log ]]; then
-    echo "==> last gateway log lines" >&2
-    tail -n 20 "$work/gateway.log" >&2
-  fi
+  # Remove the files before printing: the terminal may be gone.
+  local log=
+  if [[ $status -ne 0 && -f $work/gateway.log ]]; then log=$(tail -n 20 "$work/gateway.log"); fi
   rm -rf "$work"
+  if [[ -n $log ]]; then printf '==> last gateway log lines\n%s\n' "$log" >&2 || true; fi
   exit "$status"
 }
 trap cleanup EXIT
@@ -75,3 +75,16 @@ docker run --rm --name "$name-tests" --init --ipc=host --network host --user "$(
   -e FORGE_STACK=/stack/ready.json -v "$work/ready.json:/stack/ready.json:ro" \
   -v "$root/test/browser:/work" -w /work "$PLAYWRIGHT_IMAGE" npx playwright test "$@" &
 wait $!
+
+# Everything the tests did is in the log now; none of it may be a credential.
+echo "==> looking for passwords in the gateway log"
+python3 - "$work" <<'EOF'
+import json, re, sys
+work = sys.argv[1]
+log = open(work + "/gateway.log").read()
+if '"audit":true' not in log:
+    sys.exit("the gateway log has no audit records, so this check shows nothing")
+secrets = list(json.load(open(work + "/ready.json"))["passwords"].values()) + ["do-not-show"]
+if any(s in log for s in secrets) or re.search(r"pw-\S+-secret|__Host-forge|X-Forge-CSRF", log):
+    sys.exit("the gateway log contains a credential")
+EOF

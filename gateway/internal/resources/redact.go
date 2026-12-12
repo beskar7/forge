@@ -11,17 +11,37 @@ import (
 // userinfoRE matches credentials embedded in URLs (scheme://user:pass@host).
 var userinfoRE = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s@:]+(:[^/\s@]*)?@`)
 
+// looseUserinfoRE also finds passwords written into a URL without escaping,
+// which may contain "/", "@" or ":". It takes everything up to the last "@".
+var looseUserinfoRE = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s@:"]*:([^\s"]*)@`)
+
+// portPathRE matches what follows host: in an ordinary URL with a port, as in
+// https://registry:5000/image@sha256:..., which is not a password.
+var portPathRE = regexp.MustCompile(`^[0-9]{1,5}/`)
+
 // bearerRE matches bearer tokens in free text.
 var bearerRE = regexp.MustCompile(`(?i)(bearer\s+)[A-Za-z0-9\-._~+/]+=*`)
 
-// SanitizeText removes URL userinfo and bearer tokens from free text such as
+// basicRE matches an HTTP basic authorization header, in which the password
+// is only encoded.
+var basicRE = regexp.MustCompile(`(?i)(authorization["']?\s*[:=]\s*["'\[]*basic\s+)[A-Za-z0-9+/]+=*`)
+
+// SanitizeText removes URL userinfo and authorization values from free text such as
 // event messages, condition messages and error strings.
 func SanitizeText(s string) string {
 	if s == "" {
 		return s
 	}
+	s = looseUserinfoRE.ReplaceAllStringFunc(s, func(m string) string {
+		g := looseUserinfoRE.FindStringSubmatch(m)
+		if portPathRE.MatchString(g[2]) {
+			return m
+		}
+		return g[1] + "[redacted]@"
+	})
 	s = userinfoRE.ReplaceAllString(s, "${1}[redacted]@")
 	s = bearerRE.ReplaceAllString(s, "${1}[redacted]")
+	s = basicRE.ReplaceAllString(s, "${1}[redacted]")
 	return s
 }
 

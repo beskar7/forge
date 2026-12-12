@@ -571,6 +571,71 @@ func TestUpdateConflictsAndRBAC(t *testing.T) {
 	}
 }
 
+// TestWatchLimit checks that one user cannot hold unlimited streams, that the
+// limit is per user, and that closing a stream frees its place. The service
+// under test allows 8.
+func TestWatchLimit(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	open := func(user string) (*connect.ServerStreamForClient[forgev1.WatchResponse], context.CancelFunc, error) {
+		sctx, stop := context.WithCancel(ctx)
+		st, err := client.Watch(sctx, as(user, viewer, &forgev1.WatchRequest{Kind: hostKind, Namespace: nsA}))
+		if err != nil {
+			stop()
+			return nil, nil, err
+		}
+		if !st.Receive() { // the first message, or the refusal
+			stop()
+			return nil, nil, st.Err()
+		}
+		return st, stop, nil
+	}
+	hosts := dynamic.NewForConfigOrDie(admin).Resource(hostGVR).Namespace(nsA)
+	if _, err := hosts.Create(ctx, &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "infrastructure.cluster.x-k8s.io/v1beta2",
+		"kind":       "PhysicalHost",
+		"metadata":   map[string]any{"name": "watch-limit", "namespace": nsA},
+		"spec": map[string]any{
+			"redfishConnection": map[string]any{"address": "https://bmc3.example.test", "credentialsSecretRef": "bmc-credentials"},
+		},
+	}}, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = hosts.Delete(context.Background(), "watch-limit", metav1.DeleteOptions{}) })
+	var stops []context.CancelFunc
+	defer func() {
+		for _, s := range stops {
+			s()
+		}
+	}()
+	for i := range 8 {
+		_, stop, err := open("forge:alice")
+		if err != nil {
+			t.Fatalf("stream %d: %v", i+1, err)
+		}
+		stops = append(stops, stop)
+	}
+	_, _, err := open("forge:alice")
+	wantCode(t, err, connect.CodeResourceExhausted)
+	_, stop, err := open("forge:bob")
+	if err != nil {
+		t.Fatalf("another user was refused too: %v", err)
+	}
+	stop()
+	stops[0]()
+	for {
+		_, stop, err := open("forge:alice")
+		if err == nil {
+			stop()
+			return
+		}
+		if connect.CodeOf(err) != connect.CodeResourceExhausted {
+			t.Fatal(err)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 func TestWatch(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

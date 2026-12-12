@@ -21,6 +21,24 @@ func TestSanitizeText(t *testing.T) {
 	}
 }
 
+func TestSanitizeTextUnescapedPasswords(t *testing.T) {
+	for in, want := range map[string]string{
+		`parse "https://admin:pa/ss@10.0.0.1/redfish": invalid port ":pa" after host`: `parse "https://[redacted]@10.0.0.1/redfish": invalid port ":pa" after host`,
+		"https://admin:p@ss@bmc/redfish":                                              "https://[redacted]@bmc/redfish",
+		"https://admin:a:b@bmc":                                                       "https://[redacted]@bmc",
+		"https://token@bmc":                                                           "https://[redacted]@bmc",
+		"GET: Authorization: Basic YWRtaW46aHVudGVyMg== refused":                      "GET: Authorization: Basic [redacted] refused",
+		`header map[Authorization:[Basic YWRtaW46aHVudGVyMg==]]`:                      `header map[Authorization:[Basic [redacted]]]`,
+		"pull https://registry:5000/node@sha256:abc failed":                           "pull https://registry:5000/node@sha256:abc failed",
+		"see https://example.test/a and mail ops@example.test":                        "see https://example.test/a and mail ops@example.test",
+		"basic authentication failed for https://bmc.example.test:8443":               "basic authentication failed for https://bmc.example.test:8443",
+	} {
+		if got := SanitizeText(in); got != want {
+			t.Errorf("%s\n got %s\nwant %s", in, got, want)
+		}
+	}
+}
+
 func TestRedact(t *testing.T) {
 	o := map[string]any{
 		"kind": "Secret",

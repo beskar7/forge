@@ -34,7 +34,7 @@ $(SETUP_ENVTEST):
 	mv $(BIN)/setup-envtest $@
 
 frontend/node_modules: frontend/package-lock.json
-	cd frontend && npm ci
+	cd frontend && npm ci --ignore-scripts
 	@touch $@
 
 ## Contract

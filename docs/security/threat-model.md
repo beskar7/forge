@@ -1,6 +1,6 @@
 # Forge threat model
 
-Status: initial (M0), revised at each milestone. Mitigation status is tracked in [risk-register.md](risk-register.md).
+Status: revised at each milestone; every threat was last checked against code and tests in M8. [Verification](#verification) names the test behind each mitigation, and what has none. Accepted and open risks are in [risk-register.md](risk-register.md).
 
 ## System boundaries and data flows
 
@@ -11,12 +11,13 @@ flowchart LR
   B -. redirect .-> I[OIDC provider]
   G -- code exchange, refresh, JWKS --> I
   G -- impersonated requests --> K[Kubernetes API server]
+  G -. optional fixed queries .-> P[Prometheus]
   K --> C[Beskar7 controllers]
   C -- Redfish --> M[BMCs]
   C -- iPXE / callbacks --> H[Bare-metal hosts]
 ```
 
-Trust boundaries: browser to nginx (internet or corporate network), nginx to gateway (pod network), gateway to IdP, gateway to API server. The browser never talks to the API server, BMCs or hosts. Forge never talks to BMCs or hosts.
+Trust boundaries: browser to nginx (internet or corporate network), nginx to gateway (pod network), gateway to IdP, gateway to API server, gateway to Prometheus when configured. The browser never talks to any of these except the IdP, nor to BMCs or hosts. Forge never talks to BMCs or hosts.
 
 ## Assets
 
@@ -45,20 +46,20 @@ Trust boundaries: browser to nginx (internet or corporate network), nginx to gat
 
 | ID | Threat | Mitigation |
 |---|---|---|
-| T-01 | Session theft through XSS | Tokens never reach the browser. Session cookie HttpOnly. CSP `script-src 'self'` without `unsafe-inline`/`unsafe-eval`; Angular template sanitization; no `innerHTML` bindings of resource data; YAML shown as text. |
+| T-01 | Session theft through XSS | Tokens never reach the browser. Session cookie HttpOnly. CSP `script-src 'self'`, styles only from Forge or with a nonce that is new on every load, no `unsafe-inline` or `unsafe-eval`; Angular template sanitization; no `innerHTML` bindings of resource data; YAML shown as text. |
 | T-02 | CSRF | Per-session CSRF token header required on every RPC and on logout; `SameSite=Lax`; requests with a foreign `Origin` rejected. |
 | T-03 | Login CSRF and code injection | PKCE S256, state bound to a `__Host-` login cookie compared in constant time, nonce verified, pending login state sealed (AES-GCM) in that cookie rather than held server side and expiring after 10 minutes, open redirects prevented (`SafeRedirect` validates the cleaned path and rejects backslashes, userinfo and schemes; `Location` written verbatim). |
-| T-04 | Identity forgery or privilege escalation through impersonation | Identity only from verified ID tokens; `system:` names rejected; prefixes enforced; inbound identity headers stripped; impersonation headers set only by the gateway; gateway service account holds `impersonate` and minimal read rights, not cluster-admin. Residual risk: the service account token can impersonate any non-system user (R-01). |
+| T-04 | Identity forgery or privilege escalation through impersonation | Identity only from verified ID tokens; `system:` names rejected; prefixes enforced; inbound identity headers stripped; impersonation headers set only by the gateway; redirects from the API server are not followed, because the gateway's token would go with the request; gateway service account holds `impersonate` and minimal read rights, not cluster-admin. Residual risk: the service account token can impersonate any non-system user (R-01). |
 | T-05 | Cross-namespace access | All reads and writes run as the user; no shared privileged cache; namespace selector is navigation only. |
 | T-06 | Shared-pool metadata disclosure | Pools are cluster-scoped; their status holds only counters. Forge computes pool membership views from hosts the user can list; it never aggregates hosts the user cannot read. Pool capacity shown to a tenant is limited to the pool's own status counters. |
-| T-07 | Secret disclosure | Secrets are not allowlisted for read. `Redact` removes Secret data defensively, replaces HMAC binding and retired secret-bearing annotations, strips `managedFields` and `last-applied-configuration`, blanks inline kubeadm `files[].content` and `users[].passwd`, and removes URL userinfo and bearer tokens from event, condition and error text. Logs never include objects or tokens. |
+| T-07 | Secret disclosure | Secrets are not allowlisted for read. `Redact` removes Secret data defensively, replaces HMAC binding and retired secret-bearing annotations, strips `managedFields` and `last-applied-configuration`, blanks inline kubeadm `files[].content` and `users[].passwd`, and removes URL userinfo (also with unescaped characters in the password), bearer tokens and basic authorization headers from event, condition and error text. Logs never include objects or tokens. |
 | T-08 | Bypassing Beskar7 lifecycle safeguards | Signed annotations, controller-owned spec fields, finalizers and owner references are protected in the gateway. Forge issues no Redfish commands. Deleting a claimed host and force release have their own checks in the gateway, and confirmations in the console (ADR-0019). The gateway refuses to delete a Cluster API Machine that a control plane manages (ADR-0020). |
 | T-09 | Stale or duplicate destructive operations | Update requires the base resourceVersion and patches with a `test` operation; delete requires a UID precondition; UI disables resubmission while a request is in flight. |
-| T-10 | Resource exhaustion | Request bodies capped at 4 MiB before decompression; objects capped at 1 MiB; list page size capped at 200; per-user watch cap; session store bounded globally and per user (10), pending logins carried in sealed cookies instead of memory; responses capped at 64 MiB; server header and read timeouts; API client QPS limits. |
-| T-11 | SSRF | The gateway contacts only the configured API server and IdP issuer. No user-supplied URLs are fetched (image digests are validated for format only). |
+| T-10 | Resource exhaustion | Request bodies capped at 4 MiB before decompression; objects capped at 1 MiB; list page size capped at 200; per-user watch cap; session store bounded globally and per user (10), pending logins carried in sealed cookies instead of memory; responses capped at 64 MiB; 10 seconds to send the headers and a minute to send the body; API client QPS limits, shared by all users. Residual: a signed-in user can slow the others down with many requests (R-12). |
+| T-11 | SSRF | The gateway contacts only the configured API server, IdP issuer and, if set, Prometheus. It fetches no URL a user supplies (image digests are validated for format only), follows no redirect from the API server or Prometheus, and users cannot supply PromQL (ADR-0018). |
 | T-12 | Malicious YAML | YAML is parsed in the browser with a maintained parser with alias expansion limits; the gateway accepts JSON only and size-limits it; `fieldValidation=Strict`. |
 | T-13 | Clickjacking | `frame-ancestors 'none'` and `X-Frame-Options: DENY`. |
-| T-14 | Supply chain | Lockfiles, `npm ci`, npm install scripts not executed by default, Go module checksums, actions pinned to SHAs, dependency and image scanning, SBOMs. |
+| T-14 | Supply chain | Lockfiles, `npm ci` without install scripts, Go module checksums, actions and base images pinned by digest, dependency, secret, licence and image scanning in CI. Not yet: SBOMs, provenance and signatures, which belong to the release workflow. Nothing has been released. |
 | T-15 | Audit tampering or gaps | Every call that can change something, refused ones and dry runs included, every session start and end, and every refused sign-in is recorded with action, target and outcome, and the user where known (ADR-0021). The log level cannot silence the records. The request ID is also the audit ID in the API server's log, which the gateway cannot alter. Keeping the records depends on the operator's log pipeline (R-04). |
 | T-16 | Dev mode reaching production | Dev mode refused unless listening on loopback; insecure cookies refused outside dev mode; OIDC mode refuses non-secure cookies. |
 | T-17 | Lab data leaking into the repository | Lab addresses, credentials and evidence stay outside Git; CI secret scanning. |
@@ -68,6 +69,37 @@ Trust boundaries: browser to nginx (internet or corporate network), nginx to gat
 | T-22 | Local account file disclosure or tampering | Only the gateway pod mounts the Secret, read-only and readable by its group alone; Forge never reads Secrets through its API; the file holds hashes, not passwords. Invalid files fail closed at startup and are rejected on reload. Login requires an allowed `Origin` and the `X-Forge-Login` header (login CSRF). Residual: whoever can write the Secret can grant themselves any group, as with any RBAC binding. |
 | T-23 | BMC credentials exposed through the registration path (ADR-0012) | Credentials are written once, as the user, by a dedicated service that never reads Secrets: API responses are requested as `PartialObjectMetadata` and anything else is refused unread; the browser gets only the object reference; values are never logged or audited, and the encoded request body and the response are cleared after use (best effort: protobuf, base64 and transport buffers are not). Error messages from the API server are passed through with the username and password removed in plain, JSON-escaped and base64 form, because admission webhooks and policies may quote the request. Create never overwrites; rotation applies only to Secrets labelled `forge.beskar7.io/credentials=bmc` (JSON Patch `test`). Access checks answer Secret create and patch only, never read. Forge applies Beskar7's own bmc-addresses rules before writing, so a list Beskar7 would reject is never stored. Residual: a webhook could quote the credentials in a form Forge does not recognise (for example inside a larger encoded object); the plaintext passes through the browser, nginx and the gateway in transit (TLS at the ingress), as on any write path. |
 | T-20 | Revoked session keeps working | Ending a session cancels its in-flight requests and watch streams; refreshes are serialized per session. End-to-end tested with Keycloak 26.7: disabling the user makes the next refresh fail and ends the Forge session. An IdP sign-out alone does not reliably revoke offline tokens, so the documented procedure is disabling the user. Residual: open watches continue until their 5 to 10 minute reconnect. |
+
+## Verification
+
+Where each mitigation is tested. *Unit* and *integration* are the Go tests (integration runs against a real API server), *browser* is `make browser-test`, *e2e* is `make e2e-oidc` with Keycloak and the Helm chart on kind.
+
+| ID | Tests | Not tested |
+|---|---|---|
+| T-01 | Browser: markup in an error message shown as text, the CSP on every kind of answer, no violation on any page, no token in cookies or storage a script can read | Angular itself |
+| T-02 | Unit: every RPC in the API definition refuses a missing or wrong token and foreign, `null` and look-alike origins. Browser: the same through nginx, with the correct call succeeding | |
+| T-03 | Unit: state, nonce, PKCE, the sealed cookie, redirects, and ID tokens that are forged, expired or meant for somebody else. E2e: the real flow | |
+| T-04 | Unit: `system:` names, prefixes, stripped headers, unfollowed redirects. Integration: the gateway's own account has no access. Browser: forged identity headers | A stolen gateway token (R-01) |
+| T-05 | Integration: list and watch across namespaces, writes without the right. Browser: a user of one namespace | |
+| T-06 | Browser: a user of one namespace sees only that namespace's hosts | Pool counters are visible to whoever may read the pool, by design |
+| T-07 | Unit: redaction, passwords in error text. Integration and browser: Secrets refused to a user who may read them with kubectl. Browser: no password in an answer or, after the whole run, in the gateway's log | Secrets in free text in a form Forge does not know (R-08) |
+| T-08 | Unit: 40,000 random edits compared independently of the code under test; claimed hosts, managed Machines. Browser: a protected field in the editor | |
+| T-09 | Integration and browser: stale edits and deletes, a wrong UID, typed deletion | |
+| T-10 | Unit: body size, compressed bodies, slow bodies, session limits. Integration: the watch limit per user | Load (M8c) |
+| T-11 | Unit: redirects of the API server, Prometheus and IdP, fixed PromQL | |
+| T-12 | Unit: multiplying and circular aliases, tags, prototype keys; JSON size | |
+| T-13 | Unit and browser: the headers on every kind of answer | |
+| T-14 | CI: the scans | Pinning is checked in review, not by a test |
+| T-15 | Unit and integration: a record for every write, refused ones included; lost records reported; the same ID in the API server's audit log | |
+| T-16 | Unit: dev mode off loopback and insecure cookies outside dev mode stop the gateway from starting | |
+| T-17 | CI: secret scan | Lab addresses are checked in review |
+| T-19 | Unit: the allowlist, for every RPC | |
+| T-20 | Unit: cancelled requests and refresh. Browser: sign-out ends the session on the server. E2e: a disabled user | |
+| T-21 | Unit: lockout, limits, equal answers and timing | |
+| T-22 | Unit: rejected files and reload, login CSRF | |
+| T-23 | Unit: errors without credentials, metadata-only answers. Integration: create, rotate, rights. Browser: registration | |
+
+No outside party has tested Forge.
 
 ## Trust assumptions
 
