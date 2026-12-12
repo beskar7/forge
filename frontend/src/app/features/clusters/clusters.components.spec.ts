@@ -173,7 +173,7 @@ describe('ClusterDetailComponent', () => {
       return list(req);
     };
     configure(client);
-    const { el, settle, text } = await render(ClusterDetailComponent, {
+    const { f, el, settle, text } = await render(ClusterDetailComponent, {
       namespace: 'team-a',
       name: 'prod',
     });
@@ -194,9 +194,11 @@ describe('ClusterDetailComponent', () => {
     await settle();
     (await there('app-scale-deployment button[type=submit]')).click();
     // The page reads the machines again without losing the result or focus.
-    await there('app-scale-deployment [data-part=done]');
-    await new Promise((r) => setTimeout(r, 60));
-    await settle();
+    // Draw while that is under way: settle() would wait until it is over.
+    for (let i = 0; i < 20; i++) {
+      await new Promise((r) => setTimeout(r, 5));
+      f.detectChanges();
+    }
     expect(text()).toContain('Set to 3');
     expect(document.activeElement?.getAttribute('data-part')).toBe('done');
     expect(client.writes.map((w) => (w.body as KubeObject).kind)).toEqual([
