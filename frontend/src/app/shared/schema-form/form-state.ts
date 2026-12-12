@@ -1,6 +1,7 @@
 import { computed, signal } from '@angular/core';
 
 import type { KubeObject } from '../../core/k8s';
+import { editable } from '../yaml';
 import {
   type Json,
   type JsonObject,
@@ -50,7 +51,8 @@ export class FormState {
   readonly disabled = signal(false);
 
   readonly errors = computed(() => {
-    const e = validate(this.root, this.draft(), []);
+    // Fields the user cannot edit here are not theirs to fix.
+    const e = validate(this.root, this.draft(), [], (p) => !!this.policyAt(p).mode);
     for (const [k, r] of this.raw()) {
       e.set(k, r.error);
     }
@@ -123,20 +125,27 @@ export class FormState {
 
   /** The object to send: the live object with the draft spec. */
   desired(base: KubeObject): KubeObject {
-    return { ...structuredClone(base), spec: structuredClone(this.draft()['spec']) } as KubeObject;
+    // Without status and managedFields (ADR-0006), with the base's
+    // resourceVersion as the precondition.
+    return { ...editable(base), spec: structuredClone(this.draft()['spec']) } as KubeObject;
   }
 
-  private clearRaw(path: Path, below: boolean): void {
+  /**
+   * Drops typed text for path and everything under it. Removing an array
+   * item shifts the items after it, so with `siblings` text typed into any
+   * item of that array is dropped too.
+   */
+  private clearRaw(path: Path, siblings: boolean): void {
     const key = pathString(path);
     const parent = pathString(path.slice(0, -1));
+    const gone = (k: string) =>
+      k === key ||
+      k.startsWith(key + '.') ||
+      k.startsWith(key + '[') ||
+      (siblings && k.startsWith(parent + '['));
     const m = this.raw();
-    if (![...m.keys()].some((k) => k === key || (below && k.startsWith(parent + '[')))) {
-      return;
+    if ([...m.keys()].some(gone)) {
+      this.raw.set(new Map([...m].filter(([k]) => !gone(k))));
     }
-    // Removing an array item shifts the items after it, so text typed into
-    // any item of that array no longer lines up: drop it all.
-    this.raw.set(
-      new Map([...m].filter(([k]) => k !== key && !(below && k.startsWith(parent + '[')))),
-    );
   }
 }

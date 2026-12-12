@@ -249,5 +249,53 @@ describe('ResourceFormComponent', () => {
     await t.click('Review changes');
     expect(t.text()).toContain('One field needs attention.');
     expect(fake.sent).toHaveLength(0);
+
+    // Removing the row also removes its error.
+    const removes = [...t.el.querySelectorAll('button')].filter((b) =>
+      b.textContent?.includes('entry 2'),
+    );
+    removes[0].click();
+    await t.settle();
+    expect(t.text()).not.toContain('already used');
+    await t.click('Review changes');
+    expect(fake.sent[0].object['spec']).toEqual({
+      hostNamespaces: ['lab'],
+      namespaceSelector: { matchLabels: { a: '1' } },
+    });
+  });
+
+  it('warns when the pool selector would match every namespace', async () => {
+    const fake = new FakeResources();
+    fake.schema = PHYSICALHOSTPOOL_SCHEMA;
+    const pool = {
+      apiVersion: `${infra}/v1beta2`,
+      kind: 'PhysicalHostPool',
+      metadata: { name: 'p', uid: 'u', resourceVersion: '3' },
+      spec: { hostNamespaces: ['lab'], namespaceSelector: { matchLabels: { a: '1' } } },
+    } as KubeObject;
+    const t = await setup(pool, fake, Kinds.PhysicalHostPool);
+    expect(t.text()).not.toContain('Any namespace, including ones created later');
+    [...t.el.querySelectorAll('button')].find((b) => b.textContent?.includes('entry 1'))!.click();
+    await t.settle();
+    expect(t.text()).toContain('Any namespace, including ones created later');
+    await t.click('Review changes');
+    expect(fake.sent[0].object['spec']).toEqual({ hostNamespaces: ['lab'], namespaceSelector: {} });
+  });
+
+  it('locks the form while the dry run is checked, and sends no status', async () => {
+    const fake = new FakeResources();
+    let release!: () => void;
+    const inner = fake.update;
+    fake.update = (req) =>
+      new Promise((r) => (release = () => r(inner(req)))) as ReturnType<typeof inner>;
+    const t = await setup(host(hostSpec()), fake);
+    await t.type('spec.networkDataSecretRef', 'net');
+    t.button('Review changes').click();
+    t.f.detectChanges();
+    expect(t.field('spec.networkDataSecretRef').disabled).toBe(true);
+    release();
+    await t.settle();
+    expect(t.text()).toContain('Result of a server-side dry run');
+    expect(fake.sent[0].object['status']).toBeUndefined();
   });
 });

@@ -77,6 +77,10 @@ describe('setAt and deleteAt', () => {
     });
   });
 
+  it('keeps an emptied spec', () => {
+    expect(deleteAt({ spec: { a: { b: 1 } } }, ['spec', 'a', 'b'])).toEqual({ spec: {} });
+  });
+
   it('splices array items', () => {
     expect(deleteAt({ a: ['x', 'y', 'z'] }, ['a', 1])).toEqual({ a: ['x', 'z'] });
   });

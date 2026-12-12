@@ -24,7 +24,7 @@
           }
         </div>
       } @else {
-        <fieldset class="group" [attr.aria-describedby]="help() ? id() + '-help' : null">
+        <fieldset class="group" [attr.aria-describedby]="groupDescribedBy()">
           <legend>
             {{ label() }}
             @if (required()) {
@@ -33,6 +33,9 @@
           </legend>
           @if (help()) {
             <p class="b7-field__hint" [id]="id() + '-help'">{{ help() }}</p>
+          }
+          @if (warning(); as w) {
+            <p class="warn" [id]="id() + '-warn'">Warning: {{ w }}</p>
           }
           <div class="fields">
             @for (c of children(); track c.key) {
@@ -44,7 +47,7 @@
     }
 
     @case ('list') {
-      <fieldset class="group" [attr.aria-describedby]="describedBy()">
+      <fieldset class="group" [attr.aria-describedby]="groupDescribedBy()">
         <legend>
           {{ label() }}
           @if (required()) {
@@ -81,6 +84,7 @@
           <button
             type="button"
             class="b7-btn b7-btn--secondary b7-btn--sm"
+            [id]="id() + '-add'"
             [disabled]="disabled() || !canAddItem()"
             (click)="addItem()"
           >
@@ -91,7 +95,7 @@
     }
 
     @case ('objects') {
-      <fieldset class="group" [attr.aria-describedby]="describedBy()">
+      <fieldset class="group" [attr.aria-describedby]="groupDescribedBy()">
         <legend>
           {{ label() }}
           @if (required()) {
@@ -130,6 +134,7 @@
           <button
             type="button"
             class="b7-btn b7-btn--secondary b7-btn--sm"
+            [id]="id() + '-add'"
             [disabled]="disabled() || !canAddItem()"
             (click)="addItem()"
           >
@@ -140,7 +145,7 @@
     }
 
     @case ('map') {
-      <fieldset class="group" [attr.aria-describedby]="help() ? id() + '-help' : null">
+      <fieldset class="group" [attr.aria-describedby]="groupDescribedBy()">
         <legend>
           {{ label() }}
           @if (required()) {
@@ -175,6 +180,7 @@
                 [disabled]="disabled()"
                 autocomplete="off"
                 spellcheck="false"
+                [attr.aria-describedby]="keyError(e[0]) ? entryId(i, 'error') : null"
                 (input)="setEntry(e[0], $event)"
               />
             </label>
@@ -197,6 +203,7 @@
           <button
             type="button"
             class="b7-btn b7-btn--secondary b7-btn--sm"
+            [id]="id() + '-add'"
             [disabled]="disabled() || !canAddEntry()"
             (click)="addEntry()"
           >
@@ -245,6 +252,8 @@
               <option value="" [selected]="text() === ''">
                 Not set{{ defaultText() ? ' (default ' + defaultText() + ')' : '' }}
               </option>
+            } @else if (text() === '') {
+              <option value="" disabled selected>Choose…</option>
             }
             @if (kind() === 'boolean') {
               <option value="true" [selected]="text() === 'true'">true</option>

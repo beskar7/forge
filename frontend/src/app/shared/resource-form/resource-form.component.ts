@@ -100,6 +100,9 @@ export class ResourceFormComponent {
           void this.checkAccess(o, key);
           if (switched) {
             this.base.set(null);
+            this.preview.set(null);
+            this.mode.set('edit');
+            this.clearMessages();
           }
         }
         // An untouched form follows the live object; an edited one keeps
@@ -198,19 +201,27 @@ export class ResourceFormComponent {
       return;
     }
     this.busy.set(true);
+    // The form is locked while the server checks it, and an answer for an
+    // older draft is dropped, so the review always matches what is sent.
+    f.disabled.set(true);
+    const draft = f.draft();
+    let reviewing = false;
     try {
       const preview = await previewUpdate(this.client, base, f.desired(base));
-      if (this.base() !== base || this.mode() !== 'edit') {
+      if (this.base() !== base || this.mode() !== 'edit' || f.draft() !== draft) {
         return;
       }
       this.preview.set(preview);
-      f.disabled.set(true);
       this.mode.set('review');
+      reviewing = true;
       this.focus('[data-focus=review]');
     } catch (err) {
       this.showError(err);
     } finally {
       this.busy.set(false);
+      if (!reviewing) {
+        f.disabled.set(this.canEdit() !== true || !!this.blocked());
+      }
     }
   }
 

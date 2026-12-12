@@ -177,8 +177,9 @@ export function deleteAt(
     return out;
   }
   delete (parent as JsonObject)[last];
+  // Stop below the top level: an emptied spec stays as spec: {}.
   let p = parentPath;
-  while (p.length > 0) {
+  while (p.length > 1) {
     const v = getAt(out, p);
     const key = p[p.length - 1];
     if (
@@ -232,14 +233,25 @@ export function isRequired(root: JsonSchema, path: Path): boolean {
  * structural subset, keyed by pathString. Unsupported parts are not
  * checked: the server-side dry run has the last word.
  */
-export function validate(s: JsonSchema, value: Json | undefined, path: Path): Map<string, string> {
+export function validate(
+  s: JsonSchema,
+  value: Json | undefined,
+  path: Path,
+  skip: (path: Path) => boolean = () => false,
+): Map<string, string> {
   const errors = new Map<string, string>();
-  walk(s, value, path, errors);
+  walk(s, value, path, errors, skip);
   return errors;
 }
 
-function walk(s: JsonSchema, v: Json | undefined, path: Path, errors: Map<string, string>): void {
-  if (v === undefined || (v === null && s.nullable)) {
+function walk(
+  s: JsonSchema,
+  v: Json | undefined,
+  path: Path,
+  errors: Map<string, string>,
+  skip: (path: Path) => boolean,
+): void {
+  if (v === undefined || (v === null && s.nullable) || (path.length && skip(path))) {
     return;
   }
   const key = pathString(path);
@@ -251,13 +263,12 @@ function walk(s: JsonSchema, v: Json | undefined, path: Path, errors: Map<string
         return void fail('Must be an object.');
       }
       for (const r of s.required ?? []) {
-        const child = v[r];
-        if (child === undefined || child === '') {
+        if (v[r] === undefined && !skip([...path, r])) {
           errors.set(pathString([...path, r]), 'Required.');
         }
       }
       for (const [k, cs] of Object.entries(s.properties ?? {})) {
-        walk(cs, v[k], [...path, k], errors);
+        walk(cs, v[k], [...path, k], errors, skip);
       }
       return;
     }
@@ -271,7 +282,7 @@ function walk(s: JsonSchema, v: Json | undefined, path: Path, errors: Map<string
           errors.set(pathString([...path, k]), 'A key is required.');
           continue;
         }
-        walk(vs, cv, [...path, k], errors);
+        walk(vs, cv, [...path, k], errors, skip);
       }
       return;
     }
@@ -285,7 +296,7 @@ function walk(s: JsonSchema, v: Json | undefined, path: Path, errors: Map<string
       } else if (s.maxItems !== undefined && v.length > s.maxItems) {
         fail(`At most ${s.maxItems} entries.`);
       }
-      v.forEach((item, i) => walk(s.items!, item, [...path, i], errors));
+      v.forEach((item, i) => walk(s.items!, item, [...path, i], errors, skip));
       return;
     }
     case 'string':

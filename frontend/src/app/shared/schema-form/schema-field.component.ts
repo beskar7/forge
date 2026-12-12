@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+} from '@angular/core';
 
 import { toYaml } from '../yaml';
 import type { FormState } from './form-state';
@@ -34,6 +43,9 @@ export class SchemaFieldComponent {
   readonly itemLabel = input<string | null>(null);
   /** The top-level group renders its fields without a frame. */
   readonly bare = input(false);
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   protected readonly kind = computed(() => fieldKind(this.schema()));
   protected readonly policy = computed(() => this.form().policyAt(this.path()));
@@ -78,6 +90,21 @@ export class SchemaFieldComponent {
   protected readonly describedBy = computed(() => {
     const ids = [];
     if (this.help() || this.defaultText()) {
+      ids.push(this.id() + '-help');
+    }
+    if (this.error()) {
+      ids.push(this.id() + '-error');
+    }
+    if (this.warning()) {
+      ids.push(this.id() + '-warn');
+    }
+    return ids.length ? ids.join(' ') : null;
+  });
+
+  /** Lists and groups render only help and an error. */
+  protected readonly groupDescribedBy = computed(() => {
+    const ids = [];
+    if (this.help()) {
       ids.push(this.id() + '-help');
     }
     if (this.error()) {
@@ -161,7 +188,8 @@ export class SchemaFieldComponent {
         return;
       case 'integer':
       case 'number': {
-        const n = text.trim() === '' ? NaN : Number(text);
+        const plain = kind === 'integer' ? /^-?\d+$/ : /^-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/;
+        const n = plain.test(text.trim()) ? Number(text) : NaN;
         if (!Number.isFinite(n) || (kind === 'integer' && !Number.isInteger(n))) {
           f.setRaw(
             path,
@@ -178,7 +206,8 @@ export class SchemaFieldComponent {
         return;
       }
       case 'int-or-string':
-        f.set(path, /^-?\d{1,15}$/.test(text) ? Number(text) : text);
+        // Only canonical integers become numbers: "007" stays text.
+        f.set(path, /^-?(0|[1-9]\d{0,14})$/.test(text) ? Number(text) : text);
         return;
       default:
         f.set(path, text);
@@ -195,6 +224,15 @@ export class SchemaFieldComponent {
 
   protected removeItem(path: Path): void {
     this.form().remove(path);
+    this.focusAdd();
+  }
+
+  /** The removed row took focus with it: continue at the list's Add button. */
+  private focusAdd(): void {
+    afterNextRender(
+      () => this.host.nativeElement.querySelector<HTMLElement>(`[id="${this.id()}-add"]`)?.focus(),
+      { injector: this.injector },
+    );
   }
 
   protected addEntry(): void {
@@ -203,6 +241,7 @@ export class SchemaFieldComponent {
 
   protected removeEntry(key: string): void {
     this.form().remove([...this.path(), key]);
+    this.focusAdd();
   }
 
   protected renameEntry(oldKey: string, event: Event): void {
@@ -215,7 +254,11 @@ export class SchemaFieldComponent {
       return;
     }
     const v = (this.value() ?? {}) as JsonObject;
-    if (next in v) {
+    if (next === '__proto__') {
+      f.setRaw([...keyPath, '#key'], next, 'This key cannot be edited here. Use the YAML tab.');
+      return;
+    }
+    if (Object.hasOwn(v, next)) {
       f.setRaw([...keyPath, '#key'], next, `The key ${next} is already used.`);
       return;
     }

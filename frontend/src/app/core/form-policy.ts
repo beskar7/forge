@@ -64,6 +64,13 @@ const physicalHostPool: FormPolicy = {
   'spec.namespaceSelector': {
     label: 'Who may claim',
     help: 'Selects the namespaces whose machines may claim hosts from this pool. With no labels and no rules, every namespace may, including ones created later.',
+    warn: (v) => {
+      const s = (v ?? {}) as { matchLabels?: object; matchExpressions?: unknown[] };
+      const labels = s.matchLabels ? Object.keys(s.matchLabels).length : 0;
+      return labels || s.matchExpressions?.length
+        ? null
+        : "Any namespace, including ones created later, may claim this pool's hosts.";
+    },
   },
   'spec.namespaceSelector.matchLabels': {
     label: 'Namespace labels',
