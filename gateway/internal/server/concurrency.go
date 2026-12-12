@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/beskar7/forge/gateway/internal/auth"
 )
@@ -16,7 +17,15 @@ import (
 // More wait for their turn before their body is read, so that a single user
 // cannot fill the gateway's memory with large requests and answers. Watch
 // streams are long-lived and have a limit of their own.
-const maxConcurrentCalls = 8
+const maxConcurrentCalls = 4
+
+// maxTotalCalls is how many calls of all users are worked on at once. A call
+// may need some 25 MiB, so it goes with the memory limit in the chart.
+const maxTotalCalls = 12
+
+// answerTimeout ends a call whose client does not take the answer, since
+// that client holds a place others wait for.
+var answerTimeout = 90 * time.Second
 
 // How many calls and watch streams of one user may be open at all, the
 // waiting ones included, since each holds a connection and its buffers. The
@@ -27,9 +36,23 @@ const (
 	maxOpenWatches = 48
 )
 
+// maxTotalWatches bounds the streams of all users. An idle one is cheap, but
+// while the cluster is busy each may hold up to half a megabyte.
+const maxTotalWatches = 400
+
+// eventTimeout ends a stream whose client does not take an event; the
+// console then resumes where it stopped.
+var eventTimeout = 30 * time.Second
+
 type concurrencyLimit struct {
-	mu    sync.Mutex
-	users map[string]*userSlots
+	total   chan struct{}
+	watches int
+	mu      sync.Mutex
+	users   map[string]*userSlots
+}
+
+func newConcurrencyLimit() *concurrencyLimit {
+	return &concurrencyLimit{total: make(chan struct{}, maxTotalCalls), users: map[string]*userSlots{}}
 }
 
 type userSlots struct {
@@ -51,17 +74,26 @@ func (l *concurrencyLimit) wrap(next http.Handler) http.Handler {
 			w.Header().Set("Connection", "close")
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusTooManyRequests)
-			_, _ = io.WriteString(w, `{"code":"resource_exhausted","message":"too many open requests for this user"}`)
+			_, _ = io.WriteString(w, `{"code":"resource_exhausted","message":"too many open requests"}`)
 			return
 		}
 		defer l.leave(id.Username, u, watch)
 		if watch {
-			next.ServeHTTP(w, r)
+			next.ServeHTTP(&eventWriter{w, http.NewResponseController(w)}, r)
 			return
 		}
 		select {
 		case u.slots <- struct{}{}:
 			defer func() { <-u.slots }()
+		case <-r.Context().Done():
+			return
+		}
+		// Last, so that a user's waiting calls do not take places of others.
+		select {
+		case l.total <- struct{}{}:
+			defer func() { <-l.total }()
+			// net/http lifts it before the next request.
+			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(answerTimeout))
 			// The time spent waiting does not count against the body.
 			limitBodyTime(&bodyTimeout, next).ServeHTTP(w, r)
 		case <-r.Context().Done():
@@ -82,8 +114,14 @@ func (l *concurrencyLimit) enter(user string, watch bool) *userSlots {
 	if watch {
 		open, limit = &u.watches, maxOpenWatches
 	}
-	if *open >= limit {
+	if *open >= limit || (watch && l.watches >= maxTotalWatches) {
+		if u.calls+u.watches == 0 {
+			delete(l.users, user)
+		}
 		return nil
+	}
+	if watch {
+		l.watches++
 	}
 	*open++
 	return u
@@ -94,6 +132,7 @@ func (l *concurrencyLimit) leave(user string, u *userSlots, watch bool) {
 	defer l.mu.Unlock()
 	if watch {
 		u.watches--
+		l.watches--
 	} else {
 		u.calls--
 	}
@@ -101,3 +140,22 @@ func (l *concurrencyLimit) leave(user string, u *userSlots, watch bool) {
 		delete(l.users, user)
 	}
 }
+
+// eventWriter gives every write of a stream its own time limit.
+type eventWriter struct {
+	http.ResponseWriter
+	c *http.ResponseController
+}
+
+func (w *eventWriter) Write(p []byte) (int, error) {
+	_ = w.c.SetWriteDeadline(time.Now().Add(eventTimeout))
+	return w.ResponseWriter.Write(p)
+}
+
+// Flush implements http.Flusher, which Connect needs for streams.
+func (w *eventWriter) Flush() {
+	_ = w.c.SetWriteDeadline(time.Now().Add(eventTimeout))
+	_ = w.c.Flush()
+}
+
+func (w *eventWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }

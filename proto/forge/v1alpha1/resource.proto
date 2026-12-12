@@ -142,6 +142,8 @@ message WatchRequest {
   string namespace = 3;
   string label_selector = 4;
   string field_selector = 5;
+  // The version of a list or of the last event. Required, and not "0":
+  // otherwise the stream would begin with every object there is.
   string resource_version = 6;
 }
 

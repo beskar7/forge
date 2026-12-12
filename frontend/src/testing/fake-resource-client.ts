@@ -8,6 +8,9 @@ export type WatchStep =
   | { type: 'ADDED' | 'MODIFIED' | 'DELETED'; object: KubeObject; rv?: string }
   | { type: 'BOOKMARK'; rv: string }
   | { error: Code }
+  | { wait: number }
+  /** The server takes this long to answer; only as the first step. */
+  | { answerAfter: number }
   | { end: true };
 
 export interface ListCall {
@@ -25,6 +28,8 @@ export interface ListCall {
 export class FakeResourceClient {
   readonly listCalls: ListCall[] = [];
   readonly watchCalls: { resourceVersion: string }[] = [];
+  /** Watches past their script and not yet aborted. */
+  openWatches = 0;
   readonly eventCalls: { uid: string }[] = [];
   /** Events returned by listEvents. */
   events: KubeObject[] = [];
@@ -71,13 +76,28 @@ export class FakeResourceClient {
     };
   }
 
-  async *watch(req: { resourceVersion?: string }, opts: { signal?: AbortSignal } = {}) {
+  async *watch(
+    req: { resourceVersion?: string },
+    opts: { signal?: AbortSignal; onHeader?: (h: Headers) => void } = {},
+  ) {
     this.watchCalls.push({ resourceVersion: req.resourceVersion ?? '' });
     const script = this.watches.shift() ?? [];
+    if (script[0] && 'answerAfter' in script[0]) {
+      const { answerAfter } = script[0];
+      await new Promise((r) => setTimeout(r, answerAfter));
+    }
+    opts.onHeader?.(new Headers());
     for (const step of script) {
       await Promise.resolve();
+      if ('answerAfter' in step) {
+        continue;
+      }
       if ('error' in step) {
         throw new ConnectError('scripted', step.error);
+      }
+      if ('wait' in step) {
+        await new Promise((r) => setTimeout(r, step.wait));
+        continue;
       }
       if ('end' in step) {
         return;
@@ -93,12 +113,14 @@ export class FakeResourceClient {
       };
     }
     // Stay open until the consumer aborts.
+    this.openWatches++;
     await new Promise<void>((resolve) => {
       if (opts.signal?.aborted) {
         resolve();
       }
       opts.signal?.addEventListener('abort', () => resolve(), { once: true });
     });
+    this.openWatches--;
     throw new ConnectError('aborted', Code.Canceled);
   }
 }

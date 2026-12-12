@@ -8,6 +8,8 @@ export default defineConfig({
   testDir: 'tests',
   globalSetup: './sign-in.ts',
   forbidOnly: ci,
+  // A page test checks up to 20 views, which takes a CI machine over 30 seconds.
+  timeout: ci ? 90_000 : 30_000,
   // A test that passes only on the second try still fails the run.
   retries: 0,
   workers: 3,

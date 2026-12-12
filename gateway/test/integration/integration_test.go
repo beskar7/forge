@@ -577,9 +577,14 @@ func TestUpdateConflictsAndRBAC(t *testing.T) {
 func TestWatchLimit(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	before, err := client.List(ctx, as("forge:alice", viewer, &forgev1.ListRequest{Kind: hostKind, Namespace: nsA}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	version := before.Msg.ResourceVersion // the host below is the first event
 	open := func(user string) (*connect.ServerStreamForClient[forgev1.WatchResponse], context.CancelFunc, error) {
 		sctx, stop := context.WithCancel(ctx)
-		st, err := client.Watch(sctx, as(user, viewer, &forgev1.WatchRequest{Kind: hostKind, Namespace: nsA}))
+		st, err := client.Watch(sctx, as(user, viewer, &forgev1.WatchRequest{Kind: hostKind, Namespace: nsA, ResourceVersion: version}))
 		if err != nil {
 			stop()
 			return nil, nil, err
@@ -615,7 +620,7 @@ func TestWatchLimit(t *testing.T) {
 		}
 		stops = append(stops, stop)
 	}
-	_, _, err := open("forge:alice")
+	_, _, err = open("forge:alice")
 	wantCode(t, err, connect.CodeResourceExhausted)
 	_, stop, err := open("forge:bob")
 	if err != nil {
@@ -640,7 +645,7 @@ func TestWatch(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	denied, err := client.Watch(ctx, as("forge:alice", viewer, &forgev1.WatchRequest{Kind: hostKind, Namespace: nsB}))
+	denied, err := client.Watch(ctx, as("forge:alice", viewer, &forgev1.WatchRequest{Kind: hostKind, Namespace: nsB, ResourceVersion: "1"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -648,6 +653,18 @@ func TestWatch(t *testing.T) {
 		t.Fatal("received an event from a namespace the viewer cannot read")
 	}
 	wantCode(t, denied.Err(), connect.CodePermissionDenied)
+
+	// These would replay the whole inventory into the stream.
+	for _, v := range []string{"", "0"} {
+		replay, err := client.Watch(ctx, as("forge:alice", viewer, &forgev1.WatchRequest{Kind: hostKind, Namespace: nsA, ResourceVersion: v}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if replay.Receive() {
+			t.Errorf("a watch from version %q was opened", v)
+		}
+		wantCode(t, replay.Err(), connect.CodeInvalidArgument)
+	}
 
 	list, err := client.List(ctx, as("forge:alice", viewer, &forgev1.ListRequest{Kind: hostKind, Namespace: nsA}))
 	if err != nil {

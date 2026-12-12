@@ -6,12 +6,14 @@ import { InventoryStore } from '../../../core/inventory.store';
 import { NamespaceService } from '../../../core/namespace.service';
 import { AgePipe } from '../../../shared/age.pipe';
 import { LiveIndicatorComponent } from '../../../shared/live-indicator.component';
+import { MoreRowsComponent, RowWindow } from '../../../shared/row-window';
 import { StatusPlateComponent } from '../../../shared/status-plate.component';
 import { type HostSortKey, hostRow, hostStates, queryHosts } from '../host-view';
 
 @Component({
   selector: 'app-host-list',
   imports: [
+    MoreRowsComponent,
     RouterLink,
     AgePipe,
     DatePipe,
@@ -42,6 +44,7 @@ export class HostListComponent {
       descending: this.descending(),
     }),
   );
+  protected readonly shown = new RowWindow(this.visible);
   protected readonly allNamespaces = computed(() => this.ns.selected() === '');
 
   protected readonly columns: { key: HostSortKey; label: string; num?: boolean }[] = [

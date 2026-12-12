@@ -8,6 +8,7 @@ import { AgePipe } from '../../../shared/age.pipe';
 import { LiveIndicatorComponent } from '../../../shared/live-indicator.component';
 import { StatusPlateComponent } from '../../../shared/status-plate.component';
 import { type CapiCluster, clusterRow, clusterSearch } from '../cluster-view';
+import { MoreRowsComponent, RowWindow } from '../../../shared/row-window';
 
 /**
  * Cluster API Clusters in the selected namespace. Clusters on Beskar7
@@ -16,7 +17,14 @@ import { type CapiCluster, clusterRow, clusterSearch } from '../cluster-view';
  */
 @Component({
   selector: 'app-cluster-list',
-  imports: [RouterLink, AgePipe, DatePipe, LiveIndicatorComponent, StatusPlateComponent],
+  imports: [
+    MoreRowsComponent,
+    RouterLink,
+    AgePipe,
+    DatePipe,
+    LiveIndicatorComponent,
+    StatusPlateComponent,
+  ],
   templateUrl: './cluster-list.component.html',
   styleUrl: './cluster-list.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -36,6 +44,7 @@ export class ClusterListComponent {
   protected readonly visible = computed(() =>
     this.rows().filter((r) => clusterSearch(r, this.text()) && (!this.onlyBeskar7() || r.beskar7)),
   );
+  protected readonly shown = new RowWindow(this.visible);
   protected readonly allNamespaces = computed(() => this.ns.selected() === '');
 
   protected onText(e: Event): void {

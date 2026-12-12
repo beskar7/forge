@@ -205,6 +205,19 @@ func limitMemory(container, goMemLimit string) error {
 // An open page needs about five.
 const maxConnections = 1000
 
+// smallSendBuffers bounds what the kernel keeps of an answer for a client that
+// does not read it, which counts as the container's memory. The client is the
+// frontend in the same cluster, so larger buffers would not be faster.
+type smallSendBuffers struct{ net.Listener }
+
+func (l smallSendBuffers) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if t, ok := c.(*net.TCPConn); ok {
+		_ = t.SetWriteBuffer(64 << 10)
+	}
+	return c, err
+}
+
 func run(o options, log *slog.Logger) error {
 	if err := limitMemory(os.Getenv("FORGE_MEMORY_LIMIT"), os.Getenv("GOMEMLIMIT")); err != nil {
 		return err
@@ -383,7 +396,7 @@ func run(o options, log *slog.Logger) error {
 	errCh := make(chan error, 1)
 	go func() {
 		log.Info("gateway listening", "addr", ln.Addr().String(), "version", version.Version, "authMode", mode)
-		errCh <- srv.Serve(netutil.LimitListener(ln, maxConnections))
+		errCh <- srv.Serve(netutil.LimitListener(smallSendBuffers{ln}, maxConnections))
 	}()
 	select {
 	case err := <-errCh:

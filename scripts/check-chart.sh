@@ -38,6 +38,11 @@ must() { grep -q -- "$1" "$r" || { echo "FAIL: rendered chart lacks: $1" >&2; ex
 mustnot() { if grep -qi -- "$1" "$r"; then echo "FAIL: rendered chart contains: $1" >&2; exit 1; fi; }
 must 'readOnlyRootFilesystem: true'
 must 'resources: \[users, groups\]'
+must 'httpGet: {path: /healthz, port: health}'
+must 'httpGet: {path: /readyz, port: health}'
+# The probe port must be the one the gateway listens on.
+grep -A1 'name: FORGE_HEALTH_LISTEN' "$r" | grep -q '":8081"' && grep -A1 -- '- name: health$' "$r" | grep -q 'containerPort: 8081' ||
+  { echo "FAIL: the probes do not reach the health listener" >&2; exit 1; }
 mustnot 'privileged: true'
 mustnot '^kind: Secret$'
 mustnot 'cluster-admin'

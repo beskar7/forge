@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -169,5 +170,49 @@ func TestSystemIdentitiesGetNoClient(t *testing.T) {
 		if _, err := c.Dynamic(auth.WithIdentity(context.Background(), &id)); !errors.Is(err, ErrNoIdentity) {
 			t.Errorf("%q: %v", id, err)
 		}
+	}
+}
+
+// TestSlowWatchIsNotBuffered: what a watch does not read stays with the API
+// server, not in the gateway's memory.
+func TestSlowWatchIsNotBuffered(t *testing.T) {
+	var sent atomic.Int64
+	event := []byte(`{"type":"ADDED","object":{"apiVersion":"v1","kind":"Event","metadata":{"name":"x","annotations":{"a":"` + strings.Repeat("x", 4000) + `"}}}}`)
+	api := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ProtoMajor != 2 {
+			t.Errorf("the API server was asked over %s", r.Proto)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		for range 2000 {
+			n, err := w.Write(event)
+			if err != nil {
+				return
+			}
+			w.(http.Flusher).Flush()
+			sent.Add(int64(n))
+		}
+	}))
+	api.EnableHTTP2 = true
+	api.StartTLS()
+	defer api.Close()
+
+	c, err := New("test", "Test", &rest.Config{Host: api.URL, TLSClientConfig: rest.TLSClientConfig{Insecure: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(auth.WithIdentity(context.Background(), &auth.Identity{Username: "forge:alice"}))
+	defer cancel()
+	dyn, err := c.Dynamic(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := dyn.Resource(schema.GroupVersionResource{Version: "v1", Resource: "events"}).Watch(ctx, metav1.ListOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+	time.Sleep(time.Second)
+	if n := sent.Load(); n == 0 || n > 3*streamBuffer {
+		t.Errorf("%d KiB were sent to a watch that nobody reads", n>>10)
 	}
 }

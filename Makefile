@@ -84,6 +84,10 @@ browser-test: gateway-build $(SETUP_ENVTEST) test/browser/node_modules ## Browse
 	KUBEBUILDER_ASSETS="$$($(SETUP_ENVTEST) use $(ENVTEST_K8S_VERSION) -p path --bin-dir $(BIN)/envtest)" \
 		GATEWAY=$(BIN)/forge-gateway ./scripts/browser-tests.sh $(ARGS)
 
+.PHONY: performance-test
+performance-test: ## Measure the console with 1,000 hosts, 100 pools and 100 clusters (needs Docker)
+	FORGE_PERFORMANCE=1 $(MAKE) browser-test
+
 .PHONY: browser-test-lint
 browser-test-lint: test/browser/node_modules ## Type-check the browser tests
 	cd test/browser && npx tsc -p .

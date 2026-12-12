@@ -90,7 +90,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (r of visible(); track r.key) {
+          @for (r of shown.rows(); track r.key) {
             <tr [class.deleting]="r.deleting">
               <td class="b7-mono">
                 <a [routerLink]="[r.namespace, r.name]">{{ r.name }}</a>
@@ -125,5 +125,6 @@
         </tbody>
       </table>
     </div>
+    <app-more-rows [window]="shown" />
   }
 </section>

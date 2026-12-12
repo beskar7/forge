@@ -6,6 +6,7 @@ import { InventoryStore } from '../../../core/inventory.store';
 import { NamespaceService } from '../../../core/namespace.service';
 import { AgePipe } from '../../../shared/age.pipe';
 import { LiveIndicatorComponent } from '../../../shared/live-indicator.component';
+import { MoreRowsComponent, RowWindow } from '../../../shared/row-window';
 import { StatusPlateComponent } from '../../../shared/status-plate.component';
 import { machineRow, machineSearch } from '../machine-view';
 
@@ -16,7 +17,14 @@ import { machineRow, machineSearch } from '../machine-view';
  */
 @Component({
   selector: 'app-machine-list',
-  imports: [RouterLink, AgePipe, DatePipe, LiveIndicatorComponent, StatusPlateComponent],
+  imports: [
+    MoreRowsComponent,
+    RouterLink,
+    AgePipe,
+    DatePipe,
+    LiveIndicatorComponent,
+    StatusPlateComponent,
+  ],
   templateUrl: './machine-list.component.html',
   styleUrl: './machine-list.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -50,6 +58,7 @@ export class MachineListComponent {
         (!this.phase() || (r.phase || 'Not reported') === this.phase()),
     ),
   );
+  protected readonly shown = new RowWindow(this.visible);
   protected readonly allNamespaces = computed(() => this.ns.selected() === '');
 
   protected onText(e: Event): void {

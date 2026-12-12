@@ -89,9 +89,10 @@ ingress:
 ```
 
 Browsers must reach the ingress over HTTP/2, which most ingress controllers
-offer by default with TLS. Every open page holds three to five watch streams,
-and over HTTP/1.1 a browser opens at most six connections to a host: from the
-second tab on, requests wait for a stream to end and pages stay empty or stale.
+offer by default with TLS. Every visible page holds three to five watch
+streams, and over HTTP/1.1 a browser opens at most six connections to a host:
+with two windows side by side, requests wait for a stream to end and pages
+stay empty or stale. Tabs out of sight release their streams after 30 seconds.
 
 With another ingress controller or load balancer, raise its idle and read
 timeouts for the console host the same way.

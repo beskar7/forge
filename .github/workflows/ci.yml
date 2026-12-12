@@ -99,6 +99,7 @@ jobs:
           cache-dependency-path: test/browser/package-lock.json
       - run: make browser-test-lint
       - run: make browser-test
+      - run: make performance-test
 
   gateway-integration:
     name: gateway-integration
