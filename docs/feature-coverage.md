@@ -143,7 +143,7 @@ There are no CEL rules and no immutable fields on PhysicalHost. `spec` itself is
 | `status.inspectionReport.memory[].{id,type,capacity,speed}` | One entry per DIMM | Hardware tab |
 | `status.inspectionReport.disks[].{name,model,sizeGB,type,serialNumber}` | Disks | Hardware tab |
 | `status.inspectionReport.nics[].{name,macAddress,driver,speed,ipAddresses[]}` | NICs | Hardware tab |
-| `status.inspectionReport.{contractVersion,systemUUID,bootMACAddress,targetDisk}` | Contract v4.5 fields, recorded from v0.15.0 | Hardware tab, shown when present |
+| `status.inspectionReport.{contractVersion,systemUUID,bootMACAddress,targetDisk}` | Contract v4.5 fields, recorded from v0.15.0 | Hardware tab, "-" when not reported |
 | `status.inspectionPhase` | `Booting`, `Complete`, `Timeout` written; others defined, unused | Provisioning timeline |
 | `status.inspectionTimestamp` | Claim inspection start | Provisioning timeline |
 | `status.deployingTimestamp` | Inspecting to Deploying edge | Provisioning timeline |

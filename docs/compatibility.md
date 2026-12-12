@@ -7,7 +7,7 @@ Date: 2026-12-12. Field-level detail is in [feature-coverage.md](feature-coverag
 | Beskar7 version | Status | Notes |
 |---|---|---|
 | v0.15.x | Supported target | All kinds. Adds `spec.inspector.console`, which the host Form tab edits, and the v4.5 report fields, which the Hardware tab shows. The onboarding API (`spec.inspection`, `status.inspection`, the `Onboarding` state, the `HardwareInventoried` condition) is served but its controller does not act on it yet, so Forge offers no onboarding. Use v0.15.1: it fixes security advisories that affect every earlier release. v0.15.1 runs in the lab with `--enable-host-pools`. |
-| v0.14.x | Supported | All kinds, including `PhysicalHostPool` (behind `--enable-host-pools`). Same manager flags as v0.15. Most lab checks up to 2026-12-12 ran on v0.14.0. |
+| v0.14.x | Supported | All kinds, including `PhysicalHostPool` (behind `--enable-host-pools`). Same manager flags as v0.15. The chart's network policy allows TCP 6443 only while `nodeProviderID.apiServerPorts` lists it. Most lab checks up to 2026-12-12 ran on v0.14.0. |
 | v0.13.0 | Works without `PhysicalHostPool` | Ran in the lab before its upgrade to v0.14.0. The pool kind is not served, so `beskar7.hostpools` is reported unavailable and pool views are hidden. `consumerPool` and `poolRef` are absent from the schema. |
 | v0.12.x and older | Untested | Missing fields (`cleaning` before v0.12.0, `networkDataSecretRef` and `matchAt` before v0.11.0) are simply absent; Forge renders from the served OpenAPI schema. No guarantees. |
 
