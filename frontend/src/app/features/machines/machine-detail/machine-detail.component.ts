@@ -28,9 +28,11 @@ import { LiveIndicatorComponent } from '../../../shared/live-indicator.component
 import { ResourceYamlComponent } from '../../../shared/resource-yaml/resource-yaml.component';
 import { StatusPlateComponent } from '../../../shared/status-plate.component';
 import { selectorSummary } from '../../pools/pool-view';
+import { ForceReleaseComponent } from './force-release.component';
 import {
   DELETE_FOR_MOVE,
   FORCE_RELEASE,
+  beingReleased,
   claimedHost,
   machineRow,
   providerHost,
@@ -52,6 +54,7 @@ type Tab = 'summary' | 'conditions' | 'yaml';
     AgePipe,
     DatePipe,
     ConditionsTableComponent,
+    ForceReleaseComponent,
     LifecycleComponent,
     LiveIndicatorComponent,
     ResourceYamlComponent,
@@ -155,6 +158,11 @@ export class MachineDetailComponent {
   protected readonly forceRelease = computed(
     () => this.machine()?.metadata.annotations?.[FORCE_RELEASE] === 'true',
   );
+
+  protected readonly canForceRelease = computed(() => {
+    const m = this.machine();
+    return !!m && beingReleased(m);
+  });
 
   protected readonly kind = Kinds.Beskar7Machine;
   protected readonly readOnly = noUpdateReason(Kinds.Beskar7Machine);

@@ -27,6 +27,7 @@ import { ResourceFormComponent } from '../../../shared/resource-form/resource-fo
 import { ResourceYamlComponent } from '../../../shared/resource-yaml/resource-yaml.component';
 import { StatusPlateComponent } from '../../../shared/status-plate.component';
 import { hostRow } from '../host-view';
+import { HostOperationsComponent } from './host-operations.component';
 import { PoolMembershipComponent } from './pool-membership.component';
 import { RotateCredentialsComponent } from './rotate-credentials.component';
 
@@ -44,6 +45,7 @@ type Tab = 'summary' | 'hardware' | 'conditions' | 'events' | 'form' | 'yaml';
     LiveIndicatorComponent,
     ResourceFormComponent,
     ResourceYamlComponent,
+    HostOperationsComponent,
     PoolMembershipComponent,
     RotateCredentialsComponent,
     StatusPlateComponent,

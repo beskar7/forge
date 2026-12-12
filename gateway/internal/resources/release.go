@@ -1,0 +1,130 @@
+// Copyright 2026 The Beskar7 Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+package resources
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+
+	"connectrpc.com/connect"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
+
+	forgev1 "github.com/beskar7/forge/gateway/gen/forge/v1alpha1"
+	"github.com/beskar7/forge/gateway/internal/audit"
+)
+
+const (
+	forceReleaseAnnotation  = infraGroup + "/force-release"
+	deleteForMoveAnnotation = "clusterctl.cluster.x-k8s.io/delete-for-move"
+	machineFinalizer        = "beskar7machine." + infraGroup
+)
+
+var (
+	physicalHostKind   = schema.GroupKind{Group: infraGroup, Kind: "PhysicalHost"}
+	beskar7MachineKind = schema.GroupKind{Group: infraGroup, Kind: "Beskar7Machine"}
+)
+
+// claimedBy names the consumer of a PhysicalHost, or returns "" when none is
+// recorded. Beskar7 takes any consumerRef as a claim, whatever it holds.
+func claimedBy(host map[string]any) string {
+	ref, found, _ := unstructured.NestedFieldNoCopy(host, "spec", "consumerRef")
+	if !found || ref == nil {
+		return ""
+	}
+	m, _ := ref.(map[string]any)
+	kind, _ := m["kind"].(string)
+	name, _ := m["name"].(string)
+	if kind == "" {
+		kind = "consumer"
+	}
+	if name == "" {
+		name = "(unnamed)"
+	}
+	if ns, _ := m["namespace"].(string); ns != "" {
+		name = ns + "/" + name
+	}
+	return kind + " " + name
+}
+
+// forceReleaseProblem reports why force-release would not do what the
+// operator expects on m, or "".
+func forceReleaseProblem(m *unstructured.Unstructured) string {
+	if m.GetDeletionTimestamp() == nil {
+		// Set on a live machine, the annotation would make some later release skip
+		// the power-off without anybody deciding it then.
+		return "the machine is not being deleted"
+	}
+	held := false
+	for _, f := range m.GetFinalizers() {
+		held = held || f == machineFinalizer
+	}
+	if !held {
+		return "Beskar7 has already released the machine's host"
+	}
+	owned := false
+	for _, o := range m.GetOwnerReferences() {
+		group, _, _ := strings.Cut(o.APIVersion, "/")
+		owned = owned || (o.Kind == "Machine" && group == capiGroup)
+	}
+	if !owned {
+		return "no Cluster API Machine owns the machine, so Beskar7 does not act on it"
+	}
+	if _, moving := m.GetAnnotations()[deleteForMoveAnnotation]; moving {
+		return "the machine is being moved to another management cluster and keeps its host"
+	}
+	return ""
+}
+
+// ForceRelease implements ResourceService.
+func (s *Service) ForceRelease(ctx context.Context, req *connect.Request[forgev1.ForceReleaseRequest]) (*connect.Response[forgev1.ForceReleaseResponse], error) {
+	ref, rv := req.Msg.Ref, req.Msg.ResourceVersion
+	if ref == nil || ref.Namespace == "" || ref.Name == "" || ref.Uid == "" || rv == "" {
+		return nil, invalid("force release requires namespace, name, uid and resource_version")
+	}
+	r, err := s.resolve(req.Msg.Cluster, &forgev1.KindRef{Group: beskar7MachineKind.Group, Kind: beskar7MachineKind.Kind}, VerbUpdate)
+	if err != nil {
+		return nil, err
+	}
+	ri, err := r.client(ctx, ref.Namespace)
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	record := func(outcome, detail string) {
+		s.audit.Write(ctx, audit.Record{Action: "force-release", Group: r.mapping.GVK.Group, Kind: r.mapping.GVK.Kind,
+			Namespace: ref.Namespace, Name: ref.Name, UID: ref.Uid, Outcome: outcome, Detail: detail})
+	}
+	changed := connect.NewError(connect.CodeAborted, errors.New("the machine changed since it was loaded; review it and confirm again"))
+	live, err := ri.Get(ctx, ref.Name, metav1.GetOptions{})
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	if string(live.GetUID()) != ref.Uid || live.GetResourceVersion() != rv {
+		return nil, changed
+	}
+	if problem := forceReleaseProblem(live); problem != "" {
+		record("rejected", problem)
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New(problem))
+	}
+	// A merge patch that carries the resourceVersion is refused when it is stale.
+	body, err := json.Marshal(map[string]any{"metadata": map[string]any{
+		"uid": ref.Uid, "resourceVersion": rv,
+		"annotations": map[string]any{forceReleaseAnnotation: "true"},
+	}})
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	_, err = ri.Patch(ctx, ref.Name, types.MergePatchType, body, metav1.PatchOptions{FieldManager: fieldManager})
+	record(outcome(err), "")
+	if err != nil {
+		return nil, ToConnect(err)
+	}
+	return connect.NewResponse(&forgev1.ForceReleaseResponse{}), nil
+}

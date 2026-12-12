@@ -1,0 +1,85 @@
+<h3 id="force-title" tabindex="-1">Release without powering off</h3>
+@if (!confirming()) {
+  <p id="force-explain">
+    Beskar7 is shutting the server down before it releases the host. If the server does not react,
+    or its BMC stops answering, Beskar7 releases the host anyway after about two minutes. So this is
+    only useful when the BMC is gone for good and you do not want to wait. If the machine stays
+    longer than that, the cause is elsewhere: check that the Beskar7 controller runs and that the
+    cluster and the machine are not paused.
+  </p>
+  <div class="row">
+    <button
+      id="force-start"
+      type="button"
+      class="b7-btn b7-btn--danger b7-btn--sm"
+      [disabled]="canPatch() === false"
+      [attr.aria-describedby]="'force-explain' + (canPatch() === false ? ' force-denied' : '')"
+      (click)="start()"
+    >
+      Force release
+    </button>
+    @if (canPatch() === false) {
+      <span id="force-denied" class="dim">You are not permitted to change this machine.</span>
+    }
+  </div>
+} @else {
+  <form class="confirm" aria-labelledby="force-title" (submit)="$event.preventDefault(); run()">
+    <p id="force-effects" class="b7-alert b7-tone-error">
+      Beskar7 stops talking to the BMC and releases
+      @if (hostName(); as h) {
+        host <span class="mono">{{ h }}</span>
+      } @else {
+        the host
+      }
+      at once. If the server is still on, its old system keeps running and can rejoin the cluster.
+      @if (cleans()) {
+        Cleaning is on for this host, so it stays in Cleaning until its BMC answers.
+      } @else {
+        Another machine can then claim the host while the old system still runs on it.
+      }
+    </p>
+    <label class="check">
+      <input
+        id="force-off"
+        type="checkbox"
+        [checked]="off()"
+        [disabled]="busy()"
+        (change)="onOff($event)"
+      />
+      <span>The server is switched off or disconnected.</span>
+    </label>
+    <label class="b7-field" for="force-confirm">
+      <span class="b7-label"
+        >Type <span class="mono">{{ machine().metadata.name }}</span> to confirm</span
+      >
+      <input
+        id="force-confirm"
+        class="b7-input b7-input--mono"
+        autocomplete="off"
+        spellcheck="false"
+        aria-describedby="force-effects"
+        [value]="confirmText()"
+        [disabled]="busy()"
+        (input)="onConfirmInput($event)"
+      />
+    </label>
+    @if (error(); as err) {
+      <div id="force-error" class="b7-alert b7-tone-error" role="alert" tabindex="-1">
+        <div class="b7-alert__body">{{ err }}</div>
+      </div>
+    }
+    <div class="row">
+      <button type="submit" class="b7-btn b7-btn--danger b7-btn--sm" [disabled]="!ready()">
+        {{ busy() ? 'Working…' : 'Force release' }}
+      </button>
+      <button
+        type="button"
+        class="b7-btn b7-btn--ghost b7-btn--sm"
+        [disabled]="busy()"
+        (click)="cancel()"
+      >
+        Cancel
+      </button>
+    </div>
+  </form>
+}

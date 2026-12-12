@@ -1,0 +1,127 @@
+import type { PhysicalHost } from '../../../core/k8s';
+import { PAUSED_ANNOTATION } from '../../clusters/cluster-view';
+import { availableOps, consequences, opFacts, opsNote, withOp } from './host-ops';
+
+function host(over: {
+  state?: string;
+  mode?: string;
+  cleaned?: [string, string];
+  claimed?: boolean;
+  paused?: boolean;
+  deleting?: boolean;
+}): PhysicalHost {
+  return {
+    apiVersion: 'infrastructure.cluster.x-k8s.io/v1beta2',
+    kind: 'PhysicalHost',
+    metadata: {
+      name: 'cp0',
+      namespace: 'hw',
+      uid: 'u',
+      resourceVersion: '1',
+      annotations: { note: 'kept', ...(over.paused ? { [PAUSED_ANNOTATION]: '' } : {}) },
+      ...(over.deleting ? { deletionTimestamp: '2026-01-01T00:00:00Z' } : {}),
+    },
+    spec: {
+      redfishConnection: { address: 'https://bmc', credentialsSecretRef: 'bmc' },
+      ...(over.mode ? { cleaning: { mode: over.mode, request: 'old' } } : {}),
+      ...(over.claimed ? { consumerRef: { kind: 'Beskar7Machine', name: 'm0' } } : {}),
+    },
+    status: {
+      state: over.state ?? 'Available',
+      conditions: over.cleaned
+        ? [{ type: 'HostCleaned', status: over.cleaned[0], reason: over.cleaned[1] }]
+        : [],
+    },
+  } as PhysicalHost;
+}
+const failed = { state: 'Error', mode: 'Metadata', cleaned: ['False', 'CleaningFailed'] as const };
+const held = () => host({ ...failed, cleaned: [...failed.cleaned] });
+
+describe('host operations', () => {
+  it('offers only what does something in the current state', () => {
+    expect(availableOps(host({}))).toEqual(['pause', 'delete']);
+    expect(availableOps(held())).toEqual(['retry-clean', 'skip-clean', 'pause', 'delete']);
+    expect(
+      availableOps(
+        host({ state: 'Cleaning', mode: 'Metadata', cleaned: ['False', 'CleaningInProgress'] }),
+      ),
+    ).toEqual(['skip-clean', 'pause', 'delete']);
+    // Reported wiped: Beskar7 is about to make it Available.
+    expect(
+      availableOps(host({ state: 'Cleaning', mode: 'Metadata', cleaned: ['True', 'HostCleaned'] })),
+    ).toEqual(['pause', 'delete']);
+    // An Error that cleaning did not cause, or a claimed host, has no wipe to act on.
+    expect(
+      availableOps(
+        host({ state: 'Error', mode: 'Metadata', cleaned: ['False', 'CleaningSkipped'] }),
+      ),
+    ).toEqual(['pause', 'delete']);
+    expect(
+      availableOps(host({ ...failed, cleaned: ['False', 'CleaningFailed'], claimed: true })),
+    ).toEqual(['pause', 'delete']);
+    expect(availableOps(host({ deleting: true }))).toEqual([]);
+  });
+
+  it('offers nothing but resume on a paused host, which Beskar7 would not delete', () => {
+    const h = host({ paused: true });
+    expect(availableOps(h)).toEqual(['resume']);
+    expect(opsNote(h)).toContain('until it is resumed');
+    expect(opsNote(host({ paused: true, deleting: true }))).toContain('does not finish');
+  });
+
+  it('explains a skip that waits for the BMC', () => {
+    const h = held();
+    h.spec!.cleaning!.mode = 'Disabled';
+    expect(availableOps(h)).toEqual(['pause', 'delete']);
+    expect(opsNote(h)).toContain('as soon as its BMC answers');
+  });
+
+  it('changes only the field of the operation', () => {
+    const h = held();
+    const before = structuredClone(h);
+    expect(withOp(h, 'retry-clean', 'new').spec).toEqual({
+      ...h.spec,
+      cleaning: { mode: 'Metadata', request: 'new' },
+    });
+    expect(withOp(h, 'skip-clean', 'new').spec?.cleaning).toEqual({
+      mode: 'Disabled',
+      request: 'old',
+    });
+    const paused = withOp(h, 'pause', '');
+    expect(paused.metadata.annotations).toEqual({ note: 'kept', [PAUSED_ANNOTATION]: 'true' });
+    expect(withOp(paused, 'resume', '').metadata.annotations).toEqual({ note: 'kept' });
+    expect(h).toEqual(before);
+  });
+
+  it('says what deleting a claimed host leaves behind', () => {
+    const claimed = consequences(host({ state: 'Ready', claimed: true }), 'delete').join(' ');
+    expect(claimed).toContain('keeps running');
+    expect(claimed).toContain('hw/m0');
+    expect(claimed).toContain('overwrite');
+    const free = consequences(host({}), 'delete').join(' ');
+    expect(free).toContain('Nothing is sent to its BMC');
+    expect(free).toContain('Secret bmc stays');
+  });
+
+  it('warns that resuming can wipe', () => {
+    expect(
+      consequences(host({ state: 'Ready', mode: 'Metadata', paused: true }), 'resume'),
+    ).toHaveLength(2);
+    expect(
+      consequences(
+        host({ state: 'Ready', mode: 'Metadata', paused: true, claimed: true }),
+        'resume',
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('ignores changes that do not matter to a confirmation', () => {
+    const a = host({});
+    const b = host({});
+    b.metadata.resourceVersion = '2';
+    b.status!.observedPowerState = 'On';
+    expect(opFacts(b)).toBe(opFacts(a));
+    expect(opFacts(host({ claimed: true }))).not.toBe(opFacts(a));
+    expect(opFacts(host({ state: 'InUse' }))).not.toBe(opFacts(a));
+  });
+});

@@ -2,7 +2,7 @@ import type { Beskar7Machine, Condition, KubeObject, PhysicalHost } from '../../
 
 /** Held by the Beskar7 controller until it has released the claimed host. */
 export const MACHINE_FINALIZER = 'beskar7machine.infrastructure.cluster.x-k8s.io';
-/** Skips the BMC power-off on release (dead BMC). Forge never sets it. */
+/** Skips the BMC power-off on release. Forge sets it only on a machine being deleted (ADR-0019). */
 export const FORCE_RELEASE = 'infrastructure.cluster.x-k8s.io/force-release';
 /** Set by clusterctl move on the source side: the host is left claimed and powered. */
 export const DELETE_FOR_MOVE = 'clusterctl.cluster.x-k8s.io/delete-for-move';
@@ -162,6 +162,16 @@ export function releasePlan(m: Beskar7Machine): ReleasePlan {
     return { kind: 'stuck' };
   }
   return finalizers.length ? { kind: 'held', finalizers } : { kind: 'inert' };
+}
+
+/** Beskar7 is releasing this machine's host, so force-release would take effect. */
+export function beingReleased(m: Beskar7Machine): boolean {
+  return (
+    !!m.metadata.deletionTimestamp &&
+    !!ownerMachine(m) &&
+    !!m.metadata.finalizers?.includes(MACHINE_FINALIZER) &&
+    m.metadata.annotations?.[DELETE_FOR_MOVE] === undefined
+  );
 }
 
 export function machineSearch(r: MachineRow, text: string): boolean {

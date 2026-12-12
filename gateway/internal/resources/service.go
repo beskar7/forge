@@ -599,6 +599,9 @@ func (s *Service) Delete(ctx context.Context, req *connect.Request[forgev1.Delet
 	if ref == nil || ref.Name == "" || ref.Uid == "" {
 		return nil, invalid("delete requires name and uid")
 	}
+	if req.Msg.ResourceVersion == "" {
+		return nil, invalid("delete requires the resource_version that was confirmed")
+	}
 	r, err := s.resolve(req.Msg.Cluster, ref.Kind, VerbDelete)
 	if err != nil {
 		return nil, err
@@ -613,15 +616,32 @@ func (s *Service) Delete(ctx context.Context, req *connect.Request[forgev1.Delet
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
 	uid := types.UID(ref.Uid)
-	pre := &metav1.Preconditions{UID: &uid}
-	if req.Msg.ResourceVersion != "" {
-		rv := req.Msg.ResourceVersion
-		pre.ResourceVersion = &rv
+	rv := req.Msg.ResourceVersion
+	detail := ""
+	if r.policy.GroupKind == physicalHostKind {
+		// The resourceVersion precondition ties the delete to the claim seen here.
+		live, err := ri.Get(ctx, ref.Name, metav1.GetOptions{})
+		if err != nil {
+			return nil, ToConnect(err)
+		}
+		if live.GetResourceVersion() != rv || live.GetUID() != uid {
+			return nil, connect.NewError(connect.CodeAborted, errors.New("the host changed since it was loaded; review it and confirm again"))
+		}
+		if consumer := claimedBy(live.Object); consumer != "" {
+			detail = "claimed by " + consumer
+			if !req.Msg.AllowClaimed {
+				s.audit.Write(ctx, audit.Record{Action: "delete", Group: r.mapping.GVK.Group, Kind: r.mapping.GVK.Kind,
+					Namespace: ref.Namespace, Name: ref.Name, UID: ref.Uid, DryRun: req.Msg.DryRun, Outcome: "rejected", Detail: detail})
+				return nil, connect.NewError(connect.CodeFailedPrecondition,
+					fmt.Errorf("the host is claimed by %s; release it by deleting that machine first", consumer))
+			}
+		}
 	}
+	pre := &metav1.Preconditions{UID: &uid, ResourceVersion: &rv}
 	policy := metav1.DeletePropagationBackground
 	err = ri.Delete(ctx, ref.Name, metav1.DeleteOptions{Preconditions: pre, DryRun: dryRunOpt(req.Msg.DryRun), PropagationPolicy: &policy})
 	s.audit.Write(ctx, audit.Record{Action: "delete", Group: r.mapping.GVK.Group, Kind: r.mapping.GVK.Kind,
-		Namespace: ref.Namespace, Name: ref.Name, UID: ref.Uid, DryRun: req.Msg.DryRun, Outcome: outcome(err)})
+		Namespace: ref.Namespace, Name: ref.Name, UID: ref.Uid, DryRun: req.Msg.DryRun, Outcome: outcome(err), Detail: detail})
 	if err != nil {
 		return nil, ToConnect(err)
 	}

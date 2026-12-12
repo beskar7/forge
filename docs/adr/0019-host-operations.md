@@ -1,0 +1,25 @@
+# 0019: Host operations: explain the state, block deleting a claimed host
+
+- Status: Accepted
+- Date: 2026-12-12
+
+## Context
+
+Beskar7 lets a few small writes have large effects. Deleting a PhysicalHost is accepted while a machine claims it: nothing powers the server off or wipes it, and a machine that did not claim through a pool goes on to claim another available host and overwrites it. The `force-release` annotation makes a release skip the power-off. Turning cleaning off while a wipe has failed hands the old disks to the next machine. None of this is visible in the YAML.
+
+## Decision
+
+- **A claimed host is not deleted by default.** The gateway reads the host, and refuses to delete one with a `consumerRef` unless the request says `allow_claimed`. The delete carries the uid and the resourceVersion that were checked, so a claim made in between makes it fail. The console explains how to release the host first, and asks for an explicit override and the typed name.
+- **Force release only on a machine that is being deleted.** Beskar7 also honours the annotation when it is set during a release. On a live machine it would stay, and silently apply to some later release. So the `ForceRelease` call refuses a machine that is not being deleted, that Beskar7 has already released, that no Cluster API Machine owns, or that clusterctl is moving. Ordinary updates still may not set the annotation.
+- **The rest are ordinary updates.** Retry cleaning sets a new `spec.cleaning.request`, skip cleaning sets `spec.cleaning.mode: Disabled`, pause and resume set and remove `cluster.x-k8s.io/paused`. The gateway needs no special case for them.
+- **Only what works now is offered.** Retry appears only for a host held after a failed wipe. A paused host offers only resume, because Beskar7 ignores it, its deletion included.
+- **A confirmation is for one state.** It says what happens to this host as it is now. If the claim, the state or the cleaning settings change meanwhile, it is withdrawn. The typed name is asked where data or a running server is at stake.
+- **Rights.** Everything runs as the signed-in user. Forge adds no right of its own.
+
+## Consequences
+
+- The block protects against mistakes made through Forge. Someone with the right to delete a PhysicalHost can still do so with kubectl, or override it.
+- Deleting a host through Forge also needs the right to read it.
+- Forge cannot see whether a server is really off. Where that matters, the operator must state it.
+- Pausing is not maintenance: Beskar7 can still claim a paused host. Maintenance needs a change in Beskar7.
+- Scaling a machine deployment, deleting a Cluster API Machine and pausing a cluster are separate work.

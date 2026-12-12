@@ -1,0 +1,144 @@
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { Code } from '@connectrpc/connect';
+
+import { KindResourceClient } from '../../../../testing/kind-resource-client';
+import { RESOURCE_CLIENT } from '../../../core/api';
+import type { KubeObject, PhysicalHost } from '../../../core/k8s';
+import { PAUSED_ANNOTATION } from '../../clusters/cluster-view';
+import { HostOperationsComponent } from './host-operations.component';
+
+function host(claimed = false, rv = '42'): PhysicalHost {
+  return {
+    apiVersion: 'infrastructure.cluster.x-k8s.io/v1beta2',
+    kind: 'PhysicalHost',
+    metadata: { name: 'cp0', namespace: 'hw', uid: 'uid-cp0', resourceVersion: rv },
+    spec: claimed
+      ? { consumerRef: { kind: 'Beskar7Machine', namespace: 'team-a', name: 'm0' } }
+      : {},
+    status: { state: claimed ? 'Ready' : 'Available' },
+  };
+}
+const machine = {
+  kind: 'Beskar7Machine',
+  metadata: { name: 'm0', namespace: 'team-a' },
+} as KubeObject;
+
+async function render(h: PhysicalHost, client: KindResourceClient) {
+  TestBed.configureTestingModule({
+    providers: [provideRouter([]), { provide: RESOURCE_CLIENT, useValue: client.asClient() }],
+  });
+  const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+  const f = TestBed.createComponent(HostOperationsComponent);
+  f.componentRef.setInput('host', h);
+  document.body.appendChild(f.nativeElement);
+  const el = f.nativeElement as HTMLElement;
+  const settle = async () => {
+    f.detectChanges();
+    await f.whenStable();
+    f.detectChanges();
+  };
+  await settle();
+  const button = (text: string) =>
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
+  const click = async (text: string) => {
+    button(text)!.click();
+    await settle();
+  };
+  const type = async (value: string) => {
+    const i = el.querySelector<HTMLInputElement>('#op-confirm')!;
+    i.value = value;
+    i.dispatchEvent(new Event('input'));
+    await settle();
+  };
+  return { f, el, settle, button, click, type, navigate };
+}
+
+describe('HostOperationsComponent', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    document.body.replaceChildren();
+  });
+
+  it('deletes a free host once its name is typed, pinned to what is shown', async () => {
+    const client = new KindResourceClient();
+    const { click, type, button, navigate } = await render(host(), client);
+    await click('Delete host');
+    expect(document.activeElement?.id).toBe('op-title');
+    await type('cp');
+    expect(button('Delete host')!.disabled).toBe(true);
+    await type('cp0');
+    await click('Delete host');
+    expect(client.writes).toHaveLength(1);
+    expect(client.writes[0].body).toMatchObject({
+      ref: { namespace: 'hw', name: 'cp0', uid: 'uid-cp0' },
+      resourceVersion: '42',
+      allowClaimed: false,
+    });
+    expect(navigate).toHaveBeenCalledWith(['/hosts']);
+  });
+
+  it('blocks deleting a claimed host until that is overridden', async () => {
+    const client = new KindResourceClient({ Beskar7Machine: [machine] });
+    const { el, click, type, settle, button } = await render(host(true), client);
+    await click('Delete host');
+    await settle();
+    expect(el.textContent).toContain('This host is claimed by team-a/m0');
+    expect(el.querySelector('a')?.getAttribute('href')).toBe('/machines/team-a/m0');
+    expect(el.querySelector('#op-confirm')).toBeNull();
+    expect(button('Delete host')!.disabled).toBe(true);
+    el.querySelector<HTMLInputElement>('#op-override')!.click();
+    await settle();
+    expect(button('Delete host')!.disabled).toBe(true);
+    await type('cp0');
+    await click('Delete host');
+    expect(client.writes[0].body).toMatchObject({ allowClaimed: true });
+  });
+
+  it('says when the claiming machine is gone', async () => {
+    const { el, click, settle } = await render(host(true), new KindResourceClient());
+    await click('Delete host');
+    await settle();
+    expect(el.textContent).toContain('no longer exists');
+    expect(el.textContent).not.toContain('Open the machine');
+  });
+
+  it('withdraws the confirmation when a machine claims the host meanwhile', async () => {
+    const client = new KindResourceClient();
+    const { f, el, click, type, settle } = await render(host(), client);
+    await click('Delete host');
+    await type('cp0');
+    f.componentRef.setInput('host', host(false, '43')); // only a newer version: stays open
+    await settle();
+    expect(el.querySelector('#op-confirm')).not.toBeNull();
+    f.componentRef.setInput('host', host(true, '44'));
+    await settle();
+    expect(el.querySelector('#op-confirm')).toBeNull();
+    expect(el.textContent).toContain('Nothing was done');
+    expect(client.writes).toHaveLength(0);
+  });
+
+  it('pauses with one update and reports a refusal', async () => {
+    const client = new KindResourceClient();
+    const { el, click } = await render(host(), client);
+    await click('Pause');
+    client.failWrite = Code.PermissionDenied;
+    await click('Pause host');
+    expect(el.querySelector('#op-error')).not.toBeNull();
+    client.failWrite = null;
+    await click('Pause host');
+    const sent = client.writes[1].body as PhysicalHost;
+    expect(sent.metadata.annotations).toEqual({ [PAUSED_ANNOTATION]: 'true' });
+    expect(sent.metadata.resourceVersion).toBe('42');
+    expect(el.textContent).toContain('The host is paused.');
+  });
+
+  it('disables what the user may not do, and says so', async () => {
+    const client = new KindResourceClient();
+    client.allowed = false;
+    const { el, button } = await render(host(), client);
+    expect(button('Delete host')!.disabled).toBe(true);
+    expect(button('Pause')!.disabled).toBe(true);
+    expect(el.textContent).toContain('You are not permitted to change or delete this host.');
+  });
+});

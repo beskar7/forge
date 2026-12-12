@@ -49,8 +49,15 @@ service ResourceService {
   // resourceVersion precondition. It never forces field ownership.
   rpc Update(UpdateRequest) returns (UpdateResponse);
 
-  // Delete deletes an object with UID and resourceVersion preconditions.
+  // Delete deletes an object with UID and resourceVersion preconditions. A
+  // PhysicalHost that a machine still claims is refused unless the request
+  // says allow_claimed (ADR-0019).
   rpc Delete(DeleteRequest) returns (DeleteResponse);
+
+  // ForceRelease tells Beskar7 to release the host of a Beskar7Machine that
+  // is already being deleted without powering the host off. Ordinary updates
+  // may not set this annotation.
+  rpc ForceRelease(ForceReleaseRequest) returns (ForceReleaseResponse);
 
   // ListEvents lists Kubernetes events, optionally for one involved object.
   rpc ListEvents(ListEventsRequest) returns (ListEventsResponse) {
@@ -172,7 +179,20 @@ message DeleteRequest {
   // Required: the resourceVersion the operator confirmed.
   string resource_version = 3;
   bool dry_run = 4;
+  // Delete a PhysicalHost although a machine claims it. The server keeps
+  // running as it is: nothing powers it off or wipes it.
+  bool allow_claimed = 5;
 }
+
+message ForceReleaseRequest {
+  ClusterRef cluster = 1;
+  // The Beskar7Machine. namespace, name and uid are required; kind is ignored.
+  ObjectRef ref = 2;
+  // Required: the resourceVersion the operator confirmed.
+  string resource_version = 3;
+}
+
+message ForceReleaseResponse {}
 
 message PatchOperation {
   string op = 1;
