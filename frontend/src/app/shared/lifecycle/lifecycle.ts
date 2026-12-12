@@ -38,7 +38,7 @@ const FAILURE_STEP: Record<string, string> = {
 const ORDER = ['claim', 'bootstrap', 'inspect', 'hardware', 'deploy', 'ready'];
 
 /** Upstream marks a host's failed deploy with this errorMessage prefix (report_handlers.go). */
-const DEPLOY_FAILURE_PREFIX = 'inspector reported deploy failure: ';
+export const DEPLOY_FAILURE_PREFIX = 'inspector reported deploy failure: ';
 
 function why(c: { reason?: string; message?: string } | undefined): string {
   return [c?.reason, c?.message].filter(Boolean).join(': ');

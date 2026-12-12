@@ -57,6 +57,15 @@ export const routes: Routes = [
           import('./features/workspace/workspace.component').then((m) => m.WorkspaceComponent),
       },
       {
+        path: 'diagnostics',
+        title: 'Diagnostics · Beskar7 Forge',
+        data: { breadcrumb: 'Diagnostics' },
+        loadComponent: () =>
+          import('./features/diagnostics/diagnostics.component').then(
+            (m) => m.DiagnosticsComponent,
+          ),
+      },
+      {
         path: 'configuration',
         title: 'Beskar7 configuration · Beskar7 Forge',
         data: { breadcrumb: 'Configuration' },

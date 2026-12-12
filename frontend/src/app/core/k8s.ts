@@ -226,6 +226,8 @@ export interface KubeEvent extends KubeObject {
   firstTimestamp?: string;
   lastTimestamp?: string;
   eventTime?: string;
+  /** events.k8s.io: repeats of the event. */
+  series?: { count?: number; lastObservedTime?: string };
   involvedObject?: ObjectReference;
   source?: { component?: string };
   reportingComponent?: string;

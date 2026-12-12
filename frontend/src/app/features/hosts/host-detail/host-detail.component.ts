@@ -14,6 +14,7 @@ import { RouterLink } from '@angular/router';
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
 import { CapabilitiesService } from '../../../core/capabilities.service';
 import { type KubeEvent, type PhysicalHost, decodeObject } from '../../../core/k8s';
+import { byEventTime, eventCount, eventTime } from '../../../core/events';
 import { formPolicy } from '../../../core/form-policy';
 import { Kinds } from '../../../core/kinds';
 import { liveList } from '../../../core/live-list';
@@ -161,7 +162,7 @@ export class HostDetailComponent {
       if (request !== this.eventsRequest) {
         return; // a newer request superseded this one
       }
-      items.sort((a, b) => eventTime(b).localeCompare(eventTime(a)));
+      items.sort(byEventTime);
       this.events.set(items);
       this.eventsError.set(null);
     } catch (err) {
@@ -176,8 +177,5 @@ export class HostDetailComponent {
   }
 
   protected eventTime = eventTime;
-}
-
-export function eventTime(e: KubeEvent): string {
-  return e.lastTimestamp || e.eventTime || e.firstTimestamp || e.metadata.creationTimestamp || '';
+  protected eventCount = eventCount;
 }

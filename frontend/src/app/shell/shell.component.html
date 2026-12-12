@@ -106,6 +106,16 @@
         <span class="count">{{ inventory.clusters.items().length }}</span>
       </a>
       <a
+        routerLink="/diagnostics"
+        routerLinkActive="active"
+        ariaCurrentWhenActive="page"
+        [matTooltip]="collapsed ? 'Diagnostics' : ''"
+        matTooltipPosition="right"
+      >
+        <lucide-icon [img]="icons.Stethoscope" [size]="20" aria-hidden="true" />
+        <span class="label">Diagnostics</span>
+      </a>
+      <a
         routerLink="/workspace"
         routerLinkActive="active"
         ariaCurrentWhenActive="page"

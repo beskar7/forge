@@ -1,0 +1,92 @@
+<div class="toolbar" role="search">
+  <label class="b7-field">
+    <span class="b7-label">Search</span>
+    <input
+      class="b7-input"
+      type="search"
+      placeholder="Object, reason, message"
+      [value]="text()"
+      (input)="onText($event)"
+    />
+  </label>
+  <label class="b7-field">
+    <span class="b7-label">Type</span>
+    <select class="b7-select" (change)="onType($event)">
+      <option value="">All types</option>
+      <option value="Warning">Warning</option>
+      <option value="Normal">Normal</option>
+    </select>
+  </label>
+  <label class="choice">
+    <input type="checkbox" [checked]="all()" (change)="onAll($event)" />
+    Include other objects, such as Pods
+  </label>
+  <span class="dim count" aria-live="polite">
+    {{
+      rows().length === total() ? total() + ' events' : rows().length + ' of ' + total() + ' events'
+    }}
+  </span>
+  <app-live-indicator [status]="events.status()" [error]="events.error()" />
+</div>
+
+@if (events.truncated()) {
+  <div class="b7-alert b7-tone-warning" role="status">
+    <div class="b7-alert__body">
+      There are too many events to load, so some are missing here. Select a namespace or a type.
+    </div>
+  </div>
+}
+@if (events.error(); as e) {
+  <div class="b7-alert b7-tone-error" role="alert">
+    <div class="b7-alert__body">{{ e }}</div>
+  </div>
+}
+@if (rows().length) {
+  <div class="b7-table-wrap">
+    <table class="b7-table">
+      <thead>
+        <tr>
+          <th scope="col">Type</th>
+          <th scope="col">Object</th>
+          <th scope="col">Reason</th>
+          <th scope="col">Message</th>
+          <th scope="col" class="num">Count</th>
+          <th scope="col">Last seen</th>
+          <th scope="col">Source</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (r of rows(); track r.key) {
+          <tr>
+            <td>
+              <app-status-plate
+                [label]="r.type"
+                [tone]="r.type === 'Warning' ? 'warning' : 'idle'"
+              />
+            </td>
+            <td>
+              {{ r.kind }}
+              @if (r.link.length) {
+                <a class="b7-link b7-mono" [routerLink]="r.link">{{ r.namespace }}/{{ r.name }}</a>
+              } @else {
+                <span class="b7-mono">{{ r.namespace ? r.namespace + '/' : '' }}{{ r.name }}</span>
+              }
+            </td>
+            <td class="b7-mono">{{ r.reason || '-' }}</td>
+            <td class="message">{{ r.message }}</td>
+            <td class="num">{{ r.count }}</td>
+            <td [title]="r.time | date: 'medium'">{{ r.time | age }}</td>
+            <td class="b7-mono">{{ r.source || '-' }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+} @else if (events.status() === 'loading') {
+  <p class="dim">Loading events…</p>
+} @else if (!events.error()) {
+  <p class="dim">
+    No matching events. Kubernetes keeps events for about an hour by default, and Beskar7 records
+    them only for hosts: the Problems tab shows more.
+  </p>
+}
