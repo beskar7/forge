@@ -6,15 +6,13 @@ This document measures how much of Beskar7 functionality Forge covers. It lists 
 
 | Item | Value |
 |---|---|
-| Analysed Beskar7 revision (authoritative) | `origin/main` `c3156a8`, 2026-12-10 |
-| Latest Beskar7 release | `v0.14.0`, commit `6628678`, 2026-12-08 |
+| Analysed Beskar7 revision (authoritative) | `v0.15.1`, commit `7bb9144`, 2026-12-12. Fields, manager flags, chart values, metrics and the inspector contract were compared with v0.14.0 |
+| Latest Beskar7 release | `v0.15.1` |
 | Local Beskar7 checkout | `f1a7e2a`, detached HEAD (about v0.10.2 plus 7 unreleased commits); older than the target, used only for the "Since" column |
-| Lab Beskar7 version | `v0.14.0` (serves `PhysicalHostPool`; runs with `--enable-host-pools` since 2026-12-11) |
+| Lab Beskar7 version | `v0.15.1` since 2026-12-12, before that `v0.14.0` (runs with `--enable-host-pools` since 2026-12-11). Each lab check in [validation.md](validation.md) names its version |
 | API group / version | `infrastructure.cluster.x-k8s.io/v1beta2`, the only served and storage version |
-| Field source of truth | `config/crd/bases/*.yaml` in the Beskar7 tree at `c3156a8` |
-| Document date | 2026-12-11 |
-
-Fields marked `main` in the "Since" column are on `origin/main` only and are expected in v0.15. They are not in v0.14.0.
+| Field source of truth | `config/crd/bases/*.yaml` in the Beskar7 tree at `v0.15.1` |
+| Document date | 2026-12-12 |
 
 ### Status legend
 
@@ -43,13 +41,13 @@ Writable spec fields, counted as one row per field in the field tables below. `m
 
 | Kind | Fields | Form-covered | YAML-covered | Protected (controller-owned) | Omitted from forms | Planned for forms |
 |---|---|---|---|---|---|---|
-| PhysicalHost | 11 | 7 (host Form tab, M6b) | 11 (host YAML tab) | 2 | 2 | 0 |
+| PhysicalHost | 12 | 8 (host Form tab, M6b) | 12 (host YAML tab) | 2 | 2 | 0 |
 | PhysicalHostPool | 3 | 3 (pool Form tab, M6b; create form covers 2) | 3 (pool YAML tab) | 0 | 0 | 0 |
 | Beskar7Machine | 14 | 0 | 0 editable; 14 visible read-only (machine YAML tab, by Forge policy) | 1 | 13 (created by Cluster API from templates) | 0 |
 | Beskar7MachineTemplate | 16 | 12 (create and clone form) | 0 editable; 16 visible read-only (template YAML tab, by Forge policy: clone to edit) | 1 (providerID, gateway path) | 0 | 3 (template labels, annotations and set-based selector rules: copied unchanged on clone, not editable) |
 | Beskar7Cluster | 3 | 0 | Planned (M3/M4), 3 visible | 0 | 0 | 3 |
 | Beskar7ClusterTemplate | 5 | 0 | Planned (M3/M4), 5 visible | 0 | 2 | 3 |
-| **Total** | **52** | **22** | **14 editable; Beskar7Machine 14 and Beskar7MachineTemplate 16 read-only; others planned (M4)** | **4** | **17** | **9** |
+| **Total** | **53** | **23** | **15 editable; Beskar7Machine 14 and Beskar7MachineTemplate 16 read-only; others planned (M4)** | **4** | **17** | **9** |
 
 "Form-covered" means editable in a form: the schema-derived Form tab (ADR-0015) on hosts and pools, or a dedicated create form. Controller-owned fields appear in the Form tab read-only and count as protected, not form-covered.
 
@@ -63,8 +61,8 @@ Writable spec fields, counted as one row per field in the field tables below. `m
 | Host inventory (Redfish summary) | Read-only | `status.hardwareDetails`, `status.observedPowerState`, `status.addresses` | Host detail view |
 | Host inventory (inspector report) | Read-only | `status.inspectionReport`, written only after a claim; dropped when a wipe starts | Host hardware tab |
 | Inspection during a claim | Supported and available | Automatic on every claim (signed `inspection-request` annotation) | Display phase and timestamps only |
-| Standalone reinspection of an idle host | Unsupported | None at v0.14.0 | Unavailable, capability `beskar7.reinspect` reported unavailable |
-| Onboarding inspection (`spec.inspection`) | Planned but not implemented | API on `main` only; no controller reads it (#289) | Field omitted from forms; visible in YAML |
+| Standalone reinspection of an idle host | Unsupported | None at v0.15.1 | Unavailable, capability `beskar7.reinspect` reported unavailable |
+| Onboarding inspection (`spec.inspection`) | Planned but not implemented | API served from v0.15.0; no controller reads it (#289) | Field omitted from forms; visible in YAML |
 | Host pools (`PhysicalHostPool`) | Supported behind a feature gate | Manager flag `--enable-host-pools` (Helm `hostPools.enabled`) plus pool ClusterRole; v0.14.0+ | CRUD when the kind is served; capability `beskar7.hostpools` |
 | Pool membership | Supported behind a feature gate | Label `pool.beskar7.infrastructure.cluster.x-k8s.io/<pool>` on PhysicalHost | Label editor on host |
 | Disk cleaning on release | Dependent on external infrastructure | `spec.cleaning.mode: Metadata` plus manager `--cleaning-image-url` (inspector image) | Form field; warn when not configured (`HostCleaned=False/CleaningNotConfigured`) |
@@ -79,7 +77,7 @@ Writable spec fields, counted as one row per field in the field tables below. `m
 | Node providerID patching | Supported behind a feature gate | `Beskar7Cluster.spec.setNodeProviderID` plus manager `--enable-node-provider-id` | Form field with gate warning |
 | Image digest from URL | Supported and available | `spec.targetImageDigestURL` (HTTPS), pinned in status | Form field (exactly one of digest or digest URL) |
 | Failure domains | Read-only | `topology.kubernetes.io/zone` label on hosts, published in `Beskar7Cluster.status.failureDomains` | Display; label editable on host |
-| GPU / accelerator inventory | Unsupported | Not reported by the inspector (contract v4.5) | Not displayed |
+| GPU / accelerator inventory | Unsupported | Not reported by the inspector (contract v4.6) | Not displayed |
 | PCI, RAID controller, TPM, sensor, PSU, SMART, BMC firmware inventory | Unsupported | Not reported by the inspector or Redfish client | Not displayed |
 | Firmware / BIOS settings, RAID, boot mode | Unsupported | None (boot mode proposed in #389) | Unavailable |
 | PXE boot service (MAC to host mapping) | Dependent on external infrastructure | Operator-supplied boot service; PhysicalHost has no MAC field | Out of scope |
@@ -98,7 +96,7 @@ Common to all Beskar7 kinds: group `infrastructure.cluster.x-k8s.io`, version `v
 | Item | Value |
 |---|---|
 | GVK / scope | `infrastructure.cluster.x-k8s.io/v1beta2`, `PhysicalHost`, Namespaced, short name `ph`, status subresource |
-| Source | `api/v1beta2/physicalhost_types.go`, `physicalhost_cleaning_types.go`, `physicalhost_inspection_types.go`; CRD `config/crd/bases/infrastructure.cluster.x-k8s.io_physicalhosts.yaml`; controller `controllers/physicalhost_controller.go`, `physicalhost_state.go`, `physicalhost_cleaning.go`, `physicalhost_callbacks.go` |
+| Source | `api/v1beta2/physicalhost_types.go`, `physicalhost_cleaning_types.go`, `physicalhost_inspection_types.go`, `physicalhost_inspector_types.go`; CRD `config/crd/bases/infrastructure.cluster.x-k8s.io_physicalhosts.yaml`; controller `controllers/physicalhost_controller.go`, `physicalhost_state.go`, `physicalhost_cleaning.go`, `physicalhost_callbacks.go` |
 | Supported operations | get, list, watch, create, update (patch), delete |
 | Required RBAC verbs | Read: get, list, watch on `physicalhosts`. Write: create, patch, update, delete. Never `physicalhosts/status`. Writing a PhysicalHost chooses the BMC address, inspector URL and network data: treat as admin-level. |
 | Feature gates | None for the kind. `spec.cleaning.mode: Metadata` needs `--cleaning-image-url`. Pool labels need `--enable-host-pools`. |
@@ -121,8 +119,9 @@ Common to all Beskar7 kinds: group `infrastructure.cluster.x-k8s.io`, version `v
 | `spec.networkDataSecretRef` | string | maxLength 253, DNS-1123 subdomain pattern. Secret key `networkData` (64 KiB max), annotated `network-data-host: <host>` | v0.11.0 | Schema form (host Form tab, M6b) | Supported (host YAML tab) | editable |
 | `spec.cleaning.mode` | enum `Disabled` \| `Metadata` | Default `Disabled`. Applies at the next release. `Metadata` needs manager `--cleaning-image-url` | v0.12.0 | Schema form (host Form tab, M6b) | Supported (host YAML tab) | editable; the Form tab warns before `Disabled` while Cleaning or in Error |
 | `spec.cleaning.request` | string | maxLength 253. Opaque retry token, acted on only while held in Error after a failed cleaning run | v0.12.0 | Schema form (host Form tab, M6b); retry on the Summary tab (Operations) | Supported (host YAML tab) | editable in YAML (not protected); Operations sets a new value for a retry |
-| `spec.inspection.imageURL` | string | Required inside `spec.inspection`. Pattern `^https?://[^\s]+$` | main | Deliberately omitted (unreleased; no controller acts on it) | Visible in YAML; not acted upon | omitted: not acted upon at `c3156a8` |
-| `spec.inspection.request` | string | maxLength 253 | main | Deliberately omitted (unreleased; no controller acts on it) | Visible in YAML; not acted upon | omitted: not acted upon at `c3156a8` |
+| `spec.inspection.imageURL` | string | Required inside `spec.inspection`. Pattern `^https?://[^\s]+$` | v0.15.0 | Deliberately omitted (no controller acts on it) | Visible in YAML; not acted upon | omitted: not acted upon at v0.15.1 |
+| `spec.inspection.request` | string | maxLength 253 | v0.15.0 | Deliberately omitted (no controller acts on it) | Visible in YAML; not acted upon | omitted: not acted upon at v0.15.1 |
+| `spec.inspector.console[]` | []string, listType atomic | maxItems 4; items maxLength 32, pattern `^[A-Za-z][A-Za-z0-9]{0,15}(,[0-9]{1,7}([noe][5-8]?r?)?)?$`. Kernel consoles of the inspector's boot, in order | v0.15.0 | Schema form (host Form tab) | Supported (host YAML tab) | editable |
 | `spec.consumerPool` | string | maxLength 63, DNS subdomain pattern. Set and cleared together with `consumerRef` | v0.14.0 | Shown read-only in the Form tab (controller-owned) | Visible in YAML; edits refused by the gateway | protected-controller-owned |
 
 There are no CEL rules and no immutable fields on PhysicalHost. `spec` itself is optional in the schema; `redfishConnection` is required within it.
@@ -131,7 +130,7 @@ There are no CEL rules and no immutable fields on PhysicalHost. `spec` itself is
 
 | JSON path | Meaning | Forge display (planned) |
 |---|---|---|
-| `status.state` | `""`, `Available`, `InUse`, `Inspecting`, `Deploying`, `Ready`, `Error`, `Cleaning`, `Onboarding` (main, never entered). `Unknown`, `Enrolling` defined, never written. Free string in the CRD (no enum). | List column, detail header badge |
+| `status.state` | `""`, `Available`, `InUse`, `Inspecting`, `Deploying`, `Ready`, `Error`, `Cleaning`, `Onboarding` (v0.15.0, never entered). `Unknown`, `Enrolling` defined, never written. Free string in the CRD (no enum). | List column, detail header badge |
 | `status.ready` | True in Available/InUse | List column |
 | `status.observedPowerState` | Last Redfish power state | List column, detail header |
 | `status.errorMessage` | Last error; prefixes are meaningful (`inspector reported deploy failure:`, `inspector reported clean failure:`, `Inspection timed out`, `BMC unreachable`) | Detail error banner (sanitized) |
@@ -144,15 +143,15 @@ There are no CEL rules and no immutable fields on PhysicalHost. `spec` itself is
 | `status.inspectionReport.memory[].{id,type,capacity,speed}` | One entry per DIMM | Hardware tab |
 | `status.inspectionReport.disks[].{name,model,sizeGB,type,serialNumber}` | Disks | Hardware tab |
 | `status.inspectionReport.nics[].{name,macAddress,driver,speed,ipAddresses[]}` | NICs | Hardware tab |
-| `status.inspectionReport.{contractVersion,systemUUID,bootMACAddress,targetDisk}` | v4.5 fields, recorded on main only | Hardware tab, shown when present |
+| `status.inspectionReport.{contractVersion,systemUUID,bootMACAddress,targetDisk}` | Contract v4.5 fields, recorded from v0.15.0 | Hardware tab, shown when present |
 | `status.inspectionPhase` | `Booting`, `Complete`, `Timeout` written; others defined, unused | Provisioning timeline |
 | `status.inspectionTimestamp` | Claim inspection start | Provisioning timeline |
 | `status.deployingTimestamp` | Inspecting to Deploying edge | Provisioning timeline |
 | `status.cleaning.{observedRequest,startedAt}` | Cleaning run state | Cleaning panel |
-| `status.inspection.{phase,observedRequest,startedAt,completedAt,message,runID}` | Onboarding run state (main, unused) | Not displayed until onboarding ships |
+| `status.inspection.{phase,observedRequest,startedAt,completedAt,message,runID}` | Onboarding run state (v0.15.0, unused) | Not displayed until onboarding ships |
 | `status.bootstrap.{url,issuedAt,expiresAt,bootNonceExpiresAt,bootNonceConsumedAt}` | Bootstrap endpoint and token lifetime | Provisioning panel |
 | `status.bootstrap.{tokenHash,bootNonceHash,bootNonceConsumedHash,bootNonceConsumedClientHash}` | Hash mirrors, informational | Advanced section only |
-| `status.conditions[]` | `RedfishConnectionReady`, `HostAvailable`, `HostInspected`, `NetworkDataReady`, `HostCleaned`, `HardwareInventoried` (main, never set); maxItems 32 | Conditions table (messages sanitized) |
+| `status.conditions[]` | `RedfishConnectionReady`, `HostAvailable`, `HostInspected`, `NetworkDataReady`, `HostCleaned`, `HardwareInventoried` (v0.15.0, never set); maxItems 32 | Conditions table (messages sanitized) |
 
 ### PhysicalHostPool
 
@@ -427,6 +426,6 @@ Signed annotations carry a sibling `-binding` holding an HMAC-SHA256 keyed by th
 
 | Gap | Effect | Status |
 |---|---|---|
-| `spec.inspection` on PhysicalHost is not blocked | A YAML edit can set an unreleased, unacted field | Open: frontend warning planned; gateway stays permissive so v0.15 works |
+| `spec.inspection` on PhysicalHost is not blocked | A YAML edit can set a field that no Beskar7 release acts on yet | Open: frontend warning planned |
 
 Closed on 2026-12-11: `Beskar7MachineTemplate.spec.template.spec.providerID` protected; `set-node-provider-id` annotation and `cluster.x-k8s.io/machine-name` label protected; MachineHealthCheck, KubeadmConfig and KubeadmConfigTemplate added to `GetCapabilities`.

@@ -5,7 +5,7 @@ import { SYSTEM_CLIENT, describeError } from '../../core/api';
 import type { ManagerConfiguration } from '../../gen/forge/v1alpha1/system_pb';
 import {
   FILE_NAME,
-  MAPPED_VERSION,
+  MAPPED_VERSIONS,
   SETTINGS,
   type Drafts,
   type Setting,
@@ -36,7 +36,7 @@ import {
 export class ConfigurationComponent {
   private readonly client = inject(SYSTEM_CLIENT);
 
-  protected readonly mapped = MAPPED_VERSION;
+  protected readonly mapped = MAPPED_VERSIONS.join(' and ');
   protected readonly fileName = FILE_NAME;
 
   protected readonly managers = signal<ManagerConfiguration[] | null>(null);

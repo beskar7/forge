@@ -237,7 +237,9 @@ describe('the rest', () => {
 
   it('knows the version it was written for', () => {
     expect(mappedVersion('v0.14.2')).toBe(true);
-    expect(mappedVersion('v0.15.0')).toBe(false);
+    expect(mappedVersion('v0.15.1')).toBe(true);
+    expect(mappedVersion('v0.16.0')).toBe(false);
+    expect(mappedVersion('v0.150.0')).toBe(false);
     expect(mappedVersion('sha256:abc')).toBe(false);
   });
 });

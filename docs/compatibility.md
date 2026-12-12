@@ -1,13 +1,13 @@
 # Compatibility
 
-Date: 2026-12-11. Field-level detail is in [feature-coverage.md](feature-coverage.md).
+Date: 2026-12-12. Field-level detail is in [feature-coverage.md](feature-coverage.md).
 
 ## Beskar7
 
 | Beskar7 version | Status | Notes |
 |---|---|---|
-| v0.14.x | Supported target | All kinds, including `PhysicalHostPool` (behind `--enable-host-pools`). Runs in the lab (v0.14.0, with `--enable-host-pools` since 2026-12-11). |
-| `main` after v0.14.0 (expected v0.15) | Tracked | Analysed at `c3156a8`. Adds `PhysicalHost.spec.inspection`, `status.inspection`, the `Onboarding` state and the `HardwareInventoried` condition (API only, not acted upon), and records the v4.5 report fields. Forge displays these when present and does not offer onboarding actions. |
+| v0.15.x | Supported target | All kinds. Adds `spec.inspector.console`, which the host Form tab edits, and the v4.5 report fields, which the Hardware tab shows. The onboarding API (`spec.inspection`, `status.inspection`, the `Onboarding` state, the `HardwareInventoried` condition) is served but its controller does not act on it yet, so Forge offers no onboarding. Use v0.15.1: it fixes security advisories that affect every earlier release. v0.15.1 runs in the lab with `--enable-host-pools`. |
+| v0.14.x | Supported | All kinds, including `PhysicalHostPool` (behind `--enable-host-pools`). Same manager flags as v0.15. Most lab checks up to 2026-12-12 ran on v0.14.0. |
 | v0.13.0 | Works without `PhysicalHostPool` | Ran in the lab before its upgrade to v0.14.0. The pool kind is not served, so `beskar7.hostpools` is reported unavailable and pool views are hidden. `consumerPool` and `poolRef` are absent from the schema. |
 | v0.12.x and older | Untested | Missing fields (`cleaning` before v0.12.0, `networkDataSecretRef` and `matchAt` before v0.11.0) are simply absent; Forge renders from the served OpenAPI schema. No guarantees. |
 
@@ -19,7 +19,7 @@ Forge reads the controller image tag from the Beskar7 manager Deployment (label 
 
 ## Cluster API
 
-- Cluster API v1.13.x, contract `v1beta2` (`cluster.x-k8s.io/v1beta2`). Beskar7 v0.14.0 is built against CAPI v1.13.8.
+- Cluster API v1.13.x, contract `v1beta2` (`cluster.x-k8s.io/v1beta2`). Beskar7 v0.15.1 is built against CAPI v1.13.8.
 - The lab runs Cluster API core v1.12.2 (same `v1beta2` contract). Lab validation, including guided provisioning (validation scenario D), ran there; v1.13.x itself is not lab-validated.
 - Bootstrap and control-plane providers are not fixed. Beskar7 serves bootstrap data byte-verbatim and needs Kairos cloud-config, so stock kubeadm does not work with Beskar7 images; the lab uses the k0s and Kairos (CAPK) providers. `KubeadmControlPlane` views appear only when that kind is served.
 
@@ -28,7 +28,7 @@ Forge reads the controller image tag from the Beskar7 manager Deployment (label 
 | Item | Version |
 |---|---|
 | Gateway client libraries | `k8s.io/client-go`, `k8s.io/apimachinery` v0.35.x |
-| Beskar7 v0.14.0 client libraries | k8s.io v0.35.x |
+| Beskar7 v0.15.1 client libraries | k8s.io v0.35.x |
 | Lab management cluster | k0s v1.34.3 |
 | Supported range | Kubernetes versions supported by Cluster API v1.13.x for management clusters. Versions other than the lab version are untested. |
 
@@ -40,9 +40,9 @@ Latest stable Chromium (Chrome, Edge), Firefox and WebKit (Safari). Older versio
 
 ## Inspector contract (affects displayed data)
 
-- Beskar7 implements inspector contract v4.5 (frozen v4.x line, additive only). Paired inspector: `beskar7-inspector` v0.6.0; v0.5.2 (contract v4.4) still works.
+- Beskar7 v0.15 implements inspector contract v4.6 (frozen v4.x line, additive only), so any v4.x inspector works. Forge's lab provisioning ran with `beskar7-inspector` v0.6.0; v0.7.0 has not been tried with Forge.
 - Every report field is optional. Forge shows empty values as "not reported", never as zero.
-- `contractVersion`, `systemUUID`, `bootMACAddress` and `targetDisk` are recorded in `status.inspectionReport` only on `main` (unreleased). On v0.14.0 and older they are absent.
+- `contractVersion`, `systemUUID`, `bootMACAddress` and `targetDisk` are recorded in `status.inspectionReport` from v0.15.0, when the inspector reports them. On v0.14.0 and older they are absent.
 - Not reported by the inspector or Redfish: accelerators and GPUs, PCI devices, RAID controllers, NIC and BMC firmware, TPM, sensors, power supplies, per-disk SMART. Forge does not display these.
 - The report exists only after a claim and is dropped when a cleaning wipe starts. A host with no report is normal, not an error.
 - `status.addresses` comes from Redfish EthernetInterfaces and is often empty on real BMCs and sushy-emulator.

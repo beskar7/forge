@@ -8,9 +8,10 @@ import {
 
 /**
  * What the Beskar7 manager's flags mean and which Helm value sets each one
- * (ADR-0016). Written for Beskar7 v0.14; review it for every release.
+ * (ADR-0016). Flags and chart defaults are the same in these releases; review
+ * it for every new one.
  */
-export const MAPPED_VERSION = '0.14';
+export const MAPPED_VERSIONS = ['0.14', '0.15'];
 
 export type Value = boolean | string | string[];
 
@@ -486,7 +487,7 @@ export function exportValues(m: ManagerConfiguration, namespace: string, drafts:
   }
   const lost = otherFlags(m).filter((f) => f.lost);
   const head = [
-    `Values for the Beskar7 chart ${MAPPED_VERSION}, from Deployment ${namespace}/${m.deployment}.`,
+    `Values for the Beskar7 chart ${MAPPED_VERSIONS.join(' and ')}, from Deployment ${namespace}/${m.deployment}.`,
     'Holds only settings of the manager that differ from the chart defaults or were changed in Forge.',
     'Settings equal to the chart defaults are left out. If the release sets them to something else, compare with: helm get values',
     'Not included: replicas, image, resources, environment variables, certificates, callback Service and network policy.',
@@ -562,5 +563,6 @@ export const FILE_NAME = 'beskar7-values.yaml';
 
 /** Whether the mapping was written for this manager. */
 export function mappedVersion(version: string): boolean {
-  return new RegExp(`^v?${MAPPED_VERSION.replace('.', '\\.')}\\.\\d+`).test(version);
+  const release = /^v?(\d+\.\d+)\.\d+/.exec(version)?.[1];
+  return !!release && MAPPED_VERSIONS.includes(release);
 }
