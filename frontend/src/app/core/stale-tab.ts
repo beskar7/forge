@@ -15,10 +15,11 @@ export class StaleTab {
   private readonly location = inject(DOCUMENT).location;
 
   /**
-   * The first page of this tab has no script. Loading it again would fail in
-   * the same way, forever, so the app says so instead.
+   * The page this tab should have shown first, when its script is missing.
+   * Loading it again would fail in the same way, forever, so the app says so
+   * instead. The address bar no longer has it: the router takes it back.
    */
-  readonly failed = signal(false);
+  readonly failed = signal<string | null>(null);
 
   async recover(
     e: Pick<NavigationError, 'error' | 'url'>,
@@ -28,7 +29,7 @@ export class StaleTab {
       return;
     }
     if (!this.router.navigated) {
-      this.failed.set(true);
+      this.failed.set(samePage(e.url));
       return;
     }
     const answer = await fetchFn('/', { cache: 'no-store' }).catch(() => null);
@@ -37,8 +38,8 @@ export class StaleTab {
     }
   }
 
-  reload(): void {
-    this.location.reload();
+  loadAgain(): void {
+    this.location.assign(this.failed() ?? '/');
   }
 }
 

@@ -24,10 +24,10 @@ Both images run as non-root with read-only root filesystems and pass the
 ### Without internet access
 
 Forge needs nothing from the internet once it runs: two images, the chart, and
-an API server, plus an identity provider or
-[local accounts](#without-an-identity-provider-local-accounts). Build on a
-connected machine of the same CPU architecture as the cluster, and take the
-files across:
+an API server, plus an identity provider or [local
+accounts](#without-an-identity-provider-local-accounts). Build on a connected
+machine of the same CPU architecture as the cluster, and take the files
+across:
 
 ```bash
 docker save -o forge-images.tar \
@@ -423,10 +423,11 @@ helm upgrade forge charts/forge -n forge -f values.yaml --wait
   the new version no longer has. Text that was typed but not saved is lost
   then.
 - Without the values file, use `--reset-then-reuse-values` (Helm 3.14 or
-  later), and `--set` for the new digests or tags. `--reuse-values` also keeps the old chart's defaults, such as a
-  memory limit that is too small for the new gateway.
-- The chart installs no CustomResourceDefinitions and Forge keeps no data of its own in
-  the cluster, so there is no data to migrate in either direction.
+  later), and `--set` for the new digests or tags. `--reuse-values` also keeps
+  the old chart's defaults, such as a memory limit that is too small for the
+  new gateway.
+- The chart installs no CustomResourceDefinitions and Forge keeps no data of
+  its own in the cluster, so there is no data to migrate in either direction.
 
 If the new pods do not start, the old ones keep serving and
 `helm upgrade --wait` reports a failure after its timeout.
@@ -438,10 +439,12 @@ helm history forge -n forge
 helm rollback forge <revision> -n forge --wait
 ```
 
-This also signs everyone out. Pick the newest revision that
-the history calls `deployed` or `superseded`: without one, Helm returns to the
-revision before, which may be another failed upgrade. The images of that version
-must still be in your registry.
+This also signs everyone out, and returns to the old chart's way of replacing
+pods: with a chart that replaces the frontend one Pod at a time, pages can
+stay empty for some ten seconds. Pick the newest revision that the history
+calls `deployed` or `superseded`: without one, Helm returns to the revision
+before, which may be another failed upgrade. The images of that version must
+still be in your registry.
 
 ## Uninstalling
 

@@ -26,7 +26,7 @@ done
 git cat-file -e "$PREVIOUS^{commit}" 2>/dev/null || { echo "commit $PREVIOUS is not in this clone" >&2; exit 1; }
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/forge-e2e-install.lock"
 flock -n 9 || { echo "another e2e-install run is in progress" >&2; exit 1; }
-remove="kind delete cluster --name $name; docker rm -f $name-mirror; docker network rm $name"
+remove="kind delete cluster --name $name; docker rm -f $name-mirror; docker network rm $name; rm -r build/e2e-install"
 if kind get clusters 2>/dev/null | grep -qx "$name" || docker container inspect "$name-mirror" >/dev/null 2>&1 ||
   docker network inspect "$name" >/dev/null 2>&1; then
   echo "a cluster, container or network named $name already exists; if it is from this test, remove it first:" >&2

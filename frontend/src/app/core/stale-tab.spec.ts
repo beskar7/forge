@@ -30,7 +30,7 @@ async function fail(
   return { opened: assign.mock.calls.flat(), failed: tab.failed() };
 }
 
-const NOTHING = { opened: [], failed: false };
+const NOTHING = { opened: [], failed: null };
 
 describe('StaleTab', () => {
   it.each([
@@ -38,7 +38,7 @@ describe('StaleTab', () => {
     new TypeError('error loading dynamically imported module: https://x/chunk-A.js'),
     new TypeError('Importing a module script failed.'),
   ])('opens the page from the server: %s', async (error) => {
-    expect(await fail({ error })).toEqual({ opened: ['/pools?q=a'], failed: false });
+    expect(await fail({ error })).toEqual({ opened: ['/pools?q=a'], failed: null });
   });
 
   it('leaves other errors alone', async () => {
@@ -46,13 +46,20 @@ describe('StaleTab', () => {
   });
 
   it('says so, instead of loading the first page again and again', async () => {
-    expect(await fail({ navigated: false })).toEqual({ opened: [], failed: true });
+    expect(await fail({ navigated: false })).toEqual({ opened: [], failed: '/pools?q=a' });
     expect(await fail({ navigated: false, error: new Error('boom') })).toEqual(NOTHING);
   });
 
   it('keeps the tab while the server is away', async () => {
     expect(await fail({ answer: () => Promise.reject(new TypeError('offline')) })).toEqual(NOTHING);
     expect(await fail({ answer: async () => new Response('', { status: 503 }) })).toEqual(NOTHING);
+  });
+
+  it('loads the page that was asked for, on this site', async () => {
+    const asked = await fail({ navigated: false, url: '//evil.example' });
+    expect(asked.failed).toBe('/evil.example');
+    TestBed.inject(StaleTab).loadAgain();
+    expect(TestBed.inject(DOCUMENT).location.assign).toHaveBeenCalledWith('/evil.example');
   });
 
   // The router makes "//evil.example" out of the link "/(//evil.example".

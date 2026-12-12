@@ -17,7 +17,7 @@ describe('App', () => {
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('[role=alert]')).toBeNull();
-    TestBed.inject(StaleTab).failed.set(true);
+    TestBed.inject(StaleTab).failed.set('/hosts');
     fixture.detectChanges();
     expect(el.querySelector('[role=alert]')?.textContent).toContain('could not be loaded');
   });

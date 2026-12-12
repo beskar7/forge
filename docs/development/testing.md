@@ -39,13 +39,13 @@ measures pages, bursts of changes and many users at once; see
 ## Install test
 
 `make e2e-install` needs Docker, kind, kubectl, helm, flock and Python with
-PyYAML. It saves the images and
-the charts of an earlier commit and of the working tree as files, pushes them to
-an image mirror and cuts the kind node off from everything else. It then
-installs the earlier version with local accounts, upgrades it, tries an upgrade
-whose images are missing, rolls back twice, upgrades again with the release's own
-values and uninstalls, which must leave the cluster as it was. After each step it
-signs in, reads a host and waits for a live change. Meanwhile other requests go on, and every page and answer has to
-arrive. `FORGE_PREVIOUS` picks another commit to start from.
+PyYAML. It saves the images and the charts of an earlier commit and of the
+working tree as files, pushes them to an image mirror and cuts the kind node
+off from everything else. It then installs the earlier version with local
+accounts, upgrades it, tries an upgrade whose images are missing, rolls back
+twice, upgrades again with the release's own values and uninstalls, which must
+leave the cluster as it was. After each step it signs in, reads a host and
+waits for a live change. Meanwhile other requests go on, and every page and
+answer has to arrive. `FORGE_PREVIOUS` picks another commit to start from.
 
 Not covered: an ingress, a registry with TLS or credentials, more than one node.

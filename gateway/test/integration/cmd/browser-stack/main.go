@@ -398,7 +398,10 @@ func serveEdge(ctx context.Context, addr, upstream string, failed chan<- error) 
 			r.SetXForwarded()
 		},
 		FlushInterval: -1, // Watches stream.
-		ErrorLog:      log.New(os.Stderr, "edge: ", 0),
+		// A kept connection may be one that nginx is just closing, and a
+		// POST on it then fails instead of being sent again.
+		Transport: &http.Transport{DisableKeepAlives: true},
+		ErrorLog:  log.New(os.Stderr, "edge: ", 0),
 	}
 	return serve(ctx, addr, proxy, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}, failed)
 }
