@@ -21,7 +21,7 @@
     <input type="checkbox" [checked]="all()" (change)="onAll($event)" />
     Include other objects, such as Pods
   </label>
-  <span class="dim count" aria-live="polite">
+  <span class="dim count">
     {{
       rows().length === total() ? total() + ' events' : rows().length + ' of ' + total() + ' events'
     }}

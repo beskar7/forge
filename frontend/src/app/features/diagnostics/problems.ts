@@ -1,4 +1,10 @@
-import { type Beskar7Machine, type KubeObject, type PhysicalHost, condition } from '../../core/k8s';
+import {
+  type Beskar7Machine,
+  type Condition,
+  type KubeObject,
+  type PhysicalHost,
+  condition,
+} from '../../core/k8s';
 import type { CapiCluster, CapiMachine } from '../clusters/cluster-view';
 import { CLUSTER_NAME_LABEL, PAUSED_ANNOTATION } from '../clusters/cluster-view';
 import { DEPLOY_FAILURE_PREFIX } from '../../shared/lifecycle/lifecycle';
@@ -22,10 +28,7 @@ export interface Problem {
   /** What the controller reports, unchanged. */
   message: string;
   advice: string;
-  /**
-   * When the condition last changed, or the deletion began. A condition
-   * keeps this time while its reason changes, so it can predate the reason.
-   */
+  /** Since when the object has not been as it should, or is being deleted. */
   since?: string;
 }
 
@@ -39,10 +42,29 @@ export interface Sources {
 const MINUTE = 60_000;
 /** Ordinary provisioning passes through the waiting reasons for a moment. */
 const WAIT_GRACE = 5 * MINUTE;
+/**
+ * Longer than a whole run with Beskar7's default timeouts (10 minutes to
+ * inspect, 20 to write the image), and than a first control plane needs
+ * before workers get their bootstrap data.
+ */
+const RUN_GRACE = 45 * MINUTE;
+const INIT_GRACE = 60 * MINUTE;
 /** Beskar7 releases a host within about two minutes. */
 const DELETE_GRACE = 10 * MINUTE;
 /** A host boots its image and joins within this, normally. */
 const JOIN_GRACE = 30 * MINUTE;
+
+/** Reasons that mean something outside the run is missing. Others are ordinary progress for a while. */
+const WAITS_ON_OTHERS = new Set([
+  'WaitingForPhysicalHost',
+  'NoMatchingPhysicalHost',
+  'PoolNotAvailable',
+  'PhysicalHostAssociationFailed',
+  'WaitingForBMC',
+  'WaitingForNetworkData',
+  'WaitingForTargetImageDigest',
+  'BootstrapCredentialsConflict',
+]);
 
 const RANK: Record<Severity, number> = { error: 0, warning: 1, info: 2 };
 
@@ -67,6 +89,18 @@ function problem(
     advice: ADVICE[p.reason] ?? '',
     ...p,
   };
+}
+
+/**
+ * The latest change of any of the conditions. A condition keeps its
+ * transition time while only its reason changes, so the step it reports can
+ * have begun no earlier than the last change around it.
+ */
+function lastChange(conditions: (Condition | undefined)[]): string | undefined {
+  return conditions
+    .map((c) => c?.lastTransitionTime)
+    .filter((t): t is string => !!t)
+    .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
 }
 
 /** Deletion that takes longer than it should, and pauses. */
@@ -99,20 +133,26 @@ function common(o: KubeObject, link: string[], now: number, paused: boolean): Pr
               ? 'Only the annotation is set: Cluster API does not act on the Cluster object, but Beskar7 still acts on its machines. Set spec.paused to pause those too.'
               : o.kind === 'Cluster'
                 ? 'Controllers act neither on the cluster nor on its machines until it is resumed.'
-                : 'Beskar7 does not act on this machine until it is resumed.',
+                : o.kind === 'Machine'
+                  ? 'Cluster API does not act on this machine until it is resumed.'
+                  : 'Beskar7 does not act on this machine until it is resumed.',
       }),
     );
   }
   return out;
 }
 
-function annotatedPause(o: KubeObject): boolean {
-  return PAUSED_ANNOTATION in (o.metadata.annotations ?? {});
+/** The Paused condition also covers a pause of the whole cluster. */
+function isPaused(o: KubeObject & { status?: { conditions?: Condition[] } }): boolean {
+  return (
+    PAUSED_ANNOTATION in (o.metadata.annotations ?? {}) || condition(o, 'Paused')?.status === 'True'
+  );
 }
 
 export function hostProblems(h: PhysicalHost, now: number): Problem[] {
   const link = ['/hosts', h.metadata.namespace ?? '', h.metadata.name];
-  const out = common(h, link, now, annotatedPause(h));
+  const paused = isPaused(h);
+  const out = common(h, link, now, paused);
   const inError = h.status?.state === 'Error';
   const redfish = condition(h, 'RedfishConnectionReady');
   const cleaned = condition(h, 'HostCleaned');
@@ -137,7 +177,7 @@ export function hostProblems(h: PhysicalHost, now: number): Problem[] {
         severity: 'error',
         reason: (cleaningHeld ? cleaned?.reason : runFailure) || 'Error',
         message: h.status?.errorMessage || (cleaningHeld ? (cleaned?.message ?? '') : ''),
-        since: cleaningHeld ? cleaned?.lastTransitionTime : undefined,
+        // No time: HostCleaned is False from the release on, not from the failure.
       }),
     );
   } else if (!inError && !bmcFault && h.status?.errorMessage) {
@@ -159,13 +199,21 @@ export function hostProblems(h: PhysicalHost, now: number): Problem[] {
       }),
     );
   }
-  if (cleaned?.status === 'False' && cleaned.reason === 'CleaningNotConfigured') {
+  const released = lastChange([
+    cleaned,
+    condition(h, 'HostAvailable'),
+    condition(h, 'HostInspected'),
+  ]);
+  if (
+    cleaned?.status === 'False' &&
+    (cleaned.reason === 'CleaningNotConfigured' ||
+      (cleaned.reason === 'CleaningPending' && !paused && olderThan(released, DELETE_GRACE, now)))
+  ) {
     out.push(
       problem(h, link, {
         severity: 'warning',
         reason: cleaned.reason,
         message: cleaned.message ?? '',
-        since: cleaned.lastTransitionTime,
       }),
     );
   }
@@ -179,7 +227,7 @@ export function hostProblems(h: PhysicalHost, now: number): Problem[] {
       }),
     );
   }
-  if (!h.status?.state && olderThan(h.metadata.creationTimestamp, WAIT_GRACE, now)) {
+  if (!h.status?.state && !paused && olderThan(h.metadata.creationTimestamp, WAIT_GRACE, now)) {
     out.push(
       problem(h, link, {
         severity: 'warning',
@@ -193,9 +241,57 @@ export function hostProblems(h: PhysicalHost, now: number): Problem[] {
   return out;
 }
 
+/** A machine that does not progress, or that lost its host after it was ready. */
+function heldMachine(m: Beskar7Machine, link: string[], now: number): Problem[] {
+  const associated = condition(m, 'PhysicalHostAssociated');
+  const steps = m.status?.ready
+    ? [associated]
+    : [associated, condition(m, 'BootstrapDataReady'), condition(m, 'InfrastructureReady')];
+  // The first step that is held up explains the later ones.
+  const held = steps.find((c) => c?.status === 'False');
+  if (!held) {
+    return !m.status?.conditions?.length &&
+      !m.status?.phase &&
+      olderThan(m.metadata.creationTimestamp, WAIT_GRACE, now)
+      ? [
+          problem(m, link, {
+            severity: 'warning',
+            reason: 'NotReconciled',
+            advice:
+              'Beskar7 has not reported anything for this machine. Check that the manager runs and watches this namespace, and that a Cluster API Machine owns it.',
+            since: m.metadata.creationTimestamp,
+          }),
+        ]
+      : [];
+  }
+  const reason = held.reason || held.type;
+  const since = lastChange(steps);
+  if (!olderThan(since, WAITS_ON_OTHERS.has(reason) ? WAIT_GRACE : RUN_GRACE, now)) {
+    return [];
+  }
+  // Beskar7 also uses this reason when the machine's own host is gone. A pool
+  // machine then waits for that host and never claims another.
+  const lostHost = reason === 'WaitingForPhysicalHost' && !!m.spec?.providerID;
+  return [
+    problem(m, link, {
+      severity: 'warning',
+      reason,
+      message: held.message ?? '',
+      since,
+      ...(lostHost
+        ? {
+            advice:
+              'The machine already ran on the host its provider ID names, and that host is missing or no longer claimed by it. Find out what happened to that host before you free another one.',
+          }
+        : {}),
+    }),
+  ];
+}
+
 export function machineProblems(m: Beskar7Machine, now: number): Problem[] {
   const link = ['/machines', m.metadata.namespace ?? '', m.metadata.name];
-  const out = common(m, link, now, annotatedPause(m));
+  const paused = isPaused(m);
+  const out = common(m, link, now, paused);
   const infra = condition(m, 'InfrastructureReady');
   if (m.status?.phase === 'Failed') {
     out.push(
@@ -206,22 +302,8 @@ export function machineProblems(m: Beskar7Machine, now: number): Problem[] {
         message: infra?.message ?? '',
       }),
     );
-  } else if (!m.metadata.deletionTimestamp && !m.status?.ready) {
-    // The first step that is held up explains the later ones. Only reasons
-    // with advice count: others are ordinary progress.
-    const held = ['PhysicalHostAssociated', 'BootstrapDataReady', 'InfrastructureReady']
-      .map((t) => condition(m, t))
-      .find((c) => c?.status === 'False' && c.reason && c.reason in ADVICE);
-    if (held && olderThan(held.lastTransitionTime, WAIT_GRACE, now)) {
-      out.push(
-        problem(m, link, {
-          severity: 'warning',
-          reason: held.reason!,
-          message: held.message ?? '',
-          since: held.lastTransitionTime,
-        }),
-      );
-    }
+  } else if (!m.metadata.deletionTimestamp && !paused) {
+    out.push(...heldMachine(m, link, now));
   }
   const claim = condition(m, 'PoolClaimValid');
   if (claim?.status === 'False') {
@@ -250,48 +332,97 @@ export function machineProblems(m: Beskar7Machine, now: number): Problem[] {
 
 export function clusterProblems(c: CapiCluster, now: number): Problem[] {
   const link = ['/clusters', c.metadata.namespace ?? '', c.metadata.name];
-  const out = common(c, link, now, !!c.spec?.paused || annotatedPause(c));
+  const paused = !!c.spec?.paused || isPaused(c);
+  const out = common(c, link, now, paused);
   const failure = c.status?.failureMessage || c.status?.deprecated?.v1beta1?.failureMessage || '';
-  const available = condition(c, 'Available');
   if (failure || c.status?.phase === 'Failed') {
     out.push(problem(c, link, { severity: 'error', reason: 'Failed', message: failure }));
-  } else if (
-    !c.metadata.deletionTimestamp &&
-    c.status?.initialization?.controlPlaneInitialized &&
-    available?.status === 'False' &&
-    olderThan(available.lastTransitionTime, WAIT_GRACE, now)
-  ) {
-    out.push(
-      problem(c, link, {
-        severity: 'warning',
-        reason: available.reason || 'NotAvailable',
-        message: available.message ?? '',
-        since: available.lastTransitionTime,
-      }),
-    );
+  } else if (!c.metadata.deletionTimestamp && !paused) {
+    out.push(...heldCluster(c, link, now));
   }
   return out;
 }
 
+function heldCluster(c: CapiCluster, link: string[], now: number): Problem[] {
+  const init = c.status?.initialization;
+  const infra = condition(c, 'InfrastructureReady');
+  const available = condition(c, 'Available');
+  if (!(init?.infrastructureProvisioned || c.status?.infrastructureReady)) {
+    return olderThan(c.metadata.creationTimestamp, WAIT_GRACE, now)
+      ? [
+          problem(c, link, {
+            severity: 'warning',
+            reason: infra?.reason || 'InfrastructureNotReady',
+            message: infra?.message ?? '',
+            advice:
+              'The cluster’s infrastructure is not ready. Check that its Beskar7Cluster exists and has a control plane endpoint.',
+            since: c.metadata.creationTimestamp,
+          }),
+        ]
+      : [];
+  }
+  if (!(init?.controlPlaneInitialized || c.status?.controlPlaneReady)) {
+    // Without a control plane provider Cluster API never marks this.
+    return c.spec?.controlPlaneRef && olderThan(c.metadata.creationTimestamp, INIT_GRACE, now)
+      ? [
+          problem(c, link, {
+            severity: 'warning',
+            reason: 'ControlPlaneNotInitialized',
+            advice:
+              'The first control plane node has not come up. Check that machine and its host, then the control plane object.',
+            since: c.metadata.creationTimestamp,
+          }),
+        ]
+      : [];
+  }
+  return available?.status === 'False' && olderThan(available.lastTransitionTime, WAIT_GRACE, now)
+    ? [
+        problem(c, link, {
+          severity: 'warning',
+          reason: available.reason || 'NotAvailable',
+          message: available.message ?? '',
+          since: available.lastTransitionTime,
+        }),
+      ]
+    : [];
+}
+
 /** Cluster API Machines: only what the Beskar7Machine cannot show. */
-export function capiMachineProblems(m: CapiMachine, now: number): Problem[] {
-  const cluster = m.spec?.clusterName ?? m.metadata.labels?.[CLUSTER_NAME_LABEL] ?? '';
-  const link = cluster ? ['/clusters', m.metadata.namespace ?? '', cluster] : [];
-  const out: Problem[] = [];
+export function capiMachineProblems(
+  m: CapiMachine,
+  cluster: CapiCluster | undefined,
+  now: number,
+): Problem[] {
+  const name = clusterName(m);
+  const link = name ? ['/clusters', m.metadata.namespace ?? '', name] : [];
+  const paused = isPaused(m);
+  const out = common(m, link, now, paused);
+  const deleting = condition(m, 'Deleting');
+  for (const p of out) {
+    if (p.reason === 'DeletionPending' && !paused) {
+      p.message = [deleting?.message, p.message].filter(Boolean).join(' ');
+      p.advice =
+        'Cluster API drains the node, then waits for Beskar7 to release the host. A pod that may not be evicted holds the drain.';
+    }
+  }
   const infra = condition(m, 'InfrastructureReady');
   if (
+    // Without a control plane provider Cluster API has no access to the
+    // workload cluster and never links nodes, however healthy they are.
+    cluster?.spec?.controlPlaneRef &&
     m.status?.phase === 'Provisioned' &&
     !m.status.nodeRef?.name &&
     !m.metadata.deletionTimestamp &&
+    !paused &&
     infra?.status === 'True' &&
     olderThan(infra.lastTransitionTime, JOIN_GRACE, now)
   ) {
     out.push(
       problem(m, link, {
         severity: 'warning',
-        reason: 'NodeNotJoined',
+        reason: 'NodeNotLinked',
         advice:
-          'The image is on the host, but no node is linked to the machine. Either the node never joined, or it registered with a provider ID other than the machine’s. Check the host’s console, then the node in the workload cluster.',
+          'The image is on the host, but Cluster API has not linked a node to the machine. The node did not join, or it has another provider ID, or the management cluster cannot reach the workload cluster. Look at the node in the workload cluster before you replace the machine: replacing it wipes the host.',
         message: m.spec?.providerID ? `Expected provider ID ${m.spec.providerID}` : '',
         since: infra.lastTransitionTime,
       }),
@@ -300,13 +431,22 @@ export function capiMachineProblems(m: CapiMachine, now: number): Problem[] {
   return out;
 }
 
+function clusterName(m: CapiMachine): string {
+  return m.spec?.clusterName ?? m.metadata.labels?.[CLUSTER_NAME_LABEL] ?? '';
+}
+
 /** Every problem, worst first, then the most recent change. */
 export function findProblems(s: Sources, now: number): Problem[] {
+  const clusters = new Map(
+    s.clusters.map((c) => [`${c.metadata.namespace ?? ''}/${c.metadata.name}`, c]),
+  );
   return [
     ...s.hosts.flatMap((h) => hostProblems(h, now)),
     ...s.machines.flatMap((m) => machineProblems(m, now)),
     ...s.clusters.flatMap((c) => clusterProblems(c, now)),
-    ...s.capiMachines.flatMap((m) => capiMachineProblems(m, now)),
+    ...s.capiMachines.flatMap((m) =>
+      capiMachineProblems(m, clusters.get(`${m.metadata.namespace ?? ''}/${clusterName(m)}`), now),
+    ),
   ].sort(
     (a, b) =>
       RANK[a.severity] - RANK[b.severity] ||

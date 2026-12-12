@@ -9,6 +9,9 @@ import type { CapiCluster, CapiMachine } from '../clusters/cluster-view';
 import { ProblemListComponent } from './problem-list.component';
 import { findProblems } from './problems';
 
+/** Entries rendered at once: an outage can affect every host. */
+const MAX_SHOWN = 100;
+
 /** Problems of the objects in the selected namespace, kept current. */
 @Component({
   selector: 'app-problems-panel',
@@ -19,10 +22,18 @@ import { findProblems } from './problems';
         <div class="b7-alert__body">{{ u.label }} are not fully checked: {{ u.why }}</div>
       </div>
     }
+    @if (loading()) {
+      <p class="dim" role="status">Checking…</p>
+    }
     @if (problems().length) {
-      <app-problem-list [problems]="problems()" />
+      @if (problems().length > shown().length) {
+        <p class="dim">
+          Showing the first {{ shown().length }} of {{ problems().length }} problems, worst first.
+          Select a namespace to see fewer.
+        </p>
+      }
+      <app-problem-list [problems]="shown()" />
     } @else if (loading()) {
-      <p class="dim">Checking…</p>
     } @else if (unread().length) {
       <p class="dim">No problems in what could be read.</p>
     } @else {
@@ -63,6 +74,8 @@ export class ProblemsPanelComponent {
       this.clock.now(),
     ),
   );
+
+  protected readonly shown = computed(() => this.problems().slice(0, MAX_SHOWN));
 
   protected readonly loading = computed(() =>
     this.lists.some((l) => l.list.status() === 'loading'),

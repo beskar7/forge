@@ -77,13 +77,17 @@
     @if (attention().length) {
       <app-problem-list [problems]="attention()" />
     } @else if (checked()) {
-      <p class="dim">No hosts, machines or clusters report problems.</p>
-    } @else {
-      <p class="dim">Not everything could be checked yet. Diagnostics shows what is missing.</p>
+      <p class="dim">No hosts, Beskar7 machines or clusters report problems.</p>
+    }
+    @if (!checked()) {
+      <p class="dim">
+        Not all hosts, Beskar7 machines and clusters could be checked. Diagnostics shows what is
+        missing.
+      </p>
     }
     <p>
       <a class="b7-link" routerLink="/diagnostics">
-        {{ more() > 0 ? more() + ' more in Diagnostics' : 'Open Diagnostics' }}
+        {{ more() > 0 ? 'At least ' + more() + ' more in Diagnostics' : 'Open Diagnostics' }}
       </a>
     </p>
   </section>

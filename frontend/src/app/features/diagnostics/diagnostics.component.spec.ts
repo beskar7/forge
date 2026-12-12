@@ -71,6 +71,16 @@ describe('DiagnosticsComponent', () => {
     expect(el.textContent).not.toContain('No problems found');
   });
 
+  it('limits how many entries it renders, and says so', async () => {
+    const many = Array.from({ length: 120 }, (_, i) => ({
+      ...broken,
+      metadata: { ...broken.metadata, name: `h${i}`, uid: `h${i}` },
+    }));
+    const { el, shows } = setup(new KindResourceClient({ PhysicalHost: many }));
+    await shows('Showing the first 100 of 120 problems');
+    expect(el.querySelectorAll('app-problem-list li')).toHaveLength(100);
+  });
+
   it('watches events only on their tab, and keeps them current', async () => {
     const client = new KindResourceClient({ Event: [event as KubeObject] });
     const { f, el, shows } = setup(client);

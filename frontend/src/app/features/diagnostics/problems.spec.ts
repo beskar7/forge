@@ -91,6 +91,21 @@ describe('hostProblems', () => {
       'error CleaningFailed',
       'warning BMCUnreachable',
     ]);
+    // HostCleaned has been False since the release, so it gives no failure time.
+    expect(hostProblems(wipe, NOW)[0].since).toBeUndefined();
+  });
+
+  it('reports a cleaning run that is never booted, counted from the release', () => {
+    const pending = (minutes: number) =>
+      host({
+        state: 'Cleaning',
+        conditions: [
+          falseCondition('HostCleaned', 'CleaningPending', 900),
+          falseCondition('HostInspected', 'HostReleased', minutes),
+        ],
+      });
+    expect(hostProblems(pending(2), NOW)).toEqual([]);
+    expect(brief(hostProblems(pending(30), NOW))).toEqual(['warning CleaningPending']);
   });
 
   it('does not report a skipped or finished wipe', () => {
@@ -113,6 +128,11 @@ describe('hostProblems', () => {
     expect(brief(hostProblems(host({}, { creationTimestamp: ago(30) }), NOW))).toEqual([
       'warning NotReconciled',
     ]);
+    const paused = {
+      creationTimestamp: ago(30),
+      annotations: { 'cluster.x-k8s.io/paused': '' },
+    };
+    expect(brief(hostProblems(host({}, paused), NOW))).toEqual(['info Paused']);
   });
 
   it('reports a deletion that does not finish, with what holds it', () => {
@@ -164,12 +184,65 @@ describe('machineProblems', () => {
     expect(brief(machineProblems(held(10), NOW))).toEqual(['warning NoMatchingPhysicalHost']);
   });
 
-  it('does not report ordinary progress', () => {
+  it('reports a run only when it takes longer than a run can', () => {
+    const run = (reason: string, minutes: number) =>
+      machine({ conditions: [falseCondition('InfrastructureReady', reason, minutes)] });
+    for (const reason of ['PhysicalHostNotReady', 'WaitingForHostAdoption', 'SomethingNew']) {
+      expect(machineProblems(run(reason, 20), NOW)).toEqual([]);
+      expect(brief(machineProblems(run(reason, 60), NOW))).toEqual([`warning ${reason}`]);
+    }
+  });
+
+  it('gives workers time while the first control plane comes up', () => {
+    const waiting = (minutes: number) =>
+      machine({
+        conditions: [falseCondition('BootstrapDataReady', 'WaitingForBootstrapData', minutes)],
+      });
+    expect(machineProblems(waiting(20), NOW)).toEqual([]);
+    expect(machineProblems(waiting(60), NOW)).toHaveLength(1);
+  });
+
+  it('counts a run from the claim, not from the long wait for a host before it', () => {
     const m = machine({
-      phase: 'Inspecting',
-      conditions: [falseCondition('InfrastructureReady', 'PhysicalHostNotReady')],
+      conditions: [
+        { type: 'PhysicalHostAssociated', status: 'True', lastTransitionTime: ago(3) },
+        falseCondition('InfrastructureReady', 'PhysicalHostNotReady', 600),
+      ],
     });
     expect(machineProblems(m, NOW)).toEqual([]);
+  });
+
+  it('reports a ready machine that lost its host, and does not suggest another host', () => {
+    const m = machine({
+      phase: 'Provisioned',
+      ready: true,
+      conditions: [falseCondition('PhysicalHostAssociated', 'WaitingForPhysicalHost')],
+    });
+    const [p] = machineProblems(m, NOW);
+    expect(p).toMatchObject({ severity: 'warning', reason: 'WaitingForPhysicalHost' });
+    expect(p.advice).toContain('already ran on the host');
+    const fresh = { ...m, spec: {}, status: { conditions: m.status?.conditions } };
+    expect(machineProblems(fresh, NOW)[0].advice).toContain('register a host or free one');
+  });
+
+  it('reports a machine no controller has picked up', () => {
+    expect(brief(machineProblems(machine({}, { creationTimestamp: ago(30) }), NOW))).toEqual([
+      'warning NotReconciled',
+    ]);
+    expect(machineProblems(machine({}, { creationTimestamp: ago(1) }), NOW)).toEqual([]);
+  });
+
+  it('explains a wait by the pause of the whole cluster', () => {
+    const m = machine(
+      {
+        conditions: [
+          { type: 'Paused', status: 'True', lastTransitionTime: ago(60) },
+          falseCondition('InfrastructureReady', 'WaitingForBMC'),
+        ],
+      },
+      { deletionTimestamp: undefined },
+    );
+    expect(brief(machineProblems(m, NOW))).toEqual(['info Paused']);
   });
 
   it('reports faults of a machine that is already running', () => {
@@ -190,10 +263,11 @@ describe('machineProblems', () => {
 
 describe('clusterProblems', () => {
   it('tells a paused cluster from a paused Cluster object', () => {
-    const c = cluster({ status: {} });
+    const c = cluster();
     const spec = clusterProblems({ ...c, spec: { ...c.spec, paused: true } }, NOW);
     expect(brief(spec)).toEqual(['info Paused']);
     expect(spec[0].advice).toContain('nor on its machines');
+    // The Paused condition of a Cluster does not tell the two apart.
     const annotated = clusterProblems(
       { ...c, metadata: { ...c.metadata, annotations: { 'cluster.x-k8s.io/paused': 'true' } } },
       NOW,
@@ -201,13 +275,36 @@ describe('clusterProblems', () => {
     expect(annotated[0].advice).toContain('Beskar7 still acts on its machines');
   });
 
-  it('reports a cluster that lost availability, not one still starting', () => {
-    const conditions = [falseCondition('Available', 'NotAvailable')];
-    expect(clusterProblems(cluster({ status: { conditions } }), NOW)).toEqual([]);
-    const up = cluster({
-      status: { conditions, initialization: { controlPlaneInitialized: true } },
+  const aged = (minutes: number, over: Parameters<typeof cluster>[0] = {}) => {
+    const c = cluster(over);
+    return { ...c, metadata: { ...c.metadata, creationTimestamp: ago(minutes) } };
+  };
+
+  it('reports infrastructure that does not get ready, with its reason', () => {
+    const conditions = [falseCondition('InfrastructureReady', 'ControlPlaneEndpointNotSet')];
+    expect(clusterProblems(aged(1, { status: { conditions } }), NOW)).toEqual([]);
+    expect(brief(clusterProblems(aged(30, { status: { conditions } }), NOW))).toEqual([
+      'warning ControlPlaneEndpointNotSet',
+    ]);
+  });
+
+  it('reports a control plane that never comes up, unless there is no provider for it', () => {
+    const status = { initialization: { infrastructureProvisioned: true } };
+    expect(clusterProblems(aged(30, { status }), NOW)).toEqual([]);
+    expect(brief(clusterProblems(aged(90, { status }), NOW))).toEqual([
+      'warning ControlPlaneNotInitialized',
+    ]);
+    expect(clusterProblems(aged(90, { status, spec: {} }), NOW)).toEqual([]);
+  });
+
+  it('reports a cluster that lost availability', () => {
+    const c = aged(900, {
+      status: {
+        conditions: [falseCondition('Available', 'NotAvailable')],
+        initialization: { infrastructureProvisioned: true, controlPlaneInitialized: true },
+      },
     });
-    expect(brief(clusterProblems(up, NOW))).toEqual(['warning NotAvailable']);
+    expect(brief(clusterProblems(c, NOW))).toEqual(['warning NotAvailable']);
   });
 
   it('reports a failure message from either API version', () => {
@@ -228,13 +325,65 @@ describe('capiMachineProblems', () => {
         ],
       },
     });
-    expect(brief(capiMachineProblems(m(45), NOW))).toEqual(['warning NodeNotJoined']);
-    expect(capiMachineProblems(m(5), NOW)).toEqual([]);
-    expect(capiMachineProblems(m(45, 'node0'), NOW)).toEqual([]);
+    const c = cluster();
+    expect(brief(capiMachineProblems(m(45), c, NOW))).toEqual(['warning NodeNotLinked']);
+    expect(capiMachineProblems(m(5), c, NOW)).toEqual([]);
+    expect(capiMachineProblems(m(45, 'node0'), c, NOW)).toEqual([]);
+    // Guided single-node provisioning: no control plane provider, so Cluster
+    // API never links the node, and the machine is healthy all the same.
+    expect(capiMachineProblems(m(45), cluster({ spec: {} }), NOW)).toEqual([]);
+    expect(capiMachineProblems(m(45), undefined, NOW)).toEqual([]);
+  });
+
+  it('reports a drain that does not finish, in Cluster API’s words', () => {
+    const m = capiMachine('m0');
+    const [p] = capiMachineProblems(
+      {
+        ...m,
+        metadata: { ...m.metadata, deletionTimestamp: ago(30), finalizers: ['x/machine'] },
+        status: {
+          phase: 'Deleting',
+          conditions: [{ type: 'Deleting', status: 'True', message: 'Drain not completed yet' }],
+        },
+      },
+      cluster(),
+      NOW,
+    );
+    expect(p.reason).toBe('DeletionPending');
+    expect(p.message).toBe('Drain not completed yet Held by finalizers: x/machine');
+    expect(p.advice).toContain('drain');
   });
 });
 
 describe('findProblems', () => {
+  it('finds nothing wrong with a healthy single-node cluster from guided provisioning', () => {
+    const c = cluster({
+      spec: {},
+      status: { phase: 'Provisioned', initialization: { infrastructureProvisioned: true } },
+    });
+    const m = capiMachine('m0', {}, { cluster: 'prod', namespace: 'team-a' });
+    const ps = findProblems(
+      {
+        hosts: [],
+        machines: [b7machine({ name: 'm0', namespace: 'team-a' })],
+        clusters: [{ ...c, metadata: { ...c.metadata, creationTimestamp: ago(9000) } }],
+        capiMachines: [
+          {
+            ...m,
+            status: {
+              phase: 'Provisioned',
+              conditions: [
+                { type: 'InfrastructureReady', status: 'True', lastTransitionTime: ago(8000) },
+              ],
+            },
+          },
+        ],
+      },
+      NOW,
+    );
+    expect(ps).toEqual([]);
+  });
+
   it('puts the worst first, then the most recent', () => {
     const at = (name: string, state: string, minutes: number) =>
       physicalHost(name, {
