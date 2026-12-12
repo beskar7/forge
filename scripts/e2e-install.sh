@@ -26,8 +26,11 @@ done
 git cat-file -e "$PREVIOUS^{commit}" 2>/dev/null || { echo "commit $PREVIOUS is not in this clone" >&2; exit 1; }
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/forge-e2e-install.lock"
 flock -n 9 || { echo "another e2e-install run is in progress" >&2; exit 1; }
-if kind get clusters 2>/dev/null | grep -qx "$name"; then
-  echo "kind cluster $name already exists; delete it first (kind delete cluster --name $name)" >&2
+remove="kind delete cluster --name $name; docker rm -f $name-mirror; docker network rm $name"
+if kind get clusters 2>/dev/null | grep -qx "$name" || docker container inspect "$name-mirror" >/dev/null 2>&1 ||
+  docker network inspect "$name" >/dev/null 2>&1; then
+  echo "a cluster, container or network named $name already exists; if it is from this test, remove it first:" >&2
+  echo "  $remove" >&2
   exit 1
 fi
 
@@ -50,13 +53,16 @@ cleanup() {
   fi
   if [[ $keep == true ]]; then
     echo "kept cluster $name; KUBECONFIG=$KUBECONFIG"
+    echo "to remove it: $remove"
     exit "$status"
   fi
   kind delete cluster --name "$name" --kubeconfig "$KUBECONFIG" >/dev/null 2>&1 || true
   docker rm -f "$name-mirror" >/dev/null 2>&1 || true
   docker network rm "$name" >/dev/null 2>&1 || true
-  for v in old new; do
-    docker image rm "$push/forge-gateway:$v" "$push/forge-frontend:$v" >/dev/null 2>&1 || true
+  # By repository: a pushed image also keeps a name by digest.
+  for repo in "$push/forge-gateway" "$push/forge-frontend"; do
+    docker image ls --format '{{.Repository}}:{{.Tag}} {{.Repository}}@{{.Digest}}' --digests "$repo" |
+      tr ' ' '\n' | grep -v '<none>' | xargs -r docker image rm >/dev/null 2>&1 || true
   done
   find "$work" -mindepth 1 -delete
   exit "$status"
@@ -133,19 +139,38 @@ new=$work/carry/forge-0.0.2.tgz
 values=(-n forge-e2e -f test/e2e/install/values.yaml)
 pinned=(--set "gateway.image.digest=$(digest forge-gateway)" --set "frontend.image.digest=$(digest forge-frontend)")
 check() {
-  # The old gateway answers until it has drained.
-  kubectl -n forge-e2e wait --for=delete pod --timeout=90s \
-    -l app.kubernetes.io/instance=forge --field-selector=status.phase!=Running >/dev/null 2>&1 || true
-  for _ in $(seq 60); do
-    [[ $(kubectl -n forge-e2e get pods -l app.kubernetes.io/instance=forge --no-headers | wc -l) -eq 3 ]] && break
+  # An old gateway answers until it has drained.
+  local pods=0
+  for _ in $(seq 90); do
+    pods=$(kubectl -n forge-e2e get pods -l app.kubernetes.io/instance=forge --no-headers | wc -l)
+    [[ $pods -eq 3 ]] && break
     sleep 1
   done
+  [[ $pods -eq 3 ]] || fail "$pods pods instead of 3"
   python3 test/e2e/install/console.py check "$1"
+  # The Service of the chart, which an ingress names. It has to keep its name.
+  local address
+  address=$(kubectl -n forge-e2e get service forge -o jsonpath='{.spec.clusterIP}:{.spec.ports[0].port}')
+  docker exec "$node" curl -fsS -m 10 "http://$address/" | grep -q '<app-root' || fail "no page through the Service of the chart"
 }
+# Everything in the cluster, by kind and name, except what comes and goes.
+objects() {
+  local kinds kind
+  kinds=$(kubectl api-resources --verbs=list -o name | grep -vE '^(events|leases|pods|endpoints|endpointslices|componentstatuses|certificatesigningrequests)(\.|$)|metrics.k8s.io')
+  for kind in $kinds; do
+    kubectl get "$kind" -A -o go-template='{{range .items}}{{.kind}} {{.metadata.namespace}} {{.metadata.name}}{{"\n"}}{{end}}' || return 1
+  done | sort -u
+}
+node_images() { docker exec "$node" crictl images -o json | python3 -c '
+import json, sys
+print("\n".join(sorted(t for i in json.load(sys.stdin)["images"] for t in i["repoTags"] + i["repoDigests"])))'; }
 limit() { kubectl -n forge-e2e get deployment forge-gateway -o jsonpath='{.spec.template.spec.containers[0].resources.limits.memory}'; }
 
+objects >"$work/objects-before"
+node_images >"$work/images-before"
 step "install"
 helm install forge "$old" "${values[@]}" --wait --timeout 3m >/dev/null
+python3 test/e2e/install/console.py wait
 check old
 python3 test/e2e/install/console.py poll "$work/answers.json" "$work/step" &
 poller=$!
@@ -194,18 +219,22 @@ assert total["page 200"] > 300 and total["data 200"] > 300, "too few requests to
 PY
 
 echo "==> nothing came from elsewhere"
-images=$(docker exec "$node" crictl images -o json | python3 -c '
-import json, sys
-print("\n".join(t for i in json.load(sys.stdin)["images"] for t in i["repoTags"] + i["repoDigests"] if "forge" in t))')
-[[ -n $images ]] || fail "no Forge images on the node"
-if grep -v '^mirror.example.test:5000/' <<<"$images"; then fail "images from another registry"; fi
+pulled=$(node_images | comm -13 "$work/images-before" -)
+[[ -n $pulled ]] || fail "no new images on the node"
+if grep -v '^mirror.example.test:5000/beskar7/' <<<"$pulled"; then fail "images from another registry"; fi
 
 echo "==> uninstall"
 helm uninstall forge -n forge-e2e --wait --timeout 2m >/dev/null
-left=$(for kind in $(kubectl api-resources --verbs=list -o name); do
-  kubectl get "$kind" -A -l app.kubernetes.io/instance=forge --ignore-not-found -o name 2>/dev/null
-done | grep -v '^pod/\|endpointslice' || true)
+left=unknown
+for _ in $(seq 30); do # the garbage collector removes dependents
+  objects >"$work/objects-after" || fail "could not list what is left"
+  left=$(comm -13 "$work/objects-before" "$work/objects-after")
+  [[ -z $left ]] && break
+  sleep 1
+done
 [[ -z $left ]] || fail "left behind: $left"
+gone=$(comm -23 "$work/objects-before" "$work/objects-after")
+[[ -z $gone ]] || fail "removed, but not made by the chart: $gone"
 kubectl -n forge-e2e get secret forge-local-accounts >/dev/null
 kubectl -n forge-e2e-hosts get physicalhost e2e-host-1 >/dev/null
 echo "install, upgrade, rollback and uninstall passed"

@@ -22,14 +22,17 @@ describe('LoginComponent', () => {
     expect(login).toHaveBeenCalledWith('/hosts/lab/a');
   });
 
-  it.each(['//evil.example', '/\\evil.example', 'https://evil.example', '/login'])(
-    'ignores unsafe redirect %s',
-    async (target) => {
-      const { el, login } = await open('/login?redirect=' + encodeURIComponent(target));
-      el.querySelector<HTMLButtonElement>('button')!.click();
-      expect(login).toHaveBeenCalledWith('/');
-    },
-  );
+  it.each([
+    '//evil.example',
+    '/(//evil.example',
+    '/\\evil.example',
+    'https://evil.example',
+    '/login',
+  ])('ignores unsafe redirect %s', async (target) => {
+    const { el, login } = await open('/login?redirect=' + encodeURIComponent(target));
+    el.querySelector<HTMLButtonElement>('button')!.click();
+    expect(login).toHaveBeenCalledWith('/');
+  });
 
   describe('local accounts', () => {
     async function openLocal(result: 'ok' | 'refused' | 'unreachable') {

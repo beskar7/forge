@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """A small client of the console for scripts/e2e-install.sh.
 
+console.py wait                 until the page answers, at most a minute
 console.py check <version>      sign in, read a host and watch for a change
 console.py poll <log> <step>    ask for pages and data until the file <step>
                                 says "stop"; count the answers of each step
@@ -95,6 +96,18 @@ def check(version):
     print(f"    version {version}: page, sign-in, list and live change work")
 
 
+def wait():
+    """After an install the node port takes a moment to work."""
+    for _ in range(120):
+        try:
+            if call("GET", "/")[0] == 200:
+                return
+        except OSError:
+            pass
+        time.sleep(0.5)
+    sys.exit("the console does not answer")
+
+
 def poll(log, step_file):
     """Counts the answers to pages, their script and signed-in data."""
     seen = collections.defaultdict(collections.Counter)
@@ -149,4 +162,4 @@ def poll(log, step_file):
 
 
 if __name__ == "__main__":
-    {"check": check, "poll": poll}[sys.argv[1]](*sys.argv[2:])
+    {"wait": wait, "check": check, "poll": poll}[sys.argv[1]](*sys.argv[2:])

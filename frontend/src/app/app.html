@@ -1,1 +1,12 @@
+@if (stale.failed()) {
+  <main>
+    <div class="failed" role="alert">
+      <h1>This page could not be loaded</h1>
+      <p>A part of the console is missing on the server, for example during an upgrade.</p>
+      <button type="button" class="b7-btn b7-btn--primary" (click)="stale.reload()">
+        Load again
+      </button>
+    </div>
+  </main>
+}
 <router-outlet />

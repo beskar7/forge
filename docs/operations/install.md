@@ -406,7 +406,10 @@ wait 5 seconds before nginx stops, for the same reason.
 
 ## Upgrading
 
-Push the images of the new version, then upgrade with your values file:
+Push the images of the new version. Put their digests or tags into your values
+file: the chart uses what `gateway.image` and `frontend.image` say, so a digest
+left from before keeps the old version running although the upgrade succeeds.
+Then upgrade with that file:
 
 ```bash
 helm upgrade forge charts/forge -n forge -f values.yaml --wait
@@ -420,7 +423,7 @@ helm upgrade forge charts/forge -n forge -f values.yaml --wait
   the new version no longer has. Text that was typed but not saved is lost
   then.
 - Without the values file, use `--reset-then-reuse-values` (Helm 3.14 or
-  later). `--reuse-values` also keeps the old chart's defaults, such as a
+  later), and `--set` for the new digests or tags. `--reuse-values` also keeps the old chart's defaults, such as a
   memory limit that is too small for the new gateway.
 - The chart installs no CustomResourceDefinitions and Forge keeps no data of its own in
   the cluster, so there is no data to migrate in either direction.
@@ -435,9 +438,10 @@ helm history forge -n forge
 helm rollback forge <revision> -n forge --wait
 ```
 
-This also signs everyone out. Without a revision, Helm returns to the one
-before, which after a failed upgrade is the last one that worked. The images of
-that version must still be in your registry.
+This also signs everyone out. Pick the newest revision that
+the history calls `deployed` or `superseded`: without one, Helm returns to the
+revision before, which may be another failed upgrade. The images of that version
+must still be in your registry.
 
 ## Uninstalling
 

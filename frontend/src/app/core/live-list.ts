@@ -180,9 +180,10 @@ export function createLiveList<T extends KubeObject>(
     };
 
     /**
-     * Applies the events of one watch. This has to be a function of its own: the build turns `for await` into code that keeps
-     * its error in a `var`, and in a loop the error of one stream would be
-     * thrown again at the end of every later one.
+     * Applies the events of one watch. This has to be a function of its own:
+     * the build turns `for await` into code that keeps its error in a `var`,
+     * and in a loop the error of one stream would be thrown again at the end
+     * of every later one.
      */
     const follow = async (closed: AbortSignal): Promise<void> => {
       for await (const ev of client.watch(
