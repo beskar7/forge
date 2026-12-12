@@ -75,34 +75,20 @@
   <section aria-labelledby="ov-attention">
     <h2 id="ov-attention" class="section-title">Needs attention</h2>
     @if (attention().length) {
-      <div class="b7-table-wrap">
-        <table class="b7-table">
-          <thead>
-            <tr>
-              <th scope="col">Host</th>
-              <th scope="col">State</th>
-              <th scope="col">Message</th>
-              <th scope="col">Age</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (r of attention(); track r.key) {
-              <tr>
-                <td class="b7-mono">
-                  <a [routerLink]="['/hosts', r.namespace, r.name]"
-                    >{{ r.namespace }}/{{ r.name }}</a
-                  >
-                </td>
-                <td><app-status-plate [label]="r.state" /></td>
-                <td class="message">{{ r.error || '-' }}</td>
-                <td>{{ r.created | age }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    } @else {
-      <p class="dim">No hosts report errors.</p>
+      <app-problem-list [problems]="attention()" />
+    } @else if (checked()) {
+      <p class="dim">No hosts, Beskar7 machines or clusters report problems.</p>
     }
+    @if (!checked()) {
+      <p class="dim">
+        Not all hosts, Beskar7 machines and clusters could be checked. Diagnostics shows what is
+        missing.
+      </p>
+    }
+    <p>
+      <a class="b7-link" routerLink="/diagnostics">
+        {{ more() > 0 ? 'At least ' + more() + ' more in Diagnostics' : 'Open Diagnostics' }}
+      </a>
+    </p>
   </section>
 </section>

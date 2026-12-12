@@ -457,7 +457,7 @@
                       </td>
                       <td class="b7-mono">{{ e.reason || '-' }}</td>
                       <td class="message">{{ e.message || '' }}</td>
-                      <td class="num">{{ e.count ?? 1 }}</td>
+                      <td class="num">{{ eventCount(e) }}</td>
                       <td [title]="eventTime(e) | date: 'medium'">{{ eventTime(e) | age }}</td>
                       <td class="b7-mono">
                         {{ e.reportingComponent || e.source?.component || '-' }}

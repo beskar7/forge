@@ -1,0 +1,24 @@
+:host {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+/* In line with the fields, whose labels sit above them. */
+.choice,
+.count,
+app-live-indicator {
+  align-self: end;
+  padding-bottom: var(--space-8);
+}
+
+td.message {
+  white-space: normal;
+  min-width: 280px;
+  overflow-wrap: anywhere;
+}
