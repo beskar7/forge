@@ -210,6 +210,11 @@
               <app-pool-membership [host]="h" />
             </section>
           }
+
+          <section class="b7-card" aria-labelledby="h-ops">
+            <h2 id="h-ops" class="section-title">Operations</h2>
+            <app-host-operations [host]="h" />
+          </section>
         }
 
         @case ('hardware') {

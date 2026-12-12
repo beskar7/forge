@@ -244,6 +244,8 @@
                     <span class="mono">force-release</span> is set: the release skips the BMC
                     power-off and clearing the boot override.
                   </p>
+                } @else if (canForceRelease()) {
+                  <app-force-release [machine]="m" [host]="host()" />
                 }
               }
               @default {

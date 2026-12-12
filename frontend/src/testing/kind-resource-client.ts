@@ -16,7 +16,11 @@ interface Req {
  * applied, as the API server would.
  */
 export class KindResourceClient {
-  readonly writes: { op: 'create' | 'update' | 'delete'; dryRun: boolean; body: unknown }[] = [];
+  readonly writes: {
+    op: 'create' | 'update' | 'delete' | 'forceRelease';
+    dryRun: boolean;
+    body: unknown;
+  }[] = [];
   readonly checks: { kind: { kind: string }; verb: string; name?: string }[] = [];
   allowed = true;
   /** Refuse non-dry-run writes with this code. */
@@ -121,6 +125,25 @@ export class KindResourceClient {
     await this.gate;
     this.fail(!!req.dryRun);
     return { result: { dryRun: !!req.dryRun } };
+  }
+
+  async forceRelease(req: { ref: unknown; resourceVersion: string }) {
+    this.writes.push({ op: 'forceRelease', dryRun: false, body: req });
+    await this.gate;
+    this.fail(false);
+    return {};
+  }
+
+  async get(req: { ref: { kind: { kind: string }; namespace?: string; name: string } }) {
+    const found = (this.objects[req.ref.kind.kind] ?? []).find(
+      (o) =>
+        o.metadata.name === req.ref.name &&
+        (o.metadata.namespace ?? '') === (req.ref.namespace ?? ''),
+    );
+    if (!found) {
+      throw new ConnectError('not found', Code.NotFound);
+    }
+    return { object: { json: encodeObject(found) } };
   }
 
   private fail(dryRun: boolean): void {

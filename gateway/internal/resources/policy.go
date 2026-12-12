@@ -38,7 +38,8 @@ type KindPolicy struct {
 	ProtectedPaths []string
 	// MetadataRoots are JSON pointers to embedded object metadata (a
 	// template's spec.template.metadata) whose annotations and labels are
-	// copied onto created objects, so the protected keys apply there too.
+	// copied onto created objects, so the protected labels apply there too.
+	// Protected annotations are refused in any embedded metadata.
 	MetadataRoots []string
 }
 
@@ -191,9 +192,21 @@ func pathProtected(p string, extra []string, metaRoots ...string) bool {
 	return protectedMetaKey(p, append([]string{"/metadata"}, metaRoots...))
 }
 
+// embeddedAnnotations is the path of annotations in metadata embedded in an
+// object: a machine template, or a machine deployment of a cluster topology.
+const embeddedAnnotations = "/metadata/annotations/"
+
 // protectedMetaKey reports whether p is a protected annotation or label
-// under one of the metadata roots.
+// under one of the metadata roots, or a protected annotation in metadata
+// embedded anywhere else. Cluster API copies those annotations onto existing
+// machines in place, so force-release on a MachineDeployment would reach
+// machines that are running. Labels are checked under the roots only: a
+// machine template rightly names its cluster.
 func protectedMetaKey(p string, roots []string) bool {
+	if i := strings.Index(p, embeddedAnnotations); i > 0 &&
+		protectedAnnotation(unescapePointer(firstSegment(p[i+len(embeddedAnnotations):]))) {
+		return true
+	}
 	for _, root := range roots {
 		if k, ok := strings.CutPrefix(p, root+"/annotations/"); ok {
 			if protectedAnnotation(unescapePointer(firstSegment(k))) {
