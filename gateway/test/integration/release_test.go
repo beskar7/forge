@@ -4,6 +4,8 @@ package integration
 
 import (
 	"context"
+	"log/slog"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -15,9 +17,67 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 
 	forgev1 "github.com/beskar7/forge/gateway/gen/forge/v1alpha1"
+	"github.com/beskar7/forge/gateway/internal/audit"
+	"github.com/beskar7/forge/gateway/internal/auth"
+	"github.com/beskar7/forge/gateway/internal/clusters"
+	"github.com/beskar7/forge/gateway/internal/kube"
+	"github.com/beskar7/forge/gateway/internal/resources"
 )
+
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// afterRead returns a gateway service that runs change once, right after the
+// gateway has read the object at path and before it writes.
+func afterRead(t *testing.T, path string, change func()) *resources.Service {
+	t.Helper()
+	cfg := rest.CopyConfig(gwConfig)
+	done := false
+	cfg.WrapTransport = func(next http.RoundTripper) http.RoundTripper {
+		return roundTripper(func(r *http.Request) (*http.Response, error) {
+			resp, err := next.RoundTrip(r)
+			if !done && r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, path) {
+				done = true
+				change()
+			}
+			return resp, err
+		})
+	}
+	c, err := kube.New("race", "Race", cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if !done {
+			t.Error("the object was never read")
+		}
+	})
+	return resources.NewService(clusters.NewRegistry(c), resources.DefaultPolicies(), audit.New(slog.New(slog.DiscardHandler)), 1)
+}
+
+// A claim that lands between the gateway's check and its delete must win.
+func TestDeleteHostClaimedDuringTheCheck(t *testing.T) {
+	ctx := auth.WithIdentity(context.Background(), &auth.Identity{Username: "forge:olivia", Groups: operator})
+	hosts := dynamic.NewForConfigOrDie(admin).Resource(hostGVR).Namespace(nsA)
+	h := newHost(t, nsA, "raced")
+	svc := afterRead(t, "/physicalhosts/raced", func() {
+		claim := []byte(`{"spec":{"consumerRef":{"kind":"Beskar7Machine","namespace":"` + nsA + `","name":"worker-0"}}}`)
+		if _, err := hosts.Patch(ctx, "raced", types.MergePatchType, claim, metav1.PatchOptions{}); err != nil {
+			t.Error(err)
+		}
+	})
+	r := ref(nsA, "raced")
+	r.Uid = string(h.GetUID())
+	_, err := svc.Delete(ctx, connect.NewRequest(&forgev1.DeleteRequest{Ref: r, ResourceVersion: h.GetResourceVersion()}))
+	wantCode(t, err, connect.CodeAborted)
+	if _, err := hosts.Get(ctx, "raced", metav1.GetOptions{}); err != nil {
+		t.Fatalf("the claimed host is gone: %v", err)
+	}
+}
 
 func TestDeleteClaimedHost(t *testing.T) {
 	ctx := context.Background()
@@ -150,6 +210,25 @@ func TestForceRelease(t *testing.T) {
 		m, _ := machines.Get(ctx, "fr-owned", metav1.GetOptions{})
 		if m.GetAnnotations()["note"] != "kept" || len(m.GetFinalizers()) != 1 || len(m.GetOwnerReferences()) != 1 {
 			t.Fatalf("other metadata changed: %v", m.Object["metadata"])
+		}
+	})
+
+	t.Run("not when the machine changes during the check", func(t *testing.T) {
+		create(t, "fr-raced", true, nil)
+		m := startDelete(t, "fr-raced")
+		svc := afterRead(t, "/beskar7machines/fr-raced", func() {
+			move := []byte(`{"metadata":{"annotations":{"clusterctl.cluster.x-k8s.io/delete-for-move":""}}}`)
+			if _, err := machines.Patch(ctx, "fr-raced", types.MergePatchType, move, metav1.PatchOptions{}); err != nil {
+				t.Error(err)
+			}
+		})
+		_, err := svc.ForceRelease(auth.WithIdentity(ctx, &auth.Identity{Username: "forge:olivia", Groups: []string{releasers}}),
+			connect.NewRequest(&forgev1.ForceReleaseRequest{
+				Ref:             &forgev1.ObjectRef{Namespace: nsA, Name: m.GetName(), Uid: string(m.GetUID())},
+				ResourceVersion: m.GetResourceVersion()}))
+		wantCode(t, err, connect.CodeAborted)
+		if annotated(t, "fr-raced") {
+			t.Fatal("the changed machine was annotated")
 		}
 	})
 

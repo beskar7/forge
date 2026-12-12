@@ -272,8 +272,8 @@ func TestTemplateMetadataProtectedKeys(t *testing.T) {
 	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("got %v, want %v", got, want)
 	}
-	if got := protectedInCreate(o, nil); len(got) != 0 {
-		t.Fatalf("without roots: %v", got)
+	if got := protectedInCreate(o, nil); len(got) != 1 || got[0] != want[0] {
+		t.Fatalf("without roots only the annotation is protected: %v", got)
 	}
 	ok := obj(t, `{"metadata":{"name":"t"},"spec":{"template":{"metadata":{"annotations":{"note":"ok"},"labels":{"tier":"w"}},"spec":{}}}}`)
 	if got := protectedInCreate(ok, nil, roots...); len(got) != 0 {
@@ -284,8 +284,41 @@ func TestTemplateMetadataProtectedKeys(t *testing.T) {
 	if err := checkOps(diff(ok, o), ok, nil, roots...); !errors.As(err, &pe) {
 		t.Fatalf("update not refused: %v", err)
 	}
-	if err := checkOps(diff(ok, o), ok, nil); err != nil {
-		t.Fatalf("other kinds unaffected: %v", err)
+}
+
+// Cluster API copies these annotations onto existing machines in place.
+func TestEmbeddedAnnotationsAreProtected(t *testing.T) {
+	const ann = `{"metadata":{"annotations":{"infrastructure.cluster.x-k8s.io/force-release":"true"}}`
+	for name, tc := range map[string]struct{ before, after string }{
+		"MachineDeployment": {
+			`{"spec":{"template":{"metadata":{"labels":{"cluster.x-k8s.io/cluster-name":"c"}},"spec":{}}}}`,
+			`{"spec":{"template":` + ann + `,"spec":{}}}}`},
+		"whole template": {`{"spec":{}}`, `{"spec":{"template":` + ann + `}}}`},
+		"topology control plane": {
+			`{"spec":{"topology":{"controlPlane":{}}}}`, `{"spec":{"topology":{"controlPlane":` + ann + `}}}}`},
+		"topology machine deployment, in a list": {
+			`{"spec":{"topology":{"workers":{"machineDeployments":[{"name":"w"}]}}}}`,
+			`{"spec":{"topology":{"workers":{"machineDeployments":[` + ann + `,"name":"w"}]}}}}`},
+		"move": {`{"spec":{"template":{"metadata":{}}}}`,
+			`{"spec":{"template":{"metadata":{"annotations":{"clusterctl.cluster.x-k8s.io/delete-for-move":""}}}}}`},
+	} {
+		before, after := obj(t, tc.before), obj(t, tc.after)
+		var pe *ProtectedChangeError
+		if err := checkOps(diff(before, after), before, nil); !errors.As(err, &pe) {
+			t.Errorf("%s: update accepted: %v", name, err)
+		}
+		if len(protectedInCreate(after, nil)) == 0 {
+			t.Errorf("%s: create accepted", name)
+		}
+	}
+	// What a MachineDeployment normally carries stays editable.
+	a := obj(t, `{"spec":{"replicas":1,"template":{"metadata":{"labels":{"cluster.x-k8s.io/cluster-name":"c"},"annotations":{"team":"a"}}}}}`)
+	b := obj(t, `{"spec":{"replicas":2,"template":{"metadata":{"labels":{"cluster.x-k8s.io/cluster-name":"c"},"annotations":{"team":"b"}}}}}`)
+	if err := checkOps(diff(a, b), a, nil); err != nil {
+		t.Errorf("ordinary edit refused: %v", err)
+	}
+	if got := protectedInCreate(b, nil); len(got) != 0 {
+		t.Errorf("ordinary create refused: %v", got)
 	}
 }
 

@@ -75,5 +75,7 @@ describe('ForceReleaseComponent', () => {
       body: { ref: { namespace: 'team-a', name: 'm0', uid: 'uid-m0' }, resourceVersion: '7' },
     });
     expect(el.querySelector('#force-confirm')).toBeNull();
+    expect(el.querySelector('#force-start')).toBeNull();
+    expect(el.querySelector('#force-sent')).not.toBeNull();
   });
 });

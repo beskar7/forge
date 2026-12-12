@@ -145,6 +145,8 @@ export class HostOperationsComponent {
   protected readonly canDelete = signal<boolean | null>(null);
 
   private facts = '';
+  /** The host a notice speaks about; null until the change it announced is seen. */
+  private noticeFacts: string | null = null;
   private hostKey = '';
   /** Bumped when another host is shown; older requests are abandoned. */
   private generation = 0;
@@ -169,14 +171,27 @@ export class HostOperationsComponent {
       const facts = opFacts(this.host());
       untracked(() => {
         if (this.op() && !this.busy() && facts !== this.facts) {
-          this.close();
-          this.notice.set(
+          this.withdraw(
             'The host changed while you were confirming. Nothing was done; review the host and try again.',
           );
-          this.focus('#op-notice');
+        } else if (!this.op() && this.notice() && facts !== this.noticeFacts) {
+          // Old news: the host has moved on since. The change that the
+          // operation itself made is the first one, and keeps the notice.
+          if (this.noticeFacts === null) {
+            this.noticeFacts = facts;
+          } else {
+            this.notice.set(null);
+          }
         }
       });
     });
+  }
+
+  private withdraw(why: string): void {
+    this.close();
+    this.notice.set(why);
+    this.noticeFacts = opFacts(this.host());
+    this.focus('#op-notice');
   }
 
   protected denied(op: HostOp): boolean {
@@ -244,12 +259,22 @@ export class HostOperationsComponent {
       if (gen === this.generation) {
         this.close();
         this.notice.set(TEXT[op].done);
+        const now = opFacts(this.host());
+        this.noticeFacts = now === this.facts ? null : now;
         this.focus('#op-notice');
       }
     } catch (err) {
       if (gen === this.generation) {
-        this.error.set(describeError(err));
-        this.focus('#op-error');
+        if (opFacts(this.host()) !== this.facts) {
+          // The change arrived while the request was on its way. After a lost
+          // answer it can be the request's own, so do not say nothing was done.
+          this.withdraw(
+            `${describeError(err)} The host changed meanwhile: review it as it is now.`,
+          );
+        } else {
+          this.error.set(describeError(err));
+          this.focus('#op-error');
+        }
       }
     } finally {
       if (gen === this.generation) {

@@ -1,5 +1,14 @@
 <h3 id="force-title" tabindex="-1">Release without powering off</h3>
-@if (!confirming()) {
+@if (sent()) {
+  <p id="force-sent" role="status" tabindex="-1">
+    Force release requested. Beskar7 releases the host when it next works on the machine.
+  </p>
+} @else if (!confirming()) {
+  @if (withdrawn()) {
+    <p id="force-withdrawn" class="b7-alert b7-tone-warning" role="status" tabindex="-1">
+      The host changed while you were confirming. Nothing was done; review it and try again.
+    </p>
+  }
   <p id="force-explain">
     Beskar7 is shutting the server down before it releases the host. If the server does not react,
     or its BMC stops answering, Beskar7 releases the host anyway after about two minutes. So this is
@@ -23,7 +32,12 @@
     }
   </div>
 } @else {
-  <form class="confirm" aria-labelledby="force-title" (submit)="$event.preventDefault(); run()">
+  <form
+    class="confirm"
+    aria-labelledby="force-title"
+    (submit)="$event.preventDefault(); run()"
+    (keydown)="onKey($event)"
+  >
     <p id="force-effects" class="b7-alert b7-tone-error">
       Beskar7 stops talking to the BMC and releases
       @if (hostName(); as h) {
@@ -31,7 +45,8 @@
       } @else {
         the host
       }
-      at once. If the server is still on, its old system keeps running and can rejoin the cluster.
+      at once. If the server is still on, its old system keeps running and can rejoin the cluster. A
+      one-time network boot that is still set on the server stays set.
       @if (cleans()) {
         Cleaning is on for this host, so it stays in Cleaning until its BMC answers.
       } @else {

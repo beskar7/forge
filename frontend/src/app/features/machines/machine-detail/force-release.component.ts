@@ -48,6 +48,9 @@ export class ForceReleaseComponent {
   protected readonly off = signal(false);
   protected readonly confirmText = signal('');
   protected readonly busy = signal(false);
+  /** Accepted; the page removes this card once the machine shows it. */
+  protected readonly sent = signal(false);
+  protected readonly withdrawn = signal(false);
   protected readonly error = signal<string | null>(null);
   /** Permission hint; the API server decides either way. */
   protected readonly canPatch = signal<boolean | null>(null);
@@ -56,6 +59,7 @@ export class ForceReleaseComponent {
   );
 
   private uid: string | undefined;
+  private confirmed = '';
 
   constructor() {
     effect(() => {
@@ -64,11 +68,28 @@ export class ForceReleaseComponent {
         if (uid !== this.uid) {
           this.uid = uid;
           this.busy.set(false);
+          this.sent.set(false);
+          this.withdrawn.set(false);
           this.close();
           void this.checkAccess(namespace ?? '', name, uid);
         }
       });
     });
+    // The confirmation names the host and what its cleaning setting means.
+    effect(() => {
+      const facts = this.facts();
+      untracked(() => {
+        if (this.confirming() && !this.busy() && facts !== this.confirmed) {
+          this.close();
+          this.withdrawn.set(true);
+          this.focus('#force-withdrawn');
+        }
+      });
+    });
+  }
+
+  private facts(): string {
+    return `${this.hostName()} ${this.cleans()}`;
   }
 
   private async checkAccess(namespace: string, name: string, uid?: string): Promise<void> {
@@ -87,6 +108,8 @@ export class ForceReleaseComponent {
 
   protected start(): void {
     this.close();
+    this.withdrawn.set(false);
+    this.confirmed = this.facts();
     this.confirming.set(true);
     this.focus('#force-title');
   }
@@ -94,6 +117,13 @@ export class ForceReleaseComponent {
   protected cancel(): void {
     this.close();
     this.focus('#force-start');
+  }
+
+  protected onKey(e: KeyboardEvent): void {
+    if (e.key === 'Escape' && !this.busy()) {
+      e.preventDefault();
+      this.cancel();
+    }
   }
 
   protected onOff(e: Event): void {
@@ -116,9 +146,10 @@ export class ForceReleaseComponent {
         ref: { kind: Kinds.Beskar7Machine, namespace, name, uid },
         resourceVersion,
       });
-      // The page removes this card once the machine shows the annotation, or is gone.
       if (uid === this.uid) {
         this.close();
+        this.sent.set(true);
+        this.focus('#force-sent');
       }
     } catch (err) {
       if (uid === this.uid) {

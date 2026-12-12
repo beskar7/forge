@@ -1,6 +1,7 @@
 import type { PhysicalHost } from '../../../core/k8s';
 import { PAUSED_ANNOTATION } from '../../clusters/cluster-view';
-import { availableOps, consequences, opFacts, opsNote, withOp } from './host-ops';
+import { poolLabel } from '../../pools/pool-view';
+import { availableOps, consequences, opFacts, opsNote, wipeAhead, withOp } from './host-ops';
 
 function host(over: {
   state?: string;
@@ -113,6 +114,46 @@ describe('host operations', () => {
         'resume',
       ),
     ).toHaveLength(1);
+  });
+
+  it('knows when Beskar7 would wipe, as releasedForCleaning does', () => {
+    const h = (state: string, extra: object = {}) => host({ state, mode: 'Metadata', ...extra });
+    expect(wipeAhead(h('Ready'))).toBe('yes');
+    expect(wipeAhead(h('Ready', { claimed: true }))).toBe('no');
+    expect(wipeAhead(host({ state: 'Ready' }))).toBe('no');
+    expect(wipeAhead(held())).toBe('no');
+    // Released while paused, after a failed run: the claim marker is still there.
+    const released = h('Error');
+    released.status!.conditions = [
+      { type: 'HostAvailable', status: 'False', reason: 'HostClaimed' },
+    ] as never;
+    expect(wipeAhead(released)).toBe('yes');
+    // An Available host is wiped only as a pool member without a wipe behind it.
+    expect(wipeAhead(h('Available'))).toBe('no');
+    const member = h('Available');
+    member.metadata.labels = { [poolLabel('rack-a')]: '' };
+    expect(wipeAhead(member)).toBe('maybe');
+    const wiped = h('Available', { cleaned: ['True', 'HostCleaned'] });
+    wiped.metadata.labels = member.metadata.labels;
+    expect(wipeAhead(wiped)).toBe('no');
+    // Waiting to boot, booted, reported.
+    const waiting = h('Cleaning', { cleaned: ['False', 'CleaningPending'] });
+    expect(wipeAhead(waiting)).toBe('yes');
+    waiting.status!.cleaning = { startedAt: '2026-01-01T00:00:00Z' };
+    expect(wipeAhead(waiting)).toBe('no');
+    expect(wipeAhead(h('Cleaning', { cleaned: ['True', 'HostCleaned'] }))).toBe('no');
+  });
+
+  it('tells what skipping means for a pool member and for a booted run', () => {
+    const plain = consequences(held(), 'skip-clean').join(' ');
+    expect(plain).not.toContain('pool');
+    const h = held();
+    h.metadata.labels = { [poolLabel('rack-a')]: '' };
+    h.status!.cleaning = { startedAt: '2026-01-01T00:00:00Z' };
+    const text = consequences(h, 'skip-clean').join(' ');
+    expect(text).toContain('through a pool (rack-a) do not get it');
+    expect(text).toContain('wipes a host in a pool at once');
+    expect(text).toContain('forces the server off');
   });
 
   it('ignores changes that do not matter to a confirmation', () => {

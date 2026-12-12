@@ -99,7 +99,7 @@ describe('HostOperationsComponent', () => {
     const { el, click, settle } = await render(host(true), new KindResourceClient());
     await click('Delete host');
     await settle();
-    expect(el.textContent).toContain('no longer exists');
+    expect(el.textContent).toContain('No such machine exists in this cluster');
     expect(el.textContent).not.toContain('Open the machine');
     expect(el.textContent).not.toContain('can claim another available host');
   });
@@ -117,6 +117,42 @@ describe('HostOperationsComponent', () => {
     expect(el.querySelector('#op-confirm')).toBeNull();
     expect(el.textContent).toContain('Nothing was done');
     expect(client.writes).toHaveLength(0);
+  });
+
+  it('withdraws when the host changed while a refused request was on its way', async () => {
+    const client = new KindResourceClient();
+    const { f, el, click, type, settle, button } = await render(host(), client);
+    await click('Delete host');
+    await type('cp0');
+    let answer!: () => void;
+    client.gate = new Promise((resolve) => (answer = resolve));
+    client.failWrite = Code.Aborted;
+    button('Delete host')!.click();
+    f.detectChanges();
+    f.componentRef.setInput('host', host(true, '43'));
+    f.detectChanges();
+    answer();
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.querySelector('#op-notice')).not.toBeNull();
+    });
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.textContent).toContain('The host changed meanwhile');
+    expect(client.writes).toHaveLength(1);
+  });
+
+  it('drops a notice once the host has moved on', async () => {
+    const { f, el, click, settle } = await render(host(), new KindResourceClient());
+    await click('Pause');
+    await click('Pause host');
+    const paused = host(false, '43');
+    paused.metadata.annotations = { [PAUSED_ANNOTATION]: 'true' };
+    f.componentRef.setInput('host', paused);
+    await settle();
+    expect(el.textContent).toContain('The host is paused.');
+    f.componentRef.setInput('host', host(false, '44'));
+    await settle();
+    expect(el.querySelector('#op-notice')).toBeNull();
   });
 
   it('pauses with one update and reports a refusal', async () => {

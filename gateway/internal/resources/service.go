@@ -618,20 +618,26 @@ func (s *Service) Delete(ctx context.Context, req *connect.Request[forgev1.Delet
 	uid := types.UID(ref.Uid)
 	rv := req.Msg.ResourceVersion
 	detail := ""
+	record := func(outcome string) {
+		s.audit.Write(ctx, audit.Record{Action: "delete", Group: r.mapping.GVK.Group, Kind: r.mapping.GVK.Kind,
+			Namespace: ref.Namespace, Name: ref.Name, UID: ref.Uid, DryRun: req.Msg.DryRun, Outcome: outcome, Detail: detail})
+	}
 	if r.policy.GroupKind == physicalHostKind {
 		// The resourceVersion precondition ties the delete to the claim seen here.
 		live, err := ri.Get(ctx, ref.Name, metav1.GetOptions{})
 		if err != nil {
+			record(outcome(err))
 			return nil, ToConnect(err)
 		}
 		if live.GetResourceVersion() != rv || live.GetUID() != uid {
+			detail = "the host changed"
+			record("rejected")
 			return nil, connect.NewError(connect.CodeAborted, errors.New("the host changed since it was loaded; review it and confirm again"))
 		}
 		if consumer := claimedBy(live.Object); consumer != "" {
 			detail = "claimed by " + consumer
 			if !req.Msg.AllowClaimed {
-				s.audit.Write(ctx, audit.Record{Action: "delete", Group: r.mapping.GVK.Group, Kind: r.mapping.GVK.Kind,
-					Namespace: ref.Namespace, Name: ref.Name, UID: ref.Uid, DryRun: req.Msg.DryRun, Outcome: "rejected", Detail: detail})
+				record("rejected")
 				return nil, connect.NewError(connect.CodeFailedPrecondition,
 					fmt.Errorf("the host is claimed by %s; release it by deleting that machine first", consumer))
 			}
@@ -640,8 +646,7 @@ func (s *Service) Delete(ctx context.Context, req *connect.Request[forgev1.Delet
 	pre := &metav1.Preconditions{UID: &uid, ResourceVersion: &rv}
 	policy := metav1.DeletePropagationBackground
 	err = ri.Delete(ctx, ref.Name, metav1.DeleteOptions{Preconditions: pre, DryRun: dryRunOpt(req.Msg.DryRun), PropagationPolicy: &policy})
-	s.audit.Write(ctx, audit.Record{Action: "delete", Group: r.mapping.GVK.Group, Kind: r.mapping.GVK.Kind,
-		Namespace: ref.Namespace, Name: ref.Name, UID: ref.Uid, DryRun: req.Msg.DryRun, Outcome: outcome(err), Detail: detail})
+	record(outcome(err))
 	if err != nil {
 		return nil, ToConnect(err)
 	}

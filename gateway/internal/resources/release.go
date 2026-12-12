@@ -104,9 +104,11 @@ func (s *Service) ForceRelease(ctx context.Context, req *connect.Request[forgev1
 	changed := connect.NewError(connect.CodeAborted, errors.New("the machine changed since it was loaded; review it and confirm again"))
 	live, err := ri.Get(ctx, ref.Name, metav1.GetOptions{})
 	if err != nil {
+		record(outcome(err), "")
 		return nil, ToConnect(err)
 	}
 	if string(live.GetUID()) != ref.Uid || live.GetResourceVersion() != rv {
+		record("rejected", "the machine changed")
 		return nil, changed
 	}
 	if problem := forceReleaseProblem(live); problem != "" {

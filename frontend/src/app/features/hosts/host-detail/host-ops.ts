@@ -1,5 +1,6 @@
 import { type KubeObject, type PhysicalHost, condition } from '../../../core/k8s';
 import { PAUSED_ANNOTATION } from '../../clusters/cluster-view';
+import { hostPoolNames } from '../../pools/pool-view';
 
 /** What an operator can do to a host beyond editing its spec (ADR-0019). */
 export type HostOp = 'retry-clean' | 'skip-clean' | 'pause' | 'resume' | 'delete';
@@ -36,13 +37,31 @@ function cleaningNow(h: PhysicalHost): boolean {
   );
 }
 
-/** Beskar7 wipes this host before it is Available (releasedForCleaning). */
-function wipeAhead(h: PhysicalHost): boolean {
-  return (
-    !isClaimed(h) &&
-    wipes(h) &&
-    ['', 'InUse', 'Inspecting', 'Deploying', 'Ready', 'Cleaning'].includes(h.status?.state ?? '')
-  );
+/**
+ * Whether Beskar7 boots this host and wipes it when it next works on it
+ * (releasedForCleaning, or a run not booted yet). 'maybe': only when the
+ * controller runs with host pools on, which Forge may not know.
+ */
+export function wipeAhead(h: PhysicalHost): 'yes' | 'maybe' | 'no' {
+  if (isClaimed(h) || !wipes(h)) {
+    return 'no';
+  }
+  const state = h.status?.state ?? '';
+  if (state === 'Cleaning') {
+    return cleaningNow(h) && !h.status?.cleaning?.startedAt ? 'yes' : 'no';
+  }
+  const available = condition(h, 'HostAvailable');
+  if (
+    ['', 'InUse', 'Inspecting', 'Deploying', 'Ready'].includes(state) ||
+    (available?.status === 'False' && available.reason === 'HostClaimed')
+  ) {
+    return 'yes';
+  }
+  return state === 'Available' &&
+    hostPoolNames(h).length > 0 &&
+    condition(h, 'HostCleaned')?.status !== 'True'
+    ? 'maybe'
+    : 'no';
 }
 
 /** The operations that do something for the host as it is now. */
@@ -91,6 +110,8 @@ export function opFacts(h: PhysicalHost): string {
     h.spec?.cleaning?.request ?? '',
     h.status?.state ?? '',
     condition(h, 'HostCleaned')?.reason ?? '',
+    !!h.status?.cleaning?.startedAt,
+    hostPoolNames(h),
   ]);
 }
 
@@ -135,11 +156,21 @@ export function consequences(h: PhysicalHost, op: HostOp, consumerGone = false):
       return [
         'Beskar7 boots the server into one new cleaning run, which wipes the first and last 8 MiB of every disk and partition. If it fails again, the host is held in Error again.',
       ];
-    case 'skip-clean':
+    case 'skip-clean': {
+      const pools = hostPoolNames(h);
       return [
-        'The disks keep what the last machine left on them, join secrets included, and the host becomes Available as soon as its BMC answers. The next machine to claim it gets those disks.',
-        'This sets the cleaning mode to Disabled, so later releases do not wipe the host either. To have them wiped, set the mode back to Metadata on the Form tab once the host is Available.',
+        h.status?.cleaning?.startedAt
+          ? 'A cleaning run has been booted. Beskar7 forces the server off, and the disks may be partly wiped. What is left of the last machine stays on them, possibly with join secrets.'
+          : 'The disks keep what the last machine left on them, join secrets included.',
+        'The host becomes Available as soon as its BMC answers, and the next machine to claim it gets those disks.' +
+          (pools.length
+            ? ` Machines that claim through a pool (${pools.join(', ')}) do not get it, because pools accept only wiped hosts.`
+            : ''),
+        pools.length
+          ? 'This sets the cleaning mode to Disabled, so later releases do not wipe the host either. Setting it back to Metadata on the Form tab wipes a host in a pool at once when host pools are on, not only at its next release.'
+          : 'This sets the cleaning mode to Disabled, so later releases do not wipe the host either. To have them wiped, set the mode back to Metadata on the Form tab once the host is Available.',
       ];
+    }
     case 'pause':
       return [
         'Beskar7 stops working on this host: it does not check the BMC, record results, clean the host or finish a deletion. The server itself keeps running as it is.',
@@ -159,13 +190,22 @@ export function consequences(h: PhysicalHost, op: HostOp, consumerGone = false):
             ]
           : []),
       ];
-    case 'resume':
+    case 'resume': {
+      const wipe = wipeAhead(h);
       return [
         'Beskar7 works on this host again from the state it is in now.',
-        ...(wipeAhead(h)
-          ? ['Cleaning is on for this host, so it boots the server and wipes its disk metadata.']
+        ...(wipe === 'yes'
+          ? [
+              'Cleaning is on for this host, so Beskar7 boots the server and wipes its disk metadata.',
+            ]
+          : []),
+        ...(wipe === 'maybe'
+          ? [
+              'The host is in a pool and was not wiped yet. If host pools are on in Beskar7, it boots the server and wipes its disk metadata.',
+            ]
           : []),
       ];
+    }
     case 'delete': {
       const secret = h.spec?.redfishConnection?.credentialsSecretRef;
       return [

@@ -269,8 +269,8 @@ The host page can delete a host, retry or skip its cleaning, and pause it
 (ADR-0019). These need `get`, `patch` and `delete` on `physicalhosts` in the
 host namespace. `patch` also allows changing the BMC address and the boot
 image, so give it only to people who administer the hardware. Force release on
-the machine page needs `patch` on `beskar7machines`, which the operator
-profile includes.
+the machine page needs `get` and `patch` on `beskar7machines`, which the
+operator profile includes.
 
 ## What the gateway itself may do
 

@@ -18,7 +18,8 @@
         </div>
         <div class="b7-alert__body">
           @if (consumerState() === 'gone') {
-            That machine no longer exists, so nothing will release this host.
+            No such machine exists in this cluster, so nothing here will release the host. If the
+            machine was moved to another management cluster, the server may still be in use.
           } @else {
             Release the host first by deleting its machine: Beskar7 then powers the server off,
             wipes it if cleaning is on, and makes it available.
