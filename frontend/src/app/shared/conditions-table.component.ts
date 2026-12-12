@@ -15,6 +15,8 @@ import { conditionTone } from './tone';
 })
 export class ConditionsTableComponent {
   readonly conditions = input<Condition[]>([]);
+  /** Names the table where a page shows several. */
+  readonly label = input('Conditions');
 
   protected tone(status: string) {
     return conditionTone(status);

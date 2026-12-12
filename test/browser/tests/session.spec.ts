@@ -1,0 +1,86 @@
+import { expect, expectAccessible, test } from '../fixtures.js';
+import { stack } from '../stack.js';
+
+test.describe('signed out', () => {
+  // The browser logs the gateway's refusals.
+  test.use({ user: null, expectedErrors: [/status of 401/] });
+
+  test('a deep link leads to sign-in and back, and signing out ends the session', async ({
+    page,
+    context,
+  }) => {
+    await page.goto('/hosts/metal/spare-01');
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await expectAccessible(page);
+
+    await page.getByLabel('Username').fill('vera');
+    await page.getByLabel('Password').fill('not the password');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+
+    await page.getByLabel('Password').fill(stack.passwords.vera);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/hosts\/metal\/spare-01$/);
+    await expect(page.getByRole('heading', { name: 'spare-01' })).toBeVisible();
+
+    // Nothing that could be replayed is within a script's reach.
+    const cookies = await context.cookies();
+    const session = cookies.filter((c) => c.httpOnly);
+    expect(session).toHaveLength(1);
+    expect(session[0]).toMatchObject({ secure: true, path: '/' });
+    expect(session[0].name).toMatch(/^__Host-/);
+    const stored = await page.evaluate(() =>
+      JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie]),
+    );
+    expect(stored).not.toContain(session[0].value);
+    expect(stored).not.toContain(stack.passwords.vera);
+
+    await page.getByRole('button', { name: /^Account/ }).click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+
+    // The old cookie is worth nothing, also when put back.
+    await context.addCookies(session);
+    await page.goto('/hosts');
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  });
+});
+
+test('the theme follows the choice and survives a reload', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/overview');
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const light = await background();
+  await page.getByRole('button', { name: 'Theme: system' }).click();
+  await page.getByRole('button', { name: 'Theme: light' }).click();
+  await expect(page.getByRole('button', { name: 'Theme: dark' })).toBeVisible();
+  expect(await background()).not.toBe(light);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Theme: dark' })).toBeVisible();
+  expect(await background()).not.toBe(light);
+});
+
+test('the namespace filter applies to every list and survives a reload', async ({ page }) => {
+  await page.goto('/hosts');
+  await expect(page.getByRole('link', { name: 'worker-01' })).toBeVisible();
+  await page.getByLabel('Namespace', { exact: true }).selectOption('team-a');
+  await expect(page.getByRole('link', { name: 'edge-01' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'worker-01' })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'edge-01' })).toBeVisible();
+  await page.getByRole('link', { name: /^Clusters/ }).click();
+  await expect(page.getByRole('heading', { name: 'Clusters', level: 1 })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'prod', exact: true })).toHaveCount(0);
+});
+
+test('the keyboard reaches every tab of a host', async ({ page }) => {
+  await page.goto('/hosts/metal/worker-01');
+  const tabs = page.getByRole('tab');
+  await expect(tabs.first()).toBeVisible();
+  await tabs.first().focus();
+  for (let i = 1; i < (await tabs.count()); i++) {
+    await page.keyboard.press('ArrowRight');
+    await expect(tabs.nth(i)).toBeFocused();
+    await expect(tabs.nth(i)).toHaveAttribute('aria-selected', 'true');
+  }
+});

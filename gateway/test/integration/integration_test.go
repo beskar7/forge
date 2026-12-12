@@ -83,9 +83,13 @@ func run(m *testing.M) int {
 		slog.Error("KUBEBUILDER_ASSETS is not set; run `make gateway-integration`")
 		return 1
 	}
+	// Set explicitly: unset, envtest follows USE_EXISTING_CLUSTER to whatever
+	// cluster the user's kubeconfig names.
+	existing := false
 	env := &envtest.Environment{
 		CRDDirectoryPaths:     []string{filepath.Join("testdata", "crds")},
 		ErrorIfCRDPathMissing: true,
+		UseExistingCluster:    &existing,
 	}
 	// The API server's own audit log, with the rule the install guide gives.
 	auditDir, err := os.MkdirTemp("", "forge-audit")

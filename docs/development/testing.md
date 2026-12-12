@@ -3,9 +3,30 @@
 | Layer | Tooling | Location | Command |
 |---|---|---|---|
 | Gateway unit | `go test -race` | `gateway/internal/**/*_test.go` | `make gateway-test` |
-| Gateway integration | envtest (real kube-apiserver and etcd) | `gateway/test/integration` | planned (M2) |
+| Gateway integration | envtest (real kube-apiserver and etcd) | `gateway/test/integration` | `make gateway-integration` |
 | Frontend unit | Vitest via `@angular/build:unit-test` | `frontend/src/**/*.spec.ts` | `make frontend-test` |
-| End-to-end | Playwright (Chromium, Firefox, WebKit) | `tests/e2e` | planned (M3) |
+| Browser | Playwright and axe (Chromium, Firefox, WebKit) | `test/browser` | `make browser-test` |
+| Sign-in end to end | kind, Keycloak, the Helm chart | `test/e2e`, `gateway/test/e2e` | `make e2e-oidc` |
 | Lab validation | Manual and scripted runs against the lab | `docs/validation.md` (sanitized results) | see validation guide |
 
 Security behaviour (identity mapping, CSRF, origin checks, protected paths, redaction) must keep regression tests for every finding.
+
+## Browser tests
+
+`make browser-test` needs Docker, Go and Node. It starts, on loopback ports 28453 to 28456:
+
+- a real API server (envtest) with the Beskar7 CRDs, the chart's RBAC roles and the objects in `test/browser/seed`. No controller runs; tests change status themselves where a controller would.
+- the gateway binary with local accounts, under the chart's ServiceAccount.
+- the production frontend image, so its Content-Security-Policy applies, behind a TLS edge.
+
+Playwright runs in its own pinned container. Arguments go through `ARGS`:
+
+```bash
+make browser-test ARGS="--project=firefox -g 'deletes a host'"
+```
+
+`FORGE_BROWSER_SERVE=1 make browser-test` starts the same stack and waits, for a look in your own browser. After a run, `test/browser/playwright-report` holds screenshots of every page and tab in both themes and three sizes; look through them after a layout change, since no test judges alignment. Traces of failed tests hold throwaway passwords and are not kept in CI.
+
+Every test also fails on an exception, a blocked resource or an unexpected error in the browser console. Pages fail on any WCAG 2.2 A or AA violation axe finds and on sideways scrolling. axe finds only part of what WCAG asks for, so this is not a conformance claim.
+
+Not covered: kinds the test API server does not serve (control planes, ClusterClass), metrics, and anything a controller or a BMC does.

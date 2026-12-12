@@ -1,0 +1,35 @@
+# Nothing runs it: envtest has no controllers.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: beskar7-controller-manager
+  namespace: capb7-system
+  labels: {control-plane: controller-manager}
+spec:
+  replicas: 1
+  selector: {matchLabels: {control-plane: controller-manager}}
+  template:
+    metadata: {labels: {control-plane: controller-manager}}
+    spec:
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: manager
+          image: registry.example.test/beskar7:v0.15.1
+          args: [--leader-elect, --enable-host-pools=true]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+status: {replicas: 1, readyReplicas: 1, availableReplicas: 1, updatedReplicas: 1, observedGeneration: 1}
+---
+apiVersion: v1
+kind: Event
+metadata: {name: broken-01.1, namespace: metal}
+involvedObject: {apiVersion: infrastructure.cluster.x-k8s.io/v1beta2, kind: PhysicalHost, namespace: metal, name: broken-01, uid: "$uid(b7/PhysicalHost/metal/broken-01)"}
+type: Warning
+reason: BMCUnreachable
+message: connect to the BMC timed out after 30s
+count: 12
+firstTimestamp: "$ago(26h)"
+lastTimestamp: "$ago(4m)"
+source: {component: beskar7}

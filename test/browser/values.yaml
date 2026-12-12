@@ -1,0 +1,17 @@
+# Chart values for the browser tests. Only the RBAC objects are used.
+publicUrl: https://forge.example.test
+gateway:
+  auth: {mode: local}
+  image: {repository: forge-gateway, tag: test}
+  localAccounts: {existingSecret: accounts}
+  componentNamespaces: [capi-system]
+frontend:
+  image: {repository: forge-frontend, tag: test}
+ingress: {enabled: false}
+rbacProfiles:
+  create: true
+  bindings:
+    viewer: [viewers]
+    operator: [operators]
+    configuration: [operators]
+    components: [operators]

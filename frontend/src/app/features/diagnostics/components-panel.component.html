@@ -52,7 +52,12 @@
         <p class="dim">Pods could not be read completely: {{ n.podsError }}</p>
       }
       @if (c.pods.length) {
-        <div class="b7-table-wrap">
+        <div
+          class="b7-table-wrap"
+          role="group"
+          tabindex="0"
+          [attr.aria-label]="'Pods of ' + title(c)"
+        >
           <table class="b7-table">
             <thead>
               <tr>

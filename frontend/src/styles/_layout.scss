@@ -2,9 +2,18 @@
 .page {
   padding: var(--space-24) var(--space-32);
   display: grid;
+  // Wide content scrolls in its own box instead of widening the page.
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-24);
   align-content: start;
   min-width: 0;
+}
+
+.head-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
 }
 
 .page-head {
@@ -13,6 +22,12 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-16);
+
+  // A long description wraps instead of pushing the actions below it.
+  > :first-child {
+    flex: 1 1 20rem;
+    min-width: 0;
+  }
 
   h1 {
     margin: 0;
@@ -27,6 +42,10 @@
     margin: var(--space-4) 0 0;
     color: var(--sub);
   }
+}
+
+.page > [role='tabpanel'] > * + * {
+  margin-top: var(--space-16);
 }
 
 .toolbar {

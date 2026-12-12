@@ -216,7 +216,7 @@
           type="button"
           class="b7-btn b7-btn--secondary b7-btn--sm user"
           [matMenuTriggerFor]="userMenu"
-          aria-label="Account"
+          [attr.aria-label]="'Account: ' + (session.user()?.displayName ?? '')"
         >
           <lucide-icon [img]="icons.UserRound" [size]="16" aria-hidden="true" />
           <span class="mono">{{ session.user()?.displayName }}</span>
