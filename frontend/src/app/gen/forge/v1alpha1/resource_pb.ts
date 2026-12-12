@@ -307,6 +307,9 @@ export type WatchRequest = Message<"forge.v1alpha1.WatchRequest"> & {
   fieldSelector: string;
 
   /**
+   * The version of a list or of the last event. Required, and not "0":
+   * otherwise the stream would begin with every object there is.
+   *
    * @generated from field: string resource_version = 6;
    */
   resourceVersion: string;

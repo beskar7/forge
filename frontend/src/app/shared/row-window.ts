@@ -1,10 +1,12 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  type ElementRef,
   type Signal,
   computed,
   input,
   signal,
+  viewChild,
 } from '@angular/core';
 
 /** Rows a table builds at first, and adds at a time. */
@@ -34,12 +36,20 @@ export class RowWindow<T> {
 @Component({
   selector: 'app-more-rows',
   template: `
-    @if (window().total() > window().rows().length) {
+    @if (window().total() > step) {
       <p class="dim">
-        Showing the first {{ window().rows().length }} of {{ window().total() }}.
-        <button type="button" class="b7-btn b7-btn--ghost b7-btn--sm" (click)="window().more()">
-          Show more
-        </button>
+        <span #shown role="status" tabindex="-1">
+          @if (complete()) {
+            Showing all {{ window().total() }}.
+          } @else {
+            Showing the first {{ window().rows().length }} of {{ window().total() }}.
+          }
+        </span>
+        @if (!complete()) {
+          <button type="button" class="b7-btn b7-btn--ghost b7-btn--sm" (click)="more()">
+            Show more
+          </button>
+        }
       </p>
     }
   `,
@@ -47,4 +57,17 @@ export class RowWindow<T> {
 })
 export class MoreRowsComponent {
   readonly window = input.required<RowWindow<unknown>>();
+  protected readonly step = ROW_STEP;
+  protected readonly complete = computed(
+    () => this.window().rows().length === this.window().total(),
+  );
+  private readonly shown = viewChild<ElementRef<HTMLElement>>('shown');
+
+  protected more(): void {
+    this.window().more();
+    if (this.complete()) {
+      // The button goes away; keep the focus here instead of losing it.
+      this.shown()?.nativeElement.focus();
+    }
+  }
 }

@@ -339,6 +339,11 @@ func (s *Service) Watch(ctx context.Context, req *connect.Request[forgev1.WatchR
 	if err := validateSelectors(m.LabelSelector, m.FieldSelector); err != nil {
 		return err
 	}
+	// Without a version, or with 0, the API server first sends every object
+	// there is, which costs far more than a page of a list.
+	if m.ResourceVersion == "" || m.ResourceVersion == "0" {
+		return invalid("resource_version is required: list first, and watch from the version of the list")
+	}
 	id := auth.IdentityFrom(ctx)
 	if id == nil {
 		return ToConnect(kube.ErrNoIdentity)

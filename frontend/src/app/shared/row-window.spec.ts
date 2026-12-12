@@ -10,6 +10,7 @@ describe('RowWindow', () => {
     const f = TestBed.createComponent(MoreRowsComponent);
     f.componentRef.setInput('window', window);
     f.detectChanges();
+    document.body.append(f.nativeElement); // for the focus
     const el = f.nativeElement as HTMLElement;
     expect(window.rows()).toHaveLength(ROW_STEP);
     expect(el.textContent).toContain(`Showing the first ${ROW_STEP} of ${ROW_STEP * 2 + 5}`);
@@ -19,6 +20,9 @@ describe('RowWindow', () => {
       expect(window.rows()).toHaveLength(want);
     }
     expect(el.querySelector('button')).toBeNull();
+    const status = el.querySelector('[role=status]')!;
+    expect(status.textContent).toContain(`Showing all ${ROW_STEP * 2 + 5}`);
+    expect(document.activeElement).toBe(status);
     all.set([1, 2]);
     expect(window.rows()).toEqual([1, 2]);
   });

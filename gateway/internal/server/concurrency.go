@@ -36,10 +36,19 @@ const (
 	maxOpenWatches = 48
 )
 
+// maxTotalWatches bounds the streams of all users. An idle one is cheap, but
+// while the cluster is busy each may hold up to half a megabyte.
+const maxTotalWatches = 400
+
+// eventTimeout ends a stream whose client does not take an event; the
+// console then resumes where it stopped.
+var eventTimeout = 30 * time.Second
+
 type concurrencyLimit struct {
-	total chan struct{}
-	mu    sync.Mutex
-	users map[string]*userSlots
+	total   chan struct{}
+	watches int
+	mu      sync.Mutex
+	users   map[string]*userSlots
 }
 
 func newConcurrencyLimit() *concurrencyLimit {
@@ -65,12 +74,12 @@ func (l *concurrencyLimit) wrap(next http.Handler) http.Handler {
 			w.Header().Set("Connection", "close")
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusTooManyRequests)
-			_, _ = io.WriteString(w, `{"code":"resource_exhausted","message":"too many open requests for this user"}`)
+			_, _ = io.WriteString(w, `{"code":"resource_exhausted","message":"too many open requests"}`)
 			return
 		}
 		defer l.leave(id.Username, u, watch)
 		if watch {
-			next.ServeHTTP(w, r)
+			next.ServeHTTP(&eventWriter{w, http.NewResponseController(w)}, r)
 			return
 		}
 		select {
@@ -83,10 +92,8 @@ func (l *concurrencyLimit) wrap(next http.Handler) http.Handler {
 		select {
 		case l.total <- struct{}{}:
 			defer func() { <-l.total }()
-			c := http.NewResponseController(w)
-			_ = c.SetWriteDeadline(time.Now().Add(answerTimeout))
-			// The connection may carry a watch next.
-			defer func() { _ = c.SetWriteDeadline(time.Time{}) }()
+			// net/http lifts it before the next request.
+			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(answerTimeout))
 			// The time spent waiting does not count against the body.
 			limitBodyTime(&bodyTimeout, next).ServeHTTP(w, r)
 		case <-r.Context().Done():
@@ -107,8 +114,14 @@ func (l *concurrencyLimit) enter(user string, watch bool) *userSlots {
 	if watch {
 		open, limit = &u.watches, maxOpenWatches
 	}
-	if *open >= limit {
+	if *open >= limit || (watch && l.watches >= maxTotalWatches) {
+		if u.calls+u.watches == 0 {
+			delete(l.users, user)
+		}
 		return nil
+	}
+	if watch {
+		l.watches++
 	}
 	*open++
 	return u
@@ -119,6 +132,7 @@ func (l *concurrencyLimit) leave(user string, u *userSlots, watch bool) {
 	defer l.mu.Unlock()
 	if watch {
 		u.watches--
+		l.watches--
 	} else {
 		u.calls--
 	}
@@ -126,3 +140,22 @@ func (l *concurrencyLimit) leave(user string, u *userSlots, watch bool) {
 		delete(l.users, user)
 	}
 }
+
+// eventWriter gives every write of a stream its own time limit.
+type eventWriter struct {
+	http.ResponseWriter
+	c *http.ResponseController
+}
+
+func (w *eventWriter) Write(p []byte) (int, error) {
+	_ = w.c.SetWriteDeadline(time.Now().Add(eventTimeout))
+	return w.ResponseWriter.Write(p)
+}
+
+// Flush implements http.Flusher, which Connect needs for streams.
+func (w *eventWriter) Flush() {
+	_ = w.c.SetWriteDeadline(time.Now().Add(eventTimeout))
+	_ = w.c.Flush()
+}
+
+func (w *eventWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }

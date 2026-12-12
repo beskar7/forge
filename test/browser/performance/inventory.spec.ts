@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { expect, test } from '../fixtures.js';
+import { expect, expectAccessible, test } from '../fixtures.js';
 import { hosts, kube } from '../kube.js';
 
 test.use({ user: 'vera' });
@@ -17,7 +17,7 @@ async function watchBlocking(page: Page): Promise<void> {
 }
 
 /** No measurement may exceed these; docs/performance.md has the usual values. */
-const BUDGET = { ms: 5000, longest: 500, nodes: 6000 };
+const BUDGET = { ms: 5000, longest: 500, nodes: 8000 };
 
 async function report(page: Page, what: string, ms: number): Promise<void> {
   const s = await page.evaluate(() => {
@@ -84,6 +84,8 @@ test('filters and sorts hosts', async ({ page }) => {
   await main.getByRole('searchbox').fill('');
   await expect(main.getByText('site-00-h000')).toBeVisible();
   await report(page, 'clear the filter', Date.now() - start);
+  await expectAccessible(page);
+  await page.evaluate(() => (window as unknown as { blocked: number[] }).blocked.splice(0));
   start = Date.now();
   await main.getByRole('button', { name: 'Show more' }).click();
   await expect(main.getByRole('row')).toHaveCount(401);

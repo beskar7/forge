@@ -73,6 +73,7 @@ func New(name, displayName string, cfg *rest.Config) (*Cluster, error) {
 		cfg.QPS = 50
 		cfg.Burst = 100
 	}
+	cfg.Wrap(smallStreamBuffers)
 	rt, err := rest.TransportFor(cfg)
 	if err != nil {
 		return nil, err
@@ -99,6 +100,21 @@ func New(name, displayName string, cfg *rest.Config) (*Cluster, error) {
 		gatewayCS:   cs,
 		limits:      &userLimits{qps: cfg.QPS, burst: cfg.Burst, users: map[string]*userLimit{}},
 	}, nil
+}
+
+// streamBuffer is what may arrive from the API server for one request before
+// it is read. The default of 4 MiB would let a few hundred watch streams
+// whose clients are slow fill the gateway's memory.
+const streamBuffer = 128 << 10
+
+func smallStreamBuffers(rt http.RoundTripper) http.RoundTripper {
+	if t, ok := rt.(*http.Transport); ok {
+		if t.HTTP2 == nil {
+			t.HTTP2 = &http.HTTP2Config{}
+		}
+		t.HTTP2.MaxReceiveBufferPerStream = streamBuffer
+	}
+	return rt
 }
 
 // ownTimeout is client-go's own default for discovery. A variable for tests.

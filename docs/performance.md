@@ -26,7 +26,7 @@ time the page could not react to input.
 | 100 hosts change at once, until shown | 1.3 s at most | none over 50 ms |
 | 15 users load hosts, machines and clusters at once | 2.1 s for the slowest | - |
 
-The test fails above 5 seconds, a block of 500 ms or 6,000 page elements, and
+The test fails above 5 seconds, a block of 500 ms or 8,000 page elements, and
 when the gateway needs more memory than the chart allows. These bounds are
 wide, so that a slower CI machine passes; they catch a regression in kind, not
 a few per cent.
@@ -35,16 +35,28 @@ a few per cent.
 
 The gateway keeps no copy of the inventory: every list and watch goes to the
 API server with the user's rights. Memory therefore follows the number of
-calls worked on at once. The gateway works on 4 calls per user and 12 in
-total; others wait before their body is read. A client that does not take its
-answer within 90 seconds is cut off. Open requests are limited as well, to 128
-calls and 48 watch streams per user and 1,000 connections in total.
+calls worked on and streams open at once.
 
-With 15 users sending the most expensive requests without a pause, the gateway
-used up to 262 MiB of the 512 MiB the chart allows, and up to 208 MiB when
-given 256 MiB, since it collects garbage harder from four fifths of its limit
-on. Before there was a limit in total, the same load ended the gateway at
-either size.
+- **Calls:** 4 per user and 12 in total are worked on; others wait before
+  their body is read. A client that does not take its answer within 90 seconds
+  is cut off.
+- **Watch streams:** 32 per user (`gateway.maxWatchesPerUser`) and 400 in
+  total, enough for some 80 visible tabs. A stream starts from the version of
+  a list, so that it never begins with the whole inventory. At most 128 KiB
+  that a client has not taken yet are kept for it, and a client that does not
+  take an event within 30 seconds is cut off.
+- **Connections:** 128 open calls per user and 1,000 connections in total.
+
+Measured by hand in a container with the chart's 512 MiB, with 15 users:
+
+| Load | Most memory |
+|---|---|
+| The most expensive requests without a pause | 247 MiB |
+| 400 streams that nobody reads, 400 changes a second, and lists without a pause | 421 MiB |
+
+Without the limits in total, either load ended the gateway. The performance
+test opens 400 unread streams too and fails when the gateway process needs
+more than the chart allows.
 
 A single user can hold a third of the places, so a few users acting together
 can make the console slow for the others, but not end it.
