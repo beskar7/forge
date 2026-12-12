@@ -350,7 +350,10 @@
           <section class="b7-card" aria-labelledby="h-conditions">
             <h2 id="h-conditions" class="section-title">Cluster conditions</h2>
             @if (c.status?.conditions?.length) {
-              <app-conditions-table [conditions]="c.status?.conditions ?? []" />
+              <app-conditions-table
+                label="Cluster conditions"
+                [conditions]="c.status?.conditions ?? []"
+              />
             } @else {
               <p class="dim">Cluster API has not reported conditions.</p>
             }
@@ -358,7 +361,10 @@
           @if (infra()?.status?.conditions?.length) {
             <section class="b7-card" aria-labelledby="h-infra-conditions">
               <h2 id="h-infra-conditions" class="section-title">Beskar7Cluster conditions</h2>
-              <app-conditions-table [conditions]="infra()?.status?.conditions ?? []" />
+              <app-conditions-table
+                label="Beskar7Cluster conditions"
+                [conditions]="infra()?.status?.conditions ?? []"
+              />
             </section>
           }
           @if (controlPlane()?.status?.conditions?.length) {
@@ -366,7 +372,10 @@
               <h2 id="h-cp-conditions" class="section-title">
                 {{ r.controlPlane?.kind }} conditions
               </h2>
-              <app-conditions-table [conditions]="controlPlane()?.status?.conditions ?? []" />
+              <app-conditions-table
+                [label]="r.controlPlane?.kind + ' conditions'"
+                [conditions]="controlPlane()?.status?.conditions ?? []"
+              />
             </section>
           }
         }

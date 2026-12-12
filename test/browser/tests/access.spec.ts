@@ -1,6 +1,25 @@
-import { expect, test } from '../fixtures.js';
-import { host, hosts, kube } from '../kube.js';
-import { stack } from '../stack.js';
+import { request, type APIResponse } from '@playwright/test';
+
+import { expect, sessionOf, test } from '../fixtures.js';
+import { host, hosts, kube, secrets } from '../kube.js';
+import { stack, type User } from '../stack.js';
+
+/** Calls the gateway as a script holding the user's cookie would. */
+async function directCalls(user: User) {
+  const ctx = await request.newContext({
+    baseURL: stack.url,
+    ignoreHTTPSErrors: true,
+    storageState: sessionOf(user),
+  });
+  const { csrfToken } = (await (await ctx.get('/auth/session')).json()) as { csrfToken: string };
+  expect(csrfToken).toBeTruthy();
+  return {
+    csrf: csrfToken,
+    call: (method: string, data: unknown, headers: Record<string, string>) =>
+      ctx.post(`/forge.v1alpha1.ResourceService/${method}`, { headers, data }),
+    close: () => ctx.dispose(),
+  };
+}
 
 test.describe('a viewer', () => {
   test.use({ user: 'vera' });
@@ -40,41 +59,80 @@ test.describe('a user of one namespace', () => {
   });
 });
 
-// The console only hides what the gateway refuses anyway.
-test.describe('direct calls to the gateway', () => {
-  test.use({ user: 'vera' });
-  const KIND = { group: 'infrastructure.cluster.x-k8s.io', kind: 'PhysicalHost' };
+// The console only hides what the gateway refuses anyway. Each refusal is
+// checked by its reason, and the same call then succeeds without the flaw.
+test('the gateway itself refuses forged and unauthorized calls', async ({ scratchHost }) => {
+  const HOST = { group: 'infrastructure.cluster.x-k8s.io', kind: 'PhysicalHost' };
+  const { uid, resourceVersion } = (await kube.get(hosts('scratch'), scratchHost)).metadata;
+  const remove = {
+    ref: { kind: HOST, namespace: 'scratch', name: scratchHost, uid },
+    resourceVersion,
+  };
+  const oscar = await directCalls('oscar');
+  const vera = await directCalls('vera');
+  const refused = async (res: APIResponse, status: number, why: RegExp) => {
+    expect(res.status()).toBe(status);
+    expect(await res.text()).toMatch(why);
+  };
+  const good = { Origin: stack.url, 'X-Forge-CSRF': oscar.csrf };
 
-  test('are refused without the CSRF token, from other origins and without the right', async ({
-    page,
-  }) => {
-    const session = await page.request.get('/auth/session');
-    const { csrfToken: token } = (await session.json()) as { csrfToken: string };
-    expect(token).toBeTruthy();
-    const { uid, resourceVersion } = (await kube.get(hosts('metal'), 'spare-02')).metadata;
-    const remove = {
-      ref: { kind: KIND, namespace: 'metal', name: 'spare-02', uid },
-      resourceVersion,
-    };
-    const call = (headers: Record<string, string>, method = 'Delete', data: unknown = remove) =>
-      page.request.post(`/forge.v1alpha1.ResourceService/${method}`, { headers, data });
-    const good = { Origin: stack.url, 'X-Forge-CSRF': token };
+  await refused(await oscar.call('Delete', remove, { Origin: stack.url }), 403, /CSRF token/);
+  await refused(
+    await oscar.call('Delete', remove, { ...good, 'X-Forge-CSRF': vera.csrf }),
+    403,
+    /CSRF token/,
+  );
+  await refused(
+    await oscar.call('Delete', remove, { ...good, Origin: 'https://evil.example.test' }),
+    403,
+    /origin not allowed/,
+  );
 
-    expect((await call({ Origin: stack.url })).status()).toBe(403);
-    expect((await call({ ...good, Origin: 'https://evil.example.test' })).status()).toBe(403);
-    const denied = await call(good);
-    expect(denied.status()).toBe(403);
-    expect(await denied.text()).toContain('permission_denied');
-    // Headers that would name somebody else change nothing.
-    const forged = await call({ ...good, 'Impersonate-User': 'admin', 'X-Remote-User': 'admin' });
-    expect(forged.status()).toBe(403);
-    // Not a kind Forge serves, whatever the user's rights are.
-    const secret = await call(good, 'Get', {
-      ref: { kind: { group: '', kind: 'Secret' }, namespace: 'metal', name: 'spare-02-bmc' },
-    });
-    expect(secret.ok()).toBe(false);
-    expect(await kube.exists(hosts('metal'), 'spare-02')).toBe(true);
+  // A viewer stays one, also when naming somebody who may.
+  const viewer = { Origin: stack.url, 'X-Forge-CSRF': vera.csrf };
+  const denied = /forge:vera.*cannot delete/;
+  await refused(await vera.call('Delete', remove, viewer), 403, denied);
+  const forged = {
+    ...viewer,
+    'Impersonate-User': 'forge:oscar',
+    'Impersonate-Group': 'forge:infra-admins',
+    'X-Remote-User': 'forge:oscar',
+    'X-Forwarded-User': 'forge:oscar',
+  };
+  await refused(await vera.call('Delete', remove, forged), 403, denied);
+
+  expect(await kube.exists(hosts('scratch'), scratchHost)).toBe(true);
+  expect((await oscar.call('Delete', remove, good)).status()).toBe(200);
+  expect(await kube.exists(hosts('scratch'), scratchHost)).toBe(false);
+  await Promise.all([oscar.close(), vera.close()]);
+});
+
+test('a Secret stays unreadable for someone who may read it with kubectl', async ({ unique }) => {
+  await kube.create(secrets('scratch'), {
+    apiVersion: 'v1',
+    kind: 'Secret',
+    metadata: { name: unique },
+    stringData: { password: 'do-not-show' },
   });
+  const oscar = await directCalls('oscar');
+  try {
+    const kind = { group: '', kind: 'Secret' };
+    const headers = { Origin: stack.url, 'X-Forge-CSRF': oscar.csrf };
+    for (const [method, message] of [
+      ['Get', { ref: { kind, namespace: 'scratch', name: unique } }],
+      ['List', { kind, namespace: 'scratch' }],
+    ] as const) {
+      const res = await oscar.call(method, message, headers);
+      expect(res.status()).toBe(400);
+      const text = await res.text();
+      // Forge's own answer, not the API server's: that one would allow it.
+      expect(text).toMatch(/Secret is not available through Forge/);
+      expect(text).not.toContain('do-not-show');
+    }
+  } finally {
+    await oscar.close();
+    await kube.delete(secrets('scratch'), unique);
+  }
 });
 
 test('text from the cluster is shown as text', async ({ page, unique }) => {

@@ -1,7 +1,7 @@
 @if (conditions().length === 0) {
   <p class="dim">No conditions reported.</p>
 } @else {
-  <div class="b7-table-wrap" role="group" tabindex="0" aria-label="Conditions">
+  <div class="b7-table-wrap" role="group" tabindex="0" [attr.aria-label]="label()">
     <table class="b7-table">
       <thead>
         <tr>

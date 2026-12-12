@@ -32,6 +32,22 @@ roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: infra-ad
 subjects:
   - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: "forge:infra-admins"}
 ---
+# Reading Secrets with kubectl must not make them readable through Forge.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: secret-reader, namespace: scratch}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: secret-reader, namespace: scratch}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: secret-reader}
+subjects:
+  - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: "forge:infra-admins"}
+---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata: {name: team-a-viewer, namespace: team-a}

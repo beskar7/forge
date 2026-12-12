@@ -1,5 +1,11 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test as base, expect, type BrowserContextOptions, type Page } from '@playwright/test';
+import {
+  test as base,
+  expect,
+  type BrowserContextOptions,
+  type Page,
+  type Response,
+} from '@playwright/test';
 
 import { host, hosts, kube } from './kube.js';
 import type { User } from './stack.js';
@@ -21,16 +27,30 @@ interface Fixtures {
   noBrowserErrors: void;
 }
 
+/** The cookies sign-in.ts got for a user. */
+export function sessionOf(user: User): StorageState {
+  return (JSON.parse(process.env['FORGE_SESSIONS'] ?? '{}') as Record<User, StorageState>)[user];
+}
+
+// Optional kinds the API server of the test stack does not have.
+const UNSERVED = ['KubeadmControlPlane', 'KairosControlPlane', 'ClusterClass'];
+
+/** Whether the gateway said "not served" about a kind that really is not. */
+function isUnserved(r: Response): boolean {
+  const body = r.request().postData() ?? '';
+  return (
+    r.status() === 501 &&
+    /ResourceService\/(List|Get)$/.test(r.url()) &&
+    UNSERVED.some((k) => body.includes(`"${k}"`))
+  );
+}
+
 export const test = base.extend<Options & Fixtures>({
   user: ['oscar', { option: true }],
   expectedErrors: [[], { option: true }],
 
   storageState: async ({ user }, use) => {
-    const sessions = JSON.parse(process.env['FORGE_SESSIONS'] ?? '{}') as Record<
-      User,
-      StorageState
-    >;
-    await use(user ? sessions[user] : undefined);
+    await use(user ? sessionOf(user) : undefined);
   },
 
   // eslint-disable-next-line no-empty-pattern
@@ -54,6 +74,11 @@ export const test = base.extend<Options & Fixtures>({
   noBrowserErrors: [
     async ({ page, expectedErrors }, use) => {
       const seen: string[] = [];
+      page.on('response', (r) => {
+        if (r.status() >= 500 && !isUnserved(r)) {
+          seen.push(`response: status of ${r.status()} (${r.url()})`);
+        }
+      });
       page.on('pageerror', (e) => seen.push(`exception: ${e.message}`));
       page.on('console', (m) => {
         if (m.type() === 'error') {
@@ -61,9 +86,9 @@ export const test = base.extend<Options & Fixtures>({
         }
       });
       await use();
-      // The API server of the test stack lacks some optional kinds, such as
-      // control planes, and the browser logs the gateway's answer to that.
-      const unserved = /status of 501 .*ResourceService\/(List|Get)/;
+      // The browser logs every 501 without saying what it was about; the
+      // response handler above has reported the unexpected ones.
+      const unserved = /^console: .*status of 501 /;
       // Chromium reports any change to the machine's network interfaces, such
       // as another container starting. The console reconnects.
       const machine = /net::ERR_NETWORK_CHANGED/;
@@ -94,11 +119,8 @@ export async function expectAccessible(page: Page): Promise<void> {
 
 /** Fails when the page itself scrolls sideways; wide tables scroll in their own box. */
 export async function expectNoOverflow(page: Page): Promise<void> {
-  const over = await page.evaluate(() => {
-    const width = document.documentElement.clientWidth;
-    if (document.documentElement.scrollWidth <= width) {
-      return [];
-    }
+  const { excess, culprits } = await page.evaluate(() => {
+    const root = document.documentElement;
     // Content that scrolls or is cut off inside a box of its own is fine.
     const contained = (e: Element): boolean => {
       for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) {
@@ -108,10 +130,13 @@ export async function expectNoOverflow(page: Page): Promise<void> {
       }
       return false;
     };
-    return [...document.querySelectorAll('body *')]
-      .filter((e) => e.getBoundingClientRect().right > width + 1 && !contained(e))
-      .slice(0, 5)
-      .map((e) => `${e.tagName.toLowerCase()}.${e.className}`);
+    return {
+      excess: root.scrollWidth - root.clientWidth,
+      culprits: [...document.querySelectorAll('body *')]
+        .filter((e) => e.getBoundingClientRect().right > root.clientWidth + 1 && !contained(e))
+        .slice(0, 5)
+        .map((e) => `${e.tagName.toLowerCase()}.${e.className}`),
+    };
   });
-  expect.soft(over, 'wider than the viewport').toEqual([]);
+  expect.soft(excess, `wider than the viewport: ${culprits.join(', ')}`).toBeLessThanOrEqual(0);
 }

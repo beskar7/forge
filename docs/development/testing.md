@@ -13,7 +13,7 @@ Security behaviour (identity mapping, CSRF, origin checks, protected paths, reda
 
 ## Browser tests
 
-`make browser-test` needs Docker and Go. It starts, on loopback ports 28453 to 28456:
+`make browser-test` needs Docker, Go and Node. It starts, on loopback ports 28453 to 28456:
 
 - a real API server (envtest) with the Beskar7 CRDs, the chart's RBAC roles and the objects in `test/browser/seed`. No controller runs; tests change status themselves where a controller would.
 - the gateway binary with local accounts, under the chart's ServiceAccount.

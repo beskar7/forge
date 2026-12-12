@@ -16,12 +16,14 @@ test('finds, filters and sorts hosts', async ({ page }) => {
   await expect(page.getByText('No hosts match the filters.')).toBeVisible();
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect(rows).toHaveCount(6);
-  await page.getByRole('button', { name: 'Name' }).click();
-  await page.getByRole('button', { name: 'Name' }).click();
-  await expect(page.getByRole('columnheader', { name: 'Name' })).toHaveAttribute(
-    'aria-sort',
-    /ascending|descending/,
-  );
+  const names = rows.locator('td:first-child');
+  const order = ['broken-01', 'cp-01', 'spare-01', 'spare-02', 'worker-01', 'worker-02'];
+  const header = page.getByRole('columnheader', { name: 'Name', exact: true });
+  await expect(names).toHaveText(order);
+  await expect(header).toHaveAttribute('aria-sort', 'ascending');
+  await header.getByRole('button').click();
+  await expect(names).toHaveText([...order].reverse());
+  await expect(header).toHaveAttribute('aria-sort', 'descending');
 });
 
 test('shows changes made elsewhere without a reload', async ({ page, scratchHost }) => {

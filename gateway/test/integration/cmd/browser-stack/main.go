@@ -95,7 +95,14 @@ func run(o options) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	env := &envtest.Environment{CRDDirectoryPaths: strings.Split(o.crds, ","), ErrorIfCRDPathMissing: true}
+	// Set explicitly: unset, envtest follows USE_EXISTING_CLUSTER to whatever
+	// cluster the user's kubeconfig names.
+	existing := false
+	env := &envtest.Environment{
+		CRDDirectoryPaths:     strings.Split(o.crds, ","),
+		ErrorIfCRDPathMissing: true,
+		UseExistingCluster:    &existing,
+	}
 	admin, err := env.Start()
 	if err != nil {
 		return fmt.Errorf("start API server: %w", err)
