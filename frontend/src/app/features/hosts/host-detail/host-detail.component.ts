@@ -14,6 +14,7 @@ import { RouterLink } from '@angular/router';
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
 import { CapabilitiesService } from '../../../core/capabilities.service';
 import { type KubeEvent, type PhysicalHost, decodeObject } from '../../../core/k8s';
+import { formPolicy } from '../../../core/form-policy';
 import { Kinds } from '../../../core/kinds';
 import { liveList } from '../../../core/live-list';
 import { AgePipe } from '../../../shared/age.pipe';
@@ -21,13 +22,14 @@ import { ConditionsTableComponent } from '../../../shared/conditions-table.compo
 import { LifecycleComponent } from '../../../shared/lifecycle/lifecycle.component';
 import { hostLifecycle } from '../../../shared/lifecycle/lifecycle';
 import { LiveIndicatorComponent } from '../../../shared/live-indicator.component';
+import { ResourceFormComponent } from '../../../shared/resource-form/resource-form.component';
 import { ResourceYamlComponent } from '../../../shared/resource-yaml/resource-yaml.component';
 import { StatusPlateComponent } from '../../../shared/status-plate.component';
 import { hostRow } from '../host-view';
 import { PoolMembershipComponent } from './pool-membership.component';
 import { RotateCredentialsComponent } from './rotate-credentials.component';
 
-type Tab = 'summary' | 'hardware' | 'conditions' | 'events' | 'yaml';
+type Tab = 'summary' | 'hardware' | 'conditions' | 'events' | 'form' | 'yaml';
 
 @Component({
   selector: 'app-host-detail',
@@ -39,6 +41,7 @@ type Tab = 'summary' | 'hardware' | 'conditions' | 'events' | 'yaml';
     ConditionsTableComponent,
     LifecycleComponent,
     LiveIndicatorComponent,
+    ResourceFormComponent,
     ResourceYamlComponent,
     PoolMembershipComponent,
     RotateCredentialsComponent,
@@ -81,6 +84,7 @@ export class HostDetailComponent {
     Object.entries(this.host()?.metadata.labels ?? {}).sort(([a], [b]) => a.localeCompare(b)),
   );
 
+  protected readonly formPolicy = formPolicy(Kinds.PhysicalHost);
   protected readonly kind = Kinds.PhysicalHost;
   protected readonly tab = signal<Tab>('summary');
   protected readonly tabs: { id: Tab; label: string }[] = [
@@ -88,6 +92,7 @@ export class HostDetailComponent {
     { id: 'hardware', label: 'Hardware' },
     { id: 'conditions', label: 'Conditions' },
     { id: 'events', label: 'Events' },
+    { id: 'form', label: 'Form' },
     { id: 'yaml', label: 'YAML' },
   ];
 

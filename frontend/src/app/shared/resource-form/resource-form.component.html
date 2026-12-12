@@ -1,0 +1,132 @@
+<div class="sform">
+  @if (loadError(); as e) {
+    <div class="b7-alert b7-tone-warning" role="status">
+      <div class="b7-alert__body">{{ e }}</div>
+    </div>
+  } @else if (form(); as f) {
+    <div class="toolbar" role="toolbar" aria-label="Form actions">
+      @if (mode() === 'edit') {
+        <button
+          type="button"
+          class="b7-btn b7-btn--primary b7-btn--sm"
+          [disabled]="busy() || !dirty() || f.disabled()"
+          (click)="review()"
+        >
+          {{ busy() ? 'Checking…' : 'Review changes' }}
+        </button>
+        <button
+          type="button"
+          class="b7-btn b7-btn--ghost b7-btn--sm"
+          [disabled]="busy() || !dirty()"
+          (click)="restart()"
+        >
+          Discard changes
+        </button>
+        @if (canEdit() === false) {
+          <span class="dim">Read only: you are not permitted to update this object.</span>
+        } @else if (blocked(); as b) {
+          <span class="dim">Read only: {{ b }}</span>
+        } @else if (dirty() && invalidCount()) {
+          <span class="dim"
+            >{{ invalidCount() }} field{{ invalidCount() === 1 ? '' : 's' }} to fix</span
+          >
+        }
+      } @else {
+        <button
+          type="button"
+          class="b7-btn b7-btn--primary b7-btn--sm"
+          [disabled]="busy() || !preview()?.changed"
+          (click)="apply()"
+        >
+          {{ busy() ? 'Saving…' : 'Apply' }}
+        </button>
+        <button
+          type="button"
+          class="b7-btn b7-btn--secondary b7-btn--sm"
+          [disabled]="busy()"
+          (click)="backToEdit()"
+        >
+          Back to editing
+        </button>
+      }
+    </div>
+
+    @if (notice(); as n) {
+      <div class="b7-alert b7-tone-ready" role="status">
+        <div class="b7-alert__body">{{ n }}</div>
+      </div>
+    }
+    @if (error(); as err) {
+      <div class="b7-alert b7-tone-error" role="alert">
+        <div class="b7-alert__body">
+          {{ err }}
+          @if (errorStale()) {
+            <button type="button" class="b7-btn b7-btn--secondary b7-btn--sm" (click)="restart()">
+              Start again
+            </button>
+          }
+        </div>
+      </div>
+    }
+    @if (stale() && dirty() && !errorStale()) {
+      <div class="b7-alert b7-tone-warning" role="status">
+        <div class="b7-alert__body">
+          The object changed since you started editing, so applying will be refused.
+          <button type="button" class="b7-btn b7-btn--secondary b7-btn--sm" (click)="restart()">
+            Start again
+          </button>
+        </div>
+      </div>
+    }
+
+    @if (mode() === 'review') {
+      @if (preview(); as p) {
+        @if (!p.changed) {
+          <p tabindex="-1" data-focus="review">No changes to apply.</p>
+        } @else {
+          <h3 class="b7-label" tabindex="-1" data-focus="review">
+            Result of a server-side dry run
+          </h3>
+          <app-diff-view [diff]="p.diff" />
+          @if (p.paths.length) {
+            <details>
+              <summary>Fields changed ({{ p.paths.length }})</summary>
+              <ul class="paths">
+                @for (path of p.paths; track $index) {
+                  <li class="b7-mono">{{ path }}</li>
+                }
+              </ul>
+            </details>
+          }
+        }
+        @for (w of p.warnings; track $index) {
+          <div class="b7-alert b7-tone-warning" role="status">
+            <div class="b7-alert__body">{{ w }}</div>
+          </div>
+        }
+      }
+    }
+
+    <form
+      class="fields"
+      [class.reviewing]="mode() === 'review'"
+      tabindex="-1"
+      data-focus="form"
+      [attr.aria-label]="kind().kind + ' spec'"
+      (submit)="$event.preventDefault(); review()"
+    >
+      <app-schema-field
+        [form]="f"
+        [schema]="f.root.properties!['spec']"
+        [path]="['spec']"
+        [bare]="true"
+      />
+    </form>
+    <p class="dim note">
+      This form edits spec, built from the schema the cluster publishes. Fields it does not show
+      keep their value; the YAML tab shows the whole object.
+    </p>
+  } @else {
+    <p class="dim" role="status">Loading the schema…</p>
+  }
+</div>

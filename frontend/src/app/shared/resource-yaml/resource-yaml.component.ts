@@ -15,29 +15,16 @@ import { Code, ConnectError } from '@connectrpc/connect';
 
 import { RESOURCE_CLIENT, describeError } from '../../core/api';
 import { DiffViewComponent } from '../diff-view/diff-view.component';
-import { type KubeObject, decodeObject, encodeObject } from '../../core/k8s';
+import { type KubeObject, encodeObject } from '../../core/k8s';
 import type { KindId } from '../../core/kinds';
-import { type DiffItem, hasChanges, lineDiff, withContext } from '../line-diff';
-import {
-  editable,
-  forDiff,
-  mergeKeyPath,
-  parseYamlValue,
-  toYaml,
-  unsafeIntegerPath,
-} from '../yaml';
+import { type UpdatePreview, previewUpdate } from '../mutation';
+import { editable, mergeKeyPath, parseYamlValue, toYaml, unsafeIntegerPath } from '../yaml';
 
 export { editable, toYaml } from '../yaml';
 
 type Mode = 'view' | 'edit' | 'review';
 
-interface Preview {
-  diff: DiffItem[];
-  changed: boolean;
-  paths: string[];
-  warnings: string[];
-  desired: KubeObject;
-}
+type Preview = UpdatePreview;
 
 /**
  * Shows an object as YAML and, when the user may update it, edits it:
@@ -210,25 +197,12 @@ export class ResourceYamlComponent {
     }
     this.busy.set(true);
     try {
-      const res = await this.client.update({
-        object: { json: encodeObject(desired) },
-        dryRun: true,
-      });
+      const preview = await previewUpdate(this.client, base, desired);
       // Ignore an answer to a request the user has since abandoned.
       if (this.base() !== base || this.mode() !== 'edit' || this.draft() !== draft) {
         return;
       }
-      const result = res.result?.object
-        ? decodeObject<KubeObject>(res.result.object.json)
-        : desired;
-      const lines = lineDiff(toYaml(forDiff(base)), toYaml(forDiff(result)));
-      this.preview.set({
-        diff: withContext(lines),
-        changed: hasChanges(lines),
-        paths: (res.result?.operations ?? []).map((op) => `${op.op} ${op.path}`),
-        warnings: res.result?.warnings ?? [],
-        desired,
-      });
+      this.preview.set(preview);
       this.mode.set('review');
       this.focus('[data-focus=review]');
     } catch (err) {

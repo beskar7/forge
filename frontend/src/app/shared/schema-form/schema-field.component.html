@@ -1,0 +1,301 @@
+@if (mode() === 'hidden') {
+  <!-- Hidden by Forge policy; the value is kept as it is. -->
+} @else if (mode() === 'readonly') {
+  <div class="readonly">
+    <span class="b7-label">{{ label() }}</span>
+    @if (display(); as d) {
+      <span class="b7-mono">{{ d }}</span>
+    } @else if (yaml()) {
+      <pre class="snippet" tabindex="0" [attr.aria-label]="label() + ' value'">{{ yaml() }}</pre>
+    } @else {
+      <span class="dim">Not set</span>
+    }
+    @if (policy().reason; as r) {
+      <span class="b7-field__hint">{{ r }}</span>
+    }
+  </div>
+} @else {
+  @switch (kind()) {
+    @case ('group') {
+      @if (bare()) {
+        <div class="fields">
+          @for (c of children(); track c.key) {
+            <app-schema-field [form]="form()" [schema]="c.schema" [path]="c.path" />
+          }
+        </div>
+      } @else {
+        <fieldset class="group" [attr.aria-describedby]="groupDescribedBy()">
+          <legend>
+            {{ label() }}
+            @if (required()) {
+              <span class="req">(required)</span>
+            }
+          </legend>
+          @if (help()) {
+            <p class="b7-field__hint" [id]="id() + '-help'">{{ help() }}</p>
+          }
+          @if (warning(); as w) {
+            <p class="warn" [id]="id() + '-warn'">Warning: {{ w }}</p>
+          }
+          <div class="fields">
+            @for (c of children(); track c.key) {
+              <app-schema-field [form]="form()" [schema]="c.schema" [path]="c.path" />
+            }
+          </div>
+        </fieldset>
+      }
+    }
+
+    @case ('list') {
+      <fieldset class="group" [attr.aria-describedby]="groupDescribedBy()">
+        <legend>
+          {{ label() }}
+          @if (required()) {
+            <span class="req">(required)</span>
+          }
+        </legend>
+        @if (help()) {
+          <p class="b7-field__hint" [id]="id() + '-help'">{{ help() }}</p>
+        }
+        @for (p of items(); track $index; let i = $index) {
+          <div class="row">
+            <app-schema-field
+              [form]="form()"
+              [schema]="itemsSchema()"
+              [path]="p"
+              [itemLabel]="itemName() + ' ' + (i + 1)"
+            />
+            <button
+              type="button"
+              class="b7-btn b7-btn--ghost b7-btn--sm"
+              [disabled]="disabled()"
+              (click)="removeItem(p)"
+            >
+              Remove<span class="visually-hidden"> {{ itemName() }} {{ i + 1 }}</span>
+            </button>
+          </div>
+        } @empty {
+          <p class="dim none">None.</p>
+        }
+        @if (error(); as e) {
+          <span class="b7-field__error" [id]="id() + '-error'">{{ e }}</span>
+        }
+        <div>
+          <button
+            type="button"
+            class="b7-btn b7-btn--secondary b7-btn--sm"
+            [id]="id() + '-add'"
+            [disabled]="disabled() || !canAddItem()"
+            (click)="addItem()"
+          >
+            Add {{ itemName().toLowerCase() }}
+          </button>
+        </div>
+      </fieldset>
+    }
+
+    @case ('objects') {
+      <fieldset class="group" [attr.aria-describedby]="groupDescribedBy()">
+        <legend>
+          {{ label() }}
+          @if (required()) {
+            <span class="req">(required)</span>
+          }
+        </legend>
+        @if (help()) {
+          <p class="b7-field__hint" [id]="id() + '-help'">{{ help() }}</p>
+        }
+        @for (p of items(); track $index; let i = $index) {
+          <div class="item">
+            <app-schema-field
+              [form]="form()"
+              [schema]="itemsSchema()"
+              [path]="p"
+              [itemLabel]="itemName() + ' ' + (i + 1)"
+            />
+            <div>
+              <button
+                type="button"
+                class="b7-btn b7-btn--ghost b7-btn--sm"
+                [disabled]="disabled()"
+                (click)="removeItem(p)"
+              >
+                Remove {{ itemName().toLowerCase() }} {{ i + 1 }}
+              </button>
+            </div>
+          </div>
+        } @empty {
+          <p class="dim none">None.</p>
+        }
+        @if (error(); as e) {
+          <span class="b7-field__error" [id]="id() + '-error'">{{ e }}</span>
+        }
+        <div>
+          <button
+            type="button"
+            class="b7-btn b7-btn--secondary b7-btn--sm"
+            [id]="id() + '-add'"
+            [disabled]="disabled() || !canAddItem()"
+            (click)="addItem()"
+          >
+            Add {{ itemName().toLowerCase() }}
+          </button>
+        </div>
+      </fieldset>
+    }
+
+    @case ('map') {
+      <fieldset class="group" [attr.aria-describedby]="groupDescribedBy()">
+        <legend>
+          {{ label() }}
+          @if (required()) {
+            <span class="req">(required)</span>
+          }
+        </legend>
+        @if (help()) {
+          <p class="b7-field__hint" [id]="id() + '-help'">{{ help() }}</p>
+        }
+        @for (e of entries(); track $index; let i = $index) {
+          <div class="pair">
+            <label class="b7-field">
+              <span class="b7-label">Key {{ i + 1 }}</span>
+              <input
+                class="b7-input b7-input--mono"
+                [id]="entryId(i, 'key')"
+                [value]="keyText(e[0])"
+                [disabled]="disabled()"
+                autocomplete="off"
+                spellcheck="false"
+                [attr.aria-invalid]="keyError(e[0]) ? true : null"
+                [attr.aria-describedby]="keyError(e[0]) ? entryId(i, 'error') : null"
+                (change)="renameEntry(e[0], $event)"
+              />
+            </label>
+            <label class="b7-field">
+              <span class="b7-label">Value {{ i + 1 }}</span>
+              <input
+                class="b7-input b7-input--mono"
+                [id]="entryId(i, 'value')"
+                [value]="e[1] ?? ''"
+                [disabled]="disabled()"
+                autocomplete="off"
+                spellcheck="false"
+                [attr.aria-describedby]="keyError(e[0]) ? entryId(i, 'error') : null"
+                (input)="setEntry(e[0], $event)"
+              />
+            </label>
+            <button
+              type="button"
+              class="b7-btn b7-btn--ghost b7-btn--sm"
+              [disabled]="disabled()"
+              (click)="removeEntry(e[0])"
+            >
+              Remove<span class="visually-hidden"> entry {{ i + 1 }}</span>
+            </button>
+            @if (keyError(e[0]); as ke) {
+              <span class="b7-field__error full" [id]="entryId(i, 'error')">{{ ke }}</span>
+            }
+          </div>
+        } @empty {
+          <p class="dim none">None.</p>
+        }
+        <div>
+          <button
+            type="button"
+            class="b7-btn b7-btn--secondary b7-btn--sm"
+            [id]="id() + '-add'"
+            [disabled]="disabled() || !canAddEntry()"
+            (click)="addEntry()"
+          >
+            Add entry
+          </button>
+        </div>
+      </fieldset>
+    }
+
+    @case ('unsupported') {
+      <div class="readonly">
+        <span class="b7-label">{{ label() }}</span>
+        @if (display(); as d) {
+          <span class="b7-mono">{{ d }}</span>
+        } @else if (yaml()) {
+          <pre class="snippet" tabindex="0" [attr.aria-label]="label() + ' value'">{{
+            yaml()
+          }}</pre>
+        } @else {
+          <span class="dim">Not set</span>
+        }
+        <span class="b7-field__hint"
+          >This field's shape is not supported in the form. Edit it in the YAML tab.</span
+        >
+      </div>
+    }
+
+    @default {
+      <div class="b7-field scalar">
+        <label class="b7-label" [for]="id()">
+          {{ label() }}
+          @if (required()) {
+            <span class="req">(required)</span>
+          }
+        </label>
+        @if (kind() === 'enum' || kind() === 'boolean') {
+          <select
+            class="b7-select"
+            [id]="id()"
+            [disabled]="disabled()"
+            [attr.aria-invalid]="error() ? true : null"
+            [attr.aria-describedby]="describedBy()"
+            (change)="onText($event)"
+          >
+            @if (!inList()) {
+              <option value="" [selected]="text() === ''">
+                Not set{{ defaultText() ? ' (default ' + defaultText() + ')' : '' }}
+              </option>
+            } @else if (text() === '') {
+              <option value="" disabled selected>Choose…</option>
+            }
+            @if (kind() === 'boolean') {
+              <option value="true" [selected]="text() === 'true'">true</option>
+              <option value="false" [selected]="text() === 'false'">false</option>
+            } @else {
+              @for (o of schema().enum ?? []; track $index) {
+                <option [value]="o" [selected]="text() === '' + o">{{ o }}</option>
+              }
+            }
+          </select>
+        } @else {
+          <input
+            class="b7-input b7-input--mono"
+            [id]="id()"
+            [value]="text()"
+            [disabled]="disabled()"
+            [attr.inputmode]="
+              kind() === 'integer' ? 'numeric' : kind() === 'number' ? 'decimal' : null
+            "
+            autocomplete="off"
+            spellcheck="false"
+            [attr.aria-invalid]="error() ? true : null"
+            [attr.aria-describedby]="describedBy()"
+            [attr.aria-required]="required() ? true : null"
+            (input)="onText($event)"
+          />
+        }
+        @if (help() || defaultText()) {
+          <span class="b7-field__hint" [id]="id() + '-help'">
+            {{ help() }}
+            @if (defaultText() && kind() !== 'enum' && kind() !== 'boolean') {
+              Default: <span class="b7-mono">{{ defaultText() }}</span>.
+            }
+          </span>
+        }
+        @if (warning(); as w) {
+          <span class="warn" [id]="id() + '-warn'">Warning: {{ w }}</span>
+        }
+        @if (error(); as e) {
+          <span class="b7-field__error" [id]="id() + '-error'">{{ e }}</span>
+        }
+      </div>
+    }
+  }
+}
