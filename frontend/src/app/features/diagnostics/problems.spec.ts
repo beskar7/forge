@@ -221,8 +221,27 @@ describe('machineProblems', () => {
     const [p] = machineProblems(m, NOW);
     expect(p).toMatchObject({ severity: 'warning', reason: 'WaitingForPhysicalHost' });
     expect(p.advice).toContain('already ran on the host');
+    // With a host selector Beskar7 gives the other reason for the same loss.
+    const selector = machine({
+      phase: 'Provisioned',
+      ready: true,
+      conditions: [falseCondition('PhysicalHostAssociated', 'NoMatchingPhysicalHost')],
+    });
+    expect(machineProblems(selector, NOW)[0].advice).toContain('do not free or relabel');
     const fresh = { ...m, spec: {}, status: { conditions: m.status?.conditions } };
     expect(machineProblems(fresh, NOW)[0].advice).toContain('register a host or free one');
+  });
+
+  it('reports a ready machine that waits on a host it claimed later', () => {
+    const m = machine({
+      phase: 'Provisioned',
+      ready: true,
+      conditions: [
+        { type: 'PhysicalHostAssociated', status: 'True', lastTransitionTime: ago(90) },
+        falseCondition('InfrastructureReady', 'WaitingForHostAdoption', 90),
+      ],
+    });
+    expect(brief(machineProblems(m, NOW))).toEqual(['warning WaitingForHostAdoption']);
   });
 
   it('reports a machine no controller has picked up', () => {
@@ -307,6 +326,45 @@ describe('clusterProblems', () => {
     expect(brief(clusterProblems(c, NOW))).toEqual(['warning NotAvailable']);
   });
 
+  const running = (conditions: Condition[]) =>
+    aged(900, {
+      status: {
+        conditions,
+        initialization: { infrastructureProvisioned: true, controlPlaneInitialized: true },
+      },
+    });
+
+  it('gives workers the time of a run, after creation and after scaling out', () => {
+    const initialized = (minutes: number): Condition => ({
+      type: 'ControlPlaneInitialized',
+      status: 'True',
+      lastTransitionTime: ago(minutes),
+    });
+    const down = (minutes: number) => [
+      falseCondition('Available', 'NotAvailable', minutes),
+      falseCondition('WorkersAvailable', 'NotAvailable', minutes),
+    ];
+    expect(clusterProblems(running([initialized(20), ...down(800)]), NOW)).toEqual([]);
+    expect(clusterProblems(running([initialized(800), ...down(20)]), NOW)).toEqual([]);
+    expect(clusterProblems(running([initialized(800), ...down(60)]), NOW)).toHaveLength(1);
+  });
+
+  it('reports a lost control plane soon, even while workers are missing', () => {
+    const c = running([
+      falseCondition('Available', 'NotAvailable', 10),
+      falseCondition('WorkersAvailable', 'NotAvailable', 1),
+      falseCondition('ControlPlaneAvailable', 'NotAvailable', 10),
+    ]);
+    expect(clusterProblems(c, NOW)).toHaveLength(1);
+  });
+
+  it('names the Beskar7Cluster only when the cluster has one', () => {
+    const other = { kind: 'OtherCluster', name: 'x' };
+    const c = aged(30, { status: {}, spec: { infrastructureRef: other } });
+    expect(clusterProblems(c, NOW)[0].advice).not.toContain('Beskar7Cluster');
+    expect(clusterProblems(aged(30, { status: {} }), NOW)[0].advice).toContain('Beskar7Cluster');
+  });
+
   it('reports a failure message from either API version', () => {
     const c = cluster({ status: { deprecated: { v1beta1: { failureMessage: 'broken' } } } });
     expect(clusterProblems(c, NOW)[0]).toMatchObject({ severity: 'error', message: 'broken' });
@@ -350,7 +408,7 @@ describe('capiMachineProblems', () => {
       NOW,
     );
     expect(p.reason).toBe('DeletionPending');
-    expect(p.message).toBe('Drain not completed yet Held by finalizers: x/machine');
+    expect(p.message).toBe('Drain not completed yet · Held by finalizers: x/machine');
     expect(p.advice).toContain('drain');
   });
 });

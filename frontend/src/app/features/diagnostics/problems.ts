@@ -244,9 +244,11 @@ export function hostProblems(h: PhysicalHost, now: number): Problem[] {
 /** A machine that does not progress, or that lost its host after it was ready. */
 function heldMachine(m: Beskar7Machine, link: string[], now: number): Problem[] {
   const associated = condition(m, 'PhysicalHostAssociated');
+  const infra = condition(m, 'InfrastructureReady');
+  // status.ready stays true when the host is lost later on.
   const steps = m.status?.ready
-    ? [associated]
-    : [associated, condition(m, 'BootstrapDataReady'), condition(m, 'InfrastructureReady')];
+    ? [associated, infra]
+    : [associated, condition(m, 'BootstrapDataReady'), infra];
   // The first step that is held up explains the later ones.
   const held = steps.find((c) => c?.status === 'False');
   if (!held) {
@@ -269,9 +271,11 @@ function heldMachine(m: Beskar7Machine, link: string[], now: number): Problem[] 
   if (!olderThan(since, WAITS_ON_OTHERS.has(reason) ? WAIT_GRACE : RUN_GRACE, now)) {
     return [];
   }
-  // Beskar7 also uses this reason when the machine's own host is gone. A pool
-  // machine then waits for that host and never claims another.
-  const lostHost = reason === 'WaitingForPhysicalHost' && !!m.spec?.providerID;
+  // Beskar7 also uses these reasons when the machine's own host is gone. Its
+  // provider ID still names that host, so no other host can take its place.
+  const lostHost =
+    !!m.spec?.providerID &&
+    (reason === 'WaitingForPhysicalHost' || reason === 'NoMatchingPhysicalHost');
   return [
     problem(m, link, {
       severity: 'warning',
@@ -281,7 +285,7 @@ function heldMachine(m: Beskar7Machine, link: string[], now: number): Problem[] 
       ...(lostHost
         ? {
             advice:
-              'The machine already ran on the host its provider ID names, and that host is missing or no longer claimed by it. Find out what happened to that host before you free another one.',
+              'The machine already ran on the host its provider ID names, and that host is missing or no longer claimed by it. Another host cannot take its place, so do not free or relabel one for it. Find out what happened to that host.',
           }
         : {}),
     }),
@@ -355,7 +359,9 @@ function heldCluster(c: CapiCluster, link: string[], now: number): Problem[] {
             reason: infra?.reason || 'InfrastructureNotReady',
             message: infra?.message ?? '',
             advice:
-              'The cluster’s infrastructure is not ready. Check that its Beskar7Cluster exists and has a control plane endpoint.',
+              c.spec?.infrastructureRef?.kind === 'Beskar7Cluster'
+                ? 'The cluster’s infrastructure is not ready. Check that its Beskar7Cluster exists and has a control plane endpoint.'
+                : 'The cluster’s infrastructure is not ready. Check the object its infrastructureRef names.',
             since: c.metadata.creationTimestamp,
           }),
         ]
@@ -375,13 +381,27 @@ function heldCluster(c: CapiCluster, link: string[], now: number): Problem[] {
         ]
       : [];
   }
-  return available?.status === 'False' && olderThan(available.lastTransitionTime, WAIT_GRACE, now)
+  // Available is False from the creation on, and again whenever workers are
+  // added: new workers get the time a whole run takes.
+  const workers = condition(c, 'WorkersAvailable');
+  const onlyWorkers =
+    workers?.status === 'False' &&
+    !['ControlPlaneAvailable', 'RemoteConnectionProbe', 'InfrastructureReady'].some(
+      (t) => condition(c, t)?.status === 'False',
+    );
+  const since = lastChange([
+    available,
+    condition(c, 'ControlPlaneInitialized'),
+    onlyWorkers ? workers : undefined,
+  ]);
+  return available?.status === 'False' &&
+    olderThan(since, onlyWorkers ? RUN_GRACE : WAIT_GRACE, now)
     ? [
         problem(c, link, {
           severity: 'warning',
           reason: available.reason || 'NotAvailable',
           message: available.message ?? '',
-          since: available.lastTransitionTime,
+          since,
         }),
       ]
     : [];
@@ -400,7 +420,7 @@ export function capiMachineProblems(
   const deleting = condition(m, 'Deleting');
   for (const p of out) {
     if (p.reason === 'DeletionPending' && !paused) {
-      p.message = [deleting?.message, p.message].filter(Boolean).join(' ');
+      p.message = [deleting?.message, p.message].filter(Boolean).join(' · ');
       p.advice =
         'Cluster API drains the node, then waits for Beskar7 to release the host. A pod that may not be evicted holds the drain.';
     }
@@ -409,7 +429,7 @@ export function capiMachineProblems(
   if (
     // Without a control plane provider Cluster API has no access to the
     // workload cluster and never links nodes, however healthy they are.
-    cluster?.spec?.controlPlaneRef &&
+    (cluster?.spec?.controlPlaneRef || cluster?.status?.initialization?.controlPlaneInitialized) &&
     m.status?.phase === 'Provisioned' &&
     !m.status.nodeRef?.name &&
     !m.metadata.deletionTimestamp &&

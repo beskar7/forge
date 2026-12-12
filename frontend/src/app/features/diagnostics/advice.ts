@@ -68,8 +68,8 @@ export const ADVICE: Readonly<Record<string, string>> = {
   // Beskar7Machine: terminal
   BootstrapDataUnavailable: `The bootstrap data Secret was not found. This failure is final: ${REPLACE}`,
   PhysicalHostError: `The claimed host is in an error that needs a change, such as wrong credentials or a rejected certificate. Correct the host, then ${REPLACE}`,
-  InvalidHostSelector: `The host selector cannot be evaluated. This failure is final: correct the machine template, then ${REPLACE}`,
-  HardwareRequirementsNotMet: `The host has less CPU, memory or disk than the machine asks for. This failure is final: lower the requirements or select other hosts, then ${REPLACE}`,
+  InvalidHostSelector: `The host selector cannot be evaluated. This failure is final: clone the machine template with a correct selector, point the MachineDeployment or control plane at the clone, then ${REPLACE}`,
+  HardwareRequirementsNotMet: `The host has less CPU, memory or disk than the machine asks for. This failure is final: clone the machine template with lower requirements or another host selector, point the MachineDeployment or control plane at the clone, then ${REPLACE}`,
   InspectionTimedOut: `The inspector did not report in time. Usually the host did not boot it over the network, or could not reach the Beskar7 callback URL. Check the host’s console, PXE setup and the callback URL, then ${REPLACE}`,
   DeploymentFailed: `The inspector reported that writing the image failed: the download, the digest check or the disk. Correct the cause, then ${REPLACE}`,
   DeploymentTimedOut: `The image was not written in time. Check that the host can reach the image server, or raise the manager’s deployment timeout for slow storage, then ${REPLACE}`,

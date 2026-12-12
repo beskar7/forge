@@ -30,7 +30,7 @@ const TONE: Record<Severity, Tone> = { error: 'error', warning: 'warning', info:
             </span>
             @if (p.since) {
               <span class="dim" [title]="p.since | date: 'medium'"
-                >{{ p.reason === 'DeletionPending' ? 'Deleting for' : 'Not ready for' }}
+                >{{ p.reason === 'DeletionPending' ? 'Deleting for' : 'Reported for' }}
                 {{ p.since | age }}</span
               >
             }
