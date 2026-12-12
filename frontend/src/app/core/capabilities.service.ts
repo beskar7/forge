@@ -7,6 +7,9 @@ import {
 } from '../gen/forge/v1alpha1/system_pb';
 import { SYSTEM_CLIENT, describeError } from './api';
 
+/** Longer than the gateway's own limit for reading the cluster. */
+const TIMEOUT_MS = 20_000;
+
 /** What the connected management cluster supports, as reported by the gateway. */
 @Injectable({ providedIn: 'root' })
 export class CapabilitiesService {
@@ -20,11 +23,20 @@ export class CapabilitiesService {
     return def?.displayName || def?.name || '';
   });
 
-  async load(): Promise<void> {
+  private loading: Promise<void> | null = null;
+
+  /** Callers that overlap share one request, so no older answer arrives last. */
+  load(): Promise<void> {
+    this.loading ??= this.read().finally(() => (this.loading = null));
+    return this.loading;
+  }
+
+  private async read(): Promise<void> {
     try {
+      const opts = { timeoutMs: TIMEOUT_MS };
       const [info, caps] = await Promise.all([
-        this.client.getInfo({}),
-        this.client.getCapabilities({}),
+        this.client.getInfo({}, opts),
+        this.client.getCapabilities({}, opts),
       ]);
       this.info.set(info);
       this.capabilities.set(caps);
@@ -46,6 +58,14 @@ export class CapabilitiesService {
     return this.stateOf(id) === Capability_State.UNAVAILABLE;
   }
 
+  /**
+   * The state is not known now: the gateway could not determine it, or the
+   * last read from the gateway failed, so an earlier answer may be outdated.
+   */
+  unknown(id: string): boolean {
+    return this.stateOf(id) === Capability_State.UNSPECIFIED || !!this.error();
+  }
+
   /** Served, but not fully working (the reason says why). */
   degraded(id: string): boolean {
     return this.stateOf(id) === Capability_State.DEGRADED;
@@ -56,6 +76,6 @@ export class CapabilitiesService {
   }
 
   reason(id: string): string {
-    return this.capabilities()?.capabilities.find((c) => c.id === id)?.reason ?? '';
+    return this.capabilities()?.capabilities.find((c) => c.id === id)?.reason || this.error() || '';
   }
 }

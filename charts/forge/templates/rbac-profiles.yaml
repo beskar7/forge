@@ -102,6 +102,23 @@ rules:
   - apiGroups: [apps]
     resources: [deployments]
     verbs: [list]
+---
+# Component health: whether the controllers run. Bound below only in the
+# namespaces Forge reads. Deployments and Pods show their arguments and
+# environment to a holder who uses kubectl, so this is separate from viewer.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $full }}-components
+  labels:
+    {{- include "forge.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [list]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
 {{- $bindings := .Values.rbacProfiles.bindings | default dict }}
 {{- with $bindings.configuration }}
 ---
@@ -123,7 +140,30 @@ subjects:
     name: {{ printf "%s%s" $prefix . | quote }}
   {{- end }}
 {{- end }}
-{{- range $role, $groups := omit $bindings "configuration" }}
+{{- with $bindings.components }}
+{{- $groups := . }}
+{{- range prepend ($.Values.gateway.componentNamespaces | default list) $.Values.gateway.beskar7Namespace | uniq }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $full }}-components
+  namespace: {{ . | quote }}
+  labels:
+    {{- include "forge.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $full }}-components
+subjects:
+  {{- range $groups }}
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: {{ printf "%s%s" $prefix . | quote }}
+  {{- end }}
+{{- end }}
+{{- end }}
+{{- range $role, $groups := omit $bindings "configuration" "components" }}
 {{- if $groups }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1

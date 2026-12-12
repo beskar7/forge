@@ -157,6 +157,13 @@
           "type": "string",
           "minLength": 1
         },
+        "componentNamespaces": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
         "auth": {
           "type": "object",
           "properties": {
@@ -220,6 +227,12 @@
               }
             },
             "configuration": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "components": {
               "type": "array",
               "items": {
                 "type": "string"

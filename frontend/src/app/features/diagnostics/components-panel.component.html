@@ -1,0 +1,118 @@
+<div class="bar">
+  <button
+    type="button"
+    class="b7-btn b7-btn--secondary b7-btn--sm"
+    [disabled]="loading()"
+    (click)="load()"
+  >
+    {{ loading() ? 'Reading…' : 'Read again' }}
+  </button>
+  @if (readAt(); as at) {
+    <span class="dim" [title]="at | date: 'medium'">Read {{ at | age }} ago</span>
+  }
+</div>
+
+@if (error(); as e) {
+  <div class="b7-alert b7-tone-error" role="alert">
+    <div class="b7-alert__body">
+      {{ e }}
+      @if (namespaces()) {
+        What is shown below is the last result.
+      }
+    </div>
+  </div>
+}
+
+@for (n of namespaces(); track n.namespace) {
+  @if (n.error) {
+    <div class="b7-alert b7-tone-warning" role="status">
+      <div class="b7-alert__body">
+        Namespace <span class="b7-mono">{{ n.namespace }}</span> could not be read completely:
+        {{ n.error }}
+      </div>
+    </div>
+  } @else if (!n.components.length) {
+    <p class="dim">
+      No controllers in namespace <span class="b7-mono">{{ n.namespace }}</span>.
+    </p>
+  }
+  @for (c of n.components; track c.deployment) {
+    <section class="b7-card" [attr.aria-label]="title(c)">
+      <div class="head">
+        <h2 class="b7-h3">{{ title(c) }}</h2>
+        <app-status-plate [label]="state(c.state).label" [tone]="state(c.state).tone" />
+        <span>{{ c.availableReplicas }} of {{ c.desiredReplicas }} available</span>
+        <span class="b7-mono">{{ c.version }}</span>
+        <span class="dim b7-mono">{{ n.namespace }}/{{ c.deployment }}</span>
+      </div>
+      @if (c.message) {
+        <p>{{ c.message }}</p>
+      }
+      @if (n.podsError) {
+        <p class="dim">Pods could not be read completely: {{ n.podsError }}</p>
+      }
+      @if (c.pods.length) {
+        <div class="b7-table-wrap">
+          <table class="b7-table">
+            <thead>
+              <tr>
+                <th scope="col">Pod</th>
+                <th scope="col">State</th>
+                <th scope="col" class="num">Restarts</th>
+                <th scope="col">Last termination</th>
+                <th scope="col">Age</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (p of c.pods; track p.name) {
+                <tr>
+                  <td class="b7-mono">{{ p.name }}</td>
+                  <td><app-status-plate [label]="pod(p).label" [tone]="pod(p).tone" /></td>
+                  <td class="num">{{ p.restarts }}</td>
+                  <td>
+                    @if (p.lastTermination) {
+                      {{ p.lastTermination }}
+                      @if (p.lastTerminatedAt) {
+                        <span class="dim" [title]="time(p.lastTerminatedAt) | date: 'medium'"
+                          >{{ time(p.lastTerminatedAt) | age }} ago</span
+                        >
+                      }
+                    } @else {
+                      -
+                    }
+                  </td>
+                  <td>{{ time(p.createdAt) | age }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+}
+@if (!namespaces() && !error()) {
+  <p class="dim">Reading…</p>
+}
+@if (refused()) {
+  <p class="dim">
+    Reading component health needs permission to list Deployments and Pods in these namespaces. An
+    administrator can grant it with the components role of the Forge chart.
+  </p>
+}
+
+@if (caps.capabilities(); as k) {
+  <section class="b7-card" aria-label="Versions">
+    <h2 class="b7-h3">Versions</h2>
+    <dl class="b7-kv">
+      <dt>Kubernetes</dt>
+      <dd class="b7-mono">{{ k.kubernetesVersion || 'unknown' }}</dd>
+      <dt>Forge gateway</dt>
+      <dd class="b7-mono">{{ caps.info()?.gatewayVersion || 'unknown' }}</dd>
+      @for (c of served(); track c.name) {
+        <dt>{{ c.name }}</dt>
+        <dd class="b7-mono">{{ c.version }}</dd>
+      }
+    </dl>
+  </section>
+}

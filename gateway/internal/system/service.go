@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
@@ -29,13 +30,16 @@ type Service struct {
 	// Beskar7Namespace is where the Beskar7 controller Deployment runs; the
 	// gateway reads its image tag with its own narrowly scoped Role.
 	beskar7Namespace string
+	// componentNamespaces are further namespaces whose controllers
+	// GetComponentHealth reports, read as the signed-in user.
+	componentNamespaces []string
 }
 
 var _ forgev1alpha1connect.SystemServiceHandler = (*Service)(nil)
 
 // New returns a SystemService.
-func New(r *clusters.Registry, authMode, beskar7Namespace string) *Service {
-	return &Service{registry: r, authMode: authMode, beskar7Namespace: beskar7Namespace}
+func New(r *clusters.Registry, authMode, beskar7Namespace string, componentNamespaces ...string) *Service {
+	return &Service{registry: r, authMode: authMode, beskar7Namespace: beskar7Namespace, componentNamespaces: componentNamespaces}
 }
 
 // GetInfo implements SystemService.
@@ -105,7 +109,11 @@ func (s *Service) GetCapabilities(ctx context.Context, req *connect.Request[forg
 	}
 	for _, k := range kindCapabilities {
 		capb := &forgev1.Capability{Id: k.id, State: forgev1.Capability_STATE_AVAILABLE}
-		if m, err := c.Mapping(k.gk, ""); err != nil {
+		if m, err := c.Mapping(k.gk, ""); err != nil && !meta.IsNoMatchError(err) {
+			// Discovery failed: that says nothing about the kind.
+			capb.State = forgev1.Capability_STATE_UNSPECIFIED
+			capb.Reason = "the API discovery failed"
+		} else if err != nil {
 			capb.State = forgev1.Capability_STATE_UNAVAILABLE
 			capb.Reason = "the management cluster does not serve " + k.gk.String()
 		} else {
@@ -121,7 +129,9 @@ func (s *Service) GetCapabilities(ctx context.Context, req *connect.Request[forg
 		deps, err := c.GatewayClient().AppsV1().Deployments(s.beskar7Namespace).List(cctx, metav1.ListOptions{
 			LabelSelector: "control-plane=controller-manager",
 		})
-		if err == nil {
+		if err != nil {
+			resp.Capabilities = append(resp.Capabilities, controllerUnknown(readError(err)))
+		} else {
 			for _, d := range deps.Items {
 				for _, ct := range d.Spec.Template.Spec.Containers {
 					if ct.Name == "manager" {
@@ -131,6 +141,7 @@ func (s *Service) GetCapabilities(ctx context.Context, req *connect.Request[forg
 					}
 				}
 			}
+			resp.Capabilities = append(resp.Capabilities, controllerCapability(s.beskar7Namespace, deps.Items))
 			if hostPoolsOff(deps.Items) {
 				degradeHostPools(resp.Capabilities)
 			}

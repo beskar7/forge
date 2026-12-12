@@ -47,6 +47,9 @@ const (
 	// SystemServiceGetComponentConfigurationProcedure is the fully-qualified name of the
 	// SystemService's GetComponentConfiguration RPC.
 	SystemServiceGetComponentConfigurationProcedure = "/forge.v1alpha1.SystemService/GetComponentConfiguration"
+	// SystemServiceGetComponentHealthProcedure is the fully-qualified name of the SystemService's
+	// GetComponentHealth RPC.
+	SystemServiceGetComponentHealthProcedure = "/forge.v1alpha1.SystemService/GetComponentHealth"
 )
 
 // SystemServiceClient is a client for the forge.v1alpha1.SystemService service.
@@ -58,6 +61,10 @@ type SystemServiceClient interface {
 	// are configured. They are read as the signed-in user, who needs list on
 	// Deployments in the Beskar7 namespace.
 	GetComponentConfiguration(context.Context, *connect.Request[v1alpha1.GetComponentConfigurationRequest]) (*connect.Response[v1alpha1.GetComponentConfigurationResponse], error)
+	// GetComponentHealth reports whether the Beskar7 and Cluster API
+	// controllers run. Their Deployments and Pods are read as the signed-in
+	// user, in the namespaces the gateway is configured with.
+	GetComponentHealth(context.Context, *connect.Request[v1alpha1.GetComponentHealthRequest]) (*connect.Response[v1alpha1.GetComponentHealthResponse], error)
 }
 
 // NewSystemServiceClient constructs a client for the forge.v1alpha1.SystemService service. By
@@ -99,6 +106,13 @@ func NewSystemServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getComponentHealth: connect.NewClient[v1alpha1.GetComponentHealthRequest, v1alpha1.GetComponentHealthResponse](
+			httpClient,
+			baseURL+SystemServiceGetComponentHealthProcedure,
+			connect.WithSchema(systemServiceMethods.ByName("GetComponentHealth")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -108,6 +122,7 @@ type systemServiceClient struct {
 	getSession                *connect.Client[v1alpha1.GetSessionRequest, v1alpha1.GetSessionResponse]
 	getCapabilities           *connect.Client[v1alpha1.GetCapabilitiesRequest, v1alpha1.GetCapabilitiesResponse]
 	getComponentConfiguration *connect.Client[v1alpha1.GetComponentConfigurationRequest, v1alpha1.GetComponentConfigurationResponse]
+	getComponentHealth        *connect.Client[v1alpha1.GetComponentHealthRequest, v1alpha1.GetComponentHealthResponse]
 }
 
 // GetInfo calls forge.v1alpha1.SystemService.GetInfo.
@@ -130,6 +145,11 @@ func (c *systemServiceClient) GetComponentConfiguration(ctx context.Context, req
 	return c.getComponentConfiguration.CallUnary(ctx, req)
 }
 
+// GetComponentHealth calls forge.v1alpha1.SystemService.GetComponentHealth.
+func (c *systemServiceClient) GetComponentHealth(ctx context.Context, req *connect.Request[v1alpha1.GetComponentHealthRequest]) (*connect.Response[v1alpha1.GetComponentHealthResponse], error) {
+	return c.getComponentHealth.CallUnary(ctx, req)
+}
+
 // SystemServiceHandler is an implementation of the forge.v1alpha1.SystemService service.
 type SystemServiceHandler interface {
 	GetInfo(context.Context, *connect.Request[v1alpha1.GetInfoRequest]) (*connect.Response[v1alpha1.GetInfoResponse], error)
@@ -139,6 +159,10 @@ type SystemServiceHandler interface {
 	// are configured. They are read as the signed-in user, who needs list on
 	// Deployments in the Beskar7 namespace.
 	GetComponentConfiguration(context.Context, *connect.Request[v1alpha1.GetComponentConfigurationRequest]) (*connect.Response[v1alpha1.GetComponentConfigurationResponse], error)
+	// GetComponentHealth reports whether the Beskar7 and Cluster API
+	// controllers run. Their Deployments and Pods are read as the signed-in
+	// user, in the namespaces the gateway is configured with.
+	GetComponentHealth(context.Context, *connect.Request[v1alpha1.GetComponentHealthRequest]) (*connect.Response[v1alpha1.GetComponentHealthResponse], error)
 }
 
 // NewSystemServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -176,6 +200,13 @@ func NewSystemServiceHandler(svc SystemServiceHandler, opts ...connect.HandlerOp
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	systemServiceGetComponentHealthHandler := connect.NewUnaryHandler(
+		SystemServiceGetComponentHealthProcedure,
+		svc.GetComponentHealth,
+		connect.WithSchema(systemServiceMethods.ByName("GetComponentHealth")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/forge.v1alpha1.SystemService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SystemServiceGetInfoProcedure:
@@ -186,6 +217,8 @@ func NewSystemServiceHandler(svc SystemServiceHandler, opts ...connect.HandlerOp
 			systemServiceGetCapabilitiesHandler.ServeHTTP(w, r)
 		case SystemServiceGetComponentConfigurationProcedure:
 			systemServiceGetComponentConfigurationHandler.ServeHTTP(w, r)
+		case SystemServiceGetComponentHealthProcedure:
+			systemServiceGetComponentHealthHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -209,4 +242,8 @@ func (UnimplementedSystemServiceHandler) GetCapabilities(context.Context, *conne
 
 func (UnimplementedSystemServiceHandler) GetComponentConfiguration(context.Context, *connect.Request[v1alpha1.GetComponentConfigurationRequest]) (*connect.Response[v1alpha1.GetComponentConfigurationResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("forge.v1alpha1.SystemService.GetComponentConfiguration is not implemented"))
+}
+
+func (UnimplementedSystemServiceHandler) GetComponentHealth(context.Context, *connect.Request[v1alpha1.GetComponentHealthRequest]) (*connect.Response[v1alpha1.GetComponentHealthResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("forge.v1alpha1.SystemService.GetComponentHealth is not implemented"))
 }

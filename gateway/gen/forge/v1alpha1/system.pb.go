@@ -27,6 +27,7 @@ const (
 type Capability_State int32
 
 const (
+	// Could not be determined; reason says why.
 	Capability_STATE_UNSPECIFIED Capability_State = 0
 	Capability_STATE_AVAILABLE   Capability_State = 1
 	Capability_STATE_UNAVAILABLE Capability_State = 2
@@ -138,6 +139,70 @@ func (x ManagerFlag_State) Number() protoreflect.EnumNumber {
 // Deprecated: Use ManagerFlag_State.Descriptor instead.
 func (ManagerFlag_State) EnumDescriptor() ([]byte, []int) {
 	return file_forge_v1alpha1_system_proto_rawDescGZIP(), []int{12, 0}
+}
+
+type ComponentHealth_State int32
+
+const (
+	ComponentHealth_STATE_UNSPECIFIED ComponentHealth_State = 0
+	// All wanted replicas are current and available.
+	ComponentHealth_STATE_HEALTHY ComponentHealth_State = 1
+	// A rollout is in progress; some replica is available.
+	ComponentHealth_STATE_PROGRESSING ComponentHealth_State = 2
+	// Some replicas are available, but fewer than wanted or the rollout does
+	// not proceed.
+	ComponentHealth_STATE_DEGRADED ComponentHealth_State = 3
+	// No replica is available.
+	ComponentHealth_STATE_UNAVAILABLE ComponentHealth_State = 4
+	// The Deployment is scaled to zero.
+	ComponentHealth_STATE_STOPPED ComponentHealth_State = 5
+)
+
+// Enum value maps for ComponentHealth_State.
+var (
+	ComponentHealth_State_name = map[int32]string{
+		0: "STATE_UNSPECIFIED",
+		1: "STATE_HEALTHY",
+		2: "STATE_PROGRESSING",
+		3: "STATE_DEGRADED",
+		4: "STATE_UNAVAILABLE",
+		5: "STATE_STOPPED",
+	}
+	ComponentHealth_State_value = map[string]int32{
+		"STATE_UNSPECIFIED": 0,
+		"STATE_HEALTHY":     1,
+		"STATE_PROGRESSING": 2,
+		"STATE_DEGRADED":    3,
+		"STATE_UNAVAILABLE": 4,
+		"STATE_STOPPED":     5,
+	}
+)
+
+func (x ComponentHealth_State) Enum() *ComponentHealth_State {
+	p := new(ComponentHealth_State)
+	*p = x
+	return p
+}
+
+func (x ComponentHealth_State) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ComponentHealth_State) Descriptor() protoreflect.EnumDescriptor {
+	return file_forge_v1alpha1_system_proto_enumTypes[2].Descriptor()
+}
+
+func (ComponentHealth_State) Type() protoreflect.EnumType {
+	return &file_forge_v1alpha1_system_proto_enumTypes[2]
+}
+
+func (x ComponentHealth_State) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ComponentHealth_State.Descriptor instead.
+func (ComponentHealth_State) EnumDescriptor() ([]byte, []int) {
+	return file_forge_v1alpha1_system_proto_rawDescGZIP(), []int{16, 0}
 }
 
 type GetInfoRequest struct {
@@ -988,6 +1053,393 @@ func (x *ManagerFlag) GetValue() string {
 	return ""
 }
 
+type GetComponentHealthRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Cluster       *ClusterRef            `protobuf:"bytes,1,opt,name=cluster,proto3" json:"cluster,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetComponentHealthRequest) Reset() {
+	*x = GetComponentHealthRequest{}
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetComponentHealthRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetComponentHealthRequest) ProtoMessage() {}
+
+func (x *GetComponentHealthRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetComponentHealthRequest.ProtoReflect.Descriptor instead.
+func (*GetComponentHealthRequest) Descriptor() ([]byte, []int) {
+	return file_forge_v1alpha1_system_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *GetComponentHealthRequest) GetCluster() *ClusterRef {
+	if x != nil {
+		return x.Cluster
+	}
+	return nil
+}
+
+type GetComponentHealthResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Cluster       *ClusterRef            `protobuf:"bytes,1,opt,name=cluster,proto3" json:"cluster,omitempty"`
+	Namespaces    []*ComponentNamespace  `protobuf:"bytes,2,rep,name=namespaces,proto3" json:"namespaces,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetComponentHealthResponse) Reset() {
+	*x = GetComponentHealthResponse{}
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetComponentHealthResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetComponentHealthResponse) ProtoMessage() {}
+
+func (x *GetComponentHealthResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetComponentHealthResponse.ProtoReflect.Descriptor instead.
+func (*GetComponentHealthResponse) Descriptor() ([]byte, []int) {
+	return file_forge_v1alpha1_system_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *GetComponentHealthResponse) GetCluster() *ClusterRef {
+	if x != nil {
+		return x.Cluster
+	}
+	return nil
+}
+
+func (x *GetComponentHealthResponse) GetNamespaces() []*ComponentNamespace {
+	if x != nil {
+		return x.Namespaces
+	}
+	return nil
+}
+
+// ComponentNamespace is what one configured namespace runs.
+type ComponentNamespace struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Namespace string                 `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	// Controllers found. Empty without an error when there are none.
+	Components []*ComponentHealth `protobuf:"bytes,2,rep,name=components,proto3" json:"components,omitempty"`
+	// Why the Deployments could not be read, or not completely.
+	Error string `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	// Why the Pods could not be read, or not completely.
+	PodsError string `protobuf:"bytes,4,opt,name=pods_error,json=podsError,proto3" json:"pods_error,omitempty"`
+	// True when Kubernetes RBAC refused one of the two.
+	Forbidden     bool `protobuf:"varint,5,opt,name=forbidden,proto3" json:"forbidden,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ComponentNamespace) Reset() {
+	*x = ComponentNamespace{}
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ComponentNamespace) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ComponentNamespace) ProtoMessage() {}
+
+func (x *ComponentNamespace) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ComponentNamespace.ProtoReflect.Descriptor instead.
+func (*ComponentNamespace) Descriptor() ([]byte, []int) {
+	return file_forge_v1alpha1_system_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ComponentNamespace) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *ComponentNamespace) GetComponents() []*ComponentHealth {
+	if x != nil {
+		return x.Components
+	}
+	return nil
+}
+
+func (x *ComponentNamespace) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *ComponentNamespace) GetPodsError() string {
+	if x != nil {
+		return x.PodsError
+	}
+	return ""
+}
+
+func (x *ComponentNamespace) GetForbidden() bool {
+	if x != nil {
+		return x.Forbidden
+	}
+	return false
+}
+
+// ComponentHealth is one controller Deployment.
+type ComponentHealth struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Deployment string                 `protobuf:"bytes,1,opt,name=deployment,proto3" json:"deployment,omitempty"`
+	// Cluster API provider name, for example "infrastructure-beskar7"; empty
+	// when the Deployment does not carry the provider label.
+	Provider string `protobuf:"bytes,2,opt,name=provider,proto3" json:"provider,omitempty"`
+	// Image tag or digest; "unknown" when the image names neither.
+	Version string                `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`
+	State   ComponentHealth_State `protobuf:"varint,4,opt,name=state,proto3,enum=forge.v1alpha1.ComponentHealth_State" json:"state,omitempty"`
+	// What the Deployment's conditions report as wrong, if anything.
+	Message           string          `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`
+	DesiredReplicas   int32           `protobuf:"varint,6,opt,name=desired_replicas,json=desiredReplicas,proto3" json:"desired_replicas,omitempty"`
+	AvailableReplicas int32           `protobuf:"varint,7,opt,name=available_replicas,json=availableReplicas,proto3" json:"available_replicas,omitempty"`
+	Pods              []*ComponentPod `protobuf:"bytes,8,rep,name=pods,proto3" json:"pods,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *ComponentHealth) Reset() {
+	*x = ComponentHealth{}
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ComponentHealth) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ComponentHealth) ProtoMessage() {}
+
+func (x *ComponentHealth) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ComponentHealth.ProtoReflect.Descriptor instead.
+func (*ComponentHealth) Descriptor() ([]byte, []int) {
+	return file_forge_v1alpha1_system_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *ComponentHealth) GetDeployment() string {
+	if x != nil {
+		return x.Deployment
+	}
+	return ""
+}
+
+func (x *ComponentHealth) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
+}
+
+func (x *ComponentHealth) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *ComponentHealth) GetState() ComponentHealth_State {
+	if x != nil {
+		return x.State
+	}
+	return ComponentHealth_STATE_UNSPECIFIED
+}
+
+func (x *ComponentHealth) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *ComponentHealth) GetDesiredReplicas() int32 {
+	if x != nil {
+		return x.DesiredReplicas
+	}
+	return 0
+}
+
+func (x *ComponentHealth) GetAvailableReplicas() int32 {
+	if x != nil {
+		return x.AvailableReplicas
+	}
+	return 0
+}
+
+func (x *ComponentHealth) GetPods() []*ComponentPod {
+	if x != nil {
+		return x.Pods
+	}
+	return nil
+}
+
+type ComponentPod struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Phase string                 `protobuf:"bytes,2,opt,name=phase,proto3" json:"phase,omitempty"`
+	Ready bool                   `protobuf:"varint,3,opt,name=ready,proto3" json:"ready,omitempty"`
+	// Restarts of all containers.
+	Restarts int32 `protobuf:"varint,4,opt,name=restarts,proto3" json:"restarts,omitempty"`
+	// Why a container does not run, for example CrashLoopBackOff.
+	WaitingReason string `protobuf:"bytes,5,opt,name=waiting_reason,json=waitingReason,proto3" json:"waiting_reason,omitempty"`
+	// Reason and exit code of the most recent termination of a container.
+	LastTermination string `protobuf:"bytes,6,opt,name=last_termination,json=lastTermination,proto3" json:"last_termination,omitempty"`
+	// Unix seconds of that termination; 0 when unknown.
+	LastTerminatedAt int64 `protobuf:"varint,7,opt,name=last_terminated_at,json=lastTerminatedAt,proto3" json:"last_terminated_at,omitempty"`
+	// Unix seconds at which the Pod was created.
+	CreatedAt     int64 `protobuf:"varint,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ComponentPod) Reset() {
+	*x = ComponentPod{}
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ComponentPod) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ComponentPod) ProtoMessage() {}
+
+func (x *ComponentPod) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ComponentPod.ProtoReflect.Descriptor instead.
+func (*ComponentPod) Descriptor() ([]byte, []int) {
+	return file_forge_v1alpha1_system_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *ComponentPod) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ComponentPod) GetPhase() string {
+	if x != nil {
+		return x.Phase
+	}
+	return ""
+}
+
+func (x *ComponentPod) GetReady() bool {
+	if x != nil {
+		return x.Ready
+	}
+	return false
+}
+
+func (x *ComponentPod) GetRestarts() int32 {
+	if x != nil {
+		return x.Restarts
+	}
+	return 0
+}
+
+func (x *ComponentPod) GetWaitingReason() string {
+	if x != nil {
+		return x.WaitingReason
+	}
+	return ""
+}
+
+func (x *ComponentPod) GetLastTermination() string {
+	if x != nil {
+		return x.LastTermination
+	}
+	return ""
+}
+
+func (x *ComponentPod) GetLastTerminatedAt() int64 {
+	if x != nil {
+		return x.LastTerminatedAt
+	}
+	return 0
+}
+
+func (x *ComponentPod) GetCreatedAt() int64 {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return 0
+}
+
 var File_forge_v1alpha1_system_proto protoreflect.FileDescriptor
 
 const file_forge_v1alpha1_system_proto_rawDesc = "" +
@@ -1076,13 +1528,58 @@ const file_forge_v1alpha1_system_proto_rawDesc = "" +
 	"\vSTATE_KNOWN\x10\x01\x12\x12\n" +
 	"\x0eSTATE_REDACTED\x10\x02\x12\x14\n" +
 	"\x10STATE_UNRESOLVED\x10\x03\x12\x16\n" +
-	"\x12STATE_UNKNOWN_FLAG\x10\x042\xab\x03\n" +
+	"\x12STATE_UNKNOWN_FLAG\x10\x04\"Q\n" +
+	"\x19GetComponentHealthRequest\x124\n" +
+	"\acluster\x18\x01 \x01(\v2\x1a.forge.v1alpha1.ClusterRefR\acluster\"\x96\x01\n" +
+	"\x1aGetComponentHealthResponse\x124\n" +
+	"\acluster\x18\x01 \x01(\v2\x1a.forge.v1alpha1.ClusterRefR\acluster\x12B\n" +
+	"\n" +
+	"namespaces\x18\x02 \x03(\v2\".forge.v1alpha1.ComponentNamespaceR\n" +
+	"namespaces\"\xc6\x01\n" +
+	"\x12ComponentNamespace\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12?\n" +
+	"\n" +
+	"components\x18\x02 \x03(\v2\x1f.forge.v1alpha1.ComponentHealthR\n" +
+	"components\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\x12\x1d\n" +
+	"\n" +
+	"pods_error\x18\x04 \x01(\tR\tpodsError\x12\x1c\n" +
+	"\tforbidden\x18\x05 \x01(\bR\tforbidden\"\xd3\x03\n" +
+	"\x0fComponentHealth\x12\x1e\n" +
+	"\n" +
+	"deployment\x18\x01 \x01(\tR\n" +
+	"deployment\x12\x1a\n" +
+	"\bprovider\x18\x02 \x01(\tR\bprovider\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\tR\aversion\x12;\n" +
+	"\x05state\x18\x04 \x01(\x0e2%.forge.v1alpha1.ComponentHealth.StateR\x05state\x12\x18\n" +
+	"\amessage\x18\x05 \x01(\tR\amessage\x12)\n" +
+	"\x10desired_replicas\x18\x06 \x01(\x05R\x0fdesiredReplicas\x12-\n" +
+	"\x12available_replicas\x18\a \x01(\x05R\x11availableReplicas\x120\n" +
+	"\x04pods\x18\b \x03(\v2\x1c.forge.v1alpha1.ComponentPodR\x04pods\"\x86\x01\n" +
+	"\x05State\x12\x15\n" +
+	"\x11STATE_UNSPECIFIED\x10\x00\x12\x11\n" +
+	"\rSTATE_HEALTHY\x10\x01\x12\x15\n" +
+	"\x11STATE_PROGRESSING\x10\x02\x12\x12\n" +
+	"\x0eSTATE_DEGRADED\x10\x03\x12\x15\n" +
+	"\x11STATE_UNAVAILABLE\x10\x04\x12\x11\n" +
+	"\rSTATE_STOPPED\x10\x05\"\x89\x02\n" +
+	"\fComponentPod\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
+	"\x05phase\x18\x02 \x01(\tR\x05phase\x12\x14\n" +
+	"\x05ready\x18\x03 \x01(\bR\x05ready\x12\x1a\n" +
+	"\brestarts\x18\x04 \x01(\x05R\brestarts\x12%\n" +
+	"\x0ewaiting_reason\x18\x05 \x01(\tR\rwaitingReason\x12)\n" +
+	"\x10last_termination\x18\x06 \x01(\tR\x0flastTermination\x12,\n" +
+	"\x12last_terminated_at\x18\a \x01(\x03R\x10lastTerminatedAt\x12\x1d\n" +
+	"\n" +
+	"created_at\x18\b \x01(\x03R\tcreatedAt2\x9d\x04\n" +
 	"\rSystemService\x12O\n" +
 	"\aGetInfo\x12\x1e.forge.v1alpha1.GetInfoRequest\x1a\x1f.forge.v1alpha1.GetInfoResponse\"\x03\x90\x02\x01\x12X\n" +
 	"\n" +
 	"GetSession\x12!.forge.v1alpha1.GetSessionRequest\x1a\".forge.v1alpha1.GetSessionResponse\"\x03\x90\x02\x01\x12g\n" +
 	"\x0fGetCapabilities\x12&.forge.v1alpha1.GetCapabilitiesRequest\x1a'.forge.v1alpha1.GetCapabilitiesResponse\"\x03\x90\x02\x01\x12\x85\x01\n" +
-	"\x19GetComponentConfiguration\x120.forge.v1alpha1.GetComponentConfigurationRequest\x1a1.forge.v1alpha1.GetComponentConfigurationResponse\"\x03\x90\x02\x01BCZAgithub.com/beskar7/forge/gateway/gen/forge/v1alpha1;forgev1alpha1b\x06proto3"
+	"\x19GetComponentConfiguration\x120.forge.v1alpha1.GetComponentConfigurationRequest\x1a1.forge.v1alpha1.GetComponentConfigurationResponse\"\x03\x90\x02\x01\x12p\n" +
+	"\x12GetComponentHealth\x12).forge.v1alpha1.GetComponentHealthRequest\x1a*.forge.v1alpha1.GetComponentHealthResponse\"\x03\x90\x02\x01BCZAgithub.com/beskar7/forge/gateway/gen/forge/v1alpha1;forgev1alpha1b\x06proto3"
 
 var (
 	file_forge_v1alpha1_system_proto_rawDescOnce sync.Once
@@ -1096,51 +1593,65 @@ func file_forge_v1alpha1_system_proto_rawDescGZIP() []byte {
 	return file_forge_v1alpha1_system_proto_rawDescData
 }
 
-var file_forge_v1alpha1_system_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_forge_v1alpha1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_forge_v1alpha1_system_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_forge_v1alpha1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_forge_v1alpha1_system_proto_goTypes = []any{
 	(Capability_State)(0),                     // 0: forge.v1alpha1.Capability.State
 	(ManagerFlag_State)(0),                    // 1: forge.v1alpha1.ManagerFlag.State
-	(*GetInfoRequest)(nil),                    // 2: forge.v1alpha1.GetInfoRequest
-	(*GetInfoResponse)(nil),                   // 3: forge.v1alpha1.GetInfoResponse
-	(*ManagementCluster)(nil),                 // 4: forge.v1alpha1.ManagementCluster
-	(*GetSessionRequest)(nil),                 // 5: forge.v1alpha1.GetSessionRequest
-	(*GetSessionResponse)(nil),                // 6: forge.v1alpha1.GetSessionResponse
-	(*GetCapabilitiesRequest)(nil),            // 7: forge.v1alpha1.GetCapabilitiesRequest
-	(*Capability)(nil),                        // 8: forge.v1alpha1.Capability
-	(*ComponentVersion)(nil),                  // 9: forge.v1alpha1.ComponentVersion
-	(*GetCapabilitiesResponse)(nil),           // 10: forge.v1alpha1.GetCapabilitiesResponse
-	(*GetComponentConfigurationRequest)(nil),  // 11: forge.v1alpha1.GetComponentConfigurationRequest
-	(*GetComponentConfigurationResponse)(nil), // 12: forge.v1alpha1.GetComponentConfigurationResponse
-	(*ManagerConfiguration)(nil),              // 13: forge.v1alpha1.ManagerConfiguration
-	(*ManagerFlag)(nil),                       // 14: forge.v1alpha1.ManagerFlag
-	(*ClusterRef)(nil),                        // 15: forge.v1alpha1.ClusterRef
+	(ComponentHealth_State)(0),                // 2: forge.v1alpha1.ComponentHealth.State
+	(*GetInfoRequest)(nil),                    // 3: forge.v1alpha1.GetInfoRequest
+	(*GetInfoResponse)(nil),                   // 4: forge.v1alpha1.GetInfoResponse
+	(*ManagementCluster)(nil),                 // 5: forge.v1alpha1.ManagementCluster
+	(*GetSessionRequest)(nil),                 // 6: forge.v1alpha1.GetSessionRequest
+	(*GetSessionResponse)(nil),                // 7: forge.v1alpha1.GetSessionResponse
+	(*GetCapabilitiesRequest)(nil),            // 8: forge.v1alpha1.GetCapabilitiesRequest
+	(*Capability)(nil),                        // 9: forge.v1alpha1.Capability
+	(*ComponentVersion)(nil),                  // 10: forge.v1alpha1.ComponentVersion
+	(*GetCapabilitiesResponse)(nil),           // 11: forge.v1alpha1.GetCapabilitiesResponse
+	(*GetComponentConfigurationRequest)(nil),  // 12: forge.v1alpha1.GetComponentConfigurationRequest
+	(*GetComponentConfigurationResponse)(nil), // 13: forge.v1alpha1.GetComponentConfigurationResponse
+	(*ManagerConfiguration)(nil),              // 14: forge.v1alpha1.ManagerConfiguration
+	(*ManagerFlag)(nil),                       // 15: forge.v1alpha1.ManagerFlag
+	(*GetComponentHealthRequest)(nil),         // 16: forge.v1alpha1.GetComponentHealthRequest
+	(*GetComponentHealthResponse)(nil),        // 17: forge.v1alpha1.GetComponentHealthResponse
+	(*ComponentNamespace)(nil),                // 18: forge.v1alpha1.ComponentNamespace
+	(*ComponentHealth)(nil),                   // 19: forge.v1alpha1.ComponentHealth
+	(*ComponentPod)(nil),                      // 20: forge.v1alpha1.ComponentPod
+	(*ClusterRef)(nil),                        // 21: forge.v1alpha1.ClusterRef
 }
 var file_forge_v1alpha1_system_proto_depIdxs = []int32{
-	4,  // 0: forge.v1alpha1.GetInfoResponse.clusters:type_name -> forge.v1alpha1.ManagementCluster
-	15, // 1: forge.v1alpha1.GetCapabilitiesRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	5,  // 0: forge.v1alpha1.GetInfoResponse.clusters:type_name -> forge.v1alpha1.ManagementCluster
+	21, // 1: forge.v1alpha1.GetCapabilitiesRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
 	0,  // 2: forge.v1alpha1.Capability.state:type_name -> forge.v1alpha1.Capability.State
-	15, // 3: forge.v1alpha1.GetCapabilitiesResponse.cluster:type_name -> forge.v1alpha1.ClusterRef
-	8,  // 4: forge.v1alpha1.GetCapabilitiesResponse.capabilities:type_name -> forge.v1alpha1.Capability
-	9,  // 5: forge.v1alpha1.GetCapabilitiesResponse.components:type_name -> forge.v1alpha1.ComponentVersion
-	15, // 6: forge.v1alpha1.GetComponentConfigurationRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
-	15, // 7: forge.v1alpha1.GetComponentConfigurationResponse.cluster:type_name -> forge.v1alpha1.ClusterRef
-	13, // 8: forge.v1alpha1.GetComponentConfigurationResponse.managers:type_name -> forge.v1alpha1.ManagerConfiguration
-	14, // 9: forge.v1alpha1.ManagerConfiguration.flags:type_name -> forge.v1alpha1.ManagerFlag
+	21, // 3: forge.v1alpha1.GetCapabilitiesResponse.cluster:type_name -> forge.v1alpha1.ClusterRef
+	9,  // 4: forge.v1alpha1.GetCapabilitiesResponse.capabilities:type_name -> forge.v1alpha1.Capability
+	10, // 5: forge.v1alpha1.GetCapabilitiesResponse.components:type_name -> forge.v1alpha1.ComponentVersion
+	21, // 6: forge.v1alpha1.GetComponentConfigurationRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	21, // 7: forge.v1alpha1.GetComponentConfigurationResponse.cluster:type_name -> forge.v1alpha1.ClusterRef
+	14, // 8: forge.v1alpha1.GetComponentConfigurationResponse.managers:type_name -> forge.v1alpha1.ManagerConfiguration
+	15, // 9: forge.v1alpha1.ManagerConfiguration.flags:type_name -> forge.v1alpha1.ManagerFlag
 	1,  // 10: forge.v1alpha1.ManagerFlag.state:type_name -> forge.v1alpha1.ManagerFlag.State
-	2,  // 11: forge.v1alpha1.SystemService.GetInfo:input_type -> forge.v1alpha1.GetInfoRequest
-	5,  // 12: forge.v1alpha1.SystemService.GetSession:input_type -> forge.v1alpha1.GetSessionRequest
-	7,  // 13: forge.v1alpha1.SystemService.GetCapabilities:input_type -> forge.v1alpha1.GetCapabilitiesRequest
-	11, // 14: forge.v1alpha1.SystemService.GetComponentConfiguration:input_type -> forge.v1alpha1.GetComponentConfigurationRequest
-	3,  // 15: forge.v1alpha1.SystemService.GetInfo:output_type -> forge.v1alpha1.GetInfoResponse
-	6,  // 16: forge.v1alpha1.SystemService.GetSession:output_type -> forge.v1alpha1.GetSessionResponse
-	10, // 17: forge.v1alpha1.SystemService.GetCapabilities:output_type -> forge.v1alpha1.GetCapabilitiesResponse
-	12, // 18: forge.v1alpha1.SystemService.GetComponentConfiguration:output_type -> forge.v1alpha1.GetComponentConfigurationResponse
-	15, // [15:19] is the sub-list for method output_type
-	11, // [11:15] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	21, // 11: forge.v1alpha1.GetComponentHealthRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	21, // 12: forge.v1alpha1.GetComponentHealthResponse.cluster:type_name -> forge.v1alpha1.ClusterRef
+	18, // 13: forge.v1alpha1.GetComponentHealthResponse.namespaces:type_name -> forge.v1alpha1.ComponentNamespace
+	19, // 14: forge.v1alpha1.ComponentNamespace.components:type_name -> forge.v1alpha1.ComponentHealth
+	2,  // 15: forge.v1alpha1.ComponentHealth.state:type_name -> forge.v1alpha1.ComponentHealth.State
+	20, // 16: forge.v1alpha1.ComponentHealth.pods:type_name -> forge.v1alpha1.ComponentPod
+	3,  // 17: forge.v1alpha1.SystemService.GetInfo:input_type -> forge.v1alpha1.GetInfoRequest
+	6,  // 18: forge.v1alpha1.SystemService.GetSession:input_type -> forge.v1alpha1.GetSessionRequest
+	8,  // 19: forge.v1alpha1.SystemService.GetCapabilities:input_type -> forge.v1alpha1.GetCapabilitiesRequest
+	12, // 20: forge.v1alpha1.SystemService.GetComponentConfiguration:input_type -> forge.v1alpha1.GetComponentConfigurationRequest
+	16, // 21: forge.v1alpha1.SystemService.GetComponentHealth:input_type -> forge.v1alpha1.GetComponentHealthRequest
+	4,  // 22: forge.v1alpha1.SystemService.GetInfo:output_type -> forge.v1alpha1.GetInfoResponse
+	7,  // 23: forge.v1alpha1.SystemService.GetSession:output_type -> forge.v1alpha1.GetSessionResponse
+	11, // 24: forge.v1alpha1.SystemService.GetCapabilities:output_type -> forge.v1alpha1.GetCapabilitiesResponse
+	13, // 25: forge.v1alpha1.SystemService.GetComponentConfiguration:output_type -> forge.v1alpha1.GetComponentConfigurationResponse
+	17, // 26: forge.v1alpha1.SystemService.GetComponentHealth:output_type -> forge.v1alpha1.GetComponentHealthResponse
+	22, // [22:27] is the sub-list for method output_type
+	17, // [17:22] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_forge_v1alpha1_system_proto_init() }
@@ -1154,8 +1665,8 @@ func file_forge_v1alpha1_system_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_forge_v1alpha1_system_proto_rawDesc), len(file_forge_v1alpha1_system_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   13,
+			NumEnums:      3,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

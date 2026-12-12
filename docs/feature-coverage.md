@@ -86,6 +86,7 @@ Writable spec fields, counted as one row per field in the field tables below. `m
 | Remote console from Forge directly to BMCs | Unsupported | Would bypass Beskar7 credential model (ADR 0008) | Deliberately omitted |
 | ClusterClass with Beskar7 templates | Experimental | `Beskar7ClusterTemplate` plus `Beskar7MachineTemplate`; blocked with CAPK KairosControlPlane (kairos#6293); no shipped ClusterClass (#397) | Read-only ClusterClass view |
 | Admission validation beyond CRD/CEL | Unsupported (except Beskar7Cluster webhook) | Webhooks proposed in #394 | Server-side dry run before apply |
+| Component health | Supported and available | Deployments and Pods of the Beskar7 and Cluster API controllers | Components tab of Diagnostics, read as the user; a notice for every user when no Beskar7 manager is available (ADR-0017) |
 | Metrics | Supported and available (no Service shipped) | `beskar7_controller_*` on :8443 | Not consumed by Forge |
 
 ## Resource sections

@@ -71,6 +71,12 @@ gateway:
     displayName: Management cluster
   # Namespace of the Beskar7 controller, for version reporting (required).
   beskar7Namespace: capb7-system
+  # Namespaces of further controllers the component health view reads, as the
+  # signed-in user. Add those of the other Cluster API providers you run.
+  componentNamespaces:
+    - capi-system
+    - capi-kubeadm-bootstrap-system
+    - capi-kubeadm-control-plane-system
   # Extra Host header values to accept besides the publicUrl host.
   allowedHosts: []
 
@@ -161,3 +167,7 @@ rbacProfiles:
     # Reads the Beskar7 manager's Deployment for the Configuration page, in
     # gateway.beskar7Namespace only.
     configuration: []
+    # Reads Deployments and Pods for component health, in
+    # gateway.beskar7Namespace and gateway.componentNamespaces, which must
+    # exist.
+    components: []
