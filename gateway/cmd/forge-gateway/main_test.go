@@ -166,3 +166,10 @@ func TestLimitMemory(t *testing.T) {
 		}
 	}
 }
+
+func TestRunFollowsTheMemoryLimit(t *testing.T) {
+	t.Setenv("FORGE_MEMORY_LIMIT", "a lot")
+	if err := run(options{authMode: "oidc", listen: "127.0.0.1:0"}, slog.New(slog.DiscardHandler)); err == nil || !strings.Contains(err.Error(), "FORGE_MEMORY_LIMIT") {
+		t.Error(err)
+	}
+}

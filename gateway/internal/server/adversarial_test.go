@@ -207,7 +207,7 @@ func TestSlowBody(t *testing.T) {
 	}
 
 	done := make(chan error, 1)
-	srv := httptest.NewServer(limitBody(limitBodyTime(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(limitBody(limitBodyTime(&bodyTimeout, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, err := io.ReadAll(r.Body); err != nil {
 			done <- err
 			return
@@ -376,6 +376,14 @@ func TestMessageLimits(t *testing.T) {
 	if code, used := send("/forge.v1alpha1.ResourceService/CheckAccess", parts[:64<<10]); code == http.StatusTooManyRequests || used > 16 {
 		t.Errorf("the most that is let through: %d, %d MiB", code, used)
 	}
+	long := fmt.Appendf(nil, `{"labelSelector":%q}`, strings.Repeat("a", 8<<10))
+	r := rpc("/forge.v1alpha1.ResourceService/Watch", sess, bytes.NewReader(append([]byte{0, 0, 0, byte(len(long) >> 8), byte(len(long))}, long...)))
+	r.Header.Set("Content-Type", "application/connect+json")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if !strings.Contains(w.Body.String(), "larger than configured max 8192") {
+		t.Errorf("a watch request above 8 KiB: %s", w.Body.String())
+	}
 	large := 0
 	protoregistry.GlobalFiles.RangeFilesByPackage("forge.v1alpha1", func(f protoreflect.FileDescriptor) bool {
 		for i := range f.Services().Len() {
@@ -475,5 +483,58 @@ func TestWaitingDoesNotCountAgainstTheBody(t *testing.T) {
 func TestBodyLimitFitsTheLargestMessage(t *testing.T) {
 	if want := maxMessage(forgev1alpha1connect.ResourceServiceCreateProcedure); MaxRequestBytes != want {
 		t.Errorf("bodies up to %d, messages up to %d", MaxRequestBytes, want)
+	}
+}
+
+// TestUnfinishedRequests: a request that was answered, or whose sender is
+// not known yet, must not hold its connection until its body arrives.
+func TestUnfinishedRequests(t *testing.T) {
+	defer func(d time.Duration) { firstBodyTimeout = d }(firstBodyTimeout)
+	firstBodyTimeout = time.Second
+	h, sess := testGateway(t)
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	signedIn := fmt.Sprintf("Origin: %s\r\n%s: %s\r\nCookie: __Host-forge-session=%s\r\n", origin, auth.CSRFHeader, sess.CSRFToken, sess.ID)
+	const rpcs = "/forge.v1alpha1.ResourceService/"
+	for name, tc := range map[string]struct{ path, host, kind, head string }{
+		"no session":         {rpcs + "List", "forge.example", "application/json", ""},
+		"another host":       {rpcs + "List", "evil.example", "application/json", ""},
+		"wrong content type": {rpcs + "Watch", "forge.example", "application/json", signedIn},
+		"unknown method":     {rpcs + "Nothing", "forge.example", "application/json", signedIn},
+		"unfinished watch":   {rpcs + "Watch", "forge.example", "application/connect+json", signedIn},
+	} {
+		c, err := net.Dial("tcp", srv.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = fmt.Fprintf(c, "POST %s HTTP/1.1\r\nHost: %s\r\nContent-Type: %s\r\n%sContent-Length: 1000\r\n\r\n{}", tc.path, tc.host, tc.kind, tc.head)
+		_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+		if answer, err := io.ReadAll(c); err != nil || !strings.HasPrefix(string(answer), "HTTP/1.1 ") {
+			t.Errorf("%s: the connection is still open: %.60q, %v", name, answer, err)
+		}
+		_ = c.Close()
+	}
+
+	// What a client has sent is no reason to close its connection.
+	var conns atomic.Int32
+	keep := httptest.NewUnstartedServer(h)
+	keep.Config.ConnState = func(_ net.Conn, st http.ConnState) {
+		if st == http.StateNew {
+			conns.Add(1)
+		}
+	}
+	keep.Start()
+	defer keep.Close()
+	for range 3 {
+		resp, err := keep.Client().Post(keep.URL+rpcs+"List", "application/json", strings.NewReader("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+		time.Sleep(2 * unreadGrace)
+	}
+	if n := conns.Load(); n > 1 {
+		t.Errorf("%d connections for three calls", n)
 	}
 }

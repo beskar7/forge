@@ -41,6 +41,7 @@ import (
 
 type options struct {
 	listen        string
+	healthListen  string
 	shutdownDelay time.Duration
 	kubeconfig    string
 	kubeContext   string
@@ -101,6 +102,7 @@ func splitList(s string) []string {
 func main() {
 	var o options
 	flag.StringVar(&o.listen, "listen", env("FORGE_LISTEN", ":8080"), "HTTP listen address")
+	flag.StringVar(&o.healthListen, "health-listen", env("FORGE_HEALTH_LISTEN", ""), "second listen address that serves only /healthz and /readyz, so that probes get through when all connections are taken; empty for none")
 	flag.DurationVar(&o.shutdownDelay, "shutdown-delay", 0, "keep serving this long after SIGTERM before shutting down, so load balancers stop routing to the pod first (the Helm chart sets 5s)")
 	flag.StringVar(&o.kubeconfig, "kubeconfig", env("KUBECONFIG", ""), "kubeconfig path; empty uses the in-cluster service account")
 	flag.StringVar(&o.kubeContext, "kube-context", env("FORGE_KUBE_CONTEXT", ""), "kubeconfig context")
@@ -364,6 +366,19 @@ func run(o options, log *slog.Logger) error {
 	ln, err := net.Listen("tcp", o.listen)
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", o.listen, err)
+	}
+	if o.healthListen != "" {
+		hl, err := net.Listen("tcp", o.healthListen)
+		if err != nil {
+			return fmt.Errorf("listen %s: %w", o.healthListen, err)
+		}
+		hs := &http.Server{Handler: server.HealthHandler(reg), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 5 * time.Second}
+		defer func() { _ = hs.Close() }()
+		go func() {
+			if err := hs.Serve(hl); !errors.Is(err, http.ErrServerClosed) {
+				log.Error("health endpoints ended", "error", err)
+			}
+		}()
 	}
 	errCh := make(chan error, 1)
 	go func() {

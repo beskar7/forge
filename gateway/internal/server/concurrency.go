@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/beskar7/forge/gateway/internal/auth"
 )
@@ -21,10 +20,10 @@ const maxConcurrentCalls = 8
 
 // How many calls and watch streams of one user may be open at all, the
 // waiting ones included, since each holds a connection and its buffers. The
-// console needs far fewer. ResourceService has a lower limit on streams that
+// console needs about six calls and five streams per tab. ResourceService has a lower limit on streams that
 // comes with a better message, but only once it has read the request.
 const (
-	maxOpenCalls   = 64
+	maxOpenCalls   = 128
 	maxOpenWatches = 48
 )
 
@@ -49,8 +48,6 @@ func (l *concurrencyLimit) wrap(next http.Handler) http.Handler {
 		watch := strings.HasSuffix(r.URL.Path, "/Watch")
 		u := l.enter(id.Username, watch)
 		if u == nil {
-			// Do not wait for the rest of the body either.
-			_ = http.NewResponseController(w).SetReadDeadline(time.Now())
 			w.Header().Set("Connection", "close")
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusTooManyRequests)
@@ -66,7 +63,7 @@ func (l *concurrencyLimit) wrap(next http.Handler) http.Handler {
 		case u.slots <- struct{}{}:
 			defer func() { <-u.slots }()
 			// The time spent waiting does not count against the body.
-			limitBodyTime(next).ServeHTTP(w, r)
+			limitBodyTime(&bodyTimeout, next).ServeHTTP(w, r)
 		case <-r.Context().Done():
 		}
 	})

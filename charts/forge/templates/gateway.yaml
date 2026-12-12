@@ -64,6 +64,8 @@ spec:
           env:
             - name: FORGE_LISTEN
               value: ":8080"
+            - name: FORGE_HEALTH_LISTEN
+              value: ":8081"
             - name: FORGE_AUTH_MODE
               value: {{ $mode | quote }}
             {{- if eq $mode "local" }}
@@ -153,12 +155,15 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+            # Probes only; the Service and the NetworkPolicy leave it out.
+            - name: health
+              containerPort: 8081
           readinessProbe:
-            httpGet: {path: /readyz, port: http}
+            httpGet: {path: /readyz, port: health}
             periodSeconds: 10
             timeoutSeconds: 5
           livenessProbe:
-            httpGet: {path: /healthz, port: http}
+            httpGet: {path: /healthz, port: health}
             periodSeconds: 20
             timeoutSeconds: 3
           securityContext:

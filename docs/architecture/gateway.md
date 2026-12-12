@@ -32,4 +32,4 @@ Kubernetes errors are mapped to Connect codes (`NotFound`, `PermissionDenied`, `
 
 ## Health
 
-`/healthz` is process liveness. `/readyz` checks API server reachability with the gateway's own credentials.
+`/healthz` is process liveness. The probes use a listener of their own (`--health-listen`, port 8081 in the chart), so they get through when all connections are taken. `/readyz` checks API server reachability with the gateway's own credentials.
