@@ -85,11 +85,11 @@ const (
 	ManagerFlag_STATE_UNSPECIFIED ManagerFlag_State = 0
 	// value is what the manager receives.
 	ManagerFlag_STATE_KNOWN ManagerFlag_State = 1
-	// Credentials, query or fragment were removed from value; empty when
-	// nothing could safely be shown.
+	// Credentials, query or fragment were removed from value. Empty when the
+	// value is malformed, so that no part of it could safely be shown.
 	ManagerFlag_STATE_REDACTED ManagerFlag_State = 2
-	// The value uses a $(VAR) reference that Kubernetes expands; value is
-	// empty.
+	// The value depends on a $(VAR) reference that Kubernetes expands; value
+	// is empty.
 	ManagerFlag_STATE_UNRESOLVED ManagerFlag_State = 3
 	// The gateway does not know this flag; value is empty.
 	ManagerFlag_STATE_UNKNOWN_FLAG ManagerFlag_State = 4
@@ -799,12 +799,16 @@ type ManagerConfiguration struct {
 	HelmChart string `protobuf:"bytes,8,opt,name=helm_chart,json=helmChart,proto3" json:"helm_chart,omitempty"`
 	// Flags passed to the manager, each name once (the last one wins).
 	Flags []*ManagerFlag `protobuf:"bytes,9,rep,name=flags,proto3" json:"flags,omitempty"`
-	// True when the arguments could not be read completely, for example
-	// because one of them is a $(VAR) reference. A flag missing from the list
-	// is then not known to be unset.
+	// True when the arguments could not be read completely: one is a $(VAR)
+	// reference or malformed, or a wrapper starts the manager. A flag missing
+	// from the list is then not known to be unset. Flags a later $(VAR)
+	// argument could override are reported as unresolved.
 	Incomplete bool `protobuf:"varint,10,opt,name=incomplete,proto3" json:"incomplete,omitempty"`
 	// Names of the container's environment variables. Values are never sent.
-	EnvNames      []string `protobuf:"bytes,11,rep,name=env_names,json=envNames,proto3" json:"env_names,omitempty"`
+	EnvNames []string `protobuf:"bytes,11,rep,name=env_names,json=envNames,proto3" json:"env_names,omitempty"`
+	// GitOps tool that applies the Deployment, "Flux" or "Argo CD", as far as
+	// its labels and annotations tell; otherwise empty.
+	GitopsTool    string `protobuf:"bytes,12,opt,name=gitops_tool,json=gitopsTool,proto3" json:"gitops_tool,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -914,6 +918,13 @@ func (x *ManagerConfiguration) GetEnvNames() []string {
 		return x.EnvNames
 	}
 	return nil
+}
+
+func (x *ManagerConfiguration) GetGitopsTool() string {
+	if x != nil {
+		return x.GitopsTool
+	}
+	return ""
 }
 
 type ManagerFlag struct {
@@ -1034,7 +1045,7 @@ const file_forge_v1alpha1_system_proto_rawDesc = "" +
 	"!GetComponentConfigurationResponse\x124\n" +
 	"\acluster\x18\x01 \x01(\v2\x1a.forge.v1alpha1.ClusterRefR\acluster\x12\x1c\n" +
 	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12@\n" +
-	"\bmanagers\x18\x03 \x03(\v2$.forge.v1alpha1.ManagerConfigurationR\bmanagers\"\x89\x03\n" +
+	"\bmanagers\x18\x03 \x03(\v2$.forge.v1alpha1.ManagerConfigurationR\bmanagers\"\xaa\x03\n" +
 	"\x14ManagerConfiguration\x12\x1e\n" +
 	"\n" +
 	"deployment\x18\x01 \x01(\tR\n" +
@@ -1053,7 +1064,9 @@ const file_forge_v1alpha1_system_proto_rawDesc = "" +
 	"incomplete\x18\n" +
 	" \x01(\bR\n" +
 	"incomplete\x12\x1b\n" +
-	"\tenv_names\x18\v \x03(\tR\benvNames\"\xe3\x01\n" +
+	"\tenv_names\x18\v \x03(\tR\benvNames\x12\x1f\n" +
+	"\vgitops_tool\x18\f \x01(\tR\n" +
+	"gitopsTool\"\xe3\x01\n" +
 	"\vManagerFlag\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x127\n" +
 	"\x05state\x18\x02 \x01(\x0e2!.forge.v1alpha1.ManagerFlag.StateR\x05state\x12\x14\n" +

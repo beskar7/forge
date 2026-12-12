@@ -1,9 +1,10 @@
+import { stringify } from 'yaml';
+
 import {
   type ManagerConfiguration,
   type ManagerFlag,
   ManagerFlag_State,
 } from '../../gen/forge/v1alpha1/system_pb';
-import { toYaml } from '../../shared/yaml';
 
 /**
  * What the Beskar7 manager's flags mean and which Helm value sets each one
@@ -332,7 +333,7 @@ export function advice(
       );
     } else {
       out.push(
-        'The callback certificate must cover the new callback URL: set callback.externalNames or callback.externalIPs as well. Forge cannot read them, so they are not in the file.',
+        'The callback certificate must cover the new callback URL. With the chart, also set callback.externalNames or callback.externalIPs; Forge cannot read them, so they are not in the file. A certificate the chart generated itself (certManager.enabled=false) is reused until its Secret is deleted.',
       );
     }
   }
@@ -370,6 +371,11 @@ export function advice(
       'Whoever can create a Cluster, a Beskar7Cluster and its kubeconfig Secret then chooses a server the manager connects to, from a network that reaches the BMCs.',
     );
   }
+  if (changed.has('nodeProviderID') && values['nodeProviderID'] === true) {
+    out.push(
+      'If the chart’s network policy is on, list workload API server ports other than 443 and 6443 in nodeProviderID.apiServerPorts.',
+    );
+  }
   if (changed.has('webhook') && values['webhook'] === false) {
     out.push('Without the webhook, Beskar7Cluster objects are no longer validated or defaulted.');
   }
@@ -377,8 +383,33 @@ export function advice(
     out.push(
       'The proxy resolves BMC names, and credentials for BMCs reached over http:// cross it in clear.',
     );
+    if (!policyAllows(values['bmcProxy'])) {
+      out.push(
+        'The chart’s network policy does not allow the proxy’s port. If networkPolicy.enabled is on, every BMC becomes unreachable unless another policy allows it.',
+      );
+    }
   }
   return out;
+}
+
+/** TCP ports the chart's NetworkPolicy lets the manager connect to. */
+const POLICY_PORTS = new Set(['53', '80', '443', '6443', '8000', '8443']);
+
+function policyAllows(proxy: Value | undefined): boolean {
+  try {
+    const u = new URL(String(proxy));
+    return POLICY_PORTS.has(u.port || (u.protocol === 'https:' ? '443' : '80'));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A second instance that only serves host callbacks. It refuses most of the
+ * settings here, and the chart does not deploy it.
+ */
+export function callbackOnly(m: ManagerConfiguration): boolean {
+  return flagNamed(m, 'controllers')?.value === 'none';
 }
 
 export interface OtherFlag {
@@ -454,12 +485,24 @@ export function exportValues(m: ManagerConfiguration, namespace: string, drafts:
   const head = [
     `Values for the Beskar7 chart ${MAPPED_VERSION}, from Deployment ${namespace}/${m.deployment}.`,
     'Holds only settings of the manager that differ from the chart defaults or were changed in Forge.',
+    'Settings equal to the chart defaults are left out. If the release sets them to something else, compare with: helm get values',
     'Not included: replicas, image, resources, environment variables, certificates, callback Service and network policy.',
     ...omitted.map((o) => `Not included: ${o.helm}; Forge could not read it exactly.`),
     ...lost.map((f) => `Not included: the chart has no value for --${f.name}.`),
   ];
-  const body = included.length ? toYaml(values) : '{}\n';
-  return { yaml: head.map((l) => `# ${l}\n`).join('') + body, included, omitted };
+  // Quoted, so that no YAML version reads a name such as 0o7 as a number.
+  const body = included.length
+    ? stringify(values, {
+        lineWidth: 0,
+        defaultStringType: 'QUOTE_DOUBLE',
+        defaultKeyType: 'PLAIN',
+      })
+    : '{}\n';
+  return {
+    yaml: head.map((l) => `# ${l.replace(/\s+/g, ' ')}\n`).join('') + body,
+    included,
+    omitted,
+  };
 }
 
 /** The changed settings as manager arguments, for an install without Helm. */
@@ -494,11 +537,11 @@ const DNS_NAME = /^[a-z0-9]([-a-z0-9.]{0,61}[a-z0-9])?$/;
 
 /**
  * The upgrade command for a Helm release, or null when Helm did not install
- * the manager. The names come from annotations, so anything that is not a
+ * the manager or a GitOps tool does it. The names come from annotations, so anything that is not a
  * plain name becomes a placeholder rather than part of a command.
  */
 export function helmCommand(m: ManagerConfiguration): string | null {
-  if (!m.helmRelease) {
+  if (!m.helmRelease || m.gitopsTool) {
     return null;
   }
   const name = (v: string, placeholder: string) => (DNS_NAME.test(v) ? v : placeholder);

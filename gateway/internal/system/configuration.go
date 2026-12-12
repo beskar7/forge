@@ -8,9 +8,11 @@ import (
 	"errors"
 	"net/url"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"connectrpc.com/connect"
 	appsv1 "k8s.io/api/apps/v1"
@@ -99,6 +101,7 @@ func managerConfiguration(d *appsv1.Deployment) *forgev1.ManagerConfiguration {
 		HelmChart:            d.Labels["helm.sh/chart"],
 		Flags:                flags,
 		Incomplete:           !complete,
+		GitopsTool:           gitopsTool(d),
 	}
 	for _, e := range ct.Env {
 		m.EnvNames = append(m.EnvNames, e.Name)
@@ -151,12 +154,21 @@ var managerFlags = map[string]flagKind{
 	"zap-time-encoding":           kindText,
 }
 
+// flagName is what a flag name may look like. Anything else is a malformed
+// argument, such as "--bmc-proxy http://user:password@host" in one string,
+// and is never repeated.
+var flagName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
 // parseFlags reads args as Go's flag package does: -flag or --flag, with
 // =value or, except for booleans, the next argument; the last one wins, and
 // parsing stops at "--" or the first positional argument. Whether an unknown
-// flag takes the next argument cannot be known, so a following non-flag is
-// taken as its value and dropped. complete is false when an argument is
-// itself decided at runtime by a $(VAR) reference.
+// flag takes the next argument cannot be known, so one that is not itself a
+// known flag is taken as its value and dropped.
+//
+// complete is false when an argument is malformed or is itself decided at
+// runtime by a $(VAR) reference. The Deployment of a manager that refuses its
+// arguments still exists, so malformed ones do occur here; nothing of them is
+// returned, as any part can be a password.
 func parseFlags(args []string) (flags []*forgev1.ManagerFlag, complete bool) {
 	complete = true
 	set := func(f *forgev1.ManagerFlag) {
@@ -172,22 +184,33 @@ func parseFlags(args []string) (flags []*forgev1.ManagerFlag, complete bool) {
 		a := args[i]
 		name, value, hasValue := strings.Cut(a, "=")
 		if strings.Contains(name, "$(") {
+			// It may turn out to be any flag, and the last one wins.
 			complete = false
+			for _, f := range flags {
+				if f.State != forgev1.ManagerFlag_STATE_UNKNOWN_FLAG {
+					f.State, f.Value = forgev1.ManagerFlag_STATE_UNRESOLVED, ""
+				}
+			}
 			continue
 		}
 		if a == "--" || len(a) < 2 || a[0] != '-' {
 			break
 		}
 		name = strings.TrimPrefix(name[1:], "-")
-		if name == "" || name[0] == '-' {
-			continue // bad syntax the manager rejects
+		if !flagName.MatchString(name) {
+			complete = false
+			continue
 		}
 		kind, known := managerFlags[name]
 		next := i+1 < len(args)
 		switch {
 		case !known:
-			if !hasValue && next && !strings.HasPrefix(args[i+1], "-") {
+			if !hasValue && next && args[i+1] != "--" && !isKnownFlag(args[i+1]) {
 				i++
+				// Another flag, or a value that starts with a dash.
+				if strings.HasPrefix(args[i], "-") || strings.Contains(args[i], "$(") {
+					complete = false
+				}
 			}
 			set(&forgev1.ManagerFlag{Name: name, State: forgev1.ManagerFlag_STATE_UNKNOWN_FLAG})
 			continue
@@ -203,41 +226,87 @@ func parseFlags(args []string) (flags []*forgev1.ManagerFlag, complete bool) {
 	return flags, complete
 }
 
+func isKnownFlag(arg string) bool {
+	name, _, _ := strings.Cut(arg, "=")
+	trimmed := strings.TrimPrefix(strings.TrimPrefix(name, "-"), "-")
+	_, known := managerFlags[trimmed]
+	return known && trimmed != name
+}
+
 func knownFlag(name, value string, kind flagKind) *forgev1.ManagerFlag {
 	f := &forgev1.ManagerFlag{Name: name, State: forgev1.ManagerFlag_STATE_KNOWN, Value: value}
 	if strings.Contains(value, "$(") {
 		f.State, f.Value = forgev1.ManagerFlag_STATE_UNRESOLVED, ""
 		return f
 	}
+	ok := true
 	switch kind {
 	case kindBool:
-		if b, err := strconv.ParseBool(value); err == nil {
-			f.Value = strconv.FormatBool(b)
+		b, err := strconv.ParseBool(value)
+		f.Value, ok = strconv.FormatBool(b), err == nil
+		if !ok {
+			f.Value = ""
 		}
 	case kindURL:
-		if clean, ok := publicURL(value); !ok {
-			f.State, f.Value = forgev1.ManagerFlag_STATE_REDACTED, clean
-		}
+		f.Value, ok = publicURL(value)
 	case kindText:
+		if !plainText(value) {
+			f.Value, ok = "", false
+		}
+	}
+	if !ok {
+		f.State = forgev1.ManagerFlag_STATE_REDACTED
 	}
 	return f
+}
+
+// plainText reports whether value can be a duration, number, address, path or
+// comma-separated list, and not also hold another argument or a URL that was
+// joined to it by mistake. Spaces are allowed only around commas.
+func plainText(value string) bool {
+	for _, part := range strings.Split(value, ",") {
+		part = strings.TrimSpace(part)
+		if strings.ContainsAny(part, "@=") || strings.Contains(part, "://") ||
+			strings.ContainsFunc(part, func(r rune) bool { return unicode.IsSpace(r) || !unicode.IsPrint(r) }) {
+			return false
+		}
+	}
+	return true
 }
 
 // publicURL removes the parts of a URL that can hold a secret: user info,
 // query and fragment. ok is true when there was nothing to remove. A value
 // that is not a plain URL is withheld whole, since any part of a mistyped one
-// can be a password.
+// can be a password: an unescaped "/", "?" or "#" in it ends the host part
+// early and leaves the "@" somewhere else.
 func publicURL(raw string) (clean string, ok bool) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return "", true
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") ||
+		strings.ContainsFunc(raw, unicode.IsSpace) {
+		return "", false
+	}
+	if n := strings.Count(raw, "@"); n > 1 || (n == 1 && u.User == nil) {
 		return "", false
 	}
 	if u.User == nil && !strings.ContainsAny(raw, "?#") {
 		return raw, true
 	}
 	return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path, RawPath: u.RawPath}).String(), false
+}
+
+// gitopsTool names the tool whose labels or annotations d carries.
+func gitopsTool(d *appsv1.Deployment) string {
+	for _, l := range []string{"helm.toolkit.fluxcd.io/name", "kustomize.toolkit.fluxcd.io/name"} {
+		if d.Labels[l] != "" {
+			return "Flux"
+		}
+	}
+	if d.Annotations["argocd.argoproj.io/tracking-id"] != "" || d.Labels["argocd.argoproj.io/instance"] != "" {
+		return "Argo CD"
+	}
+	return ""
 }

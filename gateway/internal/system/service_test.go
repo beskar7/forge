@@ -24,12 +24,12 @@ func TestHostPoolsFlag(t *testing.T) {
 		{[]string{"--enable-host-pools=true"}, true, true},
 		{[]string{"--enable-host-pools=1"}, true, true},
 		{[]string{"--enable-host-pools=false"}, false, true},
-		{[]string{"--enable-host-pools=nonsense"}, false, true},
+		{[]string{"--enable-host-pools=nonsense"}, false, false},
 		{[]string{"--enable-host-pools", "--enable-host-pools=false"}, false, true}, // last wins
 		{[]string{"--enable-host-pools=false", "--enable-host-pools"}, true, true},
 		{[]string{"--enable-host-pools-extra=true"}, false, true},
 		{[]string{"enable-host-pools"}, false, true},                                     // positional
-		{[]string{"---enable-host-pools"}, false, true},                                  // bad syntax
+		{[]string{"---enable-host-pools"}, false, false},                                 // bad syntax
 		{[]string{"--", "--enable-host-pools"}, false, true},                             // after the terminator
 		{[]string{"--metrics-bind-address", ":8080", "--enable-host-pools"}, true, true}, // flag value is not a terminator
 		{[]string{"--enable-host-pools=$(HOST_POOLS)"}, false, false},

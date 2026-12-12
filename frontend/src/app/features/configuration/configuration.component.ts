@@ -11,6 +11,7 @@ import {
   type Setting,
   type Value,
   advice,
+  callbackOnly,
   exportValues,
   flagChanges,
   helmCommand,
@@ -105,6 +106,11 @@ export class ConfigurationComponent {
   });
   protected readonly lost = computed(() => this.others().filter((f) => f.lost));
 
+  protected readonly callbackOnly = computed(() => {
+    const m = this.manager();
+    return !!m && callbackOnly(m);
+  });
+
   protected readonly versionKnown = computed(() => mappedVersion(this.manager()?.version ?? ''));
 
   /** Null while an input is invalid: an invalid value never reaches a file. */
@@ -150,8 +156,19 @@ export class ConfigurationComponent {
     this.discard();
   }
 
-  protected onText(s: Setting, event: Event): void {
-    this.put(s, (event.target as HTMLInputElement).value);
+  protected onText(s: Setting, known: boolean, event: Event): void {
+    const text = (event.target as HTMLInputElement).value;
+    if (!known && !text.trim()) {
+      // Erasing the text of an unreadable setting must not mean "remove it".
+      this.reset(s);
+    } else {
+      this.put(s, text);
+    }
+  }
+
+  /** Exports an unreadable setting as empty, which turns it off. */
+  protected clear(s: Setting): void {
+    this.put(s, '');
   }
 
   protected onBool(s: Setting, event: Event): void {

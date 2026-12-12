@@ -40,25 +40,39 @@ func TestParseFlags(t *testing.T) {
 		want     string
 		complete bool
 	}{
-		"none":                         {nil, "", true},
-		"bool forms":                   {[]string{"--leader-elect", "-enable-webhook=1", "--enable-host-pools=F"}, "leader-elect=true; enable-webhook=true; enable-host-pools=false", true},
-		"invalid bool is kept":         {[]string{"--leader-elect=maybe"}, "leader-elect=maybe", true},
-		"separate value":               {[]string{"--watch-namespaces", "a,b", "--leader-elect"}, "watch-namespaces=a,b; leader-elect=true", true},
-		"separate value with dash":     {[]string{"--watch-namespaces", "--leader-elect"}, "watch-namespaces=--leader-elect", true},
-		"last wins, first position":    {[]string{"--namespace=a", "--leader-elect", "--namespace=b"}, "namespace=b; leader-elect=true", true},
-		"bool does not take a value":   {[]string{"--leader-elect", "false", "--namespace=a"}, "leader-elect=true", true},
-		"terminator":                   {[]string{"--leader-elect", "--", "--namespace=a"}, "leader-elect=true", true},
-		"unresolved value":             {[]string{"--namespace=$(NS)", "--cleaning-timeout", "$(T)"}, "namespace= unresolved; cleaning-timeout= unresolved", true},
-		"unresolved argument":          {[]string{"$(EXTRA)", "--leader-elect"}, "leader-elect=true", false},
-		"unresolved name":              {[]string{"--$(FLAG)=x"}, "", false},
-		"unknown flag":                 {[]string{"--api-token=hunter2", "--leader-elect"}, "api-token= unknown; leader-elect=true", true},
-		"unknown flag, separate value": {[]string{"--api-token", "hunter2", "--leader-elect"}, "api-token= unknown; leader-elect=true", true},
-		"proxy without credentials":    {[]string{"--bmc-proxy=http://proxy:3128"}, "bmc-proxy=http://proxy:3128", true},
-		"proxy with credentials":       {[]string{"--bmc-proxy=http://u:hunter2@proxy:3128"}, "bmc-proxy=http://proxy:3128 redacted", true},
-		"proxy without a scheme":       {[]string{"--bmc-proxy=u:hunter2@proxy:3128"}, "bmc-proxy= redacted", true},
-		"unparsable proxy":             {[]string{"--bmc-proxy=http://u:hunter2%zz@proxy"}, "bmc-proxy= redacted", true},
-		"signed image URL":             {[]string{"--cleaning-image-url=https://s3.example.com/i?sig=hunter2#hunter2"}, "cleaning-image-url=https://s3.example.com/i redacted", true},
-		"empty URL":                    {[]string{"--bmc-proxy="}, "bmc-proxy=", true},
+		"none":                           {nil, "", true},
+		"bool forms":                     {[]string{"--leader-elect", "-enable-webhook=1", "--enable-host-pools=F"}, "leader-elect=true; enable-webhook=true; enable-host-pools=false", true},
+		"invalid bool":                   {[]string{"--leader-elect=hunter2"}, "leader-elect= redacted", true},
+		"separate value":                 {[]string{"--watch-namespaces", "a,b", "--leader-elect"}, "watch-namespaces=a,b; leader-elect=true", true},
+		"separate value with dash":       {[]string{"--watch-namespaces", "--leader-elect"}, "watch-namespaces=--leader-elect", true},
+		"last wins, first position":      {[]string{"--namespace=a", "--leader-elect", "--namespace=b"}, "namespace=b; leader-elect=true", true},
+		"bool does not take a value":     {[]string{"--leader-elect", "false", "--namespace=a"}, "leader-elect=true", true},
+		"terminator":                     {[]string{"--leader-elect", "--", "--namespace=a"}, "leader-elect=true", true},
+		"unresolved value":               {[]string{"--namespace=$(NS)", "--cleaning-timeout", "$(T)"}, "namespace= unresolved; cleaning-timeout= unresolved", true},
+		"unresolved argument":            {[]string{"$(EXTRA)", "--leader-elect"}, "leader-elect=true", false},
+		"unresolved name":                {[]string{"--$(FLAG)=x"}, "", false},
+		"unknown flag":                   {[]string{"--api-token=hunter2", "--leader-elect"}, "api-token= unknown; leader-elect=true", true},
+		"unknown flag, separate value":   {[]string{"--api-token", "hunter2", "--leader-elect"}, "api-token= unknown; leader-elect=true", true},
+		"proxy without credentials":      {[]string{"--bmc-proxy=http://proxy:3128"}, "bmc-proxy=http://proxy:3128", true},
+		"proxy with credentials":         {[]string{"--bmc-proxy=http://u:hunter2@proxy:3128"}, "bmc-proxy=http://proxy:3128 redacted", true},
+		"proxy without a scheme":         {[]string{"--bmc-proxy=u:hunter2@proxy:3128"}, "bmc-proxy= redacted", true},
+		"unparsable proxy":               {[]string{"--bmc-proxy=http://u:hunter2%zz@proxy"}, "bmc-proxy= redacted", true},
+		"signed image URL":               {[]string{"--cleaning-image-url=https://s3.example.com/i?sig=hunter2#hunter2"}, "cleaning-image-url=https://s3.example.com/i redacted", true},
+		"name and value in one argument": {[]string{"--bmc-proxy http://u:hunter2@proxy:3128", "--leader-elect"}, "leader-elect=true", false},
+		"same, with = in the password":   {[]string{"--bmc-proxy http://u:hunter2=@proxy:3128"}, "", false},
+		"newline in a name":              {[]string{"--x\nhunter2: {}"}, "", false},
+		"joined to a boolean":            {[]string{"--leader-elect=true --bmc-proxy=http://u:hunter2@p"}, "leader-elect= redacted", true},
+		"joined to a text":               {[]string{"--cleaning-timeout=25m --bmc-proxy=http://u:hunter2@p"}, "cleaning-timeout= redacted", true},
+		"joined to a list":               {[]string{"--watch-namespaces=a, --bmc-proxy u:hunter2"}, "watch-namespaces= redacted", true},
+		"joined to a URL":                {[]string{"--cleaning-image-url=http://img/x --bmc-proxy=http://u:hunter2@p"}, "cleaning-image-url= redacted", true},
+		"list with spaces":               {[]string{"--watch-namespaces=a, b"}, "watch-namespaces=a, b", true},
+		"slash in the password":          {[]string{"--bmc-proxy=http://u:12/hunter2@proxy:3128"}, "bmc-proxy= redacted", true},
+		"hash in the password":           {[]string{"--bmc-proxy=http://hunter2:1#x@proxy:3128"}, "bmc-proxy= redacted", true},
+		"two at signs":                   {[]string{"--bmc-proxy=http://u@hunter2:1/x@proxy:3128"}, "bmc-proxy= redacted", true},
+		"unknown flag, value with dash":  {[]string{"--api-token", "-hunter2", "--leader-elect"}, "api-token= unknown; leader-elect=true", false},
+		"unknown flag, terminator":       {[]string{"--new-switch", "--", "--leader-elect"}, "new-switch= unknown", true},
+		"overridable at runtime":         {[]string{"--enable-host-pools=true", "$(EXTRA)", "--leader-elect"}, "enable-host-pools= unresolved; leader-elect=true", false},
+		"empty URL":                      {[]string{"--bmc-proxy="}, "bmc-proxy=", true},
 	} {
 		flags, complete := parseFlags(tc.args)
 		got := render(flags)
@@ -97,6 +111,14 @@ func TestManagerConfiguration(t *testing.T) {
 	}
 	if b, err := protojson.Marshal(m); err != nil || strings.Contains(string(b), "hunter2") {
 		t.Errorf("secret returned or marshal failed (%v): %s", err, b)
+	}
+
+	if m.GitopsTool != "" {
+		t.Errorf("GitopsTool = %q for a plain Helm release", m.GitopsTool)
+	}
+	d.Labels["helm.toolkit.fluxcd.io/name"] = "beskar7"
+	if got := managerConfiguration(&d).GitopsTool; got != "Flux" {
+		t.Errorf("GitopsTool = %q, want Flux", got)
 	}
 
 	d.Generation = 4

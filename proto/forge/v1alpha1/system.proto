@@ -129,12 +129,16 @@ message ManagerConfiguration {
   string helm_chart = 8;
   // Flags passed to the manager, each name once (the last one wins).
   repeated ManagerFlag flags = 9;
-  // True when the arguments could not be read completely, for example
-  // because one of them is a $(VAR) reference. A flag missing from the list
-  // is then not known to be unset.
+  // True when the arguments could not be read completely: one is a $(VAR)
+  // reference or malformed, or a wrapper starts the manager. A flag missing
+  // from the list is then not known to be unset. Flags a later $(VAR)
+  // argument could override are reported as unresolved.
   bool incomplete = 10;
   // Names of the container's environment variables. Values are never sent.
   repeated string env_names = 11;
+  // GitOps tool that applies the Deployment, "Flux" or "Argo CD", as far as
+  // its labels and annotations tell; otherwise empty.
+  string gitops_tool = 12;
 }
 
 message ManagerFlag {
@@ -143,11 +147,11 @@ message ManagerFlag {
     STATE_UNSPECIFIED = 0;
     // value is what the manager receives.
     STATE_KNOWN = 1;
-    // Credentials, query or fragment were removed from value; empty when
-    // nothing could safely be shown.
+    // Credentials, query or fragment were removed from value. Empty when the
+    // value is malformed, so that no part of it could safely be shown.
     STATE_REDACTED = 2;
-    // The value uses a $(VAR) reference that Kubernetes expands; value is
-    // empty.
+    // The value depends on a $(VAR) reference that Kubernetes expands; value
+    // is empty.
     STATE_UNRESOLVED = 3;
     // The gateway does not know this flag; value is empty.
     STATE_UNKNOWN_FLAG = 4;

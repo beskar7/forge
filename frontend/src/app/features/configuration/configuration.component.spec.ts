@@ -70,14 +70,14 @@ describe('ConfigurationComponent', () => {
     expect(el.querySelector('#bmcProxy')?.getAttribute('aria-invalid')).toBe('true');
     expect(el.textContent).not.toContain('hunter2');
     await enter('bmcProxy', 'http://proxy:3128');
-    expect(values()).toContain('bmcProxy: http://proxy:3128');
+    expect(values()).toContain('bmcProxy: "http://proxy:3128"');
   });
 
   it('keeps list text as typed', async () => {
     await open([chartManager()]);
     await enter('watchNamespaces', 'a, ');
     expect(el.querySelector<HTMLInputElement>('#watchNamespaces')?.value).toBe('a, ');
-    expect(values()).toContain('watchNamespaces:\n  - a\n');
+    expect(values()).toContain('watchNamespaces:\n  - "a"\n');
   });
 
   it('offers no Helm command for an install from manifests', async () => {
@@ -94,6 +94,31 @@ describe('ConfigurationComponent', () => {
     expect(el.textContent).toContain('The file leaves out a setting');
     await enter('hostPools', 'false');
     expect(values()).toContain('hostPools:\n  enabled: false');
+  });
+
+  it('does not turn erased text of an unreadable setting into a removal', async () => {
+    await open([withFlag(chartManager(), 'bmc-proxy', ManagerFlag_State.REDACTED, 'http://p:1')]);
+    await enter('bmcProxy', 'h');
+    await enter('bmcProxy', '');
+    expect(values()).not.toContain('bmcProxy: ');
+    expect(el.textContent).toContain('The file leaves out a setting');
+    button('Set to empty').click();
+    await settle();
+    expect(values()).toContain('bmcProxy: ""');
+    expect(el.querySelector('#bmcProxy')?.getAttribute('placeholder')).toContain('Set to empty');
+  });
+
+  it('gives no Helm command when Flux manages the release', async () => {
+    await open([chartManager({}, { gitopsTool: 'Flux' })]);
+    expect(el.querySelector('[aria-label="Helm command"]')).toBeNull();
+    expect(el.textContent).toContain('Flux applies the chart here');
+  });
+
+  it('offers nothing for a callback-only instance', async () => {
+    await open([manager({ controllers: 'none' })]);
+    expect(el.textContent).toContain('only serves host callbacks');
+    expect(el.querySelector('form')).toBeNull();
+    expect(values()).toBeNull();
   });
 
   it('warns about another version and a running rollout', async () => {

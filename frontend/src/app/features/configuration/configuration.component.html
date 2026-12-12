@@ -70,10 +70,14 @@
             @if (m.helmChart) {
               (chart <span class="b7-mono">{{ m.helmChart }}</span>)
             }
+            @if (m.gitopsTool) {
+              managed by {{ m.gitopsTool }}
+            }
           } @else if (m.helmChart) {
-            Another tool, from the chart <span class="b7-mono">{{ m.helmChart }}</span>
+            {{ m.gitopsTool || 'Another tool' }}, from the chart
+            <span class="b7-mono">{{ m.helmChart }}</span>
           } @else {
-            Manifests, not Helm
+            {{ m.gitopsTool ? m.gitopsTool + ', from manifests' : 'Manifests, not Helm' }}
           }
         </dd>
         @if (m.envNames.length) {
@@ -109,185 +113,217 @@
       }
     </div>
 
-    <form class="b7-card block" (submit)="$event.preventDefault()" novalidate>
-      <h2 class="b7-h3">Settings</h2>
-      @for (r of rows(); track r.s.id) {
-        <div class="b7-field setting" [class.changed]="r.changed">
-          <label class="b7-label" [for]="r.s.id">{{ r.s.label }}</label>
-          @if (r.s.kind === 'bool') {
-            <select
-              [id]="r.s.id"
-              class="b7-select"
-              (change)="onBool(r.s, $event)"
-              [attr.aria-describedby]="r.s.id + '-hint'"
-            >
-              @if (!r.observed.known) {
-                <option value="" [selected]="r.shown === undefined">Leave out</option>
-              }
-              <option value="true" [selected]="r.shown === true">On</option>
-              <option value="false" [selected]="r.shown === false">Off</option>
-            </select>
-          } @else {
-            <input
-              [id]="r.s.id"
-              class="b7-input b7-input--mono"
-              autocomplete="off"
-              spellcheck="false"
-              [value]="r.shown ?? ''"
-              (input)="onText(r.s, $event)"
-              [attr.placeholder]="r.observed.known ? null : 'Left out of the file'"
-              [attr.aria-invalid]="r.error ? true : null"
-              [attr.aria-describedby]="r.s.id + '-hint' + (r.error ? ' ' + r.s.id + '-err' : '')"
-            />
-          }
-          <span class="dim" [id]="r.s.id + '-hint'">
-            {{ r.s.hint }}
-            @if (!r.observed.known) {
-              Forge could not read this setting: {{ r.observed.reason }}.
-            }
-          </span>
-          @if (r.error) {
-            <span class="err" [id]="r.s.id + '-err'">{{ r.error }}</span>
-          }
-          @if (r.touched) {
-            <span class="was">
-              @if (r.observed.known) {
-                Running: <span class="b7-mono">{{ display(r.observed.value) }}</span>
-              }
-              <button
-                type="button"
-                class="b7-btn b7-btn--ghost b7-btn--sm"
-                [attr.aria-label]="'Undo the change to ' + r.s.label"
-                (click)="reset(r.s)"
-              >
-                Undo
-              </button>
-            </span>
-          }
-        </div>
-      }
-    </form>
-
-    @if (others().length) {
-      <div class="b7-card block">
-        <h2 class="b7-h3">Flags without a chart value</h2>
-        <p class="dim">
-          Set on the manager, but not through the Helm chart's values, so they are never in the
-          file.
-        </p>
-        <div class="b7-table-wrap">
-          <table class="b7-table">
-            <thead>
-              <tr>
-                <th scope="col">Flag</th>
-                <th scope="col">Value</th>
-                <th scope="col">With the chart</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (f of others(); track f.name) {
-                <tr>
-                  <td class="b7-mono">--{{ f.name }}</td>
-                  <td class="b7-mono">{{ f.value || f.note || 'empty' }}</td>
-                  <td>{{ f.lost ? 'Not carried over' : 'Same' }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
+    @if (callbackOnly()) {
+      <div class="b7-alert b7-tone-warning" role="status">
+        <div class="b7-alert__body">
+          This instance only serves host callbacks (<span class="b7-mono">--controllers=none</span
+          >). It does not start with most settings of a full manager, and the chart does not deploy
+          it, so Forge offers no settings or Helm values for it.
         </div>
       </div>
-    }
-
-    <div class="b7-card block">
-      <h2 class="b7-h3">Helm values</h2>
-      <p role="status">
-        @if (changes()) {
-          {{ changes() }} {{ changes() === 1 ? 'setting' : 'settings' }} changed.
-          <button type="button" class="b7-btn b7-btn--ghost b7-btn--sm" (click)="discard()">
-            Undo all
-          </button>
-        } @else {
-          No changes: the file describes the running configuration.
-        }
-      </p>
-      @for (a of advice(); track a) {
-        <div class="b7-alert b7-tone-warning">
-          <div class="b7-alert__body">{{ a }}</div>
-        </div>
-      }
-      @if (result(); as r) {
-        @if (r.omitted.length || lost().length) {
-          <div class="b7-alert b7-tone-warning">
-            <div class="b7-alert__body">
-              The file leaves out
-              {{ r.omitted.length + lost().length === 1 ? 'a setting' : 'settings' }}
-              this manager runs with. Its comments name
-              {{ r.omitted.length + lost().length === 1 ? 'it' : 'them' }}.
-            </div>
+    } @else {
+      <form class="b7-card block" (submit)="$event.preventDefault()" novalidate>
+        <h2 class="b7-h3">Settings</h2>
+        @for (r of rows(); track r.s.id) {
+          <div class="b7-field setting" [class.changed]="r.changed">
+            <label class="b7-label" [for]="r.s.id">{{ r.s.label }}</label>
+            @if (r.s.kind === 'bool') {
+              <select
+                [id]="r.s.id"
+                class="b7-select"
+                (change)="onBool(r.s, $event)"
+                [attr.aria-describedby]="r.s.id + '-hint'"
+              >
+                @if (!r.observed.known) {
+                  <option value="" [selected]="r.shown === undefined">Leave out</option>
+                }
+                <option value="true" [selected]="r.shown === true">On</option>
+                <option value="false" [selected]="r.shown === false">Off</option>
+              </select>
+            } @else {
+              <input
+                [id]="r.s.id"
+                class="b7-input b7-input--mono"
+                autocomplete="off"
+                spellcheck="false"
+                [value]="r.shown ?? ''"
+                (input)="onText(r.s, r.observed.known, $event)"
+                [attr.placeholder]="
+                  r.observed.known
+                    ? null
+                    : r.touched
+                      ? 'Set to empty in the file'
+                      : 'Left out of the file'
+                "
+                [attr.aria-invalid]="r.error ? true : null"
+                [attr.aria-describedby]="r.s.id + '-hint' + (r.error ? ' ' + r.s.id + '-err' : '')"
+              />
+            }
+            <span class="dim" [id]="r.s.id + '-hint'">
+              {{ r.s.hint }}
+              @if (!r.observed.known) {
+                Forge could not read this setting: {{ r.observed.reason }}.
+              }
+            </span>
+            @if (r.error) {
+              <span class="err" [id]="r.s.id + '-err'">{{ r.error }}</span>
+            }
+            @if (!r.observed.known && !r.touched && r.s.kind !== 'bool') {
+              <span class="was">
+                <button
+                  type="button"
+                  class="b7-btn b7-btn--ghost b7-btn--sm"
+                  [attr.aria-label]="'Set ' + r.s.label + ' to empty in the file'"
+                  (click)="clear(r.s)"
+                >
+                  Set to empty
+                </button>
+              </span>
+            }
+            @if (r.touched) {
+              <span class="was">
+                @if (r.observed.known) {
+                  Running: <span class="b7-mono">{{ display(r.observed.value) }}</span>
+                }
+                <button
+                  type="button"
+                  class="b7-btn b7-btn--ghost b7-btn--sm"
+                  [attr.aria-label]="'Undo the change to ' + r.s.label"
+                  (click)="reset(r.s)"
+                >
+                  Undo
+                </button>
+              </span>
+            }
           </div>
         }
-        <pre class="code" tabindex="0" aria-label="Helm values">{{ r.yaml }}</pre>
-        <div class="actions">
-          <button type="button" class="b7-btn b7-btn--primary" (click)="download(r.yaml)">
-            Download {{ fileName }}
-          </button>
-          <button type="button" class="b7-btn b7-btn--secondary" (click)="copy(r.yaml)">
-            Copy
-          </button>
-        </div>
-        @if (r.command; as c) {
-          <h3 class="b7-overline">Apply it</h3>
-          <p>
-            Review the file, then upgrade the release. The command keeps the release's other values
-            and assumes the chart repository is named <span class="b7-mono">beskar7</span>.
+      </form>
+
+      @if (others().length) {
+        <div class="b7-card block">
+          <h2 class="b7-h3">Flags without a chart value</h2>
+          <p class="dim">
+            Set on the manager, but not through the Helm chart's values, so they are never in the
+            file.
           </p>
-          <pre class="code" tabindex="0" aria-label="Helm command">{{ c }}</pre>
+          <div class="b7-table-wrap">
+            <table class="b7-table">
+              <thead>
+                <tr>
+                  <th scope="col">Flag</th>
+                  <th scope="col">Value</th>
+                  <th scope="col">With the chart</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (f of others(); track f.name) {
+                  <tr>
+                    <td class="b7-mono">--{{ f.name }}</td>
+                    <td class="b7-mono">{{ f.value || f.note || 'empty' }}</td>
+                    <td>{{ f.lost ? 'Not carried over' : 'Same' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+
+      <div class="b7-card block">
+        <h2 class="b7-h3">Helm values</h2>
+        <p role="status">
+          @if (changes()) {
+            {{ changes() }} {{ changes() === 1 ? 'setting' : 'settings' }} changed.
+            <button type="button" class="b7-btn b7-btn--ghost b7-btn--sm" (click)="discard()">
+              Undo all
+            </button>
+          } @else {
+            No changes: the file describes the manager as it runs.
+          }
+        </p>
+        @for (a of advice(); track a) {
+          <div class="b7-alert b7-tone-warning">
+            <div class="b7-alert__body">{{ a }}</div>
+          </div>
+        }
+        @if (result(); as r) {
+          @if (r.omitted.length || lost().length) {
+            <div class="b7-alert b7-tone-warning">
+              <div class="b7-alert__body">
+                The file leaves out
+                {{ r.omitted.length + lost().length === 1 ? 'a setting' : 'settings' }}
+                this manager runs with. Its comments name
+                {{ r.omitted.length + lost().length === 1 ? 'it' : 'them' }}.
+              </div>
+            </div>
+          }
+          <pre class="code" tabindex="0" aria-label="Helm values">{{ r.yaml }}</pre>
           <div class="actions">
-            <button type="button" class="b7-btn b7-btn--secondary" (click)="copy(c)">
-              Copy command
+            <button type="button" class="b7-btn b7-btn--primary" (click)="download(r.yaml)">
+              Download {{ fileName }}
+            </button>
+            <button type="button" class="b7-btn b7-btn--secondary" (click)="copy(r.yaml)">
+              Copy
             </button>
           </div>
-        } @else {
-          <h3 class="b7-overline">Apply it</h3>
-          @if (m.helmChart) {
+          @if (r.command; as c) {
+            <h3 class="b7-overline">Apply it</h3>
             <p>
-              Another tool applies the chart here, for example Argo CD. Add the values to its
-              configuration; running Helm yourself would conflict with it.
+              Review the file, then upgrade the release. The command keeps the release's other
+              values and assumes the chart repository is named
+              <span class="b7-mono">beskar7</span>. If someone changed the Deployment directly,
+              those values can differ from what runs and take effect again: compare with
+              <span class="b7-mono">helm get values</span> first. If a GitOps tool manages the
+              release, change it there instead.
             </p>
+            <pre class="code" tabindex="0" aria-label="Helm command">{{ c }}</pre>
+            <div class="actions">
+              <button type="button" class="b7-btn b7-btn--secondary" (click)="copy(c)">
+                Copy command
+              </button>
+            </div>
           } @else {
-            <p>
-              Helm did not install this manager. The file is for a new Helm installation: do not
-              install the chart next to the running manager, because two managers would compete for
-              the same hosts.
-            </p>
-            @if (r.flags.remove.length || r.flags.set.length) {
+            <h3 class="b7-overline">Apply it</h3>
+            @if (m.helmChart || m.helmRelease) {
               <p>
-                To change the running installation, edit the manager's arguments in the manifests or
-                overlay it is installed from:
+                {{ m.gitopsTool || 'Another tool' }} applies the chart here. Add the values to its
+                configuration; running Helm yourself would conflict with it.
               </p>
-              <ul class="flags">
-                @for (f of r.flags.remove; track f) {
-                  <li>
-                    remove <span class="b7-mono">{{ f }}</span>
-                  </li>
-                }
-                @for (f of r.flags.set; track f) {
-                  <li>
-                    add <span class="b7-mono">{{ f }}</span>
-                  </li>
-                }
-              </ul>
-              <p class="dim">
-                Host pools and watched namespaces also need RBAC, and the webhook needs its
-                configuration objects. The chart creates them; with manifests, follow the Beskar7
-                documentation.
+            } @else {
+              <p>
+                Helm did not install this manager. The file is for a new Helm installation: do not
+                install the chart next to the running manager, because two managers would compete
+                for the same hosts.
               </p>
+              @if (r.flags.remove.length || r.flags.set.length) {
+                <p>
+                  To change the running installation, edit the manager's arguments in the manifests
+                  or overlay it is installed from:
+                </p>
+                <ul class="flags">
+                  @for (f of r.flags.remove; track f) {
+                    <li>
+                      remove <span class="b7-mono">{{ f }}</span>
+                    </li>
+                  }
+                  @for (f of r.flags.set; track f) {
+                    <li>
+                      add <span class="b7-mono">{{ f }}</span>
+                    </li>
+                  }
+                </ul>
+                <p class="dim">
+                  Host pools and watched namespaces also need RBAC, and the webhook needs its
+                  configuration objects. The chart creates them; with manifests, follow the Beskar7
+                  documentation.
+                </p>
+              }
             }
           }
+        } @else {
+          <p>Correct the marked settings to see the file.</p>
         }
-      } @else {
-        <p>Correct the marked settings to see the file.</p>
-      }
-    </div>
+      </div>
+    }
   }
 </section>

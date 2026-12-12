@@ -101,6 +101,15 @@ describe('exportValues', () => {
     expect(values(chartManager(), { hostPools: false, cleaningTimeout: '' })).toEqual({});
   });
 
+  it('quotes names another YAML version reads as numbers', () => {
+    expect(exportValues(manager({ 'watch-namespaces': '0o7' }), NS, {}).yaml).toContain('- "0o7"');
+  });
+
+  it('keeps a comment on one line whatever the gateway sends', () => {
+    const m = withFlag(chartManager(), 'x\nhostPools: {}', ManagerFlag_State.UNKNOWN_FLAG);
+    expect(parse(exportValues(m, NS, {}).yaml)).toEqual({});
+  });
+
   it('leaves out and names what it could not read', () => {
     const m = withFlag(
       chartManager({ 'deployment-timeout': '45m' }),
@@ -206,6 +215,12 @@ describe('the rest', () => {
     expect(advice(url, new Set())).toEqual([]);
     expect(advice(url, new Set(['urlBase'])).join()).toContain('callback.externalNames');
     expect(advice({ urlBase: '' }, new Set(['urlBase'])).join()).toContain('cluster-internal');
+  });
+
+  it('warns when the network policy of the chart would block the proxy', () => {
+    const changed = new Set(['bmcProxy']);
+    expect(advice({ bmcProxy: 'http://p:3128' }, changed).join()).toContain('networkPolicy');
+    expect(advice({ bmcProxy: 'https://p' }, changed).join()).not.toContain('networkPolicy');
   });
 
   it('knows the version it was written for', () => {
