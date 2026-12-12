@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -176,7 +177,10 @@ func (s *session) pin(host *unstructured.Unstructured, value string) step {
 				// The resourceVersion test may have failed, or something else (an
 				// admission policy) refused the patch. Only the first reads as
 				// "changed": re-read to tell them apart.
-				if live, gerr := rc.Get(ctx, host.GetName(), metav1.GetOptions{}); gerr == nil &&
+				// Also when the browser went away, or the pin would stay behind.
+				rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+				defer cancel()
+				if live, gerr := rc.Get(rctx, host.GetName(), metav1.GetOptions{}); gerr == nil &&
 					live.GetResourceVersion() != host.GetResourceVersion() {
 					// Only this request knows the value, so the patch was
 					// applied and its answer was lost.

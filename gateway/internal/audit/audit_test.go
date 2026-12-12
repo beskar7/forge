@@ -264,6 +264,12 @@ func TestOutcomeFollowsTheTransport(t *testing.T) {
 			f.send(ctx, "POST", "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews", 0)
 			return connect.NewError(connect.CodeUnavailable, errors.New("down"))
 		}, []string{Refused}},
+		"a dry run by its target": {func(ctx context.Context) error {
+			Target(ctx, Record{Kind: "Widget", DryRun: true})
+			f.send(ctx, "DELETE", url, 403)
+			l.Write(ctx, failed)
+			return nil
+		}, []string{Failed}},
 		"sent and not recorded": {func(ctx context.Context) error {
 			f.send(ctx, "PATCH", url, 200)
 			return nil

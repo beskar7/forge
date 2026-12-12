@@ -127,12 +127,15 @@ func (t transport) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	r = r.Clone(r.Context())
 	r.Header.Set("Audit-ID", s.id)
-	if !changes(r) {
+	s.mu.Lock()
+	// The target says so for a request that is a dry run as a whole: a
+	// delete has its dry run option in the body, not in the URL.
+	write := changes(r) && !s.target.DryRun
+	s.sent = s.sent || write
+	s.mu.Unlock()
+	if !write {
 		return t.next.RoundTrip(r)
 	}
-	s.mu.Lock()
-	s.sent = true
-	s.mu.Unlock()
 	res, err := t.next.RoundTrip(r)
 	// The client may try again after this; that answer does not tell what
 	// this attempt did.
@@ -144,8 +147,8 @@ func (t transport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return res, err
 }
 
-// changes reports whether r can change something: not a read, a dry run or
-// an access check, which is a create in form only.
+// changes reports whether r can change something: not a read, a dry run by
+// its URL or an access check, which is a create in form only.
 func changes(r *http.Request) bool {
 	return r.Method != http.MethodGet && r.Method != http.MethodHead &&
 		!slices.Contains(r.URL.Query()["dryRun"], "All") &&

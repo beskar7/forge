@@ -270,6 +270,12 @@ func TestAuditOfEveryWrite(t *testing.T) {
 		t.Errorf("no uid: %s", buf.String())
 	}
 	same(t, "update dry run", brief(t, buf), "dry update PhysicalHost aud-w success")
+	md["uid"] = uid
+	body, _ = json.Marshal(o)
+	if _, err := rc.Update(ctx, as("forge:olivia", operator, &forgev1.UpdateRequest{Object: &forgev1.Object{Json: body}, DryRun: true})); err != nil {
+		t.Fatal(err)
+	}
+	same(t, "update dry run with uid", brief(t, buf), "dry update PhysicalHost aud-w success")
 
 	r := ref(nsA, "aud-w")
 	r.Uid = uid.(string)
@@ -280,10 +286,15 @@ func TestAuditOfEveryWrite(t *testing.T) {
 	if err := json.Unmarshal(live.Msg.Object.Json, &o); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := rc.Delete(ctx, as("forge:olivia", operator, &forgev1.DeleteRequest{
-		Ref: r, ResourceVersion: o["metadata"].(map[string]any)["resourceVersion"].(string)})); err != nil {
-		t.Fatal(err)
+	remove := func(groups []string, dry bool) {
+		_, _ = rc.Delete(ctx, as("forge:olivia", groups, &forgev1.DeleteRequest{
+			Ref: r, ResourceVersion: o["metadata"].(map[string]any)["resourceVersion"].(string), DryRun: dry}))
 	}
+	remove(operator, true)
+	same(t, "delete dry run", brief(t, buf), "dry delete PhysicalHost aud-w success")
+	remove(viewer, true)
+	same(t, "forbidden delete dry run", brief(t, buf), "dry delete PhysicalHost aud-w failed")
+	remove(operator, false)
 	same(t, "delete", brief(t, buf), "delete PhysicalHost aud-w success")
 }
 
@@ -360,4 +371,42 @@ func TestAuditOfProvisioning(t *testing.T) {
 			_ = dc.Resource(gvr).Namespace(nsA).Delete(context.Background(), name, metav1.DeleteOptions{})
 		}
 	})
+}
+
+// A browser that goes away while the host is being pinned leaves no pin.
+func TestPinIsUndoneWhenTheRequestIsCancelled(t *testing.T) {
+	provisionerRole(t, kubernetes.NewForConfigOrDie(admin))
+	availableHost(t, "aud-gone")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	applied := make(chan bool, 1)
+	_, _, _, pc := auditRig(t, func(next http.RoundTripper, r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodPatch || r.URL.Query().Has("dryRun") || ctx.Err() != nil {
+			return next.RoundTrip(r)
+		}
+		res, err := next.RoundTrip(r)
+		if err == nil {
+			_ = res.Body.Close()
+		}
+		applied <- err == nil && res.StatusCode == http.StatusOK
+		cancel()
+		<-r.Context().Done()
+		return nil, r.Context().Err()
+	})
+	_, _ = pc.ProvisionNode(ctx, as("pia", []string{provisioners}, provisionReq("aud-g", "aud-gone", false)))
+	select {
+	case ok := <-applied:
+		if !ok {
+			t.Fatal("the pin was not applied")
+		}
+	default:
+		t.Fatal("the run did not reach the pin")
+	}
+	for range 50 {
+		if _, pinned := liveHost(t, nsA, "aud-gone").GetLabels()[pinLabel]; !pinned && !exists(t, gvrB7Cluster, "aud-g-cl") {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Error("the pin or an object was left behind")
 }
