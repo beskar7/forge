@@ -37,6 +37,13 @@ service SystemService {
   rpc GetComponentHealth(GetComponentHealthRequest) returns (GetComponentHealthResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+
+  // GetMetrics reports what the Beskar7 controllers did, from the Prometheus
+  // server the gateway is configured with. The signed-in user needs get on
+  // the non-resource URL /metrics.
+  rpc GetMetrics(GetMetricsRequest) returns (GetMetricsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 }
 
 message GetInfoRequest {}
@@ -235,4 +242,65 @@ message ComponentPod {
   int64 last_terminated_at = 7;
   // Unix seconds at which the Pod was created.
   int64 created_at = 8;
+}
+
+message GetMetricsRequest {
+  ClusterRef cluster = 1;
+  enum Window {
+    WINDOW_UNSPECIFIED = 0;
+    WINDOW_HOUR = 1;
+    WINDOW_DAY = 2;
+    WINDOW_WEEK = 3;
+  }
+  // How far back to count. Unspecified is a day.
+  Window window = 2;
+}
+
+message GetMetricsResponse {
+  ClusterRef cluster = 1;
+  // False when the gateway has no Prometheus server; nothing else is set then.
+  bool configured = 2;
+  // True when Prometheus receives metrics from a Beskar7 controller now.
+  // When false, samples are from earlier in the window, if there are any.
+  bool collecting = 3;
+  // True when Prometheus warned that a result may be incomplete.
+  bool partial = 4;
+  repeated MetricSample samples = 5;
+  // Unix time of the first metrics in the window when they begin clearly
+  // after its start, otherwise 0. Later gaps are not reported.
+  int64 collected_since = 6;
+  // True when a controller process restarted without a new Pod. Events around
+  // the restart can then be missing from the counts.
+  bool restarted = 7;
+}
+
+// MetricSample is one number over the window, for all namespaces. Counts are
+// estimates: Prometheus extrapolates between its samples. A missing sample
+// means that nothing was recorded.
+message MetricSample {
+  enum Metric {
+    METRIC_UNSPECIFIED = 0;
+    // Reconciliations. group: controller.
+    METRIC_RECONCILES = 1;
+    // Reconciliations that ended with an error. group: controller.
+    METRIC_RECONCILE_ERRORS = 2;
+    // Connections to BMCs. group: outcome.
+    METRIC_BMC_CONNECTIONS = 3;
+    // Power operations. group: operation, outcome: outcome.
+    METRIC_POWER_OPERATIONS = 4;
+    // Machines that finished provisioning. group: outcome.
+    METRIC_PROVISIONINGS = 5;
+    // Mean time from creation to ready, in seconds, of the successful ones.
+    METRIC_PROVISIONING_SECONDS_MEAN = 6;
+    // Attempts to claim a host that ended without one. group: outcome.
+    METRIC_UNMET_CLAIMS = 7;
+    // Finished disk cleaning runs. group: outcome.
+    METRIC_CLEANINGS = 8;
+    // Failed attempts to resolve a target image digest. group: outcome.
+    METRIC_DIGEST_FAILURES = 9;
+  }
+  Metric metric = 1;
+  string group = 2;
+  string outcome = 3;
+  double value = 4;
 }

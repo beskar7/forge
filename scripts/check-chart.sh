@@ -44,6 +44,8 @@ mustnot 'cluster-admin'
 mustnot 'hostNetwork: true'
 refuse "the gateway has more than one replica" -f "$ci" --set gateway.replicas=2
 refuse "the Beskar7 namespace is empty" -f "$ci" --set gateway.beskar7Namespace=
+refuse "the Prometheus token would go over http" -f "$ci" --set gateway.prometheus.url=http://prometheus.example.com
+helm template forge "$chart" -f "$ci" --set gateway.prometheus=null --set rbacProfiles.create=false >/dev/null || { echo "FAIL: chart needs gateway.prometheus" >&2; exit 1; }
 refuse "an unknown auth mode is set" -f "$ci" --set gateway.auth.mode=dev
 refuse "local mode has no account Secret" -f "$ci" --set gateway.auth.mode=local
 refuse "the grace period cannot cover the drain and shutdown" -f "$ci" --set gateway.shutdownDelaySeconds=20 --set gateway.terminationGracePeriodSeconds=30

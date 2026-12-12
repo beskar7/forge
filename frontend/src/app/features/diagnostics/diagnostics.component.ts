@@ -4,17 +4,19 @@ import { NamespaceService } from '../../core/namespace.service';
 import { ControllerNoticeComponent } from '../../shared/controller-notice.component';
 import { ComponentsPanelComponent } from './components-panel.component';
 import { EventsPanelComponent } from './events-panel.component';
+import { MetricsPanelComponent } from './metrics-panel.component';
 import { ProblemsPanelComponent } from './problems-panel.component';
 
-type Tab = 'problems' | 'events' | 'components';
+type Tab = 'problems' | 'events' | 'components' | 'metrics';
 
-/** What needs attention, the events Kubernetes still holds, and whether the controllers run. */
+/** What needs attention, recent events, and what the controllers do. */
 @Component({
   selector: 'app-diagnostics',
   imports: [
     ComponentsPanelComponent,
     ControllerNoticeComponent,
     EventsPanelComponent,
+    MetricsPanelComponent,
     ProblemsPanelComponent,
   ],
   template: `
@@ -61,8 +63,10 @@ type Tab = 'problems' | 'events' | 'components';
           <app-problems-panel />
         } @else if (tab() === 'events') {
           <app-events-panel />
-        } @else {
+        } @else if (tab() === 'components') {
           <app-components-panel />
+        } @else {
+          <app-metrics-panel />
         }
       </div>
     </section>
@@ -76,6 +80,7 @@ export class DiagnosticsComponent {
     { id: 'problems', label: 'Problems' },
     { id: 'events', label: 'Events' },
     { id: 'components', label: 'Components' },
+    { id: 'metrics', label: 'Metrics' },
   ];
 
   protected onTabKey(e: KeyboardEvent): void {

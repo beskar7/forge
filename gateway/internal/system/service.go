@@ -6,6 +6,7 @@ package system
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/beskar7/forge/gateway/gen/forge/v1alpha1/forgev1alpha1connect"
 	"github.com/beskar7/forge/gateway/internal/auth"
 	"github.com/beskar7/forge/gateway/internal/clusters"
+	"github.com/beskar7/forge/gateway/internal/metrics"
 	"github.com/beskar7/forge/gateway/internal/version"
 )
 
@@ -33,6 +35,8 @@ type Service struct {
 	// componentNamespaces are further namespaces whose controllers
 	// GetComponentHealth reports, read as the signed-in user.
 	componentNamespaces []string
+	metrics             *metrics.Client // nil when no Prometheus is configured
+	log                 *slog.Logger
 }
 
 var _ forgev1alpha1connect.SystemServiceHandler = (*Service)(nil)
@@ -40,6 +44,12 @@ var _ forgev1alpha1connect.SystemServiceHandler = (*Service)(nil)
 // New returns a SystemService.
 func New(r *clusters.Registry, authMode, beskar7Namespace string, componentNamespaces ...string) *Service {
 	return &Service{registry: r, authMode: authMode, beskar7Namespace: beskar7Namespace, componentNamespaces: componentNamespaces}
+}
+
+// WithMetrics sets the Prometheus client GetMetrics reads; nil for none.
+func (s *Service) WithMetrics(c *metrics.Client, log *slog.Logger) *Service {
+	s.metrics, s.log = c, log
+	return s
 }
 
 // GetInfo implements SystemService.

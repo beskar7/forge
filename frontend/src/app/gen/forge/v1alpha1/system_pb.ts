@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file forge/v1alpha1/system.proto.
  */
 export const file_forge_v1alpha1_system: GenFile = /*@__PURE__*/
-  fileDesc("Chtmb3JnZS92MWFscGhhMS9zeXN0ZW0ucHJvdG8SDmZvcmdlLnYxYWxwaGExIhAKDkdldEluZm9SZXF1ZXN0IogBCg9HZXRJbmZvUmVzcG9uc2USFwoPZ2F0ZXdheV92ZXJzaW9uGAEgASgJEhIKCmdpdF9jb21taXQYAiABKAkSEwoLYXBpX3ZlcnNpb24YAyABKAkSMwoIY2x1c3RlcnMYBCADKAsyIS5mb3JnZS52MWFscGhhMS5NYW5hZ2VtZW50Q2x1c3RlciJIChFNYW5hZ2VtZW50Q2x1c3RlchIMCgRuYW1lGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIPCgdkZWZhdWx0GAMgASgIIhMKEUdldFNlc3Npb25SZXF1ZXN0IpYBChJHZXRTZXNzaW9uUmVzcG9uc2USEAoIdXNlcm5hbWUYASABKAkSDgoGZ3JvdXBzGAIgAygJEhQKDGRpc3BsYXlfbmFtZRgDIAEoCRINCgVlbWFpbBgEIAEoCRISCgpleHBpcmVzX2F0GAUgASgDEhIKCmNzcmZfdG9rZW4YBiABKAkSEQoJYXV0aF9tb2RlGAcgASgJIkUKFkdldENhcGFiaWxpdGllc1JlcXVlc3QSKwoHY2x1c3RlchgBIAEoCzIaLmZvcmdlLnYxYWxwaGExLkNsdXN0ZXJSZWYizgEKCkNhcGFiaWxpdHkSCgoCaWQYASABKAkSLwoFc3RhdGUYAiABKA4yIC5mb3JnZS52MWFscGhhMS5DYXBhYmlsaXR5LlN0YXRlEg4KBnJlYXNvbhgDIAEoCSJzCgVTdGF0ZRIVChFTVEFURV9VTlNQRUNJRklFRBAAEhMKD1NUQVRFX0FWQUlMQUJMRRABEhUKEVNUQVRFX1VOQVZBSUxBQkxFEAISEwoPU1RBVEVfRk9SQklEREVOEAMSEgoOU1RBVEVfREVHUkFERUQQBCJBChBDb21wb25lbnRWZXJzaW9uEgwKBG5hbWUYASABKAkSDwoHdmVyc2lvbhgCIAEoCRIOCgZzb3VyY2UYAyABKAkiygEKF0dldENhcGFiaWxpdGllc1Jlc3BvbnNlEisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmEhoKEmt1YmVybmV0ZXNfdmVyc2lvbhgCIAEoCRIwCgxjYXBhYmlsaXRpZXMYAyADKAsyGi5mb3JnZS52MWFscGhhMS5DYXBhYmlsaXR5EjQKCmNvbXBvbmVudHMYBCADKAsyIC5mb3JnZS52MWFscGhhMS5Db21wb25lbnRWZXJzaW9uIk8KIEdldENvbXBvbmVudENvbmZpZ3VyYXRpb25SZXF1ZXN0EisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmIpsBCiFHZXRDb21wb25lbnRDb25maWd1cmF0aW9uUmVzcG9uc2USKwoHY2x1c3RlchgBIAEoCzIaLmZvcmdlLnYxYWxwaGExLkNsdXN0ZXJSZWYSEQoJbmFtZXNwYWNlGAIgASgJEjYKCG1hbmFnZXJzGAMgAygLMiQuZm9yZ2UudjFhbHBoYTEuTWFuYWdlckNvbmZpZ3VyYXRpb24iogIKFE1hbmFnZXJDb25maWd1cmF0aW9uEhIKCmRlcGxveW1lbnQYASABKAkSDQoFaW1hZ2UYAiABKAkSDwoHdmVyc2lvbhgDIAEoCRIQCghyZXBsaWNhcxgEIAEoBRISCgpyb2xsZWRfb3V0GAUgASgIEhQKDGhlbG1fcmVsZWFzZRgGIAEoCRIeChZoZWxtX3JlbGVhc2VfbmFtZXNwYWNlGAcgASgJEhIKCmhlbG1fY2hhcnQYCCABKAkSKgoFZmxhZ3MYCSADKAsyGy5mb3JnZS52MWFscGhhMS5NYW5hZ2VyRmxhZxISCgppbmNvbXBsZXRlGAogASgIEhEKCWVudl9uYW1lcxgLIAMoCRITCgtnaXRvcHNfdG9vbBgMIAEoCSLPAQoLTWFuYWdlckZsYWcSDAoEbmFtZRgBIAEoCRIwCgVzdGF0ZRgCIAEoDjIhLmZvcmdlLnYxYWxwaGExLk1hbmFnZXJGbGFnLlN0YXRlEg0KBXZhbHVlGAMgASgJInEKBVN0YXRlEhUKEVNUQVRFX1VOU1BFQ0lGSUVEEAASDwoLU1RBVEVfS05PV04QARISCg5TVEFURV9SRURBQ1RFRBACEhQKEFNUQVRFX1VOUkVTT0xWRUQQAxIWChJTVEFURV9VTktOT1dOX0ZMQUcQBCJIChlHZXRDb21wb25lbnRIZWFsdGhSZXF1ZXN0EisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmIoEBChpHZXRDb21wb25lbnRIZWFsdGhSZXNwb25zZRIrCgdjbHVzdGVyGAEgASgLMhouZm9yZ2UudjFhbHBoYTEuQ2x1c3RlclJlZhI2CgpuYW1lc3BhY2VzGAIgAygLMiIuZm9yZ2UudjFhbHBoYTEuQ29tcG9uZW50TmFtZXNwYWNlIpIBChJDb21wb25lbnROYW1lc3BhY2USEQoJbmFtZXNwYWNlGAEgASgJEjMKCmNvbXBvbmVudHMYAiADKAsyHy5mb3JnZS52MWFscGhhMS5Db21wb25lbnRIZWFsdGgSDQoFZXJyb3IYAyABKAkSEgoKcG9kc19lcnJvchgEIAEoCRIRCglmb3JiaWRkZW4YBSABKAgi+gIKD0NvbXBvbmVudEhlYWx0aBISCgpkZXBsb3ltZW50GAEgASgJEhAKCHByb3ZpZGVyGAIgASgJEg8KB3ZlcnNpb24YAyABKAkSNAoFc3RhdGUYBCABKA4yJS5mb3JnZS52MWFscGhhMS5Db21wb25lbnRIZWFsdGguU3RhdGUSDwoHbWVzc2FnZRgFIAEoCRIYChBkZXNpcmVkX3JlcGxpY2FzGAYgASgFEhoKEmF2YWlsYWJsZV9yZXBsaWNhcxgHIAEoBRIqCgRwb2RzGAggAygLMhwuZm9yZ2UudjFhbHBoYTEuQ29tcG9uZW50UG9kIoYBCgVTdGF0ZRIVChFTVEFURV9VTlNQRUNJRklFRBAAEhEKDVNUQVRFX0hFQUxUSFkQARIVChFTVEFURV9QUk9HUkVTU0lORxACEhIKDlNUQVRFX0RFR1JBREVEEAMSFQoRU1RBVEVfVU5BVkFJTEFCTEUQBBIRCg1TVEFURV9TVE9QUEVEEAUirgEKDENvbXBvbmVudFBvZBIMCgRuYW1lGAEgASgJEg0KBXBoYXNlGAIgASgJEg0KBXJlYWR5GAMgASgIEhAKCHJlc3RhcnRzGAQgASgFEhYKDndhaXRpbmdfcmVhc29uGAUgASgJEhgKEGxhc3RfdGVybWluYXRpb24YBiABKAkSGgoSbGFzdF90ZXJtaW5hdGVkX2F0GAcgASgDEhIKCmNyZWF0ZWRfYXQYCCABKAMynQQKDVN5c3RlbVNlcnZpY2USTwoHR2V0SW5mbxIeLmZvcmdlLnYxYWxwaGExLkdldEluZm9SZXF1ZXN0Gh8uZm9yZ2UudjFhbHBoYTEuR2V0SW5mb1Jlc3BvbnNlIgOQAgESWAoKR2V0U2Vzc2lvbhIhLmZvcmdlLnYxYWxwaGExLkdldFNlc3Npb25SZXF1ZXN0GiIuZm9yZ2UudjFhbHBoYTEuR2V0U2Vzc2lvblJlc3BvbnNlIgOQAgESZwoPR2V0Q2FwYWJpbGl0aWVzEiYuZm9yZ2UudjFhbHBoYTEuR2V0Q2FwYWJpbGl0aWVzUmVxdWVzdBonLmZvcmdlLnYxYWxwaGExLkdldENhcGFiaWxpdGllc1Jlc3BvbnNlIgOQAgEShQEKGUdldENvbXBvbmVudENvbmZpZ3VyYXRpb24SMC5mb3JnZS52MWFscGhhMS5HZXRDb21wb25lbnRDb25maWd1cmF0aW9uUmVxdWVzdBoxLmZvcmdlLnYxYWxwaGExLkdldENvbXBvbmVudENvbmZpZ3VyYXRpb25SZXNwb25zZSIDkAIBEnAKEkdldENvbXBvbmVudEhlYWx0aBIpLmZvcmdlLnYxYWxwaGExLkdldENvbXBvbmVudEhlYWx0aFJlcXVlc3QaKi5mb3JnZS52MWFscGhhMS5HZXRDb21wb25lbnRIZWFsdGhSZXNwb25zZSIDkAIBQkNaQWdpdGh1Yi5jb20vYmVza2FyNy9mb3JnZS9nYXRld2F5L2dlbi9mb3JnZS92MWFscGhhMTtmb3JnZXYxYWxwaGExYgZwcm90bzM", [file_forge_v1alpha1_common]);
+  fileDesc("Chtmb3JnZS92MWFscGhhMS9zeXN0ZW0ucHJvdG8SDmZvcmdlLnYxYWxwaGExIhAKDkdldEluZm9SZXF1ZXN0IogBCg9HZXRJbmZvUmVzcG9uc2USFwoPZ2F0ZXdheV92ZXJzaW9uGAEgASgJEhIKCmdpdF9jb21taXQYAiABKAkSEwoLYXBpX3ZlcnNpb24YAyABKAkSMwoIY2x1c3RlcnMYBCADKAsyIS5mb3JnZS52MWFscGhhMS5NYW5hZ2VtZW50Q2x1c3RlciJIChFNYW5hZ2VtZW50Q2x1c3RlchIMCgRuYW1lGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIPCgdkZWZhdWx0GAMgASgIIhMKEUdldFNlc3Npb25SZXF1ZXN0IpYBChJHZXRTZXNzaW9uUmVzcG9uc2USEAoIdXNlcm5hbWUYASABKAkSDgoGZ3JvdXBzGAIgAygJEhQKDGRpc3BsYXlfbmFtZRgDIAEoCRINCgVlbWFpbBgEIAEoCRISCgpleHBpcmVzX2F0GAUgASgDEhIKCmNzcmZfdG9rZW4YBiABKAkSEQoJYXV0aF9tb2RlGAcgASgJIkUKFkdldENhcGFiaWxpdGllc1JlcXVlc3QSKwoHY2x1c3RlchgBIAEoCzIaLmZvcmdlLnYxYWxwaGExLkNsdXN0ZXJSZWYizgEKCkNhcGFiaWxpdHkSCgoCaWQYASABKAkSLwoFc3RhdGUYAiABKA4yIC5mb3JnZS52MWFscGhhMS5DYXBhYmlsaXR5LlN0YXRlEg4KBnJlYXNvbhgDIAEoCSJzCgVTdGF0ZRIVChFTVEFURV9VTlNQRUNJRklFRBAAEhMKD1NUQVRFX0FWQUlMQUJMRRABEhUKEVNUQVRFX1VOQVZBSUxBQkxFEAISEwoPU1RBVEVfRk9SQklEREVOEAMSEgoOU1RBVEVfREVHUkFERUQQBCJBChBDb21wb25lbnRWZXJzaW9uEgwKBG5hbWUYASABKAkSDwoHdmVyc2lvbhgCIAEoCRIOCgZzb3VyY2UYAyABKAkiygEKF0dldENhcGFiaWxpdGllc1Jlc3BvbnNlEisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmEhoKEmt1YmVybmV0ZXNfdmVyc2lvbhgCIAEoCRIwCgxjYXBhYmlsaXRpZXMYAyADKAsyGi5mb3JnZS52MWFscGhhMS5DYXBhYmlsaXR5EjQKCmNvbXBvbmVudHMYBCADKAsyIC5mb3JnZS52MWFscGhhMS5Db21wb25lbnRWZXJzaW9uIk8KIEdldENvbXBvbmVudENvbmZpZ3VyYXRpb25SZXF1ZXN0EisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmIpsBCiFHZXRDb21wb25lbnRDb25maWd1cmF0aW9uUmVzcG9uc2USKwoHY2x1c3RlchgBIAEoCzIaLmZvcmdlLnYxYWxwaGExLkNsdXN0ZXJSZWYSEQoJbmFtZXNwYWNlGAIgASgJEjYKCG1hbmFnZXJzGAMgAygLMiQuZm9yZ2UudjFhbHBoYTEuTWFuYWdlckNvbmZpZ3VyYXRpb24iogIKFE1hbmFnZXJDb25maWd1cmF0aW9uEhIKCmRlcGxveW1lbnQYASABKAkSDQoFaW1hZ2UYAiABKAkSDwoHdmVyc2lvbhgDIAEoCRIQCghyZXBsaWNhcxgEIAEoBRISCgpyb2xsZWRfb3V0GAUgASgIEhQKDGhlbG1fcmVsZWFzZRgGIAEoCRIeChZoZWxtX3JlbGVhc2VfbmFtZXNwYWNlGAcgASgJEhIKCmhlbG1fY2hhcnQYCCABKAkSKgoFZmxhZ3MYCSADKAsyGy5mb3JnZS52MWFscGhhMS5NYW5hZ2VyRmxhZxISCgppbmNvbXBsZXRlGAogASgIEhEKCWVudl9uYW1lcxgLIAMoCRITCgtnaXRvcHNfdG9vbBgMIAEoCSLPAQoLTWFuYWdlckZsYWcSDAoEbmFtZRgBIAEoCRIwCgVzdGF0ZRgCIAEoDjIhLmZvcmdlLnYxYWxwaGExLk1hbmFnZXJGbGFnLlN0YXRlEg0KBXZhbHVlGAMgASgJInEKBVN0YXRlEhUKEVNUQVRFX1VOU1BFQ0lGSUVEEAASDwoLU1RBVEVfS05PV04QARISCg5TVEFURV9SRURBQ1RFRBACEhQKEFNUQVRFX1VOUkVTT0xWRUQQAxIWChJTVEFURV9VTktOT1dOX0ZMQUcQBCJIChlHZXRDb21wb25lbnRIZWFsdGhSZXF1ZXN0EisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmIoEBChpHZXRDb21wb25lbnRIZWFsdGhSZXNwb25zZRIrCgdjbHVzdGVyGAEgASgLMhouZm9yZ2UudjFhbHBoYTEuQ2x1c3RlclJlZhI2CgpuYW1lc3BhY2VzGAIgAygLMiIuZm9yZ2UudjFhbHBoYTEuQ29tcG9uZW50TmFtZXNwYWNlIpIBChJDb21wb25lbnROYW1lc3BhY2USEQoJbmFtZXNwYWNlGAEgASgJEjMKCmNvbXBvbmVudHMYAiADKAsyHy5mb3JnZS52MWFscGhhMS5Db21wb25lbnRIZWFsdGgSDQoFZXJyb3IYAyABKAkSEgoKcG9kc19lcnJvchgEIAEoCRIRCglmb3JiaWRkZW4YBSABKAgi+gIKD0NvbXBvbmVudEhlYWx0aBISCgpkZXBsb3ltZW50GAEgASgJEhAKCHByb3ZpZGVyGAIgASgJEg8KB3ZlcnNpb24YAyABKAkSNAoFc3RhdGUYBCABKA4yJS5mb3JnZS52MWFscGhhMS5Db21wb25lbnRIZWFsdGguU3RhdGUSDwoHbWVzc2FnZRgFIAEoCRIYChBkZXNpcmVkX3JlcGxpY2FzGAYgASgFEhoKEmF2YWlsYWJsZV9yZXBsaWNhcxgHIAEoBRIqCgRwb2RzGAggAygLMhwuZm9yZ2UudjFhbHBoYTEuQ29tcG9uZW50UG9kIoYBCgVTdGF0ZRIVChFTVEFURV9VTlNQRUNJRklFRBAAEhEKDVNUQVRFX0hFQUxUSFkQARIVChFTVEFURV9QUk9HUkVTU0lORxACEhIKDlNUQVRFX0RFR1JBREVEEAMSFQoRU1RBVEVfVU5BVkFJTEFCTEUQBBIRCg1TVEFURV9TVE9QUEVEEAUirgEKDENvbXBvbmVudFBvZBIMCgRuYW1lGAEgASgJEg0KBXBoYXNlGAIgASgJEg0KBXJlYWR5GAMgASgIEhAKCHJlc3RhcnRzGAQgASgFEhYKDndhaXRpbmdfcmVhc29uGAUgASgJEhgKEGxhc3RfdGVybWluYXRpb24YBiABKAkSGgoSbGFzdF90ZXJtaW5hdGVkX2F0GAcgASgDEhIKCmNyZWF0ZWRfYXQYCCABKAMizgEKEUdldE1ldHJpY3NSZXF1ZXN0EisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmEjgKBndpbmRvdxgCIAEoDjIoLmZvcmdlLnYxYWxwaGExLkdldE1ldHJpY3NSZXF1ZXN0LldpbmRvdyJSCgZXaW5kb3cSFgoSV0lORE9XX1VOU1BFQ0lGSUVEEAASDwoLV0lORE9XX0hPVVIQARIOCgpXSU5ET1dfREFZEAISDwoLV0lORE9XX1dFRUsQAyLVAQoSR2V0TWV0cmljc1Jlc3BvbnNlEisKB2NsdXN0ZXIYASABKAsyGi5mb3JnZS52MWFscGhhMS5DbHVzdGVyUmVmEhIKCmNvbmZpZ3VyZWQYAiABKAgSEgoKY29sbGVjdGluZxgDIAEoCBIPCgdwYXJ0aWFsGAQgASgIEi0KB3NhbXBsZXMYBSADKAsyHC5mb3JnZS52MWFscGhhMS5NZXRyaWNTYW1wbGUSFwoPY29sbGVjdGVkX3NpbmNlGAYgASgDEhEKCXJlc3RhcnRlZBgHIAEoCCKNAwoMTWV0cmljU2FtcGxlEjMKBm1ldHJpYxgBIAEoDjIjLmZvcmdlLnYxYWxwaGExLk1ldHJpY1NhbXBsZS5NZXRyaWMSDQoFZ3JvdXAYAiABKAkSDwoHb3V0Y29tZRgDIAEoCRINCgV2YWx1ZRgEIAEoASKYAgoGTWV0cmljEhYKEk1FVFJJQ19VTlNQRUNJRklFRBAAEhUKEU1FVFJJQ19SRUNPTkNJTEVTEAESGwoXTUVUUklDX1JFQ09OQ0lMRV9FUlJPUlMQAhIaChZNRVRSSUNfQk1DX0NPTk5FQ1RJT05TEAMSGwoXTUVUUklDX1BPV0VSX09QRVJBVElPTlMQBBIYChRNRVRSSUNfUFJPVklTSU9OSU5HUxAFEiQKIE1FVFJJQ19QUk9WSVNJT05JTkdfU0VDT05EU19NRUFOEAYSFwoTTUVUUklDX1VOTUVUX0NMQUlNUxAHEhQKEE1FVFJJQ19DTEVBTklOR1MQCBIaChZNRVRSSUNfRElHRVNUX0ZBSUxVUkVTEAky9wQKDVN5c3RlbVNlcnZpY2USTwoHR2V0SW5mbxIeLmZvcmdlLnYxYWxwaGExLkdldEluZm9SZXF1ZXN0Gh8uZm9yZ2UudjFhbHBoYTEuR2V0SW5mb1Jlc3BvbnNlIgOQAgESWAoKR2V0U2Vzc2lvbhIhLmZvcmdlLnYxYWxwaGExLkdldFNlc3Npb25SZXF1ZXN0GiIuZm9yZ2UudjFhbHBoYTEuR2V0U2Vzc2lvblJlc3BvbnNlIgOQAgESZwoPR2V0Q2FwYWJpbGl0aWVzEiYuZm9yZ2UudjFhbHBoYTEuR2V0Q2FwYWJpbGl0aWVzUmVxdWVzdBonLmZvcmdlLnYxYWxwaGExLkdldENhcGFiaWxpdGllc1Jlc3BvbnNlIgOQAgEShQEKGUdldENvbXBvbmVudENvbmZpZ3VyYXRpb24SMC5mb3JnZS52MWFscGhhMS5HZXRDb21wb25lbnRDb25maWd1cmF0aW9uUmVxdWVzdBoxLmZvcmdlLnYxYWxwaGExLkdldENvbXBvbmVudENvbmZpZ3VyYXRpb25SZXNwb25zZSIDkAIBEnAKEkdldENvbXBvbmVudEhlYWx0aBIpLmZvcmdlLnYxYWxwaGExLkdldENvbXBvbmVudEhlYWx0aFJlcXVlc3QaKi5mb3JnZS52MWFscGhhMS5HZXRDb21wb25lbnRIZWFsdGhSZXNwb25zZSIDkAIBElgKCkdldE1ldHJpY3MSIS5mb3JnZS52MWFscGhhMS5HZXRNZXRyaWNzUmVxdWVzdBoiLmZvcmdlLnYxYWxwaGExLkdldE1ldHJpY3NSZXNwb25zZSIDkAIBQkNaQWdpdGh1Yi5jb20vYmVza2FyNy9mb3JnZS9nYXRld2F5L2dlbi9mb3JnZS92MWFscGhhMTtmb3JnZXYxYWxwaGExYgZwcm90bzM", [file_forge_v1alpha1_common]);
 
 /**
  * @generated from message forge.v1alpha1.GetInfoRequest
@@ -788,6 +788,236 @@ export const ComponentPodSchema: GenMessage<ComponentPod> = /*@__PURE__*/
   messageDesc(file_forge_v1alpha1_system, 17);
 
 /**
+ * @generated from message forge.v1alpha1.GetMetricsRequest
+ */
+export type GetMetricsRequest = Message<"forge.v1alpha1.GetMetricsRequest"> & {
+  /**
+   * @generated from field: forge.v1alpha1.ClusterRef cluster = 1;
+   */
+  cluster?: ClusterRef | undefined;
+
+  /**
+   * How far back to count. Unspecified is a day.
+   *
+   * @generated from field: forge.v1alpha1.GetMetricsRequest.Window window = 2;
+   */
+  window: GetMetricsRequest_Window;
+};
+
+/**
+ * Describes the message forge.v1alpha1.GetMetricsRequest.
+ * Use `create(GetMetricsRequestSchema)` to create a new message.
+ */
+export const GetMetricsRequestSchema: GenMessage<GetMetricsRequest> = /*@__PURE__*/
+  messageDesc(file_forge_v1alpha1_system, 18);
+
+/**
+ * @generated from enum forge.v1alpha1.GetMetricsRequest.Window
+ */
+export enum GetMetricsRequest_Window {
+  /**
+   * @generated from enum value: WINDOW_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: WINDOW_HOUR = 1;
+   */
+  HOUR = 1,
+
+  /**
+   * @generated from enum value: WINDOW_DAY = 2;
+   */
+  DAY = 2,
+
+  /**
+   * @generated from enum value: WINDOW_WEEK = 3;
+   */
+  WEEK = 3,
+}
+
+/**
+ * Describes the enum forge.v1alpha1.GetMetricsRequest.Window.
+ */
+export const GetMetricsRequest_WindowSchema: GenEnum<GetMetricsRequest_Window> = /*@__PURE__*/
+  enumDesc(file_forge_v1alpha1_system, 18, 0);
+
+/**
+ * @generated from message forge.v1alpha1.GetMetricsResponse
+ */
+export type GetMetricsResponse = Message<"forge.v1alpha1.GetMetricsResponse"> & {
+  /**
+   * @generated from field: forge.v1alpha1.ClusterRef cluster = 1;
+   */
+  cluster?: ClusterRef | undefined;
+
+  /**
+   * False when the gateway has no Prometheus server; nothing else is set then.
+   *
+   * @generated from field: bool configured = 2;
+   */
+  configured: boolean;
+
+  /**
+   * True when Prometheus receives metrics from a Beskar7 controller now.
+   * When false, samples are from earlier in the window, if there are any.
+   *
+   * @generated from field: bool collecting = 3;
+   */
+  collecting: boolean;
+
+  /**
+   * True when Prometheus warned that a result may be incomplete.
+   *
+   * @generated from field: bool partial = 4;
+   */
+  partial: boolean;
+
+  /**
+   * @generated from field: repeated forge.v1alpha1.MetricSample samples = 5;
+   */
+  samples: MetricSample[];
+
+  /**
+   * Unix time of the first metrics in the window when they begin clearly
+   * after its start, otherwise 0. Later gaps are not reported.
+   *
+   * @generated from field: int64 collected_since = 6;
+   */
+  collectedSince: bigint;
+
+  /**
+   * True when a controller process restarted without a new Pod. Events around
+   * the restart can then be missing from the counts.
+   *
+   * @generated from field: bool restarted = 7;
+   */
+  restarted: boolean;
+};
+
+/**
+ * Describes the message forge.v1alpha1.GetMetricsResponse.
+ * Use `create(GetMetricsResponseSchema)` to create a new message.
+ */
+export const GetMetricsResponseSchema: GenMessage<GetMetricsResponse> = /*@__PURE__*/
+  messageDesc(file_forge_v1alpha1_system, 19);
+
+/**
+ * MetricSample is one number over the window, for all namespaces. Counts are
+ * estimates: Prometheus extrapolates between its samples. A missing sample
+ * means that nothing was recorded.
+ *
+ * @generated from message forge.v1alpha1.MetricSample
+ */
+export type MetricSample = Message<"forge.v1alpha1.MetricSample"> & {
+  /**
+   * @generated from field: forge.v1alpha1.MetricSample.Metric metric = 1;
+   */
+  metric: MetricSample_Metric;
+
+  /**
+   * @generated from field: string group = 2;
+   */
+  group: string;
+
+  /**
+   * @generated from field: string outcome = 3;
+   */
+  outcome: string;
+
+  /**
+   * @generated from field: double value = 4;
+   */
+  value: number;
+};
+
+/**
+ * Describes the message forge.v1alpha1.MetricSample.
+ * Use `create(MetricSampleSchema)` to create a new message.
+ */
+export const MetricSampleSchema: GenMessage<MetricSample> = /*@__PURE__*/
+  messageDesc(file_forge_v1alpha1_system, 20);
+
+/**
+ * @generated from enum forge.v1alpha1.MetricSample.Metric
+ */
+export enum MetricSample_Metric {
+  /**
+   * @generated from enum value: METRIC_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Reconciliations. group: controller.
+   *
+   * @generated from enum value: METRIC_RECONCILES = 1;
+   */
+  RECONCILES = 1,
+
+  /**
+   * Reconciliations that ended with an error. group: controller.
+   *
+   * @generated from enum value: METRIC_RECONCILE_ERRORS = 2;
+   */
+  RECONCILE_ERRORS = 2,
+
+  /**
+   * Connections to BMCs. group: outcome.
+   *
+   * @generated from enum value: METRIC_BMC_CONNECTIONS = 3;
+   */
+  BMC_CONNECTIONS = 3,
+
+  /**
+   * Power operations. group: operation, outcome: outcome.
+   *
+   * @generated from enum value: METRIC_POWER_OPERATIONS = 4;
+   */
+  POWER_OPERATIONS = 4,
+
+  /**
+   * Machines that finished provisioning. group: outcome.
+   *
+   * @generated from enum value: METRIC_PROVISIONINGS = 5;
+   */
+  PROVISIONINGS = 5,
+
+  /**
+   * Mean time from creation to ready, in seconds, of the successful ones.
+   *
+   * @generated from enum value: METRIC_PROVISIONING_SECONDS_MEAN = 6;
+   */
+  PROVISIONING_SECONDS_MEAN = 6,
+
+  /**
+   * Attempts to claim a host that ended without one. group: outcome.
+   *
+   * @generated from enum value: METRIC_UNMET_CLAIMS = 7;
+   */
+  UNMET_CLAIMS = 7,
+
+  /**
+   * Finished disk cleaning runs. group: outcome.
+   *
+   * @generated from enum value: METRIC_CLEANINGS = 8;
+   */
+  CLEANINGS = 8,
+
+  /**
+   * Failed attempts to resolve a target image digest. group: outcome.
+   *
+   * @generated from enum value: METRIC_DIGEST_FAILURES = 9;
+   */
+  DIGEST_FAILURES = 9,
+}
+
+/**
+ * Describes the enum forge.v1alpha1.MetricSample.Metric.
+ */
+export const MetricSample_MetricSchema: GenEnum<MetricSample_Metric> = /*@__PURE__*/
+  enumDesc(file_forge_v1alpha1_system, 20, 0);
+
+/**
  * SystemService reports gateway identity, the signed-in user, and what the
  * connected management cluster supports.
  *
@@ -841,6 +1071,18 @@ export const SystemService: GenService<{
     methodKind: "unary";
     input: typeof GetComponentHealthRequestSchema;
     output: typeof GetComponentHealthResponseSchema;
+  },
+  /**
+   * GetMetrics reports what the Beskar7 controllers did, from the Prometheus
+   * server the gateway is configured with. The signed-in user needs get on
+   * the non-resource URL /metrics.
+   *
+   * @generated from rpc forge.v1alpha1.SystemService.GetMetrics
+   */
+  getMetrics: {
+    methodKind: "unary";
+    input: typeof GetMetricsRequestSchema;
+    output: typeof GetMetricsResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_forge_v1alpha1_system, 0);

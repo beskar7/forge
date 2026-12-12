@@ -5,6 +5,10 @@
 {{- if and (eq $mode "local") (not $local.existingSecret) }}
 {{- fail "gateway.localAccounts.existingSecret is required when gateway.auth.mode is local" }}
 {{- end }}
+{{- /* Absent when an upgrade reuses the values of an older chart. */}}
+{{- $prom := .Values.gateway.prometheus | default dict -}}
+{{- $promToken := $prom.token | default dict -}}
+{{- $promCA := $prom.caBundle | default dict -}}
 {{- $hosts := prepend .Values.gateway.allowedHosts (include "forge.publicHost" .) -}}
 apiVersion: apps/v1
 kind: Deployment
@@ -116,6 +120,30 @@ spec:
               value: {{ .Values.gateway.beskar7Namespace | quote }}
             - name: FORGE_COMPONENT_NAMESPACES
               value: {{ join "," .Values.gateway.componentNamespaces | quote }}
+            {{- if $prom.url }}
+            {{- with $prom }}
+            - name: FORGE_PROMETHEUS_URL
+              value: {{ .url | quote }}
+            {{- with .selector }}
+            - name: FORGE_PROMETHEUS_SELECTOR
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if $promToken.existingSecret }}
+            {{- if not (hasPrefix "https://" .url) }}
+            {{- fail "gateway.prometheus.token needs an https gateway.prometheus.url" }}
+            {{- end }}
+            - name: FORGE_PROMETHEUS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $promToken.existingSecret | quote }}
+                  key: {{ $promToken.key | default "token" | quote }}
+            {{- end }}
+            {{- if $promCA.configMap }}
+            - name: FORGE_PROMETHEUS_CA_FILE
+              value: /etc/forge/prometheus-ca/ca.pem
+            {{- end }}
+            {{- end }}
+            {{- end }}
             - name: FORGE_LOG_LEVEL
               value: {{ .Values.gateway.logLevel | quote }}
             - name: GOMEMLIMIT
@@ -138,8 +166,14 @@ spec:
           resources:
             {{- toYaml .Values.gateway.resources | nindent 12 }}
           {{- $ca := and (eq $mode "oidc") $oidc.caBundle.configMap }}
-          {{- if or $ca (eq $mode "local") }}
+          {{- $mountPromCA := and $prom.url $promCA.configMap }}
+          {{- if or $ca $mountPromCA (eq $mode "local") }}
           volumeMounts:
+            {{- if $mountPromCA }}
+            - name: prometheus-ca
+              mountPath: /etc/forge/prometheus-ca
+              readOnly: true
+            {{- end }}
             {{- if $ca }}
             - name: oidc-ca
               mountPath: /etc/forge/oidc-ca
@@ -152,8 +186,16 @@ spec:
               readOnly: true
             {{- end }}
           {{- end }}
-      {{- if or $ca (eq $mode "local") }}
+      {{- if or $ca $mountPromCA (eq $mode "local") }}
       volumes:
+        {{- if $mountPromCA }}
+        - name: prometheus-ca
+          configMap:
+            name: {{ $promCA.configMap | quote }}
+            items:
+              - key: {{ $promCA.key | default "ca.crt" | quote }}
+                path: ca.pem
+        {{- end }}
         {{- if $ca }}
         - name: oidc-ca
           configMap:

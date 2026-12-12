@@ -50,6 +50,9 @@ const (
 	// SystemServiceGetComponentHealthProcedure is the fully-qualified name of the SystemService's
 	// GetComponentHealth RPC.
 	SystemServiceGetComponentHealthProcedure = "/forge.v1alpha1.SystemService/GetComponentHealth"
+	// SystemServiceGetMetricsProcedure is the fully-qualified name of the SystemService's GetMetrics
+	// RPC.
+	SystemServiceGetMetricsProcedure = "/forge.v1alpha1.SystemService/GetMetrics"
 )
 
 // SystemServiceClient is a client for the forge.v1alpha1.SystemService service.
@@ -65,6 +68,10 @@ type SystemServiceClient interface {
 	// controllers run. Their Deployments and Pods are read as the signed-in
 	// user, in the namespaces the gateway is configured with.
 	GetComponentHealth(context.Context, *connect.Request[v1alpha1.GetComponentHealthRequest]) (*connect.Response[v1alpha1.GetComponentHealthResponse], error)
+	// GetMetrics reports what the Beskar7 controllers did, from the Prometheus
+	// server the gateway is configured with. The signed-in user needs get on
+	// the non-resource URL /metrics.
+	GetMetrics(context.Context, *connect.Request[v1alpha1.GetMetricsRequest]) (*connect.Response[v1alpha1.GetMetricsResponse], error)
 }
 
 // NewSystemServiceClient constructs a client for the forge.v1alpha1.SystemService service. By
@@ -113,6 +120,13 @@ func NewSystemServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getMetrics: connect.NewClient[v1alpha1.GetMetricsRequest, v1alpha1.GetMetricsResponse](
+			httpClient,
+			baseURL+SystemServiceGetMetricsProcedure,
+			connect.WithSchema(systemServiceMethods.ByName("GetMetrics")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -123,6 +137,7 @@ type systemServiceClient struct {
 	getCapabilities           *connect.Client[v1alpha1.GetCapabilitiesRequest, v1alpha1.GetCapabilitiesResponse]
 	getComponentConfiguration *connect.Client[v1alpha1.GetComponentConfigurationRequest, v1alpha1.GetComponentConfigurationResponse]
 	getComponentHealth        *connect.Client[v1alpha1.GetComponentHealthRequest, v1alpha1.GetComponentHealthResponse]
+	getMetrics                *connect.Client[v1alpha1.GetMetricsRequest, v1alpha1.GetMetricsResponse]
 }
 
 // GetInfo calls forge.v1alpha1.SystemService.GetInfo.
@@ -150,6 +165,11 @@ func (c *systemServiceClient) GetComponentHealth(ctx context.Context, req *conne
 	return c.getComponentHealth.CallUnary(ctx, req)
 }
 
+// GetMetrics calls forge.v1alpha1.SystemService.GetMetrics.
+func (c *systemServiceClient) GetMetrics(ctx context.Context, req *connect.Request[v1alpha1.GetMetricsRequest]) (*connect.Response[v1alpha1.GetMetricsResponse], error) {
+	return c.getMetrics.CallUnary(ctx, req)
+}
+
 // SystemServiceHandler is an implementation of the forge.v1alpha1.SystemService service.
 type SystemServiceHandler interface {
 	GetInfo(context.Context, *connect.Request[v1alpha1.GetInfoRequest]) (*connect.Response[v1alpha1.GetInfoResponse], error)
@@ -163,6 +183,10 @@ type SystemServiceHandler interface {
 	// controllers run. Their Deployments and Pods are read as the signed-in
 	// user, in the namespaces the gateway is configured with.
 	GetComponentHealth(context.Context, *connect.Request[v1alpha1.GetComponentHealthRequest]) (*connect.Response[v1alpha1.GetComponentHealthResponse], error)
+	// GetMetrics reports what the Beskar7 controllers did, from the Prometheus
+	// server the gateway is configured with. The signed-in user needs get on
+	// the non-resource URL /metrics.
+	GetMetrics(context.Context, *connect.Request[v1alpha1.GetMetricsRequest]) (*connect.Response[v1alpha1.GetMetricsResponse], error)
 }
 
 // NewSystemServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -207,6 +231,13 @@ func NewSystemServiceHandler(svc SystemServiceHandler, opts ...connect.HandlerOp
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	systemServiceGetMetricsHandler := connect.NewUnaryHandler(
+		SystemServiceGetMetricsProcedure,
+		svc.GetMetrics,
+		connect.WithSchema(systemServiceMethods.ByName("GetMetrics")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/forge.v1alpha1.SystemService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SystemServiceGetInfoProcedure:
@@ -219,6 +250,8 @@ func NewSystemServiceHandler(svc SystemServiceHandler, opts ...connect.HandlerOp
 			systemServiceGetComponentConfigurationHandler.ServeHTTP(w, r)
 		case SystemServiceGetComponentHealthProcedure:
 			systemServiceGetComponentHealthHandler.ServeHTTP(w, r)
+		case SystemServiceGetMetricsProcedure:
+			systemServiceGetMetricsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -246,4 +279,8 @@ func (UnimplementedSystemServiceHandler) GetComponentConfiguration(context.Conte
 
 func (UnimplementedSystemServiceHandler) GetComponentHealth(context.Context, *connect.Request[v1alpha1.GetComponentHealthRequest]) (*connect.Response[v1alpha1.GetComponentHealthResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("forge.v1alpha1.SystemService.GetComponentHealth is not implemented"))
+}
+
+func (UnimplementedSystemServiceHandler) GetMetrics(context.Context, *connect.Request[v1alpha1.GetMetricsRequest]) (*connect.Response[v1alpha1.GetMetricsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("forge.v1alpha1.SystemService.GetMetrics is not implemented"))
 }

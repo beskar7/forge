@@ -55,6 +55,26 @@ describe('ActivityService', () => {
     expect(getSession).toHaveBeenCalledTimes(2);
   });
 
+  it('reports input made after waking while an old report is pending', async () => {
+    const { activity, getSession } = setup();
+    activity.record();
+    await vi.advanceTimersByTimeAsync(1000);
+    activity.record();
+    vi.setSystemTime(Date.now() + 1_800_000);
+    activity.record();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getSession).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps reporting when the clock is set back', async () => {
+    const { activity, getSession } = setup();
+    activity.record();
+    vi.setSystemTime(Date.now() - 7_200_000);
+    activity.record();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getSession).toHaveBeenCalledTimes(2);
+  });
+
   it('sends nothing without a session', () => {
     const { activity, getSession } = setup(false);
     activity.record();

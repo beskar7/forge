@@ -9,6 +9,13 @@ gateway:
     clientSecret:
       existingSecret: forge-oidc
     allowedGroups: [platform-viewers, platform-operators]
+  prometheus:
+    url: https://prometheus.example.com
+    selector: cluster="prod"
+    token:
+      existingSecret: forge-prometheus
+    caBundle:
+      configMap: forge-prometheus-ca
 ingress:
   enabled: true
   className: nginx
@@ -24,3 +31,4 @@ rbacProfiles:
     operator: [platform-operators]
     configuration: [platform-operators]
     components: [platform-operators]
+    metrics: [platform-operators]

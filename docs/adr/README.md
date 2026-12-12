@@ -19,5 +19,6 @@
 | [0015](0015-schema-forms.md) | Schema-derived forms for editing spec | Accepted |
 | [0016](0016-component-configuration.md) | Beskar7 component configuration: read the Deployment, export Helm values | Accepted |
 | [0017](0017-component-health.md) | Component health: read as the user, warn everyone when no controller runs | Accepted |
+| [0018](0018-metrics.md) | Metrics: fixed queries to an existing Prometheus | Accepted |
 
 New ADRs use the next number and the template in [template.md](template.md).

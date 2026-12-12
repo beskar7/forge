@@ -119,6 +119,18 @@ rules:
   - apiGroups: [""]
     resources: [pods]
     verbs: [list]
+---
+# Metrics tab (ADR-0018). Kubernetes cannot limit this URL to one component:
+# it also opens the API server's own metrics.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $full }}-metrics
+  labels:
+    {{- include "forge.labels" . | nindent 4 }}
+rules:
+  - nonResourceURLs: [/metrics]
+    verbs: [get]
 {{- $bindings := .Values.rbacProfiles.bindings | default dict }}
 {{- with $bindings.configuration }}
 ---

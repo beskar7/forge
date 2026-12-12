@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -42,6 +43,7 @@ import (
 	"github.com/beskar7/forge/gateway/internal/clusters"
 	"github.com/beskar7/forge/gateway/internal/credentials"
 	"github.com/beskar7/forge/gateway/internal/kube"
+	"github.com/beskar7/forge/gateway/internal/metrics"
 	"github.com/beskar7/forge/gateway/internal/provisioning"
 	"github.com/beskar7/forge/gateway/internal/resources"
 	"github.com/beskar7/forge/gateway/internal/system"
@@ -120,7 +122,17 @@ func run(m *testing.M) int {
 	path, h = forgev1alpha1connect.NewProvisioningServiceHandler(provisioning.NewService(clusters.NewRegistry(cluster),
 		audit.New(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})))))
 	mux.Handle(path, identityFromHeaders(h))
-	path, h = forgev1alpha1connect.NewSystemServiceHandler(system.New(clusters.NewRegistry(cluster), "oidc", nsB, nsA))
+	promSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		promQueries.Add(1)
+		_, _ = w.Write([]byte(`{"status":"success","data":{"resultType":"vector","result":[]}}`))
+	}))
+	defer promSrv.Close()
+	prom, err := metrics.New(metrics.Config{URL: promSrv.URL})
+	if err != nil {
+		slog.Error("prometheus", "err", err)
+		return 1
+	}
+	path, h = forgev1alpha1connect.NewSystemServiceHandler(system.New(clusters.NewRegistry(cluster), "oidc", nsB, nsA).WithMetrics(prom, slog.Default()))
 	mux.Handle(path, identityFromHeaders(h))
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -131,6 +143,9 @@ func run(m *testing.M) int {
 
 	return m.Run()
 }
+
+// promQueries counts what reached the stand-in for Prometheus.
+var promQueries atomic.Int32
 
 // identityFromHeaders stands in for the session middleware: the identity a
 // session would carry comes from test headers. Authentication itself is

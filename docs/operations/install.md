@@ -183,6 +183,7 @@ rbacProfiles:
     operator: [platform-operators]
     configuration: [platform-operators]
     components: [platform-operators]
+    metrics: [platform-operators]
 ```
 
 `viewer` reads the Beskar7 and Cluster API inventory and events. `operator`
@@ -201,6 +202,38 @@ that lists Deployments and Pods, bound only in `gateway.beskar7Namespace` and
 `gateway.componentNamespaces`. The same caution applies. The namespaces must
 exist when you install the chart with this binding: set the list to the Cluster
 API providers you run.
+
+`metrics` opens the Metrics tab of the Diagnostics page: a ClusterRole with get
+on the URL `/metrics`. Kubernetes cannot limit it to Beskar7: holders can also
+read the metrics of the API server and of other components that ask Kubernetes
+who may read them.
+
+## Metrics (optional)
+
+Forge shows Beskar7's metrics from a Prometheus server that already collects
+them. It neither installs Prometheus nor sets up collection: the Beskar7
+documentation describes the Service, ServiceMonitor and role that needs.
+
+```yaml
+gateway:
+  prometheus:
+    url: http://prometheus-operated.monitoring.svc:9090
+    # Only if this server collects several clusters:
+    selector: cluster="prod"
+networkPolicy:
+  extraGatewayEgress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: monitoring}
+      ports:
+        - {port: 9090, protocol: TCP}
+```
+
+For a server that wants a bearer token, name a Secret in
+`gateway.prometheus.token`; this needs an https URL. `gateway.prometheus.caBundle`
+adds a private CA. The scrape configuration must keep the usual `job` and
+`instance` labels, and only one job may collect the manager: a second one
+doubles the numbers.
 
 ## Registering hosts from the console
 

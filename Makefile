@@ -66,6 +66,10 @@ gateway-build: ## Build the gateway binary
 gateway-test: ## Run gateway tests with the race detector
 	cd gateway && go test -race -coverprofile=cover.out ./...
 
+.PHONY: promql-test
+promql-test: ## Run the metrics queries against scripted series (needs Docker)
+	./scripts/check-promql.sh
+
 .PHONY: gateway-integration
 gateway-integration: $(SETUP_ENVTEST) ## Run gateway integration tests against a real API server (envtest)
 	cd gateway/test/integration && KUBEBUILDER_ASSETS="$$($(SETUP_ENVTEST) use $(ENVTEST_K8S_VERSION) -p path --bin-dir $(BIN)/envtest)" \

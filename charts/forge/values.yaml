@@ -77,6 +77,23 @@ gateway:
     - capi-system
     - capi-kubeadm-bootstrap-system
     - capi-kubeadm-control-plane-system
+  # Metrics tab (ADR-0018): a Prometheus server that collects the Beskar7
+  # manager's metrics. Forge neither installs nor configures one. Allow its
+  # port in networkPolicy.extraGatewayEgress unless it is 443 or 6443.
+  prometheus:
+    # e.g. http://prometheus-operated.monitoring.svc:9090. Empty shows no metrics.
+    url: ""
+    # Label matchers that pick this management cluster on a server that
+    # collects several, e.g. cluster="prod". Without it their numbers add up.
+    selector: ""
+    # Secret holding a bearer token, if the server wants one. Needs https.
+    token:
+      existingSecret: ""
+      key: token
+    # Additional CAs trusted for Prometheus only, from a ConfigMap.
+    caBundle:
+      configMap: ""
+      key: ca.crt
   # Extra Host header values to accept besides the publicUrl host.
   allowedHosts: []
 
@@ -173,3 +190,7 @@ rbacProfiles:
     # gateway.beskar7Namespace and gateway.componentNamespaces, which must
     # exist.
     components: []
+    # Reads metrics for all namespaces. Grants get on the URL /metrics, which
+    # also opens the metrics of the API server and of every component that
+    # asks Kubernetes who may read them.
+    metrics: []
