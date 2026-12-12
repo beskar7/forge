@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Browser tests: the production frontend image and the gateway binary in front
+# of an envtest API server, driven by Playwright in its own container. Needs
+# Docker, Go and helm (or Docker for helm). Arguments go to `playwright test`.
+#
+# With FORGE_BROWSER_SERVE=1 it starts everything and waits instead of testing.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+# Must match @playwright/test in test/browser/package.json.
+PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+HELM_IMAGE=alpine/helm:3.17.2
+: "${KUBEBUILDER_ASSETS:?run this through make browser-test}"
+: "${GATEWAY:?run this through make browser-test}"
+
+work=$(mktemp -d)
+name=forge-browser-$$
+stack=
+cleanup() {
+  status=$?
+  if [[ -n $stack ]]; then
+    kill "$stack" 2>/dev/null || true
+    wait "$stack" 2>/dev/null || true
+  fi
+  docker rm -f "$name-frontend" >/dev/null 2>&1 || true
+  if [[ $status -ne 0 && -f $work/gateway.log ]]; then
+    echo "==> last gateway log lines" >&2
+    tail -n 20 "$work/gateway.log" >&2
+  fi
+  rm -rf "$work"
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+echo "==> building the frontend image"
+docker build -q -t forge-frontend:browser-tests frontend >/dev/null
+(cd gateway/test/integration && go build -o "$work/browser-stack" ./cmd/browser-stack)
+
+if command -v helm >/dev/null 2>&1; then helm=(helm); else
+  helm=(docker run --rm -v "$root:/apps" -w /apps "$HELM_IMAGE"); fi
+"${helm[@]}" template forge charts/forge -n forge -f test/browser/values.yaml > "$work/chart.yaml"
+
+echo "==> starting the API server, the gateway and the frontend"
+docker run -d --name "$name-frontend" --network host --read-only --tmpfs /tmp --tmpfs /etc/nginx/conf.d:uid=101 \
+  -e FORGE_LISTEN_PORT=28454 -e FORGE_GATEWAY_UPSTREAM=127.0.0.1:28455 forge-frontend:browser-tests >/dev/null
+"$work/browser-stack" -gateway "$GATEWAY" -rbac "$work/chart.yaml" -seed test/browser/seed -out "$work" \
+  -crds gateway/test/integration/testdata/crds,test/browser/crds &
+stack=$!
+for _ in $(seq 1 300); do
+  [[ -f $work/ready.json ]] && break
+  kill -0 "$stack" 2>/dev/null || { echo "the test stack did not start" >&2; exit 1; }
+  sleep 0.2
+done
+[[ -f $work/ready.json ]] || { echo "the test stack did not become ready" >&2; exit 1; }
+
+if [[ ${FORGE_BROWSER_SERVE:-} == 1 ]]; then
+  echo "==> serving; URL and accounts are in $work/ready.json. Ctrl-C ends it."
+  wait "$stack"
+  exit 0
+fi
+
+echo "==> browser tests"
+docker run --rm --init --ipc=host --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI="${CI:-}" \
+  -e FORGE_STACK=/stack/ready.json -v "$work/ready.json:/stack/ready.json:ro" \
+  -v "$root/test/browser:/work" -w /work "$PLAYWRIGHT_IMAGE" npx playwright test "$@"

@@ -116,9 +116,9 @@
         @if (!p.changed) {
           <p tabindex="-1" data-focus="review">No changes to apply.</p>
         } @else {
-          <h3 class="b7-label" tabindex="-1" data-focus="review">
+          <h2 class="b7-label" tabindex="-1" data-focus="review">
             Result of a server-side dry run
-          </h3>
+          </h2>
           <app-diff-view [diff]="p.diff" />
           @if (p.paths.length) {
             <details>

@@ -99,6 +99,10 @@ nav[aria-label='Main navigation'] {
       font-size: var(--text-min);
       color: var(--muted);
     }
+
+    &.active .count {
+      color: inherit;
+    }
   }
 }
 
@@ -230,6 +234,7 @@ main {
   .app,
   .app.collapsed {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
   }
 
   .side {

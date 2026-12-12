@@ -1,0 +1,343 @@
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: PhysicalHost
+metadata:
+  name: cp-01
+  namespace: metal
+  labels: {rack: r1}
+spec:
+  redfishConnection:
+    address: https://cp-01.bmc.example.test
+    credentialsSecretRef: cp-01-bmc
+  consumerRef:
+    apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+    kind: Beskar7Machine
+    namespace: metal
+    name: prod-cp-0
+status:
+  state: Ready
+  ready: true
+  observedPowerState: "On"
+  conditions:
+    - type: RedfishConnectionReady
+      status: "True"
+      reason: Connected
+      message: ""
+      lastTransitionTime: "$ago(72h)"
+  inspectionPhase: Complete
+  inspectionTimestamp: "$ago(48h)"
+  inspectionReport:
+    timestamp: "$ago(48h)"
+    contractVersion: v4.6
+    manufacturer: Example
+    model: X1 Dual Socket
+    serialNumber: SN-cp-01
+    bootModeDetected: UEFI
+    bootMACAddress: "02:00:00:00:00:01"
+    targetDisk: /dev/nvme0n1
+    cpus:
+      - {id: CPU0, vendor: Example, model: Server 32C, cores: 32, threads: 64, frequency: 2600MHz}
+      - {id: CPU1, vendor: Example, model: Server 32C, cores: 32, threads: 64, frequency: 2600MHz}
+    memory:
+      - {id: DIMM0, type: DDR5, capacity: 64GB, speed: 4800MT/s}
+      - {id: DIMM1, type: DDR5, capacity: 64GB, speed: 4800MT/s}
+    disks:
+      - {name: nvme0n1, model: Example NVMe, serialNumber: D-1, sizeGB: 1920, type: NVMe}
+    nics:
+      - {name: eno1, macAddress: "02:00:00:00:00:01", driver: ice, speed: 25Gbps, ipAddresses: [192.0.2.10]}
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: PhysicalHost
+metadata:
+  name: worker-01
+  namespace: metal
+  labels: {rack: r2}
+spec:
+  redfishConnection:
+    address: https://worker-01.bmc.example.test
+    credentialsSecretRef: worker-01-bmc
+  consumerRef:
+    apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+    kind: Beskar7Machine
+    namespace: metal
+    name: prod-workers-a1
+status:
+  state: Ready
+  ready: true
+  observedPowerState: "On"
+  conditions:
+    - type: RedfishConnectionReady
+      status: "True"
+      reason: Connected
+      message: ""
+      lastTransitionTime: "$ago(72h)"
+  inspectionPhase: Complete
+  inspectionTimestamp: "$ago(48h)"
+  inspectionReport:
+    timestamp: "$ago(48h)"
+    contractVersion: v4.6
+    manufacturer: Example
+    model: X1 Dual Socket
+    serialNumber: SN-worker-01
+    bootModeDetected: UEFI
+    bootMACAddress: "02:00:00:00:00:01"
+    targetDisk: /dev/nvme0n1
+    cpus:
+      - {id: CPU0, vendor: Example, model: Server 32C, cores: 32, threads: 64, frequency: 2600MHz}
+      - {id: CPU1, vendor: Example, model: Server 32C, cores: 32, threads: 64, frequency: 2600MHz}
+    memory:
+      - {id: DIMM0, type: DDR5, capacity: 64GB, speed: 4800MT/s}
+      - {id: DIMM1, type: DDR5, capacity: 64GB, speed: 4800MT/s}
+    disks:
+      - {name: nvme0n1, model: Example NVMe, serialNumber: D-1, sizeGB: 1920, type: NVMe}
+    nics:
+      - {name: eno1, macAddress: "02:00:00:00:00:01", driver: ice, speed: 25Gbps, ipAddresses: [192.0.2.10]}
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: PhysicalHost
+metadata:
+  name: worker-02
+  namespace: metal
+  labels: {rack: r2}
+spec:
+  redfishConnection:
+    address: https://worker-02.bmc.example.test
+    credentialsSecretRef: worker-02-bmc
+  consumerRef:
+    apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+    kind: Beskar7Machine
+    namespace: metal
+    name: prod-workers-a2
+status:
+  state: Deploying
+  ready: true
+  observedPowerState: "On"
+  conditions:
+    - type: RedfishConnectionReady
+      status: "True"
+      reason: Connected
+      message: ""
+      lastTransitionTime: "$ago(72h)"
+  inspectionPhase: Complete
+  inspectionTimestamp: "$ago(48h)"
+  inspectionReport:
+    timestamp: "$ago(48h)"
+    contractVersion: v4.6
+    manufacturer: Example
+    model: X1 Dual Socket
+    serialNumber: SN-worker-02
+    bootModeDetected: UEFI
+    bootMACAddress: "02:00:00:00:00:01"
+    targetDisk: /dev/nvme0n1
+    cpus:
+      - {id: CPU0, vendor: Example, model: Server 32C, cores: 32, threads: 64, frequency: 2600MHz}
+      - {id: CPU1, vendor: Example, model: Server 32C, cores: 32, threads: 64, frequency: 2600MHz}
+    memory:
+      - {id: DIMM0, type: DDR5, capacity: 64GB, speed: 4800MT/s}
+      - {id: DIMM1, type: DDR5, capacity: 64GB, speed: 4800MT/s}
+    disks:
+      - {name: nvme0n1, model: Example NVMe, serialNumber: D-1, sizeGB: 1920, type: NVMe}
+    nics:
+      - {name: eno1, macAddress: "02:00:00:00:00:01", driver: ice, speed: 25Gbps, ipAddresses: [192.0.2.10]}
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: PhysicalHost
+metadata:
+  name: spare-01
+  namespace: metal
+  labels: {rack: r2}
+spec:
+  redfishConnection:
+    address: https://spare-01.bmc.example.test
+    credentialsSecretRef: spare-01-bmc
+status:
+  state: Available
+  ready: true
+  observedPowerState: "Off"
+  conditions:
+    - type: RedfishConnectionReady
+      status: "True"
+      reason: Connected
+      message: ""
+      lastTransitionTime: "$ago(72h)"
+  inspectionPhase: Complete
+  inspectionTimestamp: "$ago(48h)"
+  inspectionReport:
+    timestamp: "$ago(48h)"
+    contractVersion: v4.6
+    manufacturer: Example
+    model: X1 Dual Socket
+    serialNumber: SN-spare-01
+    bootModeDetected: UEFI
+    bootMACAddress: "02:00:00:00:00:01"
+    targetDisk: /dev/nvme0n1
+    cpus:
+      - {id: CPU0, vendor: Example, model: Server 32C, cores: 32, threads: 64, frequency: 2600MHz}
+      - {id: CPU1, vendor: Example, model: Server 32C, cores: 32, threads: 64, frequency: 2600MHz}
+    memory:
+      - {id: DIMM0, type: DDR5, capacity: 64GB, speed: 4800MT/s}
+      - {id: DIMM1, type: DDR5, capacity: 64GB, speed: 4800MT/s}
+    disks:
+      - {name: nvme0n1, model: Example NVMe, serialNumber: D-1, sizeGB: 1920, type: NVMe}
+    nics:
+      - {name: eno1, macAddress: "02:00:00:00:00:01", driver: ice, speed: 25Gbps, ipAddresses: [192.0.2.10]}
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: PhysicalHost
+metadata:
+  name: spare-02
+  namespace: metal
+  labels: {rack: r1}
+spec:
+  redfishConnection:
+    address: https://spare-02.bmc.example.test
+    credentialsSecretRef: spare-02-bmc
+status:
+  state: Available
+  ready: true
+  observedPowerState: "Off"
+  conditions:
+    - type: RedfishConnectionReady
+      status: "True"
+      reason: Connected
+      message: ""
+      lastTransitionTime: "$ago(72h)"
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: PhysicalHost
+metadata:
+  name: broken-01
+  namespace: metal
+  labels: {rack: r1}
+spec:
+  redfishConnection:
+    address: https://broken-01.bmc.example.test
+    credentialsSecretRef: broken-01-bmc
+status:
+  state: Error
+  ready: false
+  observedPowerState: "Off"
+  errorMessage: connect to the BMC timed out after 30s
+  conditions:
+    - type: RedfishConnectionReady
+      status: "False"
+      reason: BMCUnreachable
+      message: connect to the BMC timed out after 30s
+      lastTransitionTime: "$ago(26h)"
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: PhysicalHost
+metadata:
+  name: edge-01
+  namespace: team-a
+  labels: {rack: r1}
+spec:
+  redfishConnection:
+    address: https://edge-01.bmc.example.test
+    credentialsSecretRef: edge-01-bmc
+status:
+  state: Available
+  ready: true
+  observedPowerState: "Off"
+  conditions:
+    - type: RedfishConnectionReady
+      status: "True"
+      reason: Connected
+      message: ""
+      lastTransitionTime: "$ago(72h)"
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: PhysicalHost
+metadata:
+  name: edge-02
+  namespace: team-a
+  labels: {rack: r1}
+spec:
+  redfishConnection:
+    address: https://edge-02.bmc.example.test
+    credentialsSecretRef: edge-02-bmc
+status:
+  state: Available
+  ready: true
+  observedPowerState: "Off"
+  conditions:
+    - type: RedfishConnectionReady
+      status: "True"
+      reason: Connected
+      message: ""
+      lastTransitionTime: "$ago(72h)"
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: PhysicalHost
+metadata:
+  name: edge-03
+  namespace: team-a
+  labels: {rack: r1}
+spec:
+  redfishConnection:
+    address: https://edge-03.bmc.example.test
+    credentialsSecretRef: edge-03-bmc
+status:
+  state: Available
+  ready: true
+  observedPowerState: "Off"
+  conditions:
+    - type: RedfishConnectionReady
+      status: "True"
+      reason: Connected
+      message: ""
+      lastTransitionTime: "$ago(72h)"
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: PhysicalHost
+metadata:
+  name: edge-04
+  namespace: team-a
+  labels: {rack: r1}
+spec:
+  redfishConnection:
+    address: https://edge-04.bmc.example.test
+    credentialsSecretRef: edge-04-bmc
+status:
+  state: Available
+  ready: true
+  observedPowerState: "Off"
+  conditions:
+    - type: RedfishConnectionReady
+      status: "True"
+      reason: Connected
+      message: ""
+      lastTransitionTime: "$ago(72h)"
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: PhysicalHost
+metadata:
+  name: edge-05
+  namespace: team-a
+  labels: {rack: r1}
+spec:
+  redfishConnection:
+    address: https://edge-05.bmc.example.test
+    credentialsSecretRef: edge-05-bmc
+status:
+  state: Available
+  ready: true
+  observedPowerState: "Off"
+  conditions:
+    - type: RedfishConnectionReady
+      status: "True"
+      reason: Connected
+      message: ""
+      lastTransitionTime: "$ago(72h)"
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
+kind: PhysicalHostPool
+metadata: {name: general}
+spec:
+  hostNamespaces: [metal]
+  namespaceSelector: {matchLabels: {forge.test/pool: general}}
+status:
+  members: 0
+  available: 0
+  claimed: 0
+  conditions:
+    - {type: ClaimsValid, status: "True", reason: ClaimsValid, message: "", lastTransitionTime: "$ago(5h)"}

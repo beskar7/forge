@@ -75,6 +75,19 @@ gateway-integration: $(SETUP_ENVTEST) ## Run gateway integration tests against a
 	cd gateway/test/integration && KUBEBUILDER_ASSETS="$$($(SETUP_ENVTEST) use $(ENVTEST_K8S_VERSION) -p path --bin-dir $(BIN)/envtest)" \
 		go test -race -tags integration -count=1 ./...
 
+test/browser/node_modules: test/browser/package-lock.json
+	cd test/browser && npm ci --ignore-scripts
+	@touch $@
+
+.PHONY: browser-test
+browser-test: gateway-build $(SETUP_ENVTEST) test/browser/node_modules ## Browser tests in Chromium, Firefox and WebKit (needs Docker); ARGS go to Playwright
+	KUBEBUILDER_ASSETS="$$($(SETUP_ENVTEST) use $(ENVTEST_K8S_VERSION) -p path --bin-dir $(BIN)/envtest)" \
+		GATEWAY=$(BIN)/forge-gateway ./scripts/browser-tests.sh $(ARGS)
+
+.PHONY: browser-test-lint
+browser-test-lint: test/browser/node_modules ## Type-check the browser tests
+	cd test/browser && npx tsc -p .
+
 .PHONY: e2e-oidc
 e2e-oidc: ## OIDC end-to-end test on a disposable kind cluster with Keycloak
 	./scripts/e2e-oidc.sh

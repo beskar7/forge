@@ -12,3 +12,4 @@
 | R-08 | Event, condition and object text may contain unexpected secrets | Medium | Mitigated (partial) | Userinfo and bearer redaction in text; inline kubeadm bootstrap file contents and passwords blanked in objects; extend patterns as found. |
 | R-09 | Angular 20 LTS ends 2027-05 | Low | Tracked | Upgrade ADR before EOL. |
 | R-10 | An open tab keeps an unattended session alive through reconnecting live lists and polls | Medium | Mitigated | Only reported user input restarts the idle timer (ADR-0005). |
+| R-11 | Over HTTP/1.1 the watch streams of two tabs use up the browser's connections, and pages stop loading or updating | Medium | Documented | The install guide requires HTTP/2 at the ingress. Releasing the streams of hidden tabs is planned with the M8 performance work. |

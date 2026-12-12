@@ -1,0 +1,40 @@
+# Rights the chart leaves to the operator: host writes (risk R-05), and
+# access to one namespace only.
+apiVersion: v1
+kind: Namespace
+metadata: {name: metal}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: team-a}
+---
+# Tests create what they change here, under names of their own.
+apiVersion: v1
+kind: Namespace
+metadata: {name: scratch}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: infra-admin}
+rules:
+  - apiGroups: [infrastructure.cluster.x-k8s.io]
+    resources: [physicalhosts, physicalhostpools]
+    verbs: [get, list, watch, create, update, patch, delete]
+  # Write-only BMC credentials (ADR-0012): no read.
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: infra-admin}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: infra-admin}
+subjects:
+  - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: "forge:infra-admins"}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: team-a-viewer, namespace: team-a}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: forge-viewer}
+subjects:
+  - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: "forge:team-a"}
