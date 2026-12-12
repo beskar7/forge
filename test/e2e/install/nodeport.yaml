@@ -1,0 +1,16 @@
+# Opens the console on the node port of kind.yaml. It finds the pods by the
+# labels of the chart, as a site's own Service or ingress may, so those labels
+# have to stay the same from version to version.
+apiVersion: v1
+kind: Service
+metadata:
+  name: console
+  namespace: forge-e2e
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/component: frontend
+  ports:
+    - {port: 80, targetPort: 8080, nodePort: 30480}

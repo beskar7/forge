@@ -43,6 +43,8 @@ must 'httpGet: {path: /readyz, port: health}'
 # The probe port must be the one the gateway listens on.
 grep -A1 'name: FORGE_HEALTH_LISTEN' "$r" | grep -q '":8081"' && grep -A1 -- '- name: health$' "$r" | grep -q 'containerPort: 8081' ||
   { echo "FAIL: the probes do not reach the health listener" >&2; exit 1; }
+# Pages and scripts of two versions do not mix for longer than a moment.
+must 'rollingUpdate: {maxSurge: 100%, maxUnavailable: 0}'
 mustnot 'privileged: true'
 mustnot '^kind: Secret$'
 mustnot 'cluster-admin'

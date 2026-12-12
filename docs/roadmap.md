@@ -15,8 +15,8 @@ Status as of 2026-12-12. Milestones follow the implementation mandate; each land
 | M8 | Hardening and lab qualification, in five parts | In progress |
 | M8a | Browser suite in three engines, accessibility, visual review | Done |
 | M8b | Adversarial tests and closing the threat model | Done |
-| M8c | [Performance](performance.md) with 1,000 hosts, limits in total, watch streams of hidden tabs | In review |
-| M8d | Helm upgrade and rollback, disconnected install | Not started |
+| M8c | [Performance](performance.md) with 1,000 hosts, limits in total, watch streams of hidden tabs | Done |
+| M8d | Helm upgrade and rollback, disconnected install | In review |
 | M8e | Host lifecycle in the lab through the console | Not started |
 | M9 | Release candidate readiness review (no tag or release) | Not started |
 

@@ -1,0 +1,14 @@
+# Chart values for the install test: a site without internet access and
+# without an identity provider. The image digests are set by the script.
+publicUrl: https://forge.example.test
+global:
+  imageRegistry: mirror.example.test:5000/beskar7
+gateway:
+  auth:
+    mode: local
+  localAccounts:
+    existingSecret: forge-local-accounts
+rbacProfiles:
+  create: true
+  bindings:
+    viewer: [viewers]

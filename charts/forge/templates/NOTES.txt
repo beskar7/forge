@@ -1,11 +1,15 @@
 Beskar7 Forge {{ .Chart.AppVersion }} is installed in namespace {{ .Release.Namespace }}.
 
 Console: {{ include "forge.publicUrl" . }}
+{{- if eq .Values.gateway.auth.mode "oidc" }}
 OIDC redirect URL to register with your IdP:
   {{ default (printf "%s/auth/callback" (include "forge.publicUrl" .)) .Values.gateway.oidc.redirectUrl }}
+{{- else }}
+Sign-in: the accounts in Secret {{ .Values.gateway.localAccounts.existingSecret }}.
+{{- end }}
 
 Users act with their own Kubernetes permissions. Bind roles to the prefixed
-identities, for example group "{{ .Values.gateway.oidc.groupsPrefix }}<idp-group>"
+identities, for example group "{{ .Values.gateway.oidc.groupsPrefix }}<group>"
 {{- if not .Values.rbacProfiles.create }}
 (set rbacProfiles.create=true for example viewer and operator ClusterRoles).
 {{- end }}

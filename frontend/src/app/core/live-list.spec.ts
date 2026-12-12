@@ -88,7 +88,7 @@ describe('createLiveList', () => {
       [[{ type: 'BOOKMARK', rv: '150' }, { end: true }], []],
     );
     start(client);
-    await vi.waitFor(() => expect(client.watchCalls.length).toBe(2));
+    await vi.waitFor(() => expect(client.watchCalls.length).toBe(2), { timeout: 3000 });
     expect(client.watchCalls[1].resourceVersion).toBe('150');
     expect(client.listCalls.length).toBe(1);
   });
@@ -170,6 +170,32 @@ describe('createLiveList', () => {
       expect(client.watchCalls.length).toBe(5);
       await run(seconds + 1);
       expect(client.watchCalls.length).toBeGreaterThanOrEqual(next.length ? 7 : 6);
+      expect(client.openWatches).toBe(1);
+    });
+
+    it('waits between streams that each bring one event and end', async () => {
+      const client = new FakeResourceClient(
+        [a()],
+        times(99, (): WatchStep[] => [{ type: 'BOOKMARK', rv: '150' }, { end: true }]),
+      );
+      start(client);
+      await run(10);
+      expect(client.watchCalls.length).toBe(11); // one a second
+      expect(client.listCalls.length).toBe(1);
+    });
+
+    it.each<[string, WatchStep[]]>([
+      ['that brought an event', [{ type: 'BOOKMARK', rv: '150' }]],
+      ['that was quiet for a minute', [{ wait: 60_000 }]],
+    ])('lists at once when the version expires after a stream %s', async (_, stream) => {
+      const client = new FakeResourceClient(times(9, a), [
+        [{ error: Code.OutOfRange }],
+        [...stream, { error: Code.OutOfRange }],
+        [],
+      ]);
+      start(client);
+      await run(60.5);
+      expect(client.listCalls.length).toBe(3);
       expect(client.openWatches).toBe(1);
     });
 

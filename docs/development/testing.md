@@ -7,6 +7,7 @@
 | Frontend unit | Vitest via `@angular/build:unit-test` | `frontend/src/**/*.spec.ts` | `make frontend-test` |
 | Browser | Playwright and axe (Chromium, Firefox, WebKit) | `test/browser` | `make browser-test` |
 | Sign-in end to end | kind, Keycloak, the Helm chart | `test/e2e`, `gateway/test/e2e` | `make e2e-oidc` |
+| Install, upgrade, rollback, uninstall | kind without internet access, the Helm chart | `scripts/e2e-install.sh`, `test/e2e/install` | `make e2e-install` |
 | Lab validation | Manual and scripted runs against the lab | `docs/validation.md` (sanitized results) | see validation guide |
 
 Security behaviour (identity mapping, CSRF, origin checks, protected paths, redaction) must keep regression tests for every finding.
@@ -34,3 +35,16 @@ Not covered: kinds the test API server does not serve (control planes, ClusterCl
 `make performance-test` starts the same stack with a large inventory and
 measures pages, bursts of changes and many users at once; see
 [performance](../performance.md). It takes about three minutes.
+
+## Install test
+
+`make e2e-install` needs Docker, kind, helm and Python. It saves the images and
+the charts of an earlier commit and of the working tree as files, pushes them to
+an image mirror and cuts the kind node off from everything else. It then
+installs the earlier version with local accounts, upgrades it, tries an upgrade
+whose images are missing, rolls back twice, upgrades again with the release's own
+values and uninstalls. After each step it signs in, reads a host and waits for a
+live change. Meanwhile other requests go on, and every page and answer has to
+arrive. `FORGE_PREVIOUS` picks another commit to start from.
+
+Not covered: an ingress, a registry with TLS or credentials, more than one node.

@@ -180,13 +180,11 @@ export function createLiveList<T extends KubeObject>(
     };
 
     /**
-     * Applies the events of one watch; returns how many came. This has to be
-     * a function of its own: the build turns `for await` into code that keeps
+     * Applies the events of one watch. This has to be a function of its own: the build turns `for await` into code that keeps
      * its error in a `var`, and in a loop the error of one stream would be
      * thrown again at the end of every later one.
      */
-    const follow = async (closed: AbortSignal): Promise<number> => {
-      let received = 0;
+    const follow = async (closed: AbortSignal): Promise<void> => {
       for await (const ev of client.watch(
         { kind: kindRef, namespace, labelSelector, fieldSelector, resourceVersion: rv },
         { signal: closed, onHeader: () => (opened = Date.now()) },
@@ -194,7 +192,6 @@ export function createLiveList<T extends KubeObject>(
         if (closed.aborted) {
           break;
         }
-        received++;
         worked();
         if (ev.resourceVersion) {
           rv = ev.resourceVersion;
@@ -212,7 +209,6 @@ export function createLiveList<T extends KubeObject>(
         }
         flushSoon();
       }
-      return received;
     };
 
     const closeStream = () => stream?.abort();
@@ -272,13 +268,13 @@ export function createLiveList<T extends KubeObject>(
         status.set('live');
         error.set(null);
         stream = new AbortController();
-        const received = await follow(stream.signal);
-        // The server ended the watch; resume from rv. A stream that closes
-        // at once without events (a proxy or server problem) backs off so it
+        await follow(stream.signal);
+        // The server ended the watch; resume from rv. After a stream that
+        // closes at once (a proxy or server problem) wait first, so that it
         // cannot become a hot reconnect loop.
         if (lasted()) {
           worked();
-        } else if (received === 0 && !stream.signal.aborted) {
+        } else if (!stream.signal.aborted) {
           await pause();
         }
       } catch (err) {

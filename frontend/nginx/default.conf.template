@@ -70,10 +70,19 @@ server {
         return 503 '{"code":"unavailable","message":"the Forge gateway is unavailable"}';
     }
 
+    # A file of another version, asked for while an upgrade replaces the pods.
+    # Without its own headers the browser would keep the 404 for a year.
+    location @missing {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+        return 404;
+    }
+
     # Content-hashed bundles and fonts.
     location ~* \.(?:js|css|woff2)$ {
         include /etc/nginx/snippets/security-headers.conf;
         add_header Cache-Control "public, max-age=31536000, immutable" always;
+        error_page 404 @missing;
         try_files $uri =404;
     }
 
@@ -81,6 +90,7 @@ server {
     location ~* \.(?:svg|ico|png)$ {
         include /etc/nginx/snippets/security-headers.conf;
         add_header Cache-Control "public, max-age=86400" always;
+        error_page 404 @missing;
         try_files $uri =404;
     }
 
