@@ -1633,8 +1633,14 @@ type GetMetricsResponse struct {
 	// When false, samples are from earlier in the window, if there are any.
 	Collecting bool `protobuf:"varint,3,opt,name=collecting,proto3" json:"collecting,omitempty"`
 	// True when Prometheus warned that a result may be incomplete.
-	Partial       bool            `protobuf:"varint,4,opt,name=partial,proto3" json:"partial,omitempty"`
-	Samples       []*MetricSample `protobuf:"bytes,5,rep,name=samples,proto3" json:"samples,omitempty"`
+	Partial bool            `protobuf:"varint,4,opt,name=partial,proto3" json:"partial,omitempty"`
+	Samples []*MetricSample `protobuf:"bytes,5,rep,name=samples,proto3" json:"samples,omitempty"`
+	// Unix time of the first metrics in the window when they begin clearly
+	// after its start, otherwise 0. Later gaps are not reported.
+	CollectedSince int64 `protobuf:"varint,6,opt,name=collected_since,json=collectedSince,proto3" json:"collected_since,omitempty"`
+	// True when a controller process restarted without a new Pod. Events around
+	// the restart can then be missing from the counts.
+	Restarted     bool `protobuf:"varint,7,opt,name=restarted,proto3" json:"restarted,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1702,6 +1708,20 @@ func (x *GetMetricsResponse) GetSamples() []*MetricSample {
 		return x.Samples
 	}
 	return nil
+}
+
+func (x *GetMetricsResponse) GetCollectedSince() int64 {
+	if x != nil {
+		return x.CollectedSince
+	}
+	return 0
+}
+
+func (x *GetMetricsResponse) GetRestarted() bool {
+	if x != nil {
+		return x.Restarted
+	}
+	return false
 }
 
 // MetricSample is one number over the window, for all namespaces. Counts are
@@ -1916,7 +1936,7 @@ const file_forge_v1alpha1_system_proto_rawDesc = "" +
 	"\vWINDOW_HOUR\x10\x01\x12\x0e\n" +
 	"\n" +
 	"WINDOW_DAY\x10\x02\x12\x0f\n" +
-	"\vWINDOW_WEEK\x10\x03\"\xdc\x01\n" +
+	"\vWINDOW_WEEK\x10\x03\"\xa3\x02\n" +
 	"\x12GetMetricsResponse\x124\n" +
 	"\acluster\x18\x01 \x01(\v2\x1a.forge.v1alpha1.ClusterRefR\acluster\x12\x1e\n" +
 	"\n" +
@@ -1926,7 +1946,9 @@ const file_forge_v1alpha1_system_proto_rawDesc = "" +
 	"collecting\x18\x03 \x01(\bR\n" +
 	"collecting\x12\x18\n" +
 	"\apartial\x18\x04 \x01(\bR\apartial\x126\n" +
-	"\asamples\x18\x05 \x03(\v2\x1c.forge.v1alpha1.MetricSampleR\asamples\"\xac\x03\n" +
+	"\asamples\x18\x05 \x03(\v2\x1c.forge.v1alpha1.MetricSampleR\asamples\x12'\n" +
+	"\x0fcollected_since\x18\x06 \x01(\x03R\x0ecollectedSince\x12\x1c\n" +
+	"\trestarted\x18\a \x01(\bR\trestarted\"\xac\x03\n" +
 	"\fMetricSample\x12;\n" +
 	"\x06metric\x18\x01 \x01(\x0e2#.forge.v1alpha1.MetricSample.MetricR\x06metric\x12\x14\n" +
 	"\x05group\x18\x02 \x01(\tR\x05group\x12\x18\n" +

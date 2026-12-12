@@ -79,7 +79,7 @@ export function metricGroups(r: GetMetricsResponse): MetricGroup[] {
     },
     {
       title: 'Claims without a host',
-      hint: 'A waiting machine tries again and again, and each attempt counts.',
+      hint: 'A waiting machine tries again and again, and each attempt counts. Machines that wait for a host pool to become available are not included.',
       rows: counts(Metric.UNMET_CLAIMS),
     },
     { title: 'Disk cleaning', rows: counts(Metric.CLEANINGS) },

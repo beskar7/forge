@@ -266,6 +266,12 @@ message GetMetricsResponse {
   // True when Prometheus warned that a result may be incomplete.
   bool partial = 4;
   repeated MetricSample samples = 5;
+  // Unix time of the first metrics in the window when they begin clearly
+  // after its start, otherwise 0. Later gaps are not reported.
+  int64 collected_since = 6;
+  // True when a controller process restarted without a new Pod. Events around
+  // the restart can then be missing from the counts.
+  bool restarted = 7;
 }
 
 // MetricSample is one number over the window, for all namespaces. Counts are

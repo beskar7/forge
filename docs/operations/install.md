@@ -232,7 +232,8 @@ networkPolicy:
 For a server that wants a bearer token, name a Secret in
 `gateway.prometheus.token`; this needs an https URL. `gateway.prometheus.caBundle`
 adds a private CA. The scrape configuration must keep the usual `job` and
-`instance` labels.
+`instance` labels, and only one job may collect the manager: a second one
+doubles the numbers.
 
 ## Registering hosts from the console
 

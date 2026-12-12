@@ -59,11 +59,30 @@ describe('MetricsPanelComponent', () => {
     expect(text()).not.toContain('receives no metrics');
   });
 
-  it('names the role when Kubernetes refuses', async () => {
-    const { shows } = setup(async () => {
-      throw new ConnectError('reading metrics needs get', Code.PermissionDenied);
+  it('warns about a short collection and a restart', async () => {
+    const { text, shows } = setup(async () => ({
+      configured: true,
+      collecting: true,
+      collectedSince: 1_790_000_000n,
+      restarted: true,
+    }));
+    await shows('for only a part of this period: since');
+    expect(text()).toContain('counts may be too low');
+  });
+
+  it('names the role when Kubernetes refuses, and drops the earlier numbers', async () => {
+    let refuse = false;
+    const { el, text, shows } = setup(async () => {
+      if (refuse) {
+        throw new ConnectError('reading metrics needs get', Code.PermissionDenied);
+      }
+      return { configured: true, collecting: true, samples: [provisioned] };
     });
+    await shows('Succeeded');
+    refuse = true;
+    el.querySelector('button')!.click();
     await shows('metrics role of the Forge chart');
+    expect(text()).not.toContain('Succeeded');
   });
 
   it('drops the numbers of another period, and a late answer for it', async () => {

@@ -58,6 +58,7 @@ jobs:
             gateway/test/integration/go.sum
       - run: make gateway-lint
       - run: make gateway-test
+      - run: make promql-test
       - run: make gateway-vuln
       - run: make gateway-build
 

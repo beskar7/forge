@@ -139,17 +139,41 @@ func (c *Client) series(name, matchers string) string {
 // increase() ignores the value a series starts with. Beskar7 creates most
 // series with their first event, and its events are rare, so that value is
 // added when the series began in the window. It did when the target was
-// already scraped at the start of the window without it, or when the process
-// itself started later. Otherwise Prometheus may only have begun to look, and
-// the value may be old.
+// already scraped at the start of the window without it, or when every process
+// seen in the window also started in it. Otherwise Prometheus may only have
+// begun to look, and the value may be old.
+//
+// A process that restarts under the same labels can reach the old value
+// before increase() sees a drop. That cannot be repaired here: see restarted.
 func (c *Client) count(name, matchers, window string) string {
 	s := c.series(name, matchers)
 	start := c.series("process_start_time_seconds", "")
 	grown := fmt.Sprintf("increase(%s[%s])", s, window)
 	began := fmt.Sprintf("(min_over_time(%s[%s]) unless %s offset %s)", s, window, s, window)
-	seen := fmt.Sprintf("(%s offset %s or max_over_time(%s[%s]) > time() - %s)",
+	seen := fmt.Sprintf("(%s offset %s or min_over_time(%s[%s]) > time() - %s)",
 		start, window, start, window, strconv.Itoa(int(windowSeconds[window])))
 	return fmt.Sprintf("(%s + (%s and on (job, instance) %s or %s * 0))", grown, began, seen, grown)
+}
+
+// collecting has a result while Prometheus receives the metrics.
+func (c *Client) collecting() string {
+	return "count(" + c.series("controller_runtime_reconcile_total", beskar7Controllers) + ")"
+}
+
+// since is when the first metrics in the window were seen, to the step.
+func (c *Client) since(window string) string {
+	return fmt.Sprintf("min(min_over_time(timestamp(%s)[%s:%ds]))",
+		c.series("controller_runtime_reconcile_total", beskar7Controllers), window, int(step(window)))
+}
+
+func step(window string) float64 { return windowSeconds[window] / 240 }
+
+// restarted has a result when a Beskar7 process changed its start time under
+// the same labels.
+func (c *Client) restarted(window string) string {
+	return fmt.Sprintf("count((changes(%s[%s]) > 0) and on (job, instance) count_over_time(%s[%s]))",
+		c.series("process_start_time_seconds", ""), window,
+		c.series("controller_runtime_reconcile_total", beskar7Controllers), window)
 }
 
 var windowSeconds = map[string]float64{"1h": 3600, "1d": 86400, "7d": 604800}
@@ -196,19 +220,21 @@ func windowOf(w forgev1.GetMetricsRequest_Window) string {
 func (c *Client) Read(ctx context.Context, w forgev1.GetMetricsRequest_Window) (*forgev1.GetMetricsResponse, error) {
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
-	queries := c.queries(windowOf(w))
-	results := make([]result, len(queries)+1)
+	window := windowOf(w)
+	queries := c.queries(window)
+	results := make([]result, len(queries))
+	var collecting, since, restarted result
 	var (
 		wg    sync.WaitGroup
 		once  sync.Once
 		first error
 	)
-	run := func(i int, expr string) {
+	run := func(out *result, expr string) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			var err error
-			if results[i], err = c.query(ctx, expr); err != nil {
+			if *out, err = c.query(ctx, expr); err != nil {
 				once.Do(func() {
 					first = err
 					cancel()
@@ -216,20 +242,30 @@ func (c *Client) Read(ctx context.Context, w forgev1.GetMetricsRequest_Window) (
 			}
 		}()
 	}
-	run(len(queries), "count("+c.series("controller_runtime_reconcile_total", beskar7Controllers)+")")
+	run(&collecting, c.collecting())
+	run(&since, c.since(window))
+	run(&restarted, c.restarted(window))
 	for i, q := range queries {
-		run(i, q.expr)
+		run(&results[i], q.expr)
 	}
 	wg.Wait()
 	if first != nil {
 		return nil, first
 	}
-	out := &forgev1.GetMetricsResponse{Configured: true, Collecting: len(results[len(queries)].samples) > 0}
+	out := &forgev1.GetMetricsResponse{
+		Configured: true,
+		Collecting: len(collecting.samples) > 0,
+		Restarted:  len(restarted.samples) > 0,
+		Partial:    collecting.partial || since.partial || restarted.partial,
+	}
+	// Two steps and a scrape interval late is no late start.
+	if len(since.samples) > 0 {
+		if t := since.samples[0].value; t > float64(time.Now().Unix())-windowSeconds[window]+2*step(window)+120 {
+			out.CollectedSince = int64(t)
+		}
+	}
 	for i, r := range results {
 		out.Partial = out.Partial || r.partial
-		if i == len(queries) {
-			continue
-		}
 		for _, s := range r.samples {
 			out.Samples = append(out.Samples, &forgev1.MetricSample{
 				Metric: queries[i].metric, Group: s.labels[queries[i].group], Outcome: s.labels[queries[i].outcome], Value: s.value,

@@ -51,6 +51,22 @@
         </div>
       </div>
     }
+    @if (d.collectedSince) {
+      <div class="b7-alert b7-tone-warning" role="status">
+        <div class="b7-alert__body">
+          Prometheus has metrics for only a part of this period: since
+          {{ time(d.collectedSince) | date: 'medium' }}.
+        </div>
+      </div>
+    }
+    @if (d.restarted) {
+      <div class="b7-alert b7-tone-warning" role="status">
+        <div class="b7-alert__body">
+          A Beskar7 controller restarted in this period. Events around the restart can be missing,
+          so the counts may be too low.
+        </div>
+      </div>
+    }
     @if (d.partial) {
       <div class="b7-alert b7-tone-warning" role="status">
         <div class="b7-alert__body">Prometheus reported that these numbers may be incomplete.</div>
@@ -58,8 +74,8 @@
     }
     @if (groups().length) {
       <p class="dim">
-        All namespaces. Prometheus estimates the counts, so they can be slightly off. They start
-        when it began to collect.
+        All namespaces. Prometheus estimates the counts, so they can be slightly off. Times in which
+        it did not collect are missing.
       </p>
       <div class="groups">
         @for (g of groups(); track g.title) {

@@ -15,6 +15,7 @@ import {
   GetMetricsRequest_Window as Window,
 } from '../../gen/forge/v1alpha1/system_pb';
 import { AgePipe } from '../../shared/age.pipe';
+import { isoTime } from './component-view';
 import { metricGroups } from './metric-view';
 
 const REFRESH_MS = 60_000;
@@ -43,6 +44,7 @@ export class MetricsPanelComponent {
   protected readonly error = signal<string | null>(null);
   protected readonly refused = signal(false);
   protected readonly loading = signal(false);
+  protected readonly time = isoTime;
   protected readonly groups = computed(() => {
     const d = this.data();
     return d ? metricGroups(d) : [];
@@ -88,7 +90,11 @@ export class MetricsPanelComponent {
     } catch (err) {
       if (request === this.latest) {
         this.error.set(describeError(err));
-        this.refused.set(err instanceof ConnectError && err.code === Code.PermissionDenied);
+        const refused = err instanceof ConnectError && err.code === Code.PermissionDenied;
+        this.refused.set(refused);
+        if (refused) {
+          this.data.set(null);
+        }
       }
     } finally {
       if (request === this.latest) {
