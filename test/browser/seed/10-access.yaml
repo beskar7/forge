@@ -20,10 +20,6 @@ rules:
   - apiGroups: [infrastructure.cluster.x-k8s.io]
     resources: [physicalhosts, physicalhostpools]
     verbs: [get, list, watch, create, update, patch, delete]
-  # Write-only BMC credentials (ADR-0012): no read.
-  - apiGroups: [""]
-    resources: [secrets]
-    verbs: [create, patch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -54,3 +50,34 @@ metadata: {name: team-a-viewer, namespace: team-a}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: forge-viewer}
 subjects:
   - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: "forge:team-a"}
+---
+# BMC credentials are written (ADR-0012) where the hosts are, not cluster-wide.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: bmc-credentials, namespace: scratch}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: bmc-credentials, namespace: scratch}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: bmc-credentials}
+subjects:
+  - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: "forge:infra-admins"}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: bmc-credentials, namespace: metal}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: bmc-credentials, namespace: metal}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: bmc-credentials}
+subjects:
+  - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: "forge:infra-admins"}
