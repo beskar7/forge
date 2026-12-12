@@ -5,11 +5,17 @@ import {
   provideBrowserGlobalErrorListeners,
   provideZoneChangeDetection,
 } from '@angular/core';
-import { provideRouter, withComponentInputBinding, withInMemoryScrolling } from '@angular/router';
+import {
+  provideRouter,
+  withComponentInputBinding,
+  withInMemoryScrolling,
+  withNavigationErrorHandler,
+} from '@angular/router';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 
 import { routes } from './app.routes';
 import { SessionService } from './core/session.service';
+import { StaleTab } from './core/stale-tab';
 import { ThemeService } from './core/theme.service';
 
 export const appConfig: ApplicationConfig = {
@@ -20,6 +26,7 @@ export const appConfig: ApplicationConfig = {
       routes,
       withComponentInputBinding(),
       withInMemoryScrolling({ scrollPositionRestoration: 'top' }),
+      withNavigationErrorHandler((e) => void inject(StaleTab).recover(e)),
     ),
     provideAnimationsAsync(),
     provideAppInitializer(() => {

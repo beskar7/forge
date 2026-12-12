@@ -5,8 +5,8 @@ Install it after Beskar7: the chart grants the gateway read access to the
 Beskar7 controller Deployments in `gateway.beskar7Namespace` (default
 `capb7-system`), and the install fails if that namespace does not exist. It
 needs an OIDC provider (or local accounts, for installs without one), TLS at
-the ingress, and RoleBindings for the people who use it. Forge images are not published: build them and push them to a
-registry your cluster can pull from.
+the ingress, and RoleBindings for the people who use it. Forge images are not
+published: build them and push them to a registry your cluster can pull from.
 
 ## 1. Build and push the images
 
@@ -20,6 +20,34 @@ docker push registry.example.com/beskar7/forge-frontend:0.1.0
 Both images run as non-root with read-only root filesystems and pass the
 `restricted` Pod Security Standard. Prefer pinning by digest
 (`gateway.image.digest`, `frontend.image.digest`).
+
+### Without internet access
+
+Forge needs nothing from the internet once it runs: two images, the chart, and
+an API server, plus an identity provider or [local
+accounts](#without-an-identity-provider-local-accounts). Build on a connected
+machine of the same CPU architecture as the cluster, and take the files
+across:
+
+```bash
+docker save -o forge-images.tar \
+  registry.example.com/beskar7/forge-gateway:0.1.0 \
+  registry.example.com/beskar7/forge-frontend:0.1.0
+helm package charts/forge
+```
+
+On the other side, load the images, tag them for the registry there if its name
+differs, and push them. Each push prints a digest; put it into
+`gateway.image.digest` and `frontend.image.digest`. Then install
+`forge-0.1.0.tgz` in place of `charts/forge` below. A registry that wants
+credentials needs a pull Secret in Forge's namespace, named in
+`global.imagePullSecrets`.
+
+```bash
+docker load -i forge-images.tar
+docker push registry.example.com/beskar7/forge-gateway:0.1.0
+docker push registry.example.com/beskar7/forge-frontend:0.1.0
+```
 
 ## 2. Register the OIDC client
 
@@ -375,3 +403,55 @@ streams (the console reconnects to the new pod) and exits within 15
 seconds. `gateway.terminationGracePeriodSeconds` (default 30) must exceed
 the delay plus 15; the chart refuses values that do not. Frontend pods
 wait 5 seconds before nginx stops, for the same reason.
+
+## Upgrading
+
+Push the images of the new version. Put their digests or tags into your values
+file: the chart uses what `gateway.image` and `frontend.image` say, so a digest
+left from before keeps the old version running although the upgrade succeeds.
+Then upgrade with that file:
+
+```bash
+helm upgrade forge charts/forge -n forge -f values.yaml --wait
+```
+
+- Everyone is signed out, because sessions live in the gateway. Pages keep
+  loading, and live views reconnect after signing in again.
+- For a second or two both versions answer. A page opened just then can stay
+  empty until it is loaded again.
+- A tab that was open before loads the page again when it needs a file that
+  the new version no longer has. Text that was typed but not saved is lost
+  then.
+- Without the values file, use `--reset-then-reuse-values` (Helm 3.14 or
+  later), and `--set` for the new digests or tags. `--reuse-values` also keeps
+  the old chart's defaults, such as a memory limit that is too small for the
+  new gateway.
+- The chart installs no CustomResourceDefinitions and Forge keeps no data of
+  its own in the cluster, so there is no data to migrate in either direction.
+
+If the new pods do not start, the old ones keep serving and
+`helm upgrade --wait` reports a failure after its timeout.
+
+## Rolling back
+
+```bash
+helm history forge -n forge
+helm rollback forge <revision> -n forge --wait
+```
+
+This also signs everyone out, and returns to the old chart's way of replacing
+pods: with a chart that replaces the frontend one Pod at a time, pages can
+stay empty for some ten seconds. Pick the newest revision that the history
+calls `deployed` or `superseded`: without one, Helm returns to the revision
+before, which may be another failed upgrade. The images of that version must
+still be in your registry.
+
+## Uninstalling
+
+```bash
+helm uninstall forge -n forge --wait
+```
+
+This removes everything the chart created, including the ClusterRoles and their
+bindings. Secrets and ConfigMaps you created for Forge stay, and so do hosts,
+machines, clusters and the credentials Secrets made through the console.

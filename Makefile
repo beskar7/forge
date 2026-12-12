@@ -96,6 +96,10 @@ browser-test-lint: test/browser/node_modules ## Type-check the browser tests
 e2e-oidc: ## OIDC end-to-end test on a disposable kind cluster with Keycloak
 	./scripts/e2e-oidc.sh
 
+.PHONY: e2e-install
+e2e-install: ## Install, upgrade, rollback and uninstall on a disposable kind cluster without internet access
+	./scripts/e2e-install.sh
+
 .PHONY: gateway-lint
 gateway-lint: $(BIN)/golangci-lint ## Lint the gateway
 	@test -z "$$(gofmt -l gateway)" || (gofmt -l gateway; exit 1)

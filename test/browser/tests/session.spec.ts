@@ -46,6 +46,95 @@ test.describe('signed out', () => {
   });
 });
 
+test.describe('a tab from before an upgrade', () => {
+  // Firefox does not say what the logged error is.
+  test.use({
+    expectedErrors: [/status of 404|module script|imported module|ERROR JSHandle@object/i],
+  });
+
+  test('opens pages whose scripts are gone', async ({ page }) => {
+    await page.goto('/overview');
+    await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible();
+    // The old files are gone until the page comes from the server again.
+    let gone = true;
+    await page.route('**/*.js', (r) =>
+      gone ? r.fulfill({ status: 404, body: '' }) : r.continue(),
+    );
+    await page.route('**/clusters', (r) => {
+      gone = false;
+      return r.continue();
+    });
+    const menu = page.getByRole('navigation', { name: 'Main navigation' });
+    await menu.getByRole('link', { name: 'Clusters' }).click();
+    await expect(page.getByRole('heading', { name: 'Clusters', level: 1 })).toBeVisible();
+    await expect(page).toHaveURL(/\/clusters$/);
+    expect(gone).toBe(false);
+  });
+
+  for (const { what, missing, shows } of [
+    { what: 'a page', missing: (named: boolean) => !named, shows: /could not be loaded/ },
+    { what: 'the console', missing: (named: boolean) => named, shows: /has not started yet/ },
+  ]) {
+    test(`says so when the scripts of ${what} are missing`, async ({ page }) => {
+      // The scripts that the first page names start the console.
+      const html = await (await page.request.get('/')).text();
+      await page.route('**/*.js', (r) =>
+        missing(html.includes(new URL(r.request().url()).pathname.slice(1)))
+          ? r.fulfill({ status: 404, body: '' })
+          : r.continue(),
+      );
+      await page.goto('/hosts?q=worker-01');
+      await expect(page.getByText(shows)).toBeVisible({ timeout: 10_000 });
+      await expectAccessible(page);
+
+      // Once the scripts are back, the page is the one that was asked for.
+      await page.unroute('**/*.js');
+      const again = page.getByRole('button', { name: 'Load again' });
+      await ((await again.isVisible()) ? again.click() : page.reload());
+      await expect(page.getByRole('link', { name: 'worker-01' })).toBeVisible();
+      await expect(page).toHaveURL(/\/hosts\?q=worker-01$/);
+    });
+  }
+
+  test.describe('signed out', () => {
+    test.use({
+      user: null,
+      expectedErrors: [/status of (404|401)|module script|imported module|ERROR JSHandle@object/i],
+    });
+
+    test('a crafted link cannot lead to another site', async ({ page }) => {
+      let left = false;
+      await page.route(/^https?:\/\/evil/, (r) => {
+        left = true;
+        return r.fulfill({ status: 200, body: 'evil' });
+      });
+      await page.goto('/login?redirect=%2F(%2F%2Fevil.example');
+      await page.getByLabel('Username').fill('vera');
+      await page.getByLabel('Password').fill(stack.passwords.vera);
+      let gone = true;
+      await page.route('**/*.js', (r) =>
+        gone ? r.fulfill({ status: 404, body: '' }) : r.continue(),
+      );
+      await page.route('**/', (r) => {
+        gone = gone && r.request().resourceType() !== 'document';
+        return r.continue();
+      });
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible();
+      expect(left).toBe(false);
+    });
+  });
+
+  test('does not remember that a script was missing', async ({ page }) => {
+    for (const path of ['/chunk-OTHERVERSION.js', '/logos/other.svg']) {
+      const r = await page.request.get(path);
+      expect(r.status()).toBe(404);
+      expect(r.headers()['cache-control']).toBe('no-store');
+      expect(r.headers()['x-content-type-options']).toBe('nosniff');
+    }
+  });
+});
+
 test('the theme follows the choice and survives a reload', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/overview');

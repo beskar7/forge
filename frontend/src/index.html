@@ -11,6 +11,12 @@
   <body>
     <!-- The web server replaces the nonce placeholder per response; Angular
          applies it to the component styles it injects (CSP style-src). -->
-    <app-root ngCspNonce="__CSP_NONCE__"></app-root>
+    <app-root ngCspNonce="__CSP_NONCE__">
+      <!-- Shown when the console does not start within a few seconds. -->
+      <main class="boot">
+        <h1>The console has not started yet</h1>
+        <p>Try loading this page again.</p>
+      </main>
+    </app-root>
   </body>
 </html>

@@ -21,6 +21,19 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+.boot {
+  padding: var(--space-32);
+  text-align: center;
+  visibility: hidden; // for screen readers too
+  animation: boot 0s 4s forwards;
+}
+
+@keyframes boot {
+  to {
+    visibility: visible;
+  }
+}
+
 .mono,
 code,
 kbd {

@@ -34,12 +34,8 @@ export class LoginComponent {
   /** Only same-app paths are followed; anything else goes to the overview. */
   protected readonly target = computed(() => {
     const r = this.redirect();
-    return r.startsWith('/') &&
-      !r.startsWith('//') &&
-      !r.startsWith('/\\') &&
-      !r.startsWith('/login')
-      ? r
-      : '/';
+    // "(" opens a named outlet, which no page has: "/(//x" would become "//x".
+    return /^\/(?![/\\(]|login)/.test(r) ? r : '/';
   });
 
   constructor() {

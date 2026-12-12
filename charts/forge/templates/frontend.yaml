@@ -7,6 +7,11 @@ metadata:
     app.kubernetes.io/component: frontend
 spec:
   replicas: {{ .Values.frontend.replicas }}
+  # A page and its scripts have to come from the same version. All new pods
+  # start before an old one goes, so both versions answer only for a moment.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 100%, maxUnavailable: 0}
   selector:
     matchLabels:
       {{- include "forge.selector" (dict "root" . "component" "frontend") | nindent 6 }}
@@ -44,7 +49,7 @@ spec:
               containerPort: 8080
           readinessProbe:
             httpGet: {path: /nginx-healthz, port: http}
-            periodSeconds: 10
+            periodSeconds: 1
           lifecycle:
             # nginx stops accepting at once on SIGQUIT; keep serving until
             # the Service has dropped this pod. This counts against the

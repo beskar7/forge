@@ -1,0 +1,12 @@
+.failed {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-16);
+  padding: var(--space-32);
+  text-align: center;
+}
+
+h1,
+p {
+  margin: 0;
+}
