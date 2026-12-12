@@ -141,6 +141,22 @@ describe('HostOperationsComponent', () => {
     expect(client.writes).toHaveLength(1);
   });
 
+  it('does not say nothing was done when a failed request took effect after all', async () => {
+    const client = new KindResourceClient();
+    client.failWrite = Code.DeadlineExceeded;
+    const { f, el, click, settle } = await render(host(), client);
+    await click('Pause');
+    await click('Pause host');
+    expect(el.querySelector('#op-error')).not.toBeNull();
+    const paused = host(false, '43');
+    paused.metadata.annotations = { [PAUSED_ANNOTATION]: 'true' };
+    f.componentRef.setInput('host', paused);
+    await settle();
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.textContent).toContain('changed after the request failed');
+    expect(el.textContent).not.toContain('Nothing was done');
+  });
+
   it('drops a notice once the host has moved on', async () => {
     const { f, el, click, settle } = await render(host(), new KindResourceClient());
     await click('Pause');
@@ -150,6 +166,7 @@ describe('HostOperationsComponent', () => {
     f.componentRef.setInput('host', paused);
     await settle();
     expect(el.textContent).toContain('The host is paused.');
+    (document.activeElement as HTMLElement).blur();
     f.componentRef.setInput('host', host(false, '44'));
     await settle();
     expect(el.querySelector('#op-notice')).toBeNull();

@@ -121,7 +121,10 @@ describe('host operations', () => {
     expect(wipeAhead(h('Ready'))).toBe('yes');
     expect(wipeAhead(h('Ready', { claimed: true }))).toBe('no');
     expect(wipeAhead(host({ state: 'Ready' }))).toBe('no');
-    expect(wipeAhead(held())).toBe('no');
+    expect(wipeAhead(held())).toBe('yes'); // a retry Beskar7 has not seen
+    const seen = held();
+    seen.status!.cleaning = { observedRequest: 'old' };
+    expect(wipeAhead(seen)).toBe('no');
     // Released while paused, after a failed run: the claim marker is still there.
     const released = h('Error');
     released.status!.conditions = [

@@ -171,16 +171,19 @@ export class HostOperationsComponent {
       const facts = opFacts(this.host());
       untracked(() => {
         if (this.op() && !this.busy() && facts !== this.facts) {
+          // After a failed request the change can be its own: the answer may have been lost.
           this.withdraw(
-            'The host changed while you were confirming. Nothing was done; review the host and try again.',
+            this.error()
+              ? 'The host changed after the request failed: review it as it is now.'
+              : 'The host changed while you were confirming. Nothing was done; review the host and try again.',
           );
         } else if (!this.op() && this.notice() && facts !== this.noticeFacts) {
           // Old news: the host has moved on since. The change that the
           // operation itself made is the first one, and keeps the notice.
           if (this.noticeFacts === null) {
             this.noticeFacts = facts;
-          } else {
-            this.notice.set(null);
+          } else if (document.activeElement?.id !== 'op-notice') {
+            this.notice.set(null); // unless that would drop the keyboard focus
           }
         }
       });

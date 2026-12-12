@@ -3,7 +3,7 @@ import { Code } from '@connectrpc/connect';
 
 import { KindResourceClient } from '../../../../testing/kind-resource-client';
 import { RESOURCE_CLIENT } from '../../../core/api';
-import type { Beskar7Machine } from '../../../core/k8s';
+import type { Beskar7Machine, PhysicalHost } from '../../../core/k8s';
 import { DELETE_FOR_MOVE, MACHINE_FINALIZER, beingReleased } from '../machine-view';
 import { ForceReleaseComponent } from './force-release.component';
 
@@ -77,5 +77,66 @@ describe('ForceReleaseComponent', () => {
     expect(el.querySelector('#force-confirm')).toBeNull();
     expect(el.querySelector('#force-start')).toBeNull();
     expect(el.querySelector('#force-sent')).not.toBeNull();
+  });
+
+  const host = (mode: string): PhysicalHost => ({
+    apiVersion: 'infrastructure.cluster.x-k8s.io/v1beta2',
+    kind: 'PhysicalHost',
+    metadata: { name: 'cp0', namespace: 'hw', uid: 'uid-cp0', resourceVersion: '1' },
+    spec: { cleaning: { mode } },
+  });
+
+  async function confirmed(client: KindResourceClient) {
+    TestBed.configureTestingModule({
+      providers: [{ provide: RESOURCE_CLIENT, useValue: client.asClient() }],
+    });
+    const f = TestBed.createComponent(ForceReleaseComponent);
+    f.componentRef.setInput('machine', machine());
+    f.componentRef.setInput('host', host('Metadata'));
+    const el = f.nativeElement as HTMLElement;
+    const settle = async () => {
+      f.detectChanges();
+      await f.whenStable();
+      f.detectChanges();
+    };
+    await settle();
+    el.querySelector<HTMLButtonElement>('#force-start')!.click();
+    await settle();
+    el.querySelector<HTMLInputElement>('#force-off')!.click();
+    const name = el.querySelector<HTMLInputElement>('#force-confirm')!;
+    name.value = 'm0';
+    name.dispatchEvent(new Event('input'));
+    await settle();
+    return { f, el, settle };
+  }
+
+  it('withdraws when the cleaning setting it described changes', async () => {
+    const client = new KindResourceClient();
+    const { f, el, settle } = await confirmed(client);
+    f.componentRef.setInput('host', host('Disabled'));
+    await settle();
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.textContent).toContain('Nothing was done');
+    expect(client.writes).toHaveLength(0);
+  });
+
+  it('withdraws when that changes while a refused request is on its way', async () => {
+    const client = new KindResourceClient();
+    const { f, el, settle } = await confirmed(client);
+    let answer!: () => void;
+    client.gate = new Promise((resolve) => (answer = resolve));
+    client.failWrite = Code.Aborted;
+    el.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    f.detectChanges();
+    f.componentRef.setInput('host', host('Disabled'));
+    f.detectChanges();
+    answer();
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.querySelector('#force-withdrawn')).not.toBeNull();
+    });
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.textContent).toContain('The host changed meanwhile');
+    expect(client.writes).toHaveLength(1);
   });
 });

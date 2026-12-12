@@ -39,7 +39,7 @@ function cleaningNow(h: PhysicalHost): boolean {
 
 /**
  * Whether Beskar7 boots this host and wipes it when it next works on it
- * (releasedForCleaning, or a run not booted yet). 'maybe': only when the
+ * (mayBootCleaning: released, a run not booted yet, or a retry not seen yet). 'maybe': only when the
  * controller runs with host pools on, which Forge may not know.
  */
 export function wipeAhead(h: PhysicalHost): 'yes' | 'maybe' | 'no' {
@@ -49,6 +49,10 @@ export function wipeAhead(h: PhysicalHost): 'yes' | 'maybe' | 'no' {
   const state = h.status?.state ?? '';
   if (state === 'Cleaning') {
     return cleaningNow(h) && !h.status?.cleaning?.startedAt ? 'yes' : 'no';
+  }
+  const request = h.spec?.cleaning?.request;
+  if (cleaningHeld(h) && request && request !== h.status?.cleaning?.observedRequest) {
+    return 'yes'; // a retry Beskar7 has not seen yet
   }
   const available = condition(h, 'HostAvailable');
   if (

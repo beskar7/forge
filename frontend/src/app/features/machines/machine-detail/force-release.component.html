@@ -4,9 +4,9 @@
     Force release requested. Beskar7 releases the host when it next works on the machine.
   </p>
 } @else if (!confirming()) {
-  @if (withdrawn()) {
+  @if (withdrawn(); as why) {
     <p id="force-withdrawn" class="b7-alert b7-tone-warning" role="status" tabindex="-1">
-      The host changed while you were confirming. Nothing was done; review it and try again.
+      {{ why }}
     </p>
   }
   <p id="force-explain">

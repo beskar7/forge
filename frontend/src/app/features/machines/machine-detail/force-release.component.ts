@@ -50,7 +50,8 @@ export class ForceReleaseComponent {
   protected readonly busy = signal(false);
   /** Accepted; the page removes this card once the machine shows it. */
   protected readonly sent = signal(false);
-  protected readonly withdrawn = signal(false);
+  /** Why the confirmation was withdrawn. */
+  protected readonly withdrawn = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
   /** Permission hint; the API server decides either way. */
   protected readonly canPatch = signal<boolean | null>(null);
@@ -69,7 +70,7 @@ export class ForceReleaseComponent {
           this.uid = uid;
           this.busy.set(false);
           this.sent.set(false);
-          this.withdrawn.set(false);
+          this.withdrawn.set(null);
           this.close();
           void this.checkAccess(namespace ?? '', name, uid);
         }
@@ -80,12 +81,20 @@ export class ForceReleaseComponent {
       const facts = this.facts();
       untracked(() => {
         if (this.confirming() && !this.busy() && facts !== this.confirmed) {
-          this.close();
-          this.withdrawn.set(true);
-          this.focus('#force-withdrawn');
+          this.withdraw(
+            this.error()
+              ? 'The host changed after the request failed: review it as it is now.'
+              : 'The host changed while you were confirming. Nothing was done; review it and try again.',
+          );
         }
       });
     });
+  }
+
+  private withdraw(why: string): void {
+    this.close();
+    this.withdrawn.set(why);
+    this.focus('#force-withdrawn');
   }
 
   private facts(): string {
@@ -108,7 +117,7 @@ export class ForceReleaseComponent {
 
   protected start(): void {
     this.close();
-    this.withdrawn.set(false);
+    this.withdrawn.set(null);
     this.confirmed = this.facts();
     this.confirming.set(true);
     this.focus('#force-title');
@@ -135,7 +144,7 @@ export class ForceReleaseComponent {
   }
 
   protected async run(): Promise<void> {
-    if (!this.ready()) {
+    if (!this.ready() || this.facts() !== this.confirmed) {
       return;
     }
     const { namespace, name, uid, resourceVersion } = this.machine().metadata;
@@ -153,8 +162,14 @@ export class ForceReleaseComponent {
       }
     } catch (err) {
       if (uid === this.uid) {
-        this.error.set(describeError(err));
-        this.focus('#force-error');
+        if (this.facts() !== this.confirmed) {
+          this.withdraw(
+            `${describeError(err)} The host changed meanwhile: review it as it is now.`,
+          );
+        } else {
+          this.error.set(describeError(err));
+          this.focus('#force-error');
+        }
       }
     } finally {
       if (uid === this.uid) {
