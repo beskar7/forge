@@ -55,4 +55,7 @@
   >
     {{ paused() ? 'Resume' : 'Pause' }}
   </button>
+  @if (saved(); as text) {
+    <p id="pause-saved" role="status" tabindex="-1">{{ text }}</p>
+  }
 }

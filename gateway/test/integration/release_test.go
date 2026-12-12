@@ -297,6 +297,9 @@ func TestDeleteMachine(t *testing.T) {
 	wantCode(t, del(cp, releasers), connect.CodeFailedPrecondition)
 	worker := create("del-worker", map[string]any{"apiVersion": "cluster.x-k8s.io/v1beta2", "kind": "MachineSet"})
 	wantCode(t, del(worker, viewers), connect.CodePermissionDenied)
+	stale := worker.DeepCopy()
+	stale.SetResourceVersion("1")
+	wantCode(t, del(stale, releasers), connect.CodeAborted)
 	if err := del(worker, releasers); err != nil {
 		t.Fatalf("delete: %v", err)
 	}

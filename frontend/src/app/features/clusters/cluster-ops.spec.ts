@@ -1,15 +1,17 @@
 import { capiMachine, cluster, group } from '../../../testing/cluster-fixtures';
 import {
+  type MachineFacts,
   controlPlaneOwner,
   machineDeleteEffects,
   noScaleReason,
   parseReplicas,
   pauseEffects,
   scaleEffects,
+  scaleWaits,
   withPaused,
   withReplicas,
 } from './cluster-ops';
-import { PAUSED_ANNOTATION, isPaused, machinesPaused } from './cluster-view';
+import { type CapiMachine, PAUSED_ANNOTATION, isPaused, machinesPaused } from './cluster-view';
 
 const md = () => group('MachineDeployment', 'workers');
 
@@ -29,7 +31,12 @@ describe('scaling', () => {
     const none = scaleEffects(md(), 0, true).join(' ');
     expect(none).toContain('picks 2 machines to delete');
     expect(none).toContain('No machine of this deployment is left');
-    expect(none).toContain('happens when it is resumed');
+    expect(none).toContain('happens once the cluster is resumed');
+    expect(none).toContain('may still be running');
+    const annotated = md();
+    annotated.metadata.annotations = { [PAUSED_ANNOTATION]: '' };
+    expect(scaleEffects(annotated, 3, false).join(' ')).toContain('removed from the deployment');
+    expect(scaleWaits(md(), false)).toBe('');
     const auto = md();
     auto.metadata.annotations = {
       'cluster.x-k8s.io/cluster-api-autoscaler-node-group-max-size': '5',
@@ -73,23 +80,43 @@ describe('pausing', () => {
     expect(machinesPaused(c)).toBe(false);
     expect(pauseEffects(c).join(' ')).toContain('machines were never paused');
     expect(pauseEffects(withPaused(c, true)).join(' ')).toContain('clusterctl');
-    expect(pauseEffects(cluster()).join(' ')).toContain('hosts themselves are not paused');
+    const pause = pauseEffects(cluster()).join(' ');
+    expect(pause).toContain('hosts themselves are not paused');
+    expect(pause).toContain('can still overwrite its disk');
   });
 });
 
 describe('deleting a machine', () => {
+  const facts = (machine: CapiMachine, over: Partial<MachineFacts> = {}): MachineFacts => ({
+    machine,
+    clusterPaused: false,
+    releasePaused: false,
+    ...over,
+  });
+
+  it('says which pause holds back what', () => {
+    const m = capiMachine('md-0');
+    const text = (over: Partial<MachineFacts>) => machineDeleteEffects(facts(m, over)).join(' ');
+    expect(text({})).not.toContain('paused');
+    expect(text({ clusterPaused: true })).toContain('none of this happens');
+    expect(text({ clusterPaused: undefined })).toContain('could not read');
+    expect(text({ releasePaused: true })).toContain('replacement do not wait');
+    m.metadata.annotations = { [PAUSED_ANNOTATION]: '' };
+    expect(text({})).toContain('The Machine is paused by an annotation');
+  });
+
   it('says who replaces it', () => {
     const worker = capiMachine('md-0', {}, { owner: ['MachineSet', 'workers-abc'] });
-    expect(machineDeleteEffects(worker, false).join(' ')).toContain(
+    expect(machineDeleteEffects(facts(worker)).join(' ')).toContain(
       'MachineSet workers-abc creates a replacement',
     );
-    expect(machineDeleteEffects(capiMachine('solo'), true).join(' ')).toMatch(
-      /Nothing replaces.*when it is resumed/,
+    expect(machineDeleteEffects(facts(capiMachine('solo'))).join(' ')).toContain(
+      'Nothing replaces',
     );
     const pooled = capiMachine('p', {}, { owner: ['MachinePool', 'pool'] });
-    expect(machineDeleteEffects(pooled, false).join(' ')).toContain('MachinePool pool manages');
+    expect(machineDeleteEffects(facts(pooled)).join(' ')).toContain('MachinePool pool manages');
     const cp = capiMachine('cp', { 'cluster.x-k8s.io/control-plane': '' });
-    expect(machineDeleteEffects(cp, false).join(' ')).toContain('control plane machine');
+    expect(machineDeleteEffects(facts(cp)).join(' ')).toContain('control plane machine');
   });
 
   it('recognises a control plane object of any provider', () => {

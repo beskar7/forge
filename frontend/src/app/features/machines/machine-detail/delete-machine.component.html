@@ -1,7 +1,7 @@
 @if (sent()) {
   <p id="del-sent" role="status" tabindex="-1">
-    Deletion requested. Cluster API drains the node first; this page shows the release when it
-    starts.
+    The Cluster API Machine is being deleted. Cluster API drains the node first, unless something is
+    paused; this page shows the release when it starts.
   </p>
 } @else if (owner(); as o) {
   <form

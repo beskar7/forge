@@ -54,7 +54,7 @@
         <div class="b7-alert__body">
           @if (allPaused()) {
             Reconciliation is paused: Cluster API and Beskar7 do not act on this cluster or its
-            machines until it is resumed.
+            machines until it is resumed. A server that was already being installed goes on.
           } @else {
             Only the Cluster object is paused, by an annotation. Cluster API and Beskar7 still act
             on its machines.
@@ -252,10 +252,10 @@
               <button
                 type="button"
                 class="b7-btn b7-btn--ghost b7-btn--sm"
-                [disabled]="!related()"
-                (click)="refresh()"
+                [disabled]="refreshing()"
+                (click)="refresh(true)"
               >
-                Refresh
+                {{ refreshing() ? 'Refreshing…' : 'Refresh' }}
               </button>
             </div>
             <p class="dim">Read when the page opened; Refresh reads them again.</p>

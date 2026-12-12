@@ -164,6 +164,39 @@ describe('ClusterDetailComponent', () => {
     expect(t).toContain('Not found');
   });
 
+  it('scales a deployment and pauses the cluster from the page', async () => {
+    const client = full();
+    configure(client);
+    const { el, settle, text } = await render(ClusterDetailComponent, {
+      namespace: 'team-a',
+      name: 'prod',
+    });
+    const there = (selector: string) =>
+      vi.waitFor(async () => {
+        await settle();
+        const found = el.querySelector<HTMLElement>(selector);
+        expect(found).not.toBeNull();
+        return found!;
+      });
+    (await there('app-pause-cluster #pause-start')).click();
+    (await there('app-pause-cluster button[type=submit]')).click();
+    await there('#pause-saved');
+    (await there('app-scale-deployment [data-part=start]')).click();
+    const count = (await there('app-scale-deployment [data-part=count]')) as HTMLInputElement;
+    count.value = '3';
+    count.dispatchEvent(new Event('input'));
+    await settle();
+    (await there('app-scale-deployment button[type=submit]')).click();
+    // The page reads the machines again without losing the result or focus.
+    await there('app-scale-deployment [data-part=done]');
+    await settle();
+    expect(text()).toContain('Set to 3');
+    expect(client.writes.map((w) => (w.body as KubeObject).kind)).toEqual([
+      'Cluster',
+      'MachineDeployment',
+    ]);
+  });
+
   it('says the node sets its own provider ID when Beskar7 does not', async () => {
     const client = full();
     client.objects['Beskar7Cluster'] = [{ ...b7cluster, spec: {} } as KubeObject];

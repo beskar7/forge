@@ -214,6 +214,7 @@ describe('MachineDetailComponent', () => {
     const { el, client, button } = await detail(machine());
     expect(el.textContent).toContain('Release the host through Cluster API');
     expect(button('Delete machine')).toBeUndefined();
+    expect(button('Delete Cluster API Machine')).toBeDefined();
     expect(client.writes).toEqual([]);
   });
 

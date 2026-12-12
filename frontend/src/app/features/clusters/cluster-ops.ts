@@ -15,6 +15,25 @@ const TOPOLOGY_OWNED = 'topology.cluster.x-k8s.io/owned';
 const AUTOSCALER = 'cluster.x-k8s.io/cluster-api-autoscaler-node-group-';
 const MAX_REPLICAS = 10000;
 
+const RELEASE =
+  'Beskar7 then powers the server off and releases the host. If the BMC does not answer, it releases the host all the same, and the server may still be running. Its disks are wiped only if cleaning is on for that host.';
+
+/** Whether the annotation pauses this object by itself. */
+export function objectPaused(o: KubeObject): boolean {
+  return PAUSED_ANNOTATION in (o.metadata.annotations ?? {});
+}
+
+/** What a change to this deployment waits for, or an empty string. */
+export function scaleWaits(d: CapiMachineGroup, clusterPaused: boolean): string {
+  const waits = [
+    ...(clusterPaused ? ['the cluster is resumed'] : []),
+    ...(objectPaused(d)
+      ? [`the ${PAUSED_ANNOTATION} annotation is removed from the deployment`]
+      : []),
+  ];
+  return waits.join(' and ');
+}
+
 const s = (n: number) => (n === 1 ? '' : 's');
 
 export function machineTemplateIsBeskar7(d: CapiMachineGroup): boolean {
@@ -31,7 +50,7 @@ export function noScaleReason(d: CapiMachineGroup): string | null {
     return 'This machine deployment is being deleted.';
   }
   if (TOPOLOGY_OWNED in (d.metadata.labels ?? {})) {
-    return "The Cluster's topology sets this count, and would undo a change made here.";
+    return "This deployment belongs to the Cluster's topology. Change its count there.";
   }
   return null;
 }
@@ -53,6 +72,7 @@ export function scaleEffects(d: CapiMachineGroup, want: number, clusterPaused: b
   if (!diff) {
     return [];
   }
+  const waits = scaleWaits(d, clusterPaused);
   const autoscaled = Object.keys(d.metadata.annotations ?? {}).some((k) =>
     k.startsWith(AUTOSCALER),
   );
@@ -64,9 +84,10 @@ export function scaleEffects(d: CapiMachineGroup, want: number, clusterPaused: b
       : [
           `Cluster API picks ${diff} machine${s(diff)} to delete; you cannot choose which here.` +
             (want === 0 ? ' No machine of this deployment is left.' : ''),
-          'It drains each node, which can wait for as long as workloads refuse to move, unless a drain timeout is set. Beskar7 then powers the server off and releases the host. Its disks are wiped only if cleaning is on for that host.',
+          'It drains each node, which can wait for as long as workloads refuse to move, unless a drain timeout is set. ' +
+            RELEASE,
         ]),
-    ...(clusterPaused ? ['The cluster is paused, so this happens when it is resumed.'] : []),
+    ...(waits ? [`This is paused: it happens once ${waits}.`] : []),
     ...(autoscaled
       ? ['This deployment is set up for the cluster autoscaler, which can change the count again.']
       : []),
@@ -94,7 +115,7 @@ export function pauseEffects(c: CapiCluster): string[] {
   if (machinesPaused(c)) {
     return [
       'Cluster API and Beskar7 carry out what has been waiting: scaling, replacements and deletions start at once. Servers can be installed, powered off or wiped.',
-      'A machine that was being inspected when the cluster was paused can fail with a timeout.',
+      'A machine that was being inspected or installed when the cluster was paused can fail with a timeout.',
       'Find out first who paused it and why. clusterctl pauses a cluster while it moves it; resuming it then can put two controllers to work on the same servers.',
     ];
   }
@@ -105,7 +126,7 @@ export function pauseEffects(c: CapiCluster): string[] {
   }
   return [
     'Cluster API and Beskar7 stop working on this cluster: machines are not created, replaced, upgraded, deleted or released until it is resumed. The running nodes keep working.',
-    'A machine that is being inspected does not advance, and its timeout keeps running.',
+    'This does not stop a server that is already being inspected or installed: it goes on and can still overwrite its disk. Only its progress is no longer recorded, and its timeouts keep running.',
     'The hosts themselves are not paused. Beskar7 still checks their BMCs, and a wipe that is under way continues.',
   ];
 }
@@ -118,15 +139,29 @@ export function controlPlaneOwner(m: KubeObject): string | undefined {
   return o ? `${o.kind} ${o.name}` : undefined;
 }
 
-/** What deleting a Machine does beyond releasing its host. */
-export function machineDeleteEffects(m: CapiMachine, paused: boolean): string[] {
+/** A Machine as read for a confirmation, with what is paused around it. */
+export interface MachineFacts {
+  machine: CapiMachine;
+  /** Cluster.spec.paused, or undefined when the Cluster could not be read. */
+  clusterPaused: boolean | undefined;
+  /** The Beskar7Machine itself carries the paused annotation. */
+  releasePaused: boolean;
+}
+
+/** What deleting a Machine does. The facts are those of one moment, and say so. */
+export function machineDeleteEffects({
+  machine: m,
+  clusterPaused,
+  releasePaused,
+}: MachineFacts): string[] {
   const set = m.metadata.ownerReferences?.find(
     (r) => r.kind === 'MachineSet' && refGroup(r) === 'cluster.x-k8s.io',
   );
   const other = m.metadata.ownerReferences?.find((r) => r.controller);
   const controlPlane = m.metadata.labels?.[CONTROL_PLANE_LABEL] !== undefined;
   return [
-    'Cluster API drains the node, which can wait for as long as workloads refuse to move, unless a drain timeout is set. Beskar7 then powers the server off and releases the host. Its disks are wiped only if cleaning is on for that host.',
+    'Cluster API drains the node, which can wait for as long as workloads refuse to move, unless a drain timeout is set. ' +
+      RELEASE,
     set
       ? `MachineSet ${set.name} creates a replacement, which claims an available host and overwrites its disks. To have one machine less, scale down instead.`
       : other
@@ -137,6 +172,21 @@ export function machineDeleteEffects(m: CapiMachine, paused: boolean): string[] 
           'This is a control plane machine. Without another one, the cluster stops working and its data can be lost.',
         ]
       : []),
-    ...(paused ? ['The machine is paused, so this happens when it is resumed.'] : []),
+    ...(clusterPaused
+      ? ['The cluster was paused when this opened. While it is, none of this happens.']
+      : []),
+    ...(clusterPaused === undefined
+      ? ['Forge could not read whether the cluster is paused. While it is, none of this happens.']
+      : []),
+    ...(objectPaused(m)
+      ? [
+          'The Machine is paused by an annotation: it is not drained or released until that is removed. A replacement can come earlier.',
+        ]
+      : []),
+    ...(releasePaused
+      ? [
+          'The Beskar7Machine is paused by an annotation: its host is not powered off or released until that is removed. The drain and the replacement do not wait for it.',
+        ]
+      : []),
   ];
 }

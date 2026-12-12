@@ -14,10 +14,15 @@ import {
 } from '@angular/core';
 
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
-import { type Beskar7Machine, condition, decodeObject } from '../../../core/k8s';
+import { type Beskar7Machine, decodeObject, refGroup } from '../../../core/k8s';
 import { Kinds } from '../../../core/kinds';
-import { controlPlaneOwner, machineDeleteEffects } from '../../clusters/cluster-ops';
-import type { CapiMachine } from '../../clusters/cluster-view';
+import {
+  type MachineFacts,
+  controlPlaneOwner,
+  machineDeleteEffects,
+  objectPaused,
+} from '../../clusters/cluster-ops';
+import type { CapiCluster, CapiMachine } from '../../clusters/cluster-view';
 import { ownerMachine } from '../machine-view';
 
 /**
@@ -40,15 +45,16 @@ export class DeleteMachineComponent {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly name = computed(() => ownerMachine(this.machine()) ?? '');
-  /** The Machine as read when the form opened. */
-  protected readonly owner = signal<CapiMachine | null>(null);
+  /** The Machine, and what is paused around it, as read when the form opened. */
+  protected readonly facts = signal<MachineFacts | null>(null);
+  protected readonly owner = computed(() => this.facts()?.machine ?? null);
   protected readonly controlPlane = computed(() => {
     const o = this.owner();
     return o ? controlPlaneOwner(o) : undefined;
   });
   protected readonly effects = computed(() => {
-    const o = this.owner();
-    return o ? machineDeleteEffects(o, condition(this.machine(), 'Paused')?.status === 'True') : [];
+    const f = this.facts();
+    return f ? machineDeleteEffects(f) : [];
   });
   protected readonly confirmText = signal('');
   protected readonly busy = signal(false);
@@ -75,34 +81,72 @@ export class DeleteMachineComponent {
     this.busy.set(true);
     this.error.set(null);
     const uid = this.uid;
-    const o = await this.read();
+    const f = await this.read();
     if (uid !== this.uid) {
       return;
     }
     this.busy.set(false);
-    if (o) {
-      this.owner.set(o);
+    if (f) {
+      this.show(f);
+    }
+  }
+
+  /** Opens the confirmation, or says that the Machine is going already. */
+  private show(f: MachineFacts): void {
+    if (f.machine.metadata.deletionTimestamp) {
+      this.close();
+      this.sent.set(true);
+      this.focus('#del-sent');
+    } else {
+      this.facts.set(f);
       this.focus('#del-title');
     }
   }
 
-  private async read(): Promise<CapiMachine | null> {
+  private async read(): Promise<MachineFacts | null> {
     const uid = this.uid;
+    const m = this.machine();
+    const namespace = m.metadata.namespace;
     try {
       const res = await this.client.get({
         ref: {
           kind: Kinds.Machine,
-          namespace: this.machine().metadata.namespace,
+          namespace,
           name: this.name(),
         },
       });
-      return decodeObject<CapiMachine>(res.object!.json);
+      const machine = decodeObject<CapiMachine>(res.object!.json);
+      const owner = m.metadata.ownerReferences?.find(
+        (o) => o.kind === 'Machine' && refGroup(o) === 'cluster.x-k8s.io',
+      );
+      if (owner?.uid !== machine.metadata.uid) {
+        throw new Error(
+          `Machine ${this.name()} was recreated; it is not the one that owns this Beskar7Machine.`,
+        );
+      }
+      return {
+        machine,
+        clusterPaused: await this.clusterPaused(namespace, machine.spec?.clusterName),
+        releasePaused: objectPaused(m),
+      };
     } catch (err) {
       if (uid === this.uid) {
         this.error.set(describeError(err));
         this.focus('#del-error');
       }
       return null;
+    }
+  }
+
+  private async clusterPaused(namespace?: string, name?: string): Promise<boolean | undefined> {
+    if (!name) {
+      return undefined;
+    }
+    try {
+      const res = await this.client.get({ ref: { kind: Kinds.Cluster, namespace, name } });
+      return !!decodeObject<CapiCluster>(res.object!.json).spec?.paused;
+    } catch {
+      return undefined;
     }
   }
 
@@ -148,10 +192,12 @@ export class DeleteMachineComponent {
       if (uid === this.uid) {
         this.confirmText.set('');
         if (now) {
-          this.owner.set(now);
+          this.show(now);
         }
-        this.error.set(why);
-        this.focus('#del-error');
+        if (!this.sent()) {
+          this.error.set(why);
+          this.focus('#del-error');
+        }
       }
     } finally {
       if (uid === this.uid) {
@@ -161,7 +207,7 @@ export class DeleteMachineComponent {
   }
 
   private close(): void {
-    this.owner.set(null);
+    this.facts.set(null);
     this.confirmText.set('');
     this.error.set(null);
   }

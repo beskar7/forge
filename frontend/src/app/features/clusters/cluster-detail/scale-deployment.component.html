@@ -92,12 +92,17 @@
   >
     Scale
   </button>
-  @if (done() !== null) {
+  @if (withdrawn()) {
+    <p data-part="withdrawn" role="status" tabindex="-1">
+      The cluster was paused or resumed meanwhile. The count was not changed; review it again.
+    </p>
+  }
+  @if (done(); as d) {
     <p data-part="done" role="status" tabindex="-1">
-      Set to {{ done() }}.
+      Set to {{ d.count }}.
       {{
-        clusterPaused()
-          ? 'Nothing happens until the cluster is resumed.'
+        doneWaits()
+          ? 'Nothing happens until ' + doneWaits() + '.'
           : 'Cluster API now creates or deletes the machines; Refresh shows how far it is.'
       }}
     </p>

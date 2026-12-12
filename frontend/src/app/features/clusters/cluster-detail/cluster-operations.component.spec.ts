@@ -113,6 +113,51 @@ describe('ScaleDeploymentComponent', () => {
   });
 });
 
+describe('ScaleDeploymentComponent while things change', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function typed() {
+    const client = new KindResourceClient({
+      MachineDeployment: [group('MachineDeployment', 'workers')],
+    });
+    const r = await render(ScaleDeploymentComponent, client, {
+      deployment: group('MachineDeployment', 'workers'),
+      clusterPaused: true,
+    });
+    r.el.querySelector<HTMLButtonElement>('[data-part=start]')!.click();
+    await r.settle();
+    await r.type('count', '0');
+    await r.type('confirm', 'workers');
+    return { client, ...r };
+  }
+
+  it('withdraws the confirmation when the cluster is resumed', async () => {
+    const { client, f, el, settle } = await typed();
+    f.componentRef.setInput('clusterPaused', false);
+    await settle();
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.textContent).toContain('The count was not changed');
+    expect(client.writes).toHaveLength(0);
+  });
+
+  it('sends one request however often it is submitted', async () => {
+    const { client, f, el, settle } = await typed();
+    let answer!: () => void;
+    client.gate = new Promise((resolve) => (answer = resolve));
+    const form = el.querySelector('form')!;
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    f.detectChanges();
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    f.componentRef.setInput('clusterPaused', false);
+    f.detectChanges();
+    expect(el.textContent).not.toContain('The count was not changed');
+    answer();
+    await settle();
+    expect(client.writes).toHaveLength(1);
+    expect(el.querySelector('[data-part=done]')).not.toBeNull();
+  });
+});
+
 describe('PauseClusterComponent', () => {
   afterEach(() => TestBed.resetTestingModule());
 
@@ -127,6 +172,7 @@ describe('PauseClusterComponent', () => {
     submit().click();
     await settle();
     expect(client.writes[0]).toMatchObject({ op: 'update', body: { spec: { paused: true } } });
+    expect(el.querySelector('#pause-saved')?.textContent).toContain('was paused');
 
     el.querySelector<HTMLButtonElement>('#pause-start')!.click();
     await settle();

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Code } from '@connectrpc/connect';
 
-import { b7machine, capiMachine } from '../../../../testing/cluster-fixtures';
+import { b7machine, capiMachine, cluster } from '../../../../testing/cluster-fixtures';
 import { KindResourceClient } from '../../../../testing/kind-resource-client';
 import { RESOURCE_CLIENT } from '../../../core/api';
 import { DeleteMachineComponent } from './delete-machine.component';
@@ -35,7 +35,7 @@ async function opened(client: KindResourceClient) {
     await settle();
   };
   const submit = () => el.querySelector<HTMLButtonElement>('button[type=submit]')!;
-  return { el, settle, type, submit };
+  return { f, el, settle, type, submit };
 }
 
 describe('DeleteMachineComponent', () => {
@@ -81,6 +81,55 @@ describe('DeleteMachineComponent', () => {
     const { el } = await opened(new KindResourceClient({ Machine: [cp] }));
     expect(el.querySelector('button[type=submit]')).toBeNull();
     expect(el.textContent).toContain('KubeadmControlPlane cp manages this machine');
+  });
+
+  it('says that the deletion runs when only the answer was lost', async () => {
+    const client = new KindResourceClient({ Machine: [capiMachine('md-0')] });
+    const { el, settle, type, submit } = await opened(client);
+    await type('md-0');
+    const going = capiMachine('md-0');
+    going.metadata.deletionTimestamp = '2026-01-01T00:00:00Z';
+    client.objects['Machine'] = [going];
+    client.failWrite = Code.Unavailable;
+    submit().click();
+    await settle();
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.querySelector('#del-sent')).not.toBeNull();
+  });
+
+  it('refuses a Machine recreated under the same name', async () => {
+    const other = capiMachine('md-0');
+    other.metadata.uid = 'uid-new';
+    const { el } = await opened(new KindResourceClient({ Machine: [other] }));
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.querySelector('#del-error')?.textContent).toContain('recreated');
+  });
+
+  it('reads whether the cluster is paused', async () => {
+    const c = cluster();
+    c.spec!.paused = true;
+    const { el } = await opened(
+      new KindResourceClient({ Machine: [capiMachine('md-0')], Cluster: [c] }),
+    );
+    expect(el.textContent).toContain('The cluster was paused when this opened');
+  });
+
+  it('sends one request, and drops its result for another machine', async () => {
+    const client = new KindResourceClient({ Machine: [capiMachine('md-0')] });
+    const { f, el, settle, type } = await opened(client);
+    await type('md-0');
+    let answer!: () => void;
+    client.gate = new Promise((resolve) => (answer = resolve));
+    const form = el.querySelector('form')!;
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    f.detectChanges();
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    f.componentRef.setInput('machine', b7machine({ name: 'other', namespace: 'team-a' }));
+    f.detectChanges();
+    answer();
+    await settle();
+    expect(client.writes).toHaveLength(1);
+    expect(el.querySelector('#del-sent')).toBeNull();
   });
 
   it('says why when the Machine cannot be read', async () => {

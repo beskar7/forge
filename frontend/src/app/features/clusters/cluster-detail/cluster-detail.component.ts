@@ -205,6 +205,7 @@ export class ClusterDetailComponent {
     { id: 'yaml', label: 'YAML' },
   ];
 
+  protected readonly refreshing = signal(false);
   private loads = 0;
 
   constructor() {
@@ -255,7 +256,8 @@ export class ClusterDetailComponent {
 
   /**
    * Reads the cluster's machines, groups, infrastructure and control plane
-   * again. With keep, the old tree stays until then, and focus with it.
+   * again. With keep, the old tree stays until then, and with it focus and
+   * a form that is open in it.
    */
   protected async refresh(keep = false): Promise<void> {
     const r = this.row();
@@ -264,6 +266,7 @@ export class ClusterDetailComponent {
     }
     const load = ++this.loads;
     const ns = r.namespace;
+    this.refreshing.set(true);
     if (!keep) {
       this.related.set(null);
     }
@@ -282,6 +285,7 @@ export class ClusterDetailComponent {
           : Promise.resolve(null),
       ]);
     if (load === this.loads && !this.destroyRef.destroyed) {
+      this.refreshing.set(false);
       this.related.set({
         machines,
         machineSets,

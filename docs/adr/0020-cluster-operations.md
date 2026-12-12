@@ -8,8 +8,9 @@ Operators scale machine deployments, remove single machines and pause clusters. 
 
 - Scaling down lets Cluster API pick the machines. It drains each node, without a time limit unless one is set.
 - Deleting a Machine that a MachineSet owns gives a replacement on another host, not one machine less.
-- Deleting a control plane machine by hand can cost etcd its majority. Cluster API's control plane controllers check for that when they scale; a direct delete does not.
-- `Cluster.spec.paused` stops Cluster API and Beskar7 for the whole cluster. The annotation `cluster.x-k8s.io/paused` on a Cluster pauses only the Cluster object. Neither pauses the PhysicalHosts.
+- Deleting a control plane machine by hand can cost etcd its majority. KubeadmControlPlane checks for that and holds the deletion; other providers may not.
+- `Cluster.spec.paused` stops Cluster API and Beskar7 for the whole cluster. The annotation `cluster.x-k8s.io/paused` on a Cluster pauses only the Cluster object. Neither pauses the PhysicalHosts, and neither stops a server that is already being inspected or installed: the inspector on it goes on, Beskar7 still serves it the bootstrap data, and it can write the disk.
+- Beskar7 releases a host even when its BMC does not answer, so its server may still be running.
 - A count set by a cluster topology or the cluster autoscaler is set again by them.
 
 ## Decision
@@ -21,7 +22,7 @@ Operators scale machine deployments, remove single machines and pause clusters. 
 
 ## Consequences
 
-- The control plane refusal protects against mistakes made through Forge, not against kubectl.
+- The control plane refusal covers deleting the Machine. The same right on Beskar7Machines still allows deleting the one behind it, through the API or kubectl; the console does not offer that.
 - Scaling a control plane is not offered.
 - Which machine goes when scaling down cannot be chosen in Forge.
 - A paused cluster that is being deleted must be resumed with kubectl.

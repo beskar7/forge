@@ -6,17 +6,25 @@ import {
   Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
   output,
   signal,
+  untracked,
 } from '@angular/core';
 
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
 import { decodeObject, encodeObject } from '../../../core/k8s';
 import { Kinds } from '../../../core/kinds';
 import type { CapiMachineGroup } from '../cluster-view';
-import { noScaleReason, parseReplicas, scaleEffects, withReplicas } from '../cluster-ops';
+import {
+  noScaleReason,
+  parseReplicas,
+  scaleEffects,
+  scaleWaits,
+  withReplicas,
+} from '../cluster-ops';
 
 /**
  * Changes the replica count of one MachineDeployment (ADR-0020). The page
@@ -51,8 +59,32 @@ export class ScaleDeploymentComponent {
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
 
-  /** The count just set, until the form opens again. */
-  protected readonly done = signal<number | null>(null);
+  /** The count just set and what it waits for, until the form opens again. */
+  protected readonly done = signal<{ count: number; annotated: CapiMachineGroup } | null>(null);
+  protected readonly doneWaits = computed(() => {
+    const d = this.done();
+    return d ? scaleWaits(d.annotated, this.clusterPaused()) : '';
+  });
+  /** The form was closed because the cluster was paused or resumed. */
+  protected readonly withdrawn = signal(false);
+
+  constructor() {
+    let before: boolean | undefined;
+    effect(() => {
+      const paused = this.clusterPaused();
+      untracked(() => {
+        // The form said when the change happens; that is no longer so. A
+        // request already sent reports its own result.
+        if (before !== undefined && before !== paused && this.current() && !this.busy()) {
+          this.current.set(null);
+          this.error.set(null);
+          this.withdrawn.set(true);
+          this.focus('withdrawn');
+        }
+        before = paused;
+      });
+    });
+  }
 
   protected readonly have = computed(() => this.current()?.spec?.replicas ?? 0);
   protected readonly want = computed(() => parseReplicas(this.countText()));
@@ -81,6 +113,7 @@ export class ScaleDeploymentComponent {
     this.busy.set(true);
     this.error.set(null);
     this.done.set(null);
+    this.withdrawn.set(false);
     const d = await this.read();
     this.busy.set(false);
     if (d) {
@@ -139,9 +172,11 @@ export class ScaleDeploymentComponent {
     try {
       await this.client.update({ object: { json: encodeObject(withReplicas(d, want)) } });
       this.current.set(null);
-      this.done.set(want);
+      this.done.set({ count: want, annotated: d });
       this.focus('done');
-      this.scaled.emit();
+      if (!this.destroyRef.destroyed) {
+        this.scaled.emit();
+      }
     } catch (err) {
       const why = describeError(err);
       // Show the deployment as it is now; the operator confirms again.
