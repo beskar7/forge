@@ -26,8 +26,8 @@ time the page could not react to input.
 | 100 hosts change at once, until shown | 1.3 s at most | none over 50 ms |
 | 15 users load hosts, machines and clusters at once | 2.1 s for the slowest | - |
 
-The test fails above 5 seconds, a block of 500 ms or 8,000 page elements, and
-when the gateway needs more memory than the chart allows. These bounds are
+The test fails above 5 seconds (15 seconds for the 15 users), a block of 500 ms
+or 8,000 page elements, and when the gateway needs more memory than the chart allows. These bounds are
 wide, so that a slower CI machine passes; they catch a regression in kind, not
 a few per cent.
 

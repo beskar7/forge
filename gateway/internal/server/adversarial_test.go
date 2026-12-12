@@ -328,8 +328,11 @@ func TestUnreadAnswer(t *testing.T) {
 				_, err := w.Write(make([]byte, 64<<20))
 				ended <- err
 			case strings.HasSuffix(r.URL.Path, "/Watch"):
-				time.Sleep(2 * answerTimeout)
-				_, _ = io.WriteString(w, "still here")
+				// An event, then silence past its deadline, then another.
+				_, _ = io.WriteString(w, "still ")
+				w.(http.Flusher).Flush()
+				time.Sleep(2 * eventTimeout)
+				_, _ = io.WriteString(w, "here")
 			}
 		}))
 		h.ServeHTTP(w, r.WithContext(auth.WithIdentity(r.Context(), &auth.Identity{Username: "forge:alice"})))

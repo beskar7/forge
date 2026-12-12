@@ -68,6 +68,27 @@ for (const { path, shows } of PAGES) {
   });
 }
 
+test('opens the events', async ({ page }) => {
+  await watchBlocking(page);
+  await page.goto('/diagnostics');
+  const tab = page.getByRole('tab', { name: 'Events' });
+  await expect(tab).toBeVisible({ timeout: 60_000 });
+  const start = Date.now();
+  await tab.click();
+  // Only the large inventory has this host.
+  await expect(
+    page
+      .getByRole('tabpanel')
+      .getByText(/site-0\d-h\d{3}/)
+      .first(),
+  ).toBeVisible({
+    timeout: 60_000,
+  });
+  const ms = Date.now() - start;
+  await page.waitForTimeout(1500);
+  await report(page, '1,000 events', ms);
+});
+
 test('filters and sorts hosts', async ({ page }) => {
   await watchBlocking(page);
   await page.goto('/hosts');

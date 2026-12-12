@@ -163,17 +163,72 @@ export function createLiveList<T extends KubeObject>(
     let attempt = 0;
     let rv = '';
     let stream: AbortController | null = null;
+    /** When the server answered the current watch; 0 before that. */
+    let opened = 0;
+    let expired = false;
+    let wake: AbortController | null = null;
+
+    const lasted = () => opened > 0 && Date.now() - opened >= MIN_WATCH_MS;
+    /** A stream worked, so the next failure is a new one. */
+    const worked = () => {
+      attempt = 0;
+      expired = false;
+    };
+    const pause = async () => {
+      wake = new AbortController();
+      await sleep(backoffDelay(attempt++), AbortSignal.any([signal, wake.signal]));
+    };
+
+    /**
+     * Applies the events of one watch; returns how many came. This has to be
+     * a function of its own: the build turns `for await` into code that keeps
+     * its error in a `var`, and in a loop the error of one stream would be
+     * thrown again at the end of every later one.
+     */
+    const follow = async (closed: AbortSignal): Promise<number> => {
+      let received = 0;
+      for await (const ev of client.watch(
+        { kind: kindRef, namespace, labelSelector, fieldSelector, resourceVersion: rv },
+        { signal: closed, onHeader: () => (opened = Date.now()) },
+      )) {
+        if (closed.aborted) {
+          break;
+        }
+        received++;
+        worked();
+        if (ev.resourceVersion) {
+          rv = ev.resourceVersion;
+        }
+        if (ev.type === WatchResponse_Type.BOOKMARK || !ev.object) {
+          continue;
+        }
+        const obj = decodeObject<T>(ev.object.json);
+        if (ev.type === WatchResponse_Type.DELETED) {
+          current.delete(key(obj));
+        } else if (current.size < max || current.has(key(obj))) {
+          current.set(key(obj), obj);
+        } else {
+          truncated.set(true);
+        }
+        flushSoon();
+      }
+      return received;
+    };
+
     const closeStream = () => stream?.abort();
     signal.addEventListener('abort', closeStream);
     const stopListening = tab.onChange((away) => {
       if (away) {
         closeStream();
+      } else {
+        worked(); // somebody looks again: try now, whatever failed before
+        wake?.abort();
       }
     });
     signal.addEventListener('abort', stopListening);
     while (!signal.aborted) {
       stream = null;
-      let opened = 0;
+      opened = 0;
       try {
         if (!rv) {
           const listed = new Map<string, T>();
@@ -217,41 +272,14 @@ export function createLiveList<T extends KubeObject>(
         status.set('live');
         error.set(null);
         stream = new AbortController();
-        opened = Date.now();
-        let received = 0;
-        for await (const ev of client.watch(
-          { kind: kindRef, namespace, labelSelector, fieldSelector, resourceVersion: rv },
-          { signal: stream.signal },
-        )) {
-          if (signal.aborted) {
-            return;
-          }
-          if (stream.signal.aborted) {
-            break;
-          }
-          received++;
-          attempt = 0;
-          if (ev.resourceVersion) {
-            rv = ev.resourceVersion;
-          }
-          if (ev.type === WatchResponse_Type.BOOKMARK || !ev.object) {
-            continue;
-          }
-          const obj = decodeObject<T>(ev.object.json);
-          if (ev.type === WatchResponse_Type.DELETED) {
-            current.delete(key(obj));
-          } else if (current.size < max || current.has(key(obj))) {
-            current.set(key(obj), obj);
-          } else {
-            truncated.set(true);
-          }
-          flushSoon();
-        }
+        const received = await follow(stream.signal);
         // The server ended the watch; resume from rv. A stream that closes
         // at once without events (a proxy or server problem) backs off so it
         // cannot become a hot reconnect loop.
-        if (received === 0 && !stream.signal.aborted && Date.now() - opened < MIN_WATCH_MS) {
-          await sleep(backoffDelay(attempt++), signal);
+        if (lasted()) {
+          worked();
+        } else if (received === 0 && !stream.signal.aborted) {
+          await pause();
         }
       } catch (err) {
         // Only this list's own abort ends the loop. A Canceled from the
@@ -265,6 +293,14 @@ export function createLiveList<T extends KubeObject>(
         }
         if (err instanceof ConnectError && err.code === Code.OutOfRange) {
           rv = '';
+          if (lasted()) {
+            worked();
+          }
+          // A fresh list helps at once, unless its version is too old again.
+          if (expired) {
+            await pause();
+          }
+          expired = true;
           continue;
         }
         if (err instanceof ConnectError && TERMINAL.has(err.code)) {
@@ -274,12 +310,12 @@ export function createLiveList<T extends KubeObject>(
         }
         // A list that works does not end the backoff, only a stream that does:
         // where streams are refused, this would load the list every second.
-        if (opened && Date.now() - opened >= MIN_WATCH_MS) {
-          attempt = 0;
+        if (lasted()) {
+          worked();
         }
         status.set(current.size > 0 ? 'reconnecting' : 'error');
         error.set(describeError(err));
-        await sleep(backoffDelay(attempt++), signal);
+        await pause();
         rv = '';
       }
     }

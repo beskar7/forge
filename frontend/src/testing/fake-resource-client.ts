@@ -9,6 +9,8 @@ export type WatchStep =
   | { type: 'BOOKMARK'; rv: string }
   | { error: Code }
   | { wait: number }
+  /** The server takes this long to answer; only as the first step. */
+  | { answerAfter: number }
   | { end: true };
 
 export interface ListCall {
@@ -74,11 +76,22 @@ export class FakeResourceClient {
     };
   }
 
-  async *watch(req: { resourceVersion?: string }, opts: { signal?: AbortSignal } = {}) {
+  async *watch(
+    req: { resourceVersion?: string },
+    opts: { signal?: AbortSignal; onHeader?: (h: Headers) => void } = {},
+  ) {
     this.watchCalls.push({ resourceVersion: req.resourceVersion ?? '' });
     const script = this.watches.shift() ?? [];
+    if (script[0] && 'answerAfter' in script[0]) {
+      const { answerAfter } = script[0];
+      await new Promise((r) => setTimeout(r, answerAfter));
+    }
+    opts.onHeader?.(new Headers());
     for (const step of script) {
       await Promise.resolve();
+      if ('answerAfter' in step) {
+        continue;
+      }
       if ('error' in step) {
         throw new ConnectError('scripted', step.error);
       }
