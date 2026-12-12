@@ -123,8 +123,11 @@ export function consumerName(h: PhysicalHost): string {
   return ref ? `${ref.namespace || h.metadata.namespace}/${ref.name}` : '';
 }
 
-/** What the operation does to this host, one paragraph each. */
-export function consequences(h: PhysicalHost, op: HostOp): string[] {
+/**
+ * What the operation does to this host, one paragraph each. consumerGone: the
+ * machine named as consumer is known not to exist any more.
+ */
+export function consequences(h: PhysicalHost, op: HostOp, consumerGone = false): string[] {
   const state = h.status?.state ?? '';
   const midRun = state === 'Inspecting' || state === 'Deploying' || state === 'InUse';
   switch (op) {
@@ -169,7 +172,11 @@ export function consequences(h: PhysicalHost, op: HostOp): string[] {
         ...(isClaimed(h)
           ? [
               'The server keeps running its current system. Beskar7 does not power it off or wipe it, and can no longer do so later.',
-              `If machine ${consumerName(h)} stays, it can claim another available host and overwrite that host's disks.`,
+              ...(consumerGone
+                ? []
+                : [
+                    `If machine ${consumerName(h)} stays, it can claim another available host and overwrite that host's disks.`,
+                  ]),
               'If you register this server again, Beskar7 takes it as free: it can be wiped or claimed while the old system still runs.',
             ]
           : [

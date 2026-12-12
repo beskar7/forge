@@ -101,6 +101,7 @@ describe('HostOperationsComponent', () => {
     await settle();
     expect(el.textContent).toContain('no longer exists');
     expect(el.textContent).not.toContain('Open the machine');
+    expect(el.textContent).not.toContain('can claim another available host');
   });
 
   it('withdraws the confirmation when a machine claims the host meanwhile', async () => {

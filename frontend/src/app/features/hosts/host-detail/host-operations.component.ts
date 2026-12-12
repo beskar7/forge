@@ -113,7 +113,7 @@ export class HostOperationsComponent {
   protected readonly op = signal<HostOp | null>(null);
   protected readonly effects = computed(() => {
     const op = this.op();
-    return op ? consequences(this.host(), op) : [];
+    return op ? consequences(this.host(), op, this.consumerState() === 'gone') : [];
   });
   /** Deleting a claimed host is blocked until the operator overrides it. */
   protected readonly blocked = computed(() => this.op() === 'delete' && isClaimed(this.host()));
@@ -303,6 +303,7 @@ export class HostOperationsComponent {
 
   private close(): void {
     this.op.set(null);
+    this.consumerState.set('unknown');
     this.override.set(false);
     this.confirmText.set('');
     this.error.set(null);
