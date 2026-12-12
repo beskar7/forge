@@ -14,6 +14,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -69,6 +70,8 @@ var (
 	creds    forgev1alpha1connect.CredentialsServiceClient
 	prov     forgev1alpha1connect.ProvisioningServiceClient
 	sys      forgev1alpha1connect.SystemServiceClient
+
+	apiAuditLog string
 )
 
 func TestMain(m *testing.M) {
@@ -84,6 +87,30 @@ func run(m *testing.M) int {
 		CRDDirectoryPaths:     []string{filepath.Join("testdata", "crds")},
 		ErrorIfCRDPathMissing: true,
 	}
+	// The API server's own audit log, with the rule the install guide gives.
+	auditDir, err := os.MkdirTemp("", "forge-audit")
+	if err != nil {
+		slog.Error("audit directory", "err", err)
+		return 1
+	}
+	defer func() { _ = os.RemoveAll(auditDir) }()
+	apiAuditLog = filepath.Join(auditDir, "audit.log")
+	policy := filepath.Join(auditDir, "policy.yaml")
+	if err := os.WriteFile(policy, []byte(`apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: [RequestReceived]
+rules:
+  - level: None
+    users: ["`+gatewayUser+`"]
+    resources: [{group: authorization.k8s.io}]
+  - level: Metadata
+    users: ["`+gatewayUser+`"]
+    verbs: [create, update, patch, delete]
+`), 0o600); err != nil {
+		slog.Error("audit policy", "err", err)
+		return 1
+	}
+	env.ControlPlane.GetAPIServer().Configure().Set("audit-policy-file", policy).Set("audit-log-path", apiAuditLog)
 	cfg, err := env.Start()
 	if err != nil {
 		slog.Error("start envtest", "err", err)
@@ -112,15 +139,15 @@ func run(m *testing.M) int {
 		return 1
 	}
 	svc := resources.NewService(clusters.NewRegistry(cluster), resources.DefaultPolicies(),
-		audit.New(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))), 8)
+		audit.New(io.Discard, slog.New(slog.DiscardHandler)), 8)
 	path, h := forgev1alpha1connect.NewResourceServiceHandler(svc)
 	mux := http.NewServeMux()
 	mux.Handle(path, identityFromHeaders(h))
 	path, h = forgev1alpha1connect.NewCredentialsServiceHandler(credentials.NewService(clusters.NewRegistry(cluster),
-		audit.New(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})))))
+		audit.New(io.Discard, slog.New(slog.DiscardHandler))))
 	mux.Handle(path, identityFromHeaders(h))
 	path, h = forgev1alpha1connect.NewProvisioningServiceHandler(provisioning.NewService(clusters.NewRegistry(cluster),
-		audit.New(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})))))
+		audit.New(io.Discard, slog.New(slog.DiscardHandler))))
 	mux.Handle(path, identityFromHeaders(h))
 	promSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		promQueries.Add(1)

@@ -5,6 +5,7 @@ package integration
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -58,7 +59,7 @@ func afterRead(t *testing.T, path string, change func()) *resources.Service {
 			t.Error("the object was never read")
 		}
 	})
-	return resources.NewService(clusters.NewRegistry(c), resources.DefaultPolicies(), audit.New(slog.New(slog.DiscardHandler)), 1)
+	return resources.NewService(clusters.NewRegistry(c), resources.DefaultPolicies(), audit.New(io.Discard, slog.New(slog.DiscardHandler)), 1)
 }
 
 // A claim that lands between the gateway's check and its delete must win.
@@ -179,10 +180,16 @@ func TestForceRelease(t *testing.T) {
 		}
 		return m
 	}
+	buf, rc, _, _ := auditRig(t, nil)
 	release := func(m *unstructured.Unstructured, groups ...string) error {
-		_, err := client.ForceRelease(ctx, as("forge:olivia", groups, &forgev1.ForceReleaseRequest{
+		buf.Reset()
+		_, err := rc.ForceRelease(ctx, as("forge:olivia", groups, &forgev1.ForceReleaseRequest{
 			Ref:             &forgev1.ObjectRef{Namespace: nsA, Name: m.GetName(), Uid: string(m.GetUID())},
 			ResourceVersion: m.GetResourceVersion()}))
+		outcome := strings.Fields(brief(t, buf)[0])
+		if (err == nil) != (outcome[3] == "success") || outcome[0] != "force-release" || outcome[2] != m.GetName() {
+			t.Errorf("error %v, record %v", err, outcome)
+		}
 		return err
 	}
 	annotated := func(t *testing.T, name string) bool {

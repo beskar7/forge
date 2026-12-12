@@ -25,6 +25,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 	"k8s.io/client-go/transport"
 
+	"github.com/beskar7/forge/gateway/internal/audit"
 	"github.com/beskar7/forge/gateway/internal/auth"
 )
 
@@ -116,7 +117,7 @@ func (c *Cluster) userConfig(ctx context.Context) (*rest.Config, *http.Client, e
 	}
 	cfg := rest.CopyConfig(c.base)
 	imp := transport.ImpersonationConfig{UserName: id.Username, Groups: append([]string(nil), id.Groups...)}
-	hc := &http.Client{Transport: transport.NewImpersonatingRoundTripper(imp, c.baseRT)}
+	hc := &http.Client{Transport: transport.NewImpersonatingRoundTripper(imp, audit.Transport(c.baseRT))}
 	return cfg, hc, nil
 }
 

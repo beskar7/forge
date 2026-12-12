@@ -279,6 +279,52 @@ machine page can delete the Cluster API Machine (ADR-0020). These need `get`
 and `patch` on `machinedeployments` and `clusters`, and `get` and `delete` on
 `machines`. The operator profile includes them.
 
+## Audit records
+
+The gateway writes one JSON line to standard output for every change it was
+asked for, whether it succeeded or not, and for sessions and refused sign-ins
+(ADR-0021). Its ordinary log goes to standard error. To read the records:
+
+```sh
+kubectl -n <namespace> logs --tail=-1 -l app.kubernetes.io/component=gateway | grep '"audit":true'
+```
+
+| Field | Meaning |
+|---|---|
+| `user`, `subject` | Kubernetes user name, and the identity provider's subject. A refused local sign-in has the name that was typed, without the prefix |
+| `session` | Joins the records of one session |
+| `request` | Joins the records of one request; the audit ID in the API server's log |
+| `action` | Such as `update`, `delete`, `force-release`, `session-start`, `session-end`, `sign-in` |
+| `outcome` | `success`, `refused` (by Forge, nothing was sent), `failed` (refused by the API server, or a dry run that did not succeed), `unknown` (may have taken effect) |
+| `detail` | The reason, or the fields an update changed, never their values |
+| `client` | Forwarded address chain of a sign-in. A client can add false entries at its start |
+
+The node keeps only the newest part of a container's output and deletes it with
+the Pod, and `kubectl logs` shows only the current file. Ship the records to a
+store that the cluster's users cannot write to, and keep them as long as your
+rules require. Anybody who can reach the sign-in page can cause records, so
+limit the rate of requests to `/auth/` at your ingress.
+
+For evidence that does not depend on Forge, turn on auditing in the API
+server. Its events name the gateway's service account as `user` and the person
+as `impersonatedUser`. These rules keep the changes made through Forge without
+their contents, and leave out the console's permission checks:
+
+```yaml
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: [RequestReceived]
+rules:
+  - level: None
+    users: ["system:serviceaccount:<namespace>:<service account>"]
+    resources: [{group: authorization.k8s.io}]
+  - level: Metadata
+    users: ["system:serviceaccount:<namespace>:<service account>"]
+    verbs: [create, update, patch, delete]
+```
+
+Put them before broader rules: the first match decides.
+
 ## What the gateway itself may do
 
 - Impersonate users and groups (cluster-wide; Kubernetes cannot restrict

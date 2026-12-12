@@ -144,6 +144,7 @@ func validCredentials(c *forgev1.BMCCredentials) error {
 // CreateBMCCredentials creates a credentials Secret. It never overwrites.
 func (s *Service) CreateBMCCredentials(ctx context.Context, req *connect.Request[forgev1.CreateBMCCredentialsRequest]) (*connect.Response[forgev1.CreateBMCCredentialsResponse], error) {
 	m := req.Msg
+	audit.Target(ctx, audit.Record{Kind: "Secret", Namespace: audit.Name(m.Namespace), Name: audit.Name(m.Name), DryRun: m.DryRun})
 	if err := validName(m.Namespace, m.Name); err != nil {
 		return nil, err
 	}
@@ -205,7 +206,7 @@ func (s *Service) CreateBMCCredentials(ctx context.Context, req *connect.Request
 	}
 	ref, err := metadataRef(r.Do(ctx).Raw())
 	clear(body)
-	s.write(ctx, "create-bmc-credentials", m.Namespace, m.Name, m.DryRun, err)
+	s.write(ctx, m.DryRun, err)
 	if err != nil {
 		return nil, toConnect(err, m.Credentials)
 	}
@@ -217,6 +218,7 @@ func (s *Service) CreateBMCCredentials(ctx context.Context, req *connect.Request
 // other Secret and needs no read.
 func (s *Service) RotateBMCCredentials(ctx context.Context, req *connect.Request[forgev1.RotateBMCCredentialsRequest]) (*connect.Response[forgev1.RotateBMCCredentialsResponse], error) {
 	m := req.Msg
+	audit.Target(ctx, audit.Record{Kind: "Secret", Namespace: audit.Name(m.Namespace), Name: audit.Name(m.Name), DryRun: m.DryRun})
 	if err := validName(m.Namespace, m.Name); err != nil {
 		return nil, err
 	}
@@ -244,7 +246,7 @@ func (s *Service) RotateBMCCredentials(ctx context.Context, req *connect.Request
 	}
 	ref, err := metadataRef(r.Do(ctx).Raw())
 	clear(patch)
-	s.write(ctx, "rotate-bmc-credentials", m.Namespace, m.Name, m.DryRun, err)
+	s.write(ctx, m.DryRun, err)
 	if err != nil {
 		if isTestFailed(err) {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
@@ -360,13 +362,13 @@ func redact(text string, c *forgev1.BMCCredentials) string {
 	return text
 }
 
-func (s *Service) write(ctx context.Context, action, ns, name string, dryRun bool, err error) {
-	out := "succeeded"
-	switch {
-	case errors.Is(err, errNotMetadata):
-		out = "unknown"
-	case err != nil:
-		out = "failed"
+// write records the answer to a write, without any message: one could quote
+// the credentials. errNotMetadata maps to an internal error, so to "unknown".
+func (s *Service) write(ctx context.Context, dryRun bool, err error) {
+	var mapped error
+	if err != nil {
+		mapped = toConnect(err, nil)
 	}
-	s.audit.Write(ctx, audit.Record{Action: action, Kind: "Secret", Namespace: ns, Name: name, DryRun: dryRun, Outcome: out})
+	out, code := audit.Result(err, mapped, dryRun)
+	s.audit.Write(ctx, audit.Record{Outcome: out, Code: code})
 }

@@ -8,12 +8,14 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
 	"connectrpc.com/connect"
 
 	"github.com/beskar7/forge/gateway/gen/forge/v1alpha1/forgev1alpha1connect"
+	"github.com/beskar7/forge/gateway/internal/audit"
 	"github.com/beskar7/forge/gateway/internal/auth"
 	"github.com/beskar7/forge/gateway/internal/clusters"
 	"github.com/beskar7/forge/gateway/internal/credentials"
@@ -37,6 +39,8 @@ type Options struct {
 	// Provisioning runs guided provisioning flows (ADR-0013); optional.
 	Provisioning *provisioning.Service
 	Log          *slog.Logger
+	// Audit records every call that can change something (ADR-0021).
+	Audit *audit.Logger
 	// AllowedHosts lists acceptable Host header values (host[:port]).
 	// Requests for other hosts are refused, which defeats DNS rebinding.
 	// Health endpoints are exempt so kubelet probes by pod IP work.
@@ -50,7 +54,10 @@ func Handler(o Options) http.Handler {
 	connectOpts := []connect.HandlerOption{
 		connect.WithReadMaxBytes(MaxRequestBytes),
 		connect.WithSendMaxBytes(64 << 20),
+		connect.WithInterceptors(o.Audit.Interceptor(true)),
 	}
+	// Refusals of these can quote credentials or cloud-config.
+	quietOpts := append(slices.Clone(connectOpts[:2]), connect.WithInterceptors(o.Audit.Interceptor(false)))
 	// Each service is mounted at its own "/<package>.<Service>/" prefix; every
 	// RPC goes through the session middleware.
 	path, h := forgev1alpha1connect.NewResourceServiceHandler(o.Resources, connectOpts...)
@@ -58,11 +65,11 @@ func Handler(o Options) http.Handler {
 	path, h = forgev1alpha1connect.NewSystemServiceHandler(o.System, connectOpts...)
 	mux.Handle(path, o.Auth.Middleware(h))
 	if o.Credentials != nil {
-		path, h = forgev1alpha1connect.NewCredentialsServiceHandler(o.Credentials, connectOpts...)
+		path, h = forgev1alpha1connect.NewCredentialsServiceHandler(o.Credentials, quietOpts...)
 		mux.Handle(path, o.Auth.Middleware(h))
 	}
 	if o.Provisioning != nil {
-		path, h = forgev1alpha1connect.NewProvisioningServiceHandler(o.Provisioning, connectOpts...)
+		path, h = forgev1alpha1connect.NewProvisioningServiceHandler(o.Provisioning, quietOpts...)
 		mux.Handle(path, o.Auth.Middleware(h))
 	}
 

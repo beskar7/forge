@@ -5,7 +5,9 @@ package auth
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"sync"
 	"time"
@@ -52,6 +54,14 @@ type Store struct {
 	maxPerUser  int
 	idleTimeout time.Duration
 	now         func() time.Time
+	// onEnd is told of every session that ends, and why.
+	onEnd func(*Session, string)
+	ended []endedSession
+}
+
+type endedSession struct {
+	sess   *Session
+	reason string
 }
 
 // DefaultMaxSessionsPerUser bounds how many sessions one identity can hold;
@@ -63,17 +73,34 @@ func NewStore(max int, idleTimeout time.Duration) *Store {
 	return &Store{sessions: map[string]*Session{}, max: max, maxPerUser: DefaultMaxSessionsPerUser, idleTimeout: idleTimeout, now: time.Now}
 }
 
-func (s *Store) removeLocked(id string) {
+// lock locks the store and returns the unlock function, which reports the
+// sessions that ended meanwhile after unlocking.
+func (s *Store) lock() func() {
+	s.mu.Lock()
+	return func() {
+		ended := s.ended
+		s.ended = nil
+		s.mu.Unlock()
+		if s.onEnd == nil {
+			return
+		}
+		for _, e := range ended {
+			s.onEnd(e.sess, e.reason)
+		}
+	}
+}
+
+func (s *Store) removeLocked(id, reason string) {
 	if sess, ok := s.sessions[id]; ok {
 		close(sess.done)
 		delete(s.sessions, id)
+		s.ended = append(s.ended, endedSession{sess.copy(), reason})
 	}
 }
 
 // Create stores a new session for id that ends at expiresAt.
 func (s *Store) Create(id Identity, token *oauth2.Token, expiresAt time.Time) (*Session, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.lock()()
 	s.sweepLocked()
 	var mine []*Session
 	for _, v := range s.sessions {
@@ -88,7 +115,7 @@ func (s *Store) Create(id Identity, token *oauth2.Token, expiresAt time.Time) (*
 				oldest = i
 			}
 		}
-		s.removeLocked(mine[oldest].ID)
+		s.removeLocked(mine[oldest].ID, "too many sessions of this user")
 		mine = append(mine[:oldest], mine[oldest+1:]...)
 	}
 	if len(s.sessions) >= s.max {
@@ -112,15 +139,14 @@ func (s *Store) Create(id Identity, token *oauth2.Token, expiresAt time.Time) (*
 
 // Get returns a copy of the live session. It does not touch its idle timer.
 func (s *Store) Get(id string) (*Session, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.lock()()
 	sess, ok := s.sessions[id]
 	if !ok {
 		return nil, false
 	}
 	now := s.now()
-	if !s.liveLocked(sess, now) {
-		s.removeLocked(id)
+	if reason := s.expiredLocked(sess, now); reason != "" {
+		s.removeLocked(id, reason)
 		return nil, false
 	}
 	return sess.copy(), true
@@ -128,17 +154,15 @@ func (s *Store) Get(id string) (*Session, bool) {
 
 // Touch restarts the idle timer of a live session.
 func (s *Store) Touch(id string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if sess, ok := s.sessions[id]; ok && s.liveLocked(sess, s.now()) {
+	defer s.lock()()
+	if sess, ok := s.sessions[id]; ok && s.expiredLocked(sess, s.now()) == "" {
 		sess.LastSeen = s.now()
 	}
 }
 
 // Update replaces the token and expiry of a live session.
 func (s *Store) Update(id string, ident Identity, token *oauth2.Token, expiresAt time.Time) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.lock()()
 	sess, ok := s.sessions[id]
 	if !ok {
 		return false
@@ -149,21 +173,19 @@ func (s *Store) Update(id string, ident Identity, token *oauth2.Token, expiresAt
 	return true
 }
 
-// Delete revokes a session.
-func (s *Store) Delete(id string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.removeLocked(id)
+// Delete revokes a session; reason is recorded.
+func (s *Store) Delete(id, reason string) {
+	defer s.lock()()
+	s.removeLocked(id, reason)
 }
 
 // DeleteUser revokes every session of a Kubernetes username.
 func (s *Store) DeleteUser(username string) int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.lock()()
 	n := 0
 	for k, v := range s.sessions {
 		if v.Identity.Username == username {
-			s.removeLocked(k)
+			s.removeLocked(k, "revoked")
 			n++
 		}
 	}
@@ -171,13 +193,12 @@ func (s *Store) DeleteUser(username string) int {
 }
 
 // DeleteWhere revokes every session for which match returns true.
-func (s *Store) DeleteWhere(match func(*Session) bool) int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s *Store) DeleteWhere(match func(*Session) bool, reason string) int {
+	defer s.lock()()
 	n := 0
 	for k, v := range s.sessions {
 		if match(v) {
-			s.removeLocked(k)
+			s.removeLocked(k, reason)
 			n++
 		}
 	}
@@ -186,34 +207,33 @@ func (s *Store) DeleteWhere(match func(*Session) bool) int {
 
 // Len returns the number of stored sessions.
 func (s *Store) Len() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.lock()()
 	return len(s.sessions)
 }
 
-func (s *Store) liveLocked(sess *Session, now time.Time) bool {
+// expiredLocked says why a session is over, or returns "".
+func (s *Store) expiredLocked(sess *Session, now time.Time) string {
 	if !now.Before(sess.ExpiresAt) {
-		return false
+		return "expired"
 	}
 	if s.idleTimeout > 0 && now.Sub(sess.LastSeen) > s.idleTimeout {
-		return false
+		return "idle"
 	}
-	return true
+	return ""
 }
 
 func (s *Store) sweepLocked() {
 	now := s.now()
 	for k, v := range s.sessions {
-		if !s.liveLocked(v, now) {
-			s.removeLocked(k)
+		if reason := s.expiredLocked(v, now); reason != "" {
+			s.removeLocked(k, reason)
 		}
 	}
 }
 
 // Sweep removes expired sessions.
 func (s *Store) Sweep() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.lock()()
 	s.sweepLocked()
 }
 
@@ -221,6 +241,13 @@ func (s *Session) copy() *Session {
 	c := *s
 	c.Identity.Groups = append([]string(nil), s.Identity.Groups...)
 	return &c
+}
+
+// Ref identifies the session in audit records. The ID itself is a credential;
+// it cannot be derived from this.
+func (s *Session) Ref() string {
+	h := sha256.Sum256([]byte(s.ID))
+	return hex.EncodeToString(h[:8])
 }
 
 // Token returns the session's OAuth token, which may be nil in dev mode.

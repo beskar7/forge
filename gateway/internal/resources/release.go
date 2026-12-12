@@ -16,7 +16,6 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 
 	forgev1 "github.com/beskar7/forge/gateway/gen/forge/v1alpha1"
-	"github.com/beskar7/forge/gateway/internal/audit"
 )
 
 const (
@@ -96,6 +95,7 @@ func forceReleaseProblem(m *unstructured.Unstructured) string {
 // ForceRelease implements ResourceService.
 func (s *Service) ForceRelease(ctx context.Context, req *connect.Request[forgev1.ForceReleaseRequest]) (*connect.Response[forgev1.ForceReleaseResponse], error) {
 	ref, rv := req.Msg.Ref, req.Msg.ResourceVersion
+	auditRef(ctx, &forgev1.KindRef{Group: beskar7MachineKind.Group, Kind: beskar7MachineKind.Kind}, ref, false)
 	if ref == nil || ref.Namespace == "" || ref.Name == "" || ref.Uid == "" || rv == "" {
 		return nil, invalid("force release requires namespace, name, uid and resource_version")
 	}
@@ -109,22 +109,15 @@ func (s *Service) ForceRelease(ctx context.Context, req *connect.Request[forgev1
 	}
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	record := func(outcome, detail string) {
-		s.audit.Write(ctx, audit.Record{Action: "force-release", Group: r.mapping.GVK.Group, Kind: r.mapping.GVK.Kind,
-			Namespace: ref.Namespace, Name: ref.Name, UID: ref.Uid, Outcome: outcome, Detail: detail})
-	}
 	changed := connect.NewError(connect.CodeAborted, errors.New("the machine changed since it was loaded; review it and confirm again"))
 	live, err := ri.Get(ctx, ref.Name, metav1.GetOptions{})
 	if err != nil {
-		record(outcome(err), "")
 		return nil, ToConnect(err)
 	}
 	if string(live.GetUID()) != ref.Uid || live.GetResourceVersion() != rv {
-		record("rejected", "the machine changed")
 		return nil, changed
 	}
 	if problem := forceReleaseProblem(live); problem != "" {
-		record("rejected", problem)
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New(problem))
 	}
 	// A merge patch that carries the resourceVersion is refused when it is stale.
@@ -136,7 +129,7 @@ func (s *Service) ForceRelease(ctx context.Context, req *connect.Request[forgev1
 		return nil, ToConnect(err)
 	}
 	_, err = ri.Patch(ctx, ref.Name, types.MergePatchType, body, metav1.PatchOptions{FieldManager: fieldManager})
-	record(outcome(err), "")
+	s.wrote(ctx, false, err, "")
 	if err != nil {
 		return nil, ToConnect(err)
 	}

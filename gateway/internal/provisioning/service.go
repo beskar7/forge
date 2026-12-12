@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -176,8 +177,16 @@ func (s *session) pin(host *unstructured.Unstructured, value string) step {
 				// The resourceVersion test may have failed, or something else (an
 				// admission policy) refused the patch. Only the first reads as
 				// "changed": re-read to tell them apart.
-				if live, gerr := rc.Get(ctx, host.GetName(), metav1.GetOptions{}); gerr == nil &&
+				// Also when the browser went away, or the pin would stay behind.
+				rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+				defer cancel()
+				if live, gerr := rc.Get(rctx, host.GetName(), metav1.GetOptions{}); gerr == nil &&
 					live.GetResourceVersion() != host.GetResourceVersion() {
+					// Only this request knows the value, so the patch was
+					// applied and its answer was lost.
+					if !dry && live.GetLabels()[PinLabel] == value {
+						return string(live.GetUID()), nil
+					}
 					return "", connect.NewError(connect.CodeAborted, fmt.Errorf(
 						"host %s changed since it was checked; review again", host.GetName()))
 				}
@@ -200,7 +209,11 @@ func (s *session) pin(host *unstructured.Unstructured, value string) step {
 
 // ProvisionNode implements the single-node Kairos k3s flow.
 func (s *Service) ProvisionNode(ctx context.Context, req *connect.Request[forgev1.ProvisionNodeRequest]) (*connect.Response[forgev1.ProvisionNodeResponse], error) {
-	in, err := validate(req.Msg)
+	m := req.Msg
+	audit.Target(ctx, audit.Record{Group: gkMachine.Group, Kind: gkMachine.Kind, Namespace: audit.Name(m.Namespace),
+		Name: audit.Name(m.MachineName), DryRun: m.DryRun,
+		Detail: "host " + audit.Name(m.HostName) + ", cluster " + audit.Name(m.ClusterName)})
+	in, err := validate(m)
 	if err != nil {
 		return nil, err
 	}
@@ -252,6 +265,9 @@ func (s *Service) ProvisionNode(ctx context.Context, req *connect.Request[forgev
 		s.record(ctx, "provision-node", st, in.namespace, "", true, err)
 		if err != nil {
 			res.Steps[i].Outcome, res.Steps[i].Message = outFailed, message(err)
+			if !m.DryRun {
+				s.audit.Write(ctx, audit.Record{Outcome: audit.Refused, Code: connect.CodeOf(resources.ToConnect(err)).String()})
+			}
 			return connect.NewResponse(res), nil
 		}
 		res.Steps[i].Outcome = outDryRun
@@ -524,12 +540,9 @@ func message(err error) string {
 }
 
 func (s *Service) record(ctx context.Context, action string, st step, ns, uid string, dry bool, err error) {
-	out := "succeeded"
-	if err != nil {
-		out = "failed"
-	}
+	out, code := audit.Result(err, resources.ToConnect(err), dry)
 	s.audit.Write(ctx, audit.Record{
 		Action: action + "-" + st.action, Group: st.gk.Group, Kind: st.gk.Kind,
-		Namespace: ns, Name: st.name, UID: uid, DryRun: dry, Outcome: out,
+		Namespace: ns, Name: st.name, UID: uid, DryRun: dry, Outcome: out, Code: code,
 	})
 }

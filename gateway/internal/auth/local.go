@@ -79,14 +79,15 @@ func (a *Authenticator) localAccountValid(sess *Session) bool {
 		slices.Equal(want.Groups, sess.Identity.Groups)
 }
 
+const accountChanged = "account removed, disabled or changed"
+
 // checkLocal ends a local session whose account changed. It is a no-op in
 // other modes.
 func (a *Authenticator) checkLocal(sess *Session) error {
 	if a.cfg.Mode != ModeLocal || a.localAccountValid(sess) {
 		return nil
 	}
-	a.store.Delete(sess.ID)
-	a.log.Info("session ended: account removed, disabled or changed", "user", sess.Identity.Username)
+	a.store.Delete(sess.ID, accountChanged)
 	return errSessionEnded
 }
 
@@ -96,7 +97,7 @@ func (a *Authenticator) AccountsChanged() {
 	if a.cfg.Mode != ModeLocal {
 		return
 	}
-	n := a.store.DeleteWhere(func(s *Session) bool { return !a.localAccountValid(s) })
+	n := a.store.DeleteWhere(func(s *Session) bool { return !a.localAccountValid(s) }, accountChanged)
 	a.log.Info("local accounts reloaded", "sessionsEnded", n)
 }
 
@@ -109,6 +110,7 @@ func (a *Authenticator) handleLocalLogin(w http.ResponseWriter, r *http.Request)
 	w.Header().Set("Cache-Control", "no-store")
 	// Login CSRF: an allowed Origin and the custom header are both required.
 	if o := r.Header.Get("Origin"); o == "" || !a.originAllowed(o, r) || r.Header.Get(LoginHeader) != "1" {
+		a.signInRefused(r, "", "origin or login header not allowed")
 		writeConnectError(w, http.StatusForbidden, "permission_denied", "login request not allowed")
 		return
 	}
@@ -131,6 +133,7 @@ func (a *Authenticator) handleLocalLogin(w http.ResponseWriter, r *http.Request)
 	}
 	refuse := func(reason string) {
 		a.log.Warn("local login refused", "user", logName, "reason", reason, "client", client)
+		a.signInRefused(r, logName, reason)
 		writeConnectError(w, http.StatusUnauthorized, "unauthenticated", "sign-in failed")
 	}
 	// A name no account can have is refused before any limiter state or
@@ -153,6 +156,7 @@ func (a *Authenticator) handleLocalLogin(w http.ResponseWriter, r *http.Request)
 	if acct == nil {
 		if attempt.Done(false) {
 			a.log.Warn("local account locked", "user", logName, "for", a.limiter.UserWindow.String(), "client", client)
+			a.signInRefused(r, logName, "too many attempts; account locked for "+a.limiter.UserWindow.String())
 		}
 		refuse("invalid credentials")
 		return
@@ -162,10 +166,11 @@ func (a *Authenticator) handleLocalLogin(w http.ResponseWriter, r *http.Request)
 	a.endPrevious(r)
 	sess, err := a.store.Create(a.localIdentity(acct), nil, a.now().Add(a.cfg.SessionMaxLifetime))
 	if err != nil {
+		a.signInRefused(r, logName, "session limit reached")
 		writeConnectError(w, http.StatusServiceUnavailable, "unavailable", "too many sessions")
 		return
 	}
-	a.log.Info("session created", "user", sess.Identity.Username, "mode", "local", "client", client)
+	a.sessionEvent("session-start", sess, "", r)
 	a.setCookie(w, a.sessionCookieName(), sess.ID, 0)
 	w.WriteHeader(http.StatusNoContent)
 }

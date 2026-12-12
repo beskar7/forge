@@ -29,7 +29,7 @@ Trust boundaries: browser to nginx (internet or corporate network), nginx to gat
 | Per-host bootstrap tokens and boot nonces (`<host>-bootstrap-token` Secrets) | Kubernetes Secrets; never read by Forge | Critical |
 | Bootstrap data Secrets (cluster join material) | Kubernetes Secrets; never read by Forge | Critical |
 | Inventory and topology (BMC addresses, MACs, serials) | Beskar7 resources | Medium (tenant metadata) |
-| Audit records | Gateway logs | Integrity-sensitive |
+| Audit records | Gateway standard output | Integrity-sensitive |
 
 ## Threat actors
 
@@ -59,7 +59,7 @@ Trust boundaries: browser to nginx (internet or corporate network), nginx to gat
 | T-12 | Malicious YAML | YAML is parsed in the browser with a maintained parser with alias expansion limits; the gateway accepts JSON only and size-limits it; `fieldValidation=Strict`. |
 | T-13 | Clickjacking | `frame-ancestors 'none'` and `X-Frame-Options: DENY`. |
 | T-14 | Supply chain | Lockfiles, `npm ci`, npm install scripts not executed by default, Go module checksums, actions pinned to SHAs, dependency and image scanning, SBOMs. |
-| T-15 | Audit tampering or gaps | Every mutation (including dry runs and rejections) and every session start and end is logged with user, action, target and outcome on the gateway log stream; integrity depends on the cluster log pipeline (R-04). |
+| T-15 | Audit tampering or gaps | Every call that can change something, refused ones and dry runs included, every session start and end, and every refused sign-in is recorded with action, target and outcome, and the user where known (ADR-0021). The log level cannot silence the records. The request ID is also the audit ID in the API server's log, which the gateway cannot alter. Keeping the records depends on the operator's log pipeline (R-04). |
 | T-16 | Dev mode reaching production | Dev mode refused unless listening on loopback; insecure cookies refused outside dev mode; OIDC mode refuses non-secure cookies. |
 | T-17 | Lab data leaking into the repository | Lab addresses, credentials and evidence stay outside Git; CI secret scanning. |
 | T-18 | Terminal escape injection | Not applicable until a console exists (ADR-0008). |
