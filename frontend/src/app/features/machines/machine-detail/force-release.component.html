@@ -49,6 +49,10 @@
       one-time network boot that is still set on the server stays set.
       @if (cleans()) {
         Cleaning is on for this host, so it stays in Cleaning until its BMC answers.
+      } @else if (!host()) {
+        If cleaning is on for the host, it then stays in Cleaning until its BMC answers. If not,
+        another machine can claim it while the old system still runs on it. You cannot see the host
+        here, so ask who runs it.
       } @else {
         Another machine can then claim the host while the old system still runs on it.
       }

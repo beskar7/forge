@@ -167,6 +167,11 @@ export function machineDeleteEffects({
       : other
         ? `${other.kind} ${other.name} manages this machine and may replace it.`
         : 'Nothing replaces this machine.',
+    ...(set && m.status?.conditions?.some((c) => c.type === 'UpToDate' && c.status === 'False')
+      ? [
+          'This machine is out of date, and its replacement is too: it is made from the same old settings. If no other host is free, it can take this host again before the new machine does. If no machine of the deployment is needed meanwhile, scale it to 0 and back up instead.',
+        ]
+      : []),
     ...(controlPlane
       ? [
           'This is a control plane machine. Without another one, the cluster stops working and its data can be lost.',

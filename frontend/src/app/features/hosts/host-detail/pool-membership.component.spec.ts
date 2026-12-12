@@ -122,6 +122,36 @@ describe('PoolMembershipComponent', () => {
     expect(el.querySelector('#pool-add-warning')?.textContent).toContain('No pool named later');
   });
 
+  it('says that adding a free host that was never wiped wipes it', async () => {
+    const client = new KindResourceClient({ PhysicalHostPool: [pool('rack-a')] });
+    const free = host([]);
+    free.spec = { cleaning: { mode: 'Metadata' } };
+    free.status = { state: 'Available' };
+    const { f, el, settle, button, type } = await render(free, client);
+    const warning = () => el.querySelector('#pool-add-warning')!.textContent;
+    expect(warning()).not.toContain('wipes');
+    type('pool-add', 'rack-a');
+    await settle();
+    expect(button('Add and wipe')).toBeTruthy();
+    expect(warning()).toContain('What is on its disks is lost');
+
+    const change = async (edit: (h: PhysicalHost) => void) => {
+      const h = structuredClone(free);
+      edit(h);
+      f.componentRef.setInput('host', h);
+      await settle();
+      return button('Add and wipe') !== undefined;
+    };
+    const wiped = { type: 'HostCleaned', status: 'True' as const, reason: 'HostCleaned' };
+    expect(await change((h) => (h.status!.conditions = [wiped]))).toBe(false);
+    expect(await change((h) => (h.spec = {}))).toBe(false);
+    expect(await change((h) => (h.metadata.annotations = { 'cluster.x-k8s.io/paused': '' }))).toBe(
+      false,
+    );
+    expect(await change(() => undefined)).toBe(true);
+    expect(client.writes).toHaveLength(0);
+  });
+
   it('refuses invalid names without writing', async () => {
     const client = new KindResourceClient({ PhysicalHostPool: [] });
     const { el, settle, button, type } = await render(host(['rack-a']), client);

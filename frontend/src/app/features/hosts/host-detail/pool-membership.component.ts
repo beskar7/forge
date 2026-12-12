@@ -19,6 +19,7 @@ import { type PhysicalHost, type PhysicalHostPool, encodeObject } from '../../..
 import { Kinds } from '../../../core/kinds';
 import { liveList } from '../../../core/live-list';
 import { PoolsAvailabilityComponent } from '../../../shared/pools-availability/pools-availability.component';
+import { isPaused, wipeAhead } from './host-ops';
 import {
   type MembershipState,
   claimDependsOnPool,
@@ -120,6 +121,23 @@ export class PoolMembershipComponent {
     return membershipState(this.host(), p) === 'ignored'
       ? `${name} does not take hosts from namespace ${this.host().metadata.namespace}: the label would be ignored until the pool lists it.`
       : null;
+  });
+
+  /**
+   * Adding the label boots the host and wipes it at once: with host pools on,
+   * Beskar7 wipes a free host with cleaning on that no wipe is recorded for.
+   * The label is enough, whether or not the pool exists or counts the host.
+   */
+  protected readonly addWipes = computed(() => {
+    const h = this.host();
+    const name = this.addName().trim();
+    return (
+      !!name &&
+      !this.addProblem() &&
+      !isPaused(h) &&
+      wipeAhead(h) === 'no' &&
+      wipeAhead(withPoolLabel(h, name, true)) !== 'no'
+    );
   });
 
   /** The claimed pool whose removal is being confirmed. */

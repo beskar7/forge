@@ -5,6 +5,7 @@ import { decodeObject, encodeObject, type KubeObject } from '../app/core/k8s';
 
 interface Req {
   kind?: { kind: string };
+  namespace?: string;
   labelSelector?: string;
   fieldSelector?: string;
 }
@@ -29,6 +30,8 @@ export class KindResourceClient {
   failDryRun: Code | null = null;
   /** Refuse list calls for these kinds with this code. */
   failList: { kinds: string[]; code: Code } | null = null;
+  /** Kinds the user may list in single namespaces only. */
+  namespacedOnly: string[] = [];
   /** When set, writes wait for it before answering (a request in flight). */
   gate: Promise<void> | null = null;
 
@@ -42,7 +45,13 @@ export class KindResourceClient {
     if (this.failList?.kinds.includes(req.kind?.kind ?? '')) {
       throw new ConnectError('list refused', this.failList.code);
     }
+    if (!req.namespace && this.namespacedOnly.includes(req.kind?.kind ?? '')) {
+      throw new ConnectError('cluster-wide list refused', Code.PermissionDenied);
+    }
     let items = this.objects[req.kind?.kind ?? ''] ?? [];
+    if (req.namespace) {
+      items = items.filter((o) => o.metadata.namespace === req.namespace);
+    }
     const name = req.fieldSelector?.match(/^metadata\.name=(.+)$/)?.[1];
     if (name) {
       items = items.filter((o) => o.metadata.name === name);

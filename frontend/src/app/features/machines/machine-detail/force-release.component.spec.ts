@@ -55,6 +55,8 @@ describe('ForceReleaseComponent', () => {
     await settle();
     el.querySelector<HTMLButtonElement>('#force-start')!.click();
     await settle();
+    // The host is not visible, so nothing is claimed about its cleaning setting.
+    expect(el.querySelector('#force-effects')?.textContent).toContain('You cannot see the host');
     const submit = () => el.querySelector<HTMLButtonElement>('button[type=submit]')!;
     const name = el.querySelector<HTMLInputElement>('#force-confirm')!;
     name.value = 'm0';

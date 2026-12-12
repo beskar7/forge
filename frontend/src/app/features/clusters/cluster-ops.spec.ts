@@ -119,6 +119,17 @@ describe('deleting a machine', () => {
     expect(machineDeleteEffects(facts(cp)).join(' ')).toContain('control plane machine');
   });
 
+  it('warns that an outdated machine is replaced from the same old template', () => {
+    const m = capiMachine('md-0', {}, { owner: ['MachineSet', 'workers-old'] });
+    const text = () => machineDeleteEffects(facts(m)).join(' ');
+    m.status = { ...m.status, conditions: [{ type: 'UpToDate', status: 'True' }] };
+    expect(text()).not.toContain('out of date');
+    m.status.conditions = [{ type: 'UpToDate', status: 'False', reason: 'NotUpToDate' }];
+    expect(text()).toContain('its replacement is too');
+    m.metadata.ownerReferences = [];
+    expect(text()).not.toContain('out of date');
+  });
+
   it('recognises a control plane object of any provider', () => {
     const m = capiMachine('cp-0');
     expect(controlPlaneOwner(m)).toBeUndefined();

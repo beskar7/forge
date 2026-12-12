@@ -66,8 +66,19 @@ export class PoolDetailComponent {
   protected readonly live = liveList<PhysicalHostPool>(Kinds.PhysicalHostPool, {
     fieldSelector: () => `metadata.name=${this.invalidName() ? '' : this.name()}`,
   });
+  /** Listing hosts in all namespaces was refused. */
+  private readonly refused = signal(false);
+  /**
+   * Where members are read instead: a pool that takes hosts from one
+   * namespace only has all its members there. Empty for all namespaces.
+   */
+  protected readonly onlyNamespace = computed(() => {
+    const from = this.pool()?.spec?.hostNamespaces ?? [];
+    return this.refused() && from.length === 1 ? from[0] : '';
+  });
   /** Hosts carrying the membership label, in any namespace the user may list. */
   protected readonly labelled = liveList<PhysicalHost>(Kinds.PhysicalHost, {
+    namespace: () => this.onlyNamespace(),
     labelSelector: () => (this.invalidName() ? '' : poolLabel(this.name())),
     // An empty label selector matches every host: for an invalid name, match none instead.
     fieldSelector: () => (this.invalidName() ? 'metadata.name=' : ''),
@@ -131,9 +142,15 @@ export class PoolDetailComponent {
         this.cancelDelete(false);
         this.withdrawn.set(null);
         this.requested.set(false);
+        this.refused.set(false);
         this.tab.set('summary');
         void this.checkAccess(name);
       });
+    });
+    effect(() => {
+      if (this.labelled.status() === 'error') {
+        this.refused.set(true);
+      }
     });
     // The confirmation belongs to one pool object: if it is deleted or
     // replaced under the same name, the typed name must not carry over.

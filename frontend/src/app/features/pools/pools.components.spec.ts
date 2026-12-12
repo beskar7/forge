@@ -171,6 +171,37 @@ describe('PoolDetailComponent', () => {
     expect(el.querySelector('#tab-members .b7-badge')?.textContent?.trim()).toBe('1');
   });
 
+  it('reads members in the only host namespace when listing all namespaces is refused', async () => {
+    const hosts = [host('hw', 'cp0', ['rack-a']), host('lab', 'stray', ['rack-a'])];
+    const members = async (p: PhysicalHostPool) => {
+      const client = new KindResourceClient({ PhysicalHostPool: [p], PhysicalHost: hosts });
+      client.namespacedOnly = ['PhysicalHost'];
+      configure(client);
+      const r = await render(PoolDetailComponent, { name: 'rack-a' });
+      await vi.waitFor(async () => {
+        await r.settle();
+        expect(r.el.querySelector('#tab-members')).not.toBeNull();
+      });
+      r.el.querySelector<HTMLButtonElement>('#tab-members')!.click();
+      await vi.waitFor(async () => {
+        await r.settle();
+        expect(r.el.querySelector('tbody tr, .b7-tone-error')).not.toBeNull();
+      });
+      return r.el;
+    };
+    let el = await members(pool('rack-a'));
+    expect([...el.querySelectorAll('tbody tr')]).toHaveLength(1);
+    expect(el.textContent).toContain('cp0');
+    expect(el.textContent).toContain('Read in namespace hw only');
+    TestBed.resetTestingModule();
+
+    // With more than one namespace the refusal is shown as it is.
+    const two = pool('rack-a');
+    two.spec!.hostNamespaces = ['hw', 'lab'];
+    el = await members(two);
+    expect(el.textContent).toContain('Members could not be listed');
+  });
+
   it('withdraws the confirmation when the pool is replaced under the same name', async () => {
     const { el, client, settle, button } = await detail(pool('rack-a'));
     button('Delete pool')!.click();
