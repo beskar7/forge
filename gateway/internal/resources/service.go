@@ -622,19 +622,26 @@ func (s *Service) Delete(ctx context.Context, req *connect.Request[forgev1.Delet
 		s.audit.Write(ctx, audit.Record{Action: "delete", Group: r.mapping.GVK.Group, Kind: r.mapping.GVK.Kind,
 			Namespace: ref.Namespace, Name: ref.Name, UID: ref.Uid, DryRun: req.Msg.DryRun, Outcome: outcome, Detail: detail})
 	}
-	if r.policy.GroupKind == physicalHostKind {
-		// The resourceVersion precondition ties the delete to the claim seen here.
+	if r.policy.GroupKind == physicalHostKind || r.policy.GroupKind == machineKind {
+		// The resourceVersion precondition ties the delete to the state seen here.
 		live, err := ri.Get(ctx, ref.Name, metav1.GetOptions{})
 		if err != nil {
 			record(outcome(err))
 			return nil, ToConnect(err)
 		}
 		if live.GetResourceVersion() != rv || live.GetUID() != uid {
-			detail = "the host changed"
+			detail = "the object changed"
 			record("rejected")
-			return nil, connect.NewError(connect.CodeAborted, errors.New("the host changed since it was loaded; review it and confirm again"))
+			return nil, connect.NewError(connect.CodeAborted, errors.New("the object changed since it was loaded; review it and confirm again"))
 		}
-		if consumer := claimedBy(live.Object); consumer != "" {
+		if r.policy.GroupKind == machineKind {
+			if owner := controlPlaneOwner(live); owner != "" {
+				detail = "managed by " + owner
+				record("rejected")
+				return nil, connect.NewError(connect.CodeFailedPrecondition,
+					fmt.Errorf("the machine is managed by %s; change the control plane instead", owner))
+			}
+		} else if consumer := claimedBy(live.Object); consumer != "" {
 			detail = "claimed by " + consumer
 			if !req.Msg.AllowClaimed {
 				record("rejected")

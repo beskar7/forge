@@ -80,7 +80,10 @@ func DefaultPolicies() []KindPolicy {
 		{GroupKind: schema.GroupKind{Group: infraGroup, Kind: "Beskar7ClusterTemplate"}, Verbs: writeVerbs,
 			MetadataRoots: []string{"/spec/template/metadata"}},
 		{GroupKind: schema.GroupKind{Group: capiGroup, Kind: "Cluster"}, Verbs: writeVerbs},
-		{GroupKind: schema.GroupKind{Group: capiGroup, Kind: "Machine"}, Verbs: readVerbs},
+		{GroupKind: schema.GroupKind{Group: capiGroup, Kind: "Machine"},
+			// Deleting a Machine is how its host is released. Creating one is
+			// left to guided provisioning (ADR-0013).
+			Verbs: append([]Verb{VerbDelete}, readVerbs...)},
 		{GroupKind: schema.GroupKind{Group: capiGroup, Kind: "MachineSet"}, Verbs: readVerbs},
 		{GroupKind: schema.GroupKind{Group: capiGroup, Kind: "MachineDeployment"}, Verbs: writeVerbs},
 		{GroupKind: schema.GroupKind{Group: capiGroup, Kind: "MachineHealthCheck"}, Verbs: writeVerbs},

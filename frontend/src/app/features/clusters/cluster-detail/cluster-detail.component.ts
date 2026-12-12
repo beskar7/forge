@@ -34,9 +34,14 @@ import {
   endpoint,
   failureDomains,
   isBeskar7Ref,
+  machinesPaused,
   readableControlPlane,
   replicaText,
 } from '../cluster-view';
+
+import { machineTemplateIsBeskar7 } from '../cluster-ops';
+import { PauseClusterComponent } from './pause-cluster.component';
+import { ScaleDeploymentComponent } from './scale-deployment.component';
 
 type Tab = 'summary' | 'conditions' | 'yaml';
 
@@ -67,7 +72,8 @@ const LISTS: { key: keyof Related; label: string }[] = [
 
 /**
  * One Cluster API Cluster: its infrastructure, control plane and machines,
- * down to the Beskar7 machines and physical hosts. Read-only. Only the
+ * down to the Beskar7 machines and physical hosts. It can be paused, and
+ * Beskar7 machine deployments scaled (ADR-0020). Only the
  * Cluster is watched; the rest is read once and on Refresh, because each
  * watch holds a browser connection open.
  */
@@ -79,6 +85,8 @@ const LISTS: { key: keyof Related; label: string }[] = [
     AgePipe,
     ConditionsTableComponent,
     LiveIndicatorComponent,
+    PauseClusterComponent,
+    ScaleDeploymentComponent,
     ResourceYamlComponent,
     StatusPlateComponent,
   ],
@@ -105,6 +113,10 @@ export class ClusterDetailComponent {
   protected readonly row = computed(() => {
     const c = this.cluster();
     return c ? clusterRow(c) : undefined;
+  });
+  protected readonly allPaused = computed(() => {
+    const c = this.cluster();
+    return !!c && machinesPaused(c);
   });
   protected readonly cpKind = computed(() => readableControlPlane(this.row()?.controlPlane));
 
@@ -193,6 +205,7 @@ export class ClusterDetailComponent {
     { id: 'yaml', label: 'YAML' },
   ];
 
+  protected readonly refreshing = signal(false);
   private loads = 0;
 
   constructor() {
@@ -241,15 +254,22 @@ export class ClusterDetailComponent {
     }
   }
 
-  /** Reads the cluster's machines, groups, infrastructure and control plane again. */
-  protected async refresh(): Promise<void> {
+  /**
+   * Reads the cluster's machines, groups, infrastructure and control plane
+   * again. With keep, the old tree stays until then, and with it focus and
+   * a form that is open in it.
+   */
+  protected async refresh(keep = false): Promise<void> {
     const r = this.row();
     if (!r) {
       return;
     }
     const load = ++this.loads;
     const ns = r.namespace;
-    this.related.set(null);
+    this.refreshing.set(true);
+    if (!keep) {
+      this.related.set(null);
+    }
     const cpKind = readableControlPlane(r.controlPlane);
     const [machines, machineSets, deployments, beskar7Machines, infra, controlPlane] =
       await Promise.all([
@@ -265,6 +285,7 @@ export class ClusterDetailComponent {
           : Promise.resolve(null),
       ]);
     if (load === this.loads && !this.destroyRef.destroyed) {
+      this.refreshing.set(false);
       this.related.set({
         machines,
         machineSets,
@@ -290,6 +311,8 @@ export class ClusterDetailComponent {
   }): boolean {
     return r.kind === 'Beskar7MachineTemplate' && refGroup(r) === 'infrastructure.cluster.x-k8s.io';
   }
+
+  protected readonly scalable = machineTemplateIsBeskar7;
 
   protected machinePhase(m: MachineNode): string {
     return m.deleting ? 'Deleting' : m.phase || 'Not reported';

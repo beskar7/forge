@@ -27,6 +27,7 @@ const (
 
 var (
 	physicalHostKind   = schema.GroupKind{Group: infraGroup, Kind: "PhysicalHost"}
+	machineKind        = schema.GroupKind{Group: capiGroup, Kind: "Machine"}
 	beskar7MachineKind = schema.GroupKind{Group: infraGroup, Kind: "Beskar7Machine"}
 )
 
@@ -50,6 +51,17 @@ func claimedBy(host map[string]any) string {
 		name = ns + "/" + name
 	}
 	return kind + " " + name
+}
+
+// controlPlaneOwner names the control plane object that manages a Machine, or
+// returns "". Deleting such a machine by hand can cost etcd its majority.
+func controlPlaneOwner(m *unstructured.Unstructured) string {
+	for _, o := range m.GetOwnerReferences() {
+		if group, _, _ := strings.Cut(o.APIVersion, "/"); group == "controlplane."+capiGroup {
+			return o.Kind + " " + o.Name
+		}
+	}
+	return ""
 }
 
 // forceReleaseProblem reports why force-release would not do what the

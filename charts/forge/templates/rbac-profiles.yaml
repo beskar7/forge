@@ -48,8 +48,13 @@ rules:
     resources: [clusters, machinedeployments, machinehealthchecks]
     verbs: [get, list, watch, create, update, patch, delete]
   - apiGroups: [cluster.x-k8s.io]
-    resources: [machines, machinesets, clusterclasses]
+    resources: [machinesets, clusterclasses]
     verbs: [get, list, watch]
+  # Deleting a Machine releases its host (ADR-0020). It is no wider than the
+  # deletes on clusters and machinedeployments above.
+  - apiGroups: [cluster.x-k8s.io]
+    resources: [machines]
+    verbs: [get, list, watch, delete]
   - apiGroups: [controlplane.cluster.x-k8s.io]
     resources: [kubeadmcontrolplanes, kairoscontrolplanes]
     verbs: [get, list, watch]

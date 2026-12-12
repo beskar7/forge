@@ -164,6 +164,75 @@ describe('ClusterDetailComponent', () => {
     expect(t).toContain('Not found');
   });
 
+  it('scales a deployment and pauses the cluster from the page', async () => {
+    const client = full();
+    // Answer lists late, as a server does, so the page is drawn meanwhile.
+    const list = client.list.bind(client);
+    client.list = async (req) => {
+      await new Promise((r) => setTimeout(r, 20));
+      return list(req);
+    };
+    configure(client);
+    const { f, el, settle, text } = await render(ClusterDetailComponent, {
+      namespace: 'team-a',
+      name: 'prod',
+    });
+    const there = (selector: string) =>
+      vi.waitFor(async () => {
+        await settle();
+        const found = el.querySelector<HTMLElement>(selector);
+        expect(found).not.toBeNull();
+        return found!;
+      });
+    (await there('app-pause-cluster #pause-start')).click();
+    (await there('app-pause-cluster button[type=submit]')).click();
+    await there('#pause-saved');
+    (await there('app-scale-deployment [data-part=start]')).click();
+    const count = (await there('app-scale-deployment [data-part=count]')) as HTMLInputElement;
+    count.value = '3';
+    count.dispatchEvent(new Event('input'));
+    await settle();
+    (await there('app-scale-deployment button[type=submit]')).click();
+    // The page reads the machines again without losing the result or focus.
+    // Draw while that is under way: settle() would wait until it is over.
+    for (let i = 0; i < 20; i++) {
+      await new Promise((r) => setTimeout(r, 5));
+      f.detectChanges();
+    }
+    expect(text()).toContain('Set to 3');
+    expect(document.activeElement?.getAttribute('data-part')).toBe('done');
+    expect(client.writes.map((w) => (w.body as KubeObject).kind)).toEqual([
+      'Cluster',
+      'MachineDeployment',
+    ]);
+  });
+
+  it('tells the scale form that the cluster is paused', async () => {
+    const client = full();
+    const c = cluster();
+    c.spec!.paused = true;
+    client.objects['Cluster'] = [c];
+    configure(client);
+    const { el, settle, text } = await render(ClusterDetailComponent, {
+      namespace: 'team-a',
+      name: 'prod',
+    });
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.querySelector('app-scale-deployment [data-part=start]')).not.toBeNull();
+    });
+    el.querySelector<HTMLButtonElement>('app-scale-deployment [data-part=start]')!.click();
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.querySelector('app-scale-deployment [data-part=count]')).not.toBeNull();
+    });
+    const count = el.querySelector<HTMLInputElement>('app-scale-deployment [data-part=count]')!;
+    count.value = '3';
+    count.dispatchEvent(new Event('input'));
+    await settle();
+    expect(text()).toContain('it happens once the cluster is resumed');
+  });
+
   it('says the node sets its own provider ID when Beskar7 does not', async () => {
     const client = full();
     client.objects['Beskar7Cluster'] = [{ ...b7cluster, spec: {} } as KubeObject];
@@ -339,7 +408,7 @@ describe('ClusterDetailComponent', () => {
     });
     button('YAML')!.click();
     await settle();
-    expect(text()).toContain('Forge does not edit Clusters yet');
+    expect(text()).toContain('Forge does not edit Clusters, apart from pausing');
     expect(el.querySelector('button[type=submit]')).toBeNull();
   });
 });

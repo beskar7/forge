@@ -28,6 +28,7 @@ import { LiveIndicatorComponent } from '../../../shared/live-indicator.component
 import { ResourceYamlComponent } from '../../../shared/resource-yaml/resource-yaml.component';
 import { StatusPlateComponent } from '../../../shared/status-plate.component';
 import { selectorSummary } from '../../pools/pool-view';
+import { DeleteMachineComponent } from './delete-machine.component';
 import { ForceReleaseComponent } from './force-release.component';
 import {
   DELETE_FOR_MOVE,
@@ -35,6 +36,7 @@ import {
   beingReleased,
   claimedHost,
   machineRow,
+  ownerMachine,
   providerHost,
   releasePlan,
 } from '../machine-view';
@@ -54,6 +56,7 @@ type Tab = 'summary' | 'conditions' | 'yaml';
     AgePipe,
     DatePipe,
     ConditionsTableComponent,
+    DeleteMachineComponent,
     ForceReleaseComponent,
     LifecycleComponent,
     LiveIndicatorComponent,
@@ -159,6 +162,11 @@ export class MachineDetailComponent {
     () => this.machine()?.metadata.annotations?.[FORCE_RELEASE] === 'true',
   );
 
+  /** A Cluster API Machine owns it, so deleting that Machine releases the host. */
+  protected readonly hasMachine = computed(() => {
+    const m = this.machine();
+    return !!m && !m.metadata.deletionTimestamp && !!ownerMachine(m);
+  });
   protected readonly canForceRelease = computed(() => {
     const m = this.machine();
     return !!m && beingReleased(m);

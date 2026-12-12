@@ -21,5 +21,6 @@
 | [0017](0017-component-health.md) | Component health: read as the user, warn everyone when no controller runs | Accepted |
 | [0018](0018-metrics.md) | Metrics: fixed queries to an existing Prometheus | Accepted |
 | [0019](0019-host-operations.md) | Host operations: explain the state, block deleting a claimed host | Accepted |
+| [0020](0020-cluster-operations.md) | Cluster operations: scale, delete a Machine, pause | Accepted |
 
 New ADRs use the next number and the template in [template.md](template.md).

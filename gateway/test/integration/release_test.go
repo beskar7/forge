@@ -4,6 +4,7 @@ package integration
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
@@ -241,4 +243,71 @@ func TestForceRelease(t *testing.T) {
 			t.Fatal("a refused force release set the annotation")
 		}
 	})
+}
+
+// Deleting a Machine releases its host; one that a control plane manages is refused.
+func TestDeleteMachine(t *testing.T) {
+	ctx := context.Background()
+	const releasers = "forge:machine-deleters"
+	cs := kubernetes.NewForConfigOrDie(admin)
+	if _, err := cs.RbacV1().Roles(nsA).Create(ctx, &rbacv1.Role{
+		ObjectMeta: metav1.ObjectMeta{Name: "forge-it-machine-deleter"},
+		Rules: []rbacv1.PolicyRule{{APIGroups: []string{"cluster.x-k8s.io"},
+			Resources: []string{"machines"}, Verbs: []string{"get", "delete"}}},
+	}, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cs.RbacV1().RoleBindings(nsA).Create(ctx, &rbacv1.RoleBinding{
+		ObjectMeta: metav1.ObjectMeta{Name: "forge-it-machine-deleter"},
+		RoleRef:    rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "Role", Name: "forge-it-machine-deleter"},
+		Subjects:   []rbacv1.Subject{{Kind: rbacv1.GroupKind, APIGroup: rbacv1.GroupName, Name: releasers}},
+	}, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	machines := dynamic.NewForConfigOrDie(admin).Resource(
+		schema.GroupVersionResource{Group: "cluster.x-k8s.io", Version: "v1beta2", Resource: "machines"}).Namespace(nsA)
+	create := func(name string, owner map[string]any) *unstructured.Unstructured {
+		md := map[string]any{"name": name, "namespace": nsA}
+		if owner != nil {
+			owner["name"], owner["uid"] = "owner", "11111111-1111-1111-1111-111111111111"
+			md["ownerReferences"] = []any{owner}
+		}
+		m, err := machines.Create(ctx, &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "cluster.x-k8s.io/v1beta2", "kind": "Machine", "metadata": md,
+			"spec": map[string]any{
+				"clusterName":       "c",
+				"bootstrap":         map[string]any{"dataSecretName": "s"},
+				"infrastructureRef": map[string]any{"apiGroup": "infrastructure.cluster.x-k8s.io", "kind": "Beskar7Machine", "name": name},
+			},
+		}}, metav1.CreateOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = machines.Delete(ctx, name, metav1.DeleteOptions{}) })
+		return m
+	}
+	del := func(m *unstructured.Unstructured, groups ...string) error {
+		_, err := client.Delete(ctx, as("forge:olivia", groups, &forgev1.DeleteRequest{
+			Ref: &forgev1.ObjectRef{Kind: &forgev1.KindRef{Group: "cluster.x-k8s.io", Kind: "Machine"},
+				Namespace: nsA, Name: m.GetName(), Uid: string(m.GetUID())},
+			ResourceVersion: m.GetResourceVersion()}))
+		return err
+	}
+	cp := create("del-cp", map[string]any{"apiVersion": "controlplane.cluster.x-k8s.io/v1beta2", "kind": "KubeadmControlPlane"})
+	wantCode(t, del(cp, releasers), connect.CodeFailedPrecondition)
+	worker := create("del-worker", map[string]any{"apiVersion": "cluster.x-k8s.io/v1beta2", "kind": "MachineSet"})
+	wantCode(t, del(worker, viewers), connect.CodePermissionDenied)
+	stale := worker.DeepCopy()
+	stale.SetResourceVersion("1")
+	wantCode(t, del(stale, releasers), connect.CodeAborted)
+	if err := del(worker, releasers); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if _, err := machines.Get(ctx, "del-worker", metav1.GetOptions{}); !apierrors.IsNotFound(err) {
+		t.Fatalf("machine still exists: %v", err)
+	}
+	// Creating and editing Machines stays outside the generic service.
+	body, _ := json.Marshal(cp.Object)
+	_, err := client.Update(ctx, as("forge:olivia", []string{releasers}, &forgev1.UpdateRequest{Object: &forgev1.Object{Json: body}}))
+	wantCode(t, err, connect.CodePermissionDenied)
 }

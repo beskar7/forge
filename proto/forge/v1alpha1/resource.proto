@@ -51,7 +51,8 @@ service ResourceService {
 
   // Delete deletes an object with UID and resourceVersion preconditions. A
   // PhysicalHost that a machine still claims is refused unless the request
-  // says allow_claimed (ADR-0019).
+  // says allow_claimed (ADR-0019). A Cluster API Machine that a control plane
+  // manages is always refused.
   rpc Delete(DeleteRequest) returns (DeleteResponse);
 
   // ForceRelease tells Beskar7 to release the host of a Beskar7Machine that

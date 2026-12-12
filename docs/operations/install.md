@@ -272,6 +272,13 @@ image, so give it only to people who administer the hardware. Force release on
 the machine page needs `get` and `patch` on `beskar7machines`, which the
 operator profile includes.
 
+## Operating clusters from the console
+
+The cluster page can scale machine deployments and pause the cluster, and the
+machine page can delete the Cluster API Machine (ADR-0020). These need `get`
+and `patch` on `machinedeployments` and `clusters`, and `get` and `delete` on
+`machines`. The operator profile includes them.
+
 ## What the gateway itself may do
 
 - Impersonate users and groups (cluster-wide; Kubernetes cannot restrict
