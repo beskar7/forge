@@ -110,7 +110,7 @@ func (s *Store) Create(id Identity, token *oauth2.Token, expiresAt time.Time) (*
 	return sess.copy(), nil
 }
 
-// Get returns a copy of the live session, touching its idle timer.
+// Get returns a copy of the live session. It does not touch its idle timer.
 func (s *Store) Get(id string) (*Session, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -123,8 +123,16 @@ func (s *Store) Get(id string) (*Session, bool) {
 		s.removeLocked(id)
 		return nil, false
 	}
-	sess.LastSeen = now
 	return sess.copy(), true
+}
+
+// Touch restarts the idle timer of a live session.
+func (s *Store) Touch(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if sess, ok := s.sessions[id]; ok && s.liveLocked(sess, s.now()) {
+		sess.LastSeen = s.now()
+	}
 }
 
 // Update replaces the token and expiry of a live session.

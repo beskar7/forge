@@ -82,6 +82,8 @@ gateway:
 
   sessions:
     maxLifetime: 12h
+    # Time without user input (ADR-0005). Use at least a few minutes: input is
+    # reported at most once a minute.
     idleTimeout: 1h
     maxSessions: 10000
   maxWatchesPerUser: 32
