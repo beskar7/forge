@@ -115,14 +115,12 @@
       [attr.aria-label]="kind().kind + ' spec'"
       (submit)="$event.preventDefault(); review()"
     >
-      @for (v of [f.version()]; track v) {
-        <app-schema-field
-          [form]="f"
-          [schema]="f.root.properties!['spec']"
-          [path]="['spec']"
-          [bare]="true"
-        />
-      }
+      <app-schema-field
+        [form]="f"
+        [schema]="f.root.properties!['spec']"
+        [path]="['spec']"
+        [bare]="true"
+      />
     </form>
     <p class="dim note">
       This form edits spec, built from the schema the cluster publishes. Fields it does not show

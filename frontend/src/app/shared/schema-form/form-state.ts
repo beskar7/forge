@@ -48,8 +48,6 @@ export class FormState {
   readonly draft = signal<JsonObject>({});
   readonly raw = signal<ReadonlyMap<string, Raw>>(new Map());
   readonly disabled = signal(false);
-  /** Bumped on reset, so field rows rebuild. */
-  readonly version = signal(0);
 
   readonly errors = computed(() => {
     const e = validate(this.root, this.draft(), []);
@@ -75,7 +73,6 @@ export class FormState {
       spec: spec && typeof spec === 'object' && !Array.isArray(spec) ? structuredClone(spec) : {},
     });
     this.raw.set(new Map());
-    this.version.update((v) => v + 1);
   }
 
   get(path: Path): Json | undefined {
