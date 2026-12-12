@@ -13,31 +13,17 @@ import { CredentialsService } from '../gen/forge/v1alpha1/credentials_pb';
 import { ProvisioningService } from '../gen/forge/v1alpha1/provisioning_pb';
 import { ResourceService } from '../gen/forge/v1alpha1/resource_pb';
 import { SystemService } from '../gen/forge/v1alpha1/system_pb';
-import { ActivityService } from './activity.service';
 import { SessionService } from './session.service';
 
-/**
- * Attaches the session's CSRF token and reports session loss. Requests the
- * console sends on its own are marked, so that an open tab does not keep an
- * unattended session alive (ADR-0005).
- */
-export function sessionInterceptor(
-  session: SessionService,
-  activity: ActivityService,
-): Interceptor {
+/** Attaches the session's CSRF token and reports session loss. */
+export function sessionInterceptor(session: SessionService): Interceptor {
   return (next) => async (req) => {
-    const input = activity.unreported();
-    if (!input) {
-      req.header.set('X-Forge-Background', '1');
-    }
     const token = session.csrfToken();
     if (token) {
       req.header.set('X-Forge-CSRF', token);
     }
     try {
-      const res = await next(req);
-      activity.reported(input);
-      return res;
+      return await next(req);
     } catch (err) {
       if (err instanceof ConnectError && err.code === Code.Unauthenticated) {
         session.markExpired();
@@ -56,7 +42,7 @@ export const TRANSPORT = new InjectionToken<Transport>('forge transport', {
       baseUrl: window.location.origin,
       useBinaryFormat: false,
       fetch: (input, init) => fetch(input, { ...init, credentials: 'same-origin' }),
-      interceptors: [sessionInterceptor(inject(SessionService), inject(ActivityService))],
+      interceptors: [sessionInterceptor(inject(SessionService))],
     }),
 });
 

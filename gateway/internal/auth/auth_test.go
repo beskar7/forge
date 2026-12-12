@@ -224,29 +224,29 @@ func TestBackgroundRequestsDoNotExtendTheSession(t *testing.T) {
 	a.store.now = func() time.Time { return now }
 	cookie, csrf := login(t, a)
 	h := a.Middleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	after := func(d time.Duration, csrf string, background bool) int {
+	after := func(d time.Duration, csrf string, active bool) int {
 		now = now.Add(d)
 		r := httptest.NewRequest("POST", "/forge.v1alpha1.ResourceService/List", strings.NewReader("{}"))
 		r.AddCookie(cookie)
 		r.Header.Set(CSRFHeader, csrf)
-		if background {
-			r.Header.Set(BackgroundHeader, "1")
+		if active {
+			r.Header.Set(ActivityHeader, "1")
 		}
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, r)
 		return rec.Code
 	}
-	if c := after(40*time.Minute, csrf, false); c != 200 {
+	if c := after(40*time.Minute, csrf, true); c != 200 {
 		t.Fatalf("active request: %d", c)
 	}
-	if c := after(40*time.Minute, csrf, true); c != 200 {
+	if c := after(40*time.Minute, csrf, false); c != 200 {
 		t.Fatalf("the active request did not restart the timer: %d", c)
 	}
 	// A refused request is not activity either.
-	if c := after(10*time.Minute, "wrong", false); c != 403 {
+	if c := after(10*time.Minute, "wrong", true); c != 403 {
 		t.Fatalf("wrong token: %d", c)
 	}
-	if c := after(11*time.Minute, csrf, true); c != 401 {
+	if c := after(11*time.Minute, csrf, false); c != 401 {
 		t.Fatalf("background requests kept the session alive: %d", c)
 	}
 }

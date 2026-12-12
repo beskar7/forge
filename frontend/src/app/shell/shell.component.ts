@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  signal,
+} from '@angular/core';
 import {
   ActivatedRoute,
   NavigationEnd,
@@ -31,6 +38,7 @@ import {
   UserRound,
 } from 'lucide-angular';
 
+import { ActivityService } from '../core/activity.service';
 import { CapabilitiesService } from '../core/capabilities.service';
 import { InventoryStore } from '../core/inventory.store';
 import { NamespaceService } from '../core/namespace.service';
@@ -109,6 +117,7 @@ export class ShellComponent {
   constructor() {
     void this.caps.load();
     void this.ns.refresh();
+    inject(DestroyRef).onDestroy(inject(ActivityService).start());
   }
 
   protected toggleSidebar(): void {
