@@ -55,7 +55,7 @@ func (a *Authenticator) localIdentity(acct *localaccounts.Account) Identity {
 			continue
 		}
 		k := m.GroupsPrefix + g
-		if !reserved(k) && !slices.Contains(id.Groups, k) {
+		if !Reserved(k) && !slices.Contains(id.Groups, k) {
 			id.Groups = append(id.Groups, k)
 		}
 	}

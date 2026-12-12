@@ -8,6 +8,8 @@ import (
 	"maps"
 	"math/rand/v2"
 	"reflect"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -19,12 +21,15 @@ import (
 
 // TestRandomEditsNeverChangeProtectedFields compares random objects before
 // and after random edits. Whatever shape an edit takes (a whole map, a list,
-// null, another type), an accepted one leaves every protected value as it
-// was. The values are found here without the code under test.
+// null, another type), an accepted one leaves these values as they were:
+// kind, name, finalizers, the cluster label, the claim, and the force-release
+// annotation in any metadata, also inside lists. The values are found here
+// without the code under test. TestProtectedList has the complete list of
+// what is protected.
 func TestRandomEditsNeverChangeProtectedFields(t *testing.T) {
 	rnd := rand.New(rand.NewPCG(7, 15)) //nolint:gosec // reproducible on purpose
 	extra := []string{"/spec/consumerRef"}
-	accepted, refused := 0, 0
+	accepted, refused, inLists := 0, 0, 0
 	for range 40_000 {
 		before := randomObject(rnd)
 		after := clone(t, before)
@@ -41,18 +46,21 @@ func TestRandomEditsNeverChangeProtectedFields(t *testing.T) {
 			}
 		} else {
 			refused++
+			if protectedInList(before) != protectedInList(after) {
+				inLists++
+			}
 		}
 	}
 	// Neither all nor nothing may be refused, or this test shows nothing.
-	if accepted < 4_000 || refused < 4_000 {
-		t.Fatalf("accepted %d, refused %d", accepted, refused)
+	if accepted < 4_000 || refused < 4_000 || inLists < 100 {
+		t.Fatalf("accepted %d, refused %d, of these %d for an annotation in a list", accepted, refused, inLists)
 	}
 }
 
 const forceRelease = "infrastructure.cluster.x-k8s.io/force-release"
 
-var keys = []string{"metadata", "annotations", "labels", "spec", "template", "finalizers", "consumerRef", "name",
-	forceRelease, "cluster.x-k8s.io/cluster-name", "team", "a/b~c", "list"}
+var keys = []string{"kind", "metadata", "metadata", "annotations", "annotations", "labels", "spec", "template", "finalizers", "consumerRef", "name",
+	forceRelease, "cluster.x-k8s.io/cluster-name", "team", "a/b~c", "list", "list"}
 
 func randomValue(r *rand.Rand, depth int) any {
 	switch n := r.IntN(8); {
@@ -65,6 +73,10 @@ func randomValue(r *rand.Rand, depth int) any {
 	case n == 4 && depth > 0:
 		l := []any{}
 		for range r.IntN(3) {
+			if r.IntN(2) == 0 {
+				l = append(l, map[string]any{"metadata": map[string]any{"annotations": map[string]any{forceRelease: strconv.Itoa(r.IntN(3))}}})
+				continue
+			}
 			l = append(l, randomValue(r, depth-1))
 		}
 		return l
@@ -115,6 +127,18 @@ func mutate(r *rand.Rand, m map[string]any) {
 	m[k] = randomValue(r, 2)
 }
 
+// protectedInList describes the force-release annotations of list elements.
+func protectedInList(o map[string]any) string {
+	var found []string
+	for at, v := range protectedValues(o) {
+		if strings.Contains(at, ".#") {
+			found = append(found, at+text(v))
+		}
+	}
+	slices.Sort(found)
+	return strings.Join(found, ",")
+}
+
 // protectedValues collects what must not change, by place.
 func protectedValues(o map[string]any) map[string]any {
 	out := map[string]any{}
@@ -154,7 +178,7 @@ func protectedValues(o map[string]any) map[string]any {
 			}
 		case []any:
 			for i, e := range t {
-				walk(at+"."+strconv.Itoa(i), e)
+				walk(at+".#"+strconv.Itoa(i), e)
 			}
 		}
 	}
@@ -189,5 +213,159 @@ func TestObjectSizeLimit(t *testing.T) {
 	}
 	if _, err := decode(&forgev1.Object{Json: []byte(strings.Repeat(`{"a":`, 100_000) + "1" + strings.Repeat("}", 100_000))}); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("a deeply nested object: %v", err)
+	}
+}
+
+// TestProtectedList writes out what an edit may not change and a new object
+// may not set, so that dropping an entry from the policy fails a test.
+func TestProtectedList(t *testing.T) {
+	annotations := []string{
+		"inspection-request", "inspection-result-ref", "provisioned-request", "provision-failed-request", "cleaned-request",
+		"clean-failed-request", "bootstrap-url", "bootstrap-token", "boot-nonce", "release-power-off-requested-at", "force-release",
+		"anything-binding",
+	}
+	for i := range annotations {
+		annotations[i] = "infrastructure.cluster.x-k8s.io/" + annotations[i]
+	}
+	annotations = append(annotations, "kubectl.kubernetes.io/last-applied-configuration",
+		"beskar7.infrastructure.cluster.x-k8s.io/set-node-provider-id", "clusterctl.cluster.x-k8s.io/delete-for-move")
+	var labels []string
+	for _, l := range []string{"cluster-name", "control-plane", "set-name", "deployment-name", "machine-name"} {
+		labels = append(labels, "cluster.x-k8s.io/"+l)
+	}
+	identity := []string{"/apiVersion", "/kind"}
+	for _, f := range []string{"name", "namespace", "uid", "resourceVersion", "generation", "creationTimestamp", "deletionTimestamp",
+		"deletionGracePeriodSeconds", "managedFields", "selfLink", "finalizers", "ownerReferences", "generateName"} {
+		identity = append(identity, "/metadata/"+f)
+	}
+	own := map[string][]string{
+		"PhysicalHost":           {"/spec/consumerRef", "/spec/consumerPool"},
+		"Beskar7Machine":         {"/spec/providerID"},
+		"Beskar7MachineTemplate": {"/spec/template/spec/providerID"},
+	}
+	writable := 0
+	for _, p := range DefaultPolicies() {
+		if !p.Allows(VerbUpdate) {
+			continue
+		}
+		writable++
+		kind := p.GroupKind.Kind
+		refused := append(append([]string{}, identity...), own[kind]...)
+		var meta []string
+		for _, a := range annotations {
+			meta = append(meta, "/metadata/annotations/"+escapePointer(a), "/spec/any/0/metadata/annotations/"+escapePointer(a))
+		}
+		for _, l := range labels {
+			meta = append(meta, "/metadata/labels/"+escapePointer(l))
+			if strings.HasSuffix(kind, "Template") {
+				meta = append(meta, "/spec/template/metadata/labels/"+escapePointer(l))
+			}
+		}
+		for _, path := range append(refused, meta...) {
+			before, after := map[string]any{}, at(path, "changed")
+			for name, change := range map[string][2]map[string]any{
+				"add": {before, after}, "change": {at(path, "old"), after}, "remove": {after, before},
+			} {
+				if checkOps(diff(change[0], change[1]), change[0], p.ProtectedPaths, p.MetadataRoots...) == nil {
+					t.Errorf("%s: %s %s is accepted", kind, name, path)
+				}
+			}
+		}
+		for _, path := range append(append([]string{}, own[kind]...), meta...) {
+			if len(protectedInCreate(at(path, "new"), p.ProtectedPaths, p.MetadataRoots...)) == 0 &&
+				!strings.HasPrefix(path, "/metadata/") { // Create itself checks the object's own metadata
+				t.Errorf("%s: a new object may set %s", kind, path)
+			}
+		}
+		if err := checkOps(diff(at("/spec/ok", "a"), at("/spec/ok", "b")), at("/spec/ok", "a"), p.ProtectedPaths, p.MetadataRoots...); err != nil {
+			t.Errorf("%s: an ordinary edit is refused: %v", kind, err)
+		}
+	}
+	if writable < 8 {
+		t.Fatalf("%d writable kinds", writable)
+	}
+}
+
+// at builds an object with one value at a JSON pointer.
+func at(pointer string, v any) map[string]any {
+	parts := splitPointer(pointer)
+	for i := len(parts) - 1; i >= 0; i-- {
+		if parts[i] == "0" {
+			v = []any{v}
+		} else {
+			v = map[string]any{parts[i]: v}
+		}
+	}
+	return v.(map[string]any)
+}
+
+// An annotation below something that itself looks like annotations.
+func TestNestedAnnotationPaths(t *testing.T) {
+	p := "/metadata/annotations/metadata/annotations/" + escapePointer(forceRelease)
+	if !pathProtected(p, nil) {
+		t.Error(p)
+	}
+	if pathProtected("/metadata/annotations/metadata/annotations/team", nil) {
+		t.Error("an ordinary annotation is protected")
+	}
+}
+
+// TestHostileShapes: the paths in an object can add up to far more than the
+// object itself.
+func TestHostileShapes(t *testing.T) {
+	nest := func(depth int, key, inner string) []byte {
+		return []byte(strings.Repeat(`{"`+key+`":`, depth) + inner + strings.Repeat("}", depth))
+	}
+	many := `{"x":1` + strings.Repeat(`,"y":1`, 10) + `}`
+	var wide strings.Builder
+	wide.WriteString(`{"a":0`)
+	for i := range 60_000 {
+		wide.WriteString(`,"` + strconv.Itoa(i) + `":0`)
+	}
+	wide.WriteString("}")
+	for name, body := range map[string][]byte{
+		"deep":                  nest(9_900, "a", many),
+		"just too deep":         nest(maxDepth+1, "a", "1"),
+		"long names, many ends": nest(50, strings.Repeat("k", 8_000), wide.String()),
+		"one long name":         nest(1, strings.Repeat("k", maxPathLen), "1"),
+		"deep lists":            []byte(`{"a":` + strings.Repeat("[", 5_000) + strings.Repeat("]", 5_000) + "}"),
+	} {
+		if len(body) > maxObjectBytes {
+			t.Fatalf("%s is refused for its size", name)
+		}
+		if _, err := decode(&forgev1.Object{Json: body}); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// The worst that is let through stays cheap.
+	worst := nest(7, strings.Repeat("k", 550), wide.String())
+	o, err := decode(&forgev1.Object{Json: worst})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	protectedInCreate(o.Object, nil, "/metadata")
+	if err := checkOps(diff(map[string]any{}, o.Object), map[string]any{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	if grown := int64(after.HeapAlloc) - int64(before.HeapAlloc); grown > 32<<20 {
+		t.Errorf("kept %d MiB", grown>>20)
+	}
+	// Protected entries are not all listed.
+	var b strings.Builder
+	b.WriteString(`{"spec":{"l":[0`)
+	for range 5_000 {
+		b.WriteString(`,{"metadata":{"annotations":{"` + forceRelease + `":""}}}`)
+	}
+	b.WriteString("]}}")
+	o, err = decode(&forgev1.Object{Json: []byte(b.String())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := protectedInCreate(o.Object, nil); len(got) != maxReported {
+		t.Errorf("%d paths reported", len(got))
 	}
 }

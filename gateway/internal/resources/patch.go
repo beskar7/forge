@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -121,33 +122,53 @@ func normalizeNumbers(v any) any {
 	return v
 }
 
-// leafPaths expands an operation into every leaf path it touches, so that a
-// single "add /metadata/annotations {...}" is checked key by key.
-func leafPaths(op Op, before any) []string {
-	paths := []string{op.Path}
-	collect(op.Path, op.Value, &paths)
-	if op.Op != "add" {
-		// remove/replace also touch whatever was there before.
-		collect(op.Path, before, &paths)
+// walk calls visit with the path of v and of everything below it, in no
+// particular order. Where visit returns false, walk does not go deeper.
+// Nothing is collected: an object of one MiB can hold a hundred thousand
+// fields below a long path.
+func walk(path string, v any, visit func(path string) bool) {
+	if !visit(path) {
+		return
 	}
-	return paths
-}
-
-func collect(prefix string, v any, out *[]string) {
 	switch t := v.(type) {
 	case map[string]any:
 		for k, e := range t {
-			p := prefix + "/" + escapePointer(k)
-			*out = append(*out, p)
-			collect(p, e, out)
+			walk(path+"/"+escapePointer(k), e, visit)
 		}
 	case []any:
 		for i, e := range t {
-			p := prefix + "/" + strconv.Itoa(i)
-			*out = append(*out, p)
-			collect(p, e, out)
+			walk(path+"/"+strconv.Itoa(i), e, visit)
 		}
 	}
+}
+
+const (
+	maxDepth   = 64
+	maxPathLen = 4096
+)
+
+// checkShape refuses objects nested so deeply, or with names so long, that
+// handling every path in them would cost far more than their size. Kubernetes
+// objects stay well below both limits.
+func checkShape(v any, depth, pathLen int) error {
+	if depth > maxDepth || pathLen > maxPathLen {
+		return invalid("the object is nested deeper than %d levels or has a path longer than %d characters", maxDepth, maxPathLen)
+	}
+	switch t := v.(type) {
+	case map[string]any:
+		for k, e := range t {
+			if err := checkShape(e, depth+1, pathLen+1+len(k)); err != nil {
+				return err
+			}
+		}
+	case []any:
+		for _, e := range t {
+			if err := checkShape(e, depth+1, pathLen+7); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // lookup returns the value at a JSON pointer within obj.
@@ -197,16 +218,26 @@ func (e *ProtectedChangeError) Error() string {
 	return fmt.Sprintf("the edit changes protected fields: %v", e.Paths)
 }
 
-// checkOps rejects operations touching protected paths.
+// maxReported bounds the list of refused paths in an error.
+const maxReported = 20
+
+// checkOps rejects operations touching protected paths. An operation that
+// writes a whole map or list counts for everything in it, before and after.
 func checkOps(ops []Op, live map[string]any, extra []string, metaRoots ...string) error {
 	var bad []string
-	seen := map[string]bool{}
 	for _, op := range ops {
-		for _, p := range leafPaths(op, lookup(live, op.Path)) {
-			if pathProtected(p, extra, metaRoots...) && !seen[op.Path] {
-				seen[op.Path] = true
-				bad = append(bad, op.Path)
-			}
+		hit := false
+		visit := func(p string) bool {
+			hit = hit || pathProtected(p, extra, metaRoots...)
+			return !hit
+		}
+		walk(op.Path, op.Value, visit)
+		if op.Op != "add" {
+			// remove/replace also touch whatever was there before.
+			walk(op.Path, lookup(live, op.Path), visit)
+		}
+		if hit && len(bad) < maxReported {
+			bad = append(bad, op.Path)
 		}
 	}
 	if len(bad) > 0 {
@@ -220,22 +251,17 @@ func checkOps(ops []Op, live map[string]any, extra []string, metaRoots ...string
 // object sets. Global identity paths (name, namespace, kind) are naturally
 // present on create and are validated separately.
 func protectedInCreate(obj map[string]any, extra []string, metaRoots ...string) []string {
-	var leaves []string
-	collect("", obj, &leaves)
 	var bad []string
-	seen := map[string]bool{}
-	for _, p := range leaves {
-		if protectedMetaKey(p, metaRoots) && !seen[p] {
-			seen[p] = true
+	walk("", obj, func(p string) bool {
+		if len(bad) >= maxReported {
+			return false
+		}
+		if slices.Contains(extra, p) || protectedMetaKey(p, metaRoots) {
 			bad = append(bad, p)
+			return false
 		}
-		for _, pre := range extra {
-			if (p == pre || strings.HasPrefix(p, pre+"/")) && !seen[pre] {
-				seen[pre] = true
-				bad = append(bad, pre)
-			}
-		}
-	}
+		return true
+	})
 	sort.Strings(bad)
 	return bad
 }

@@ -63,19 +63,20 @@ func Handler(o Options) http.Handler {
 	}
 	// Refusals of these can quote credentials or cloud-config.
 	quietOpts := append(slices.Clone(connectOpts[:2]), connect.WithInterceptors(o.Audit.Interceptor(false)))
+	calls := &concurrencyLimit{users: map[string]*userSlots{}}
 	// Each service is mounted at its own "/<package>.<Service>/" prefix; every
 	// RPC goes through the session middleware.
 	path, h := forgev1alpha1connect.NewResourceServiceHandler(o.Resources, connectOpts...)
-	mux.Handle(path, o.Auth.Middleware(h))
+	mux.Handle(path, o.Auth.Middleware(calls.wrap(h)))
 	path, h = forgev1alpha1connect.NewSystemServiceHandler(o.System, connectOpts...)
-	mux.Handle(path, o.Auth.Middleware(h))
+	mux.Handle(path, o.Auth.Middleware(calls.wrap(h)))
 	if o.Credentials != nil {
 		path, h = forgev1alpha1connect.NewCredentialsServiceHandler(o.Credentials, quietOpts...)
-		mux.Handle(path, o.Auth.Middleware(h))
+		mux.Handle(path, o.Auth.Middleware(calls.wrap(h)))
 	}
 	if o.Provisioning != nil {
 		path, h = forgev1alpha1connect.NewProvisioningServiceHandler(o.Provisioning, quietOpts...)
-		mux.Handle(path, o.Auth.Middleware(h))
+		mux.Handle(path, o.Auth.Middleware(calls.wrap(h)))
 	}
 
 	o.Auth.Routes(mux)
@@ -100,7 +101,8 @@ func Handler(o Options) http.Handler {
 		_, _ = w.Write([]byte("ok"))
 	})
 
-	return securityHeaders(hostAllowlist(o.AllowedHosts, limitBody(limitBodyTime(stripIdentityHeaders(mux)))))
+	// The time limit comes first: also the body of a refused request is read.
+	return securityHeaders(limitBodyTime(hostAllowlist(o.AllowedHosts, limitBody(stripIdentityHeaders(mux)))))
 }
 
 func hostAllowlist(hosts []string, next http.Handler) http.Handler {

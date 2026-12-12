@@ -4,8 +4,15 @@
 package resources
 
 import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
 	"strings"
 	"testing"
+
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	forgev1 "github.com/beskar7/forge/gateway/gen/forge/v1alpha1"
 )
@@ -22,19 +29,101 @@ func TestSanitizeText(t *testing.T) {
 }
 
 func TestSanitizeTextUnescapedPasswords(t *testing.T) {
+	// Passwords as people write them, in the errors they cause.
+	for _, password := range []string{"hunter2", "hunter2/x", "hunter2#x", "hunter2?x", "hunter2@x", "hunter2:x", "hunter2 x",
+		"12/34hunter2", "hunter2\"x", "hunter2%zz", "@hunter2", "/hunter2", "hunter2@", "#hunter2"} {
+		u := "https://admin:" + password + "@bmc.example.test/redfish"
+		_, err := url.Parse(u)
+		texts := map[string]string{"plain": u, "in a list": "https://registry:5000/a," + u, "after an address": "ops@example.test " + u}
+		if err != nil {
+			texts["Go's error"] = err.Error()
+		}
+		texts["quoted"] = fmt.Sprintf("Get %q: timed out", u)
+		for name, in := range texts {
+			got := SanitizeText(in)
+			if strings.Contains(got, "hunter2") {
+				t.Errorf("%q, %s: %s", password, name, got)
+			}
+			if name == "plain" && !strings.HasSuffix(got, "bmc.example.test/redfish") {
+				t.Errorf("%q: the host is gone too: %s", password, got)
+			}
+		}
+	}
 	for in, want := range map[string]string{
-		`parse "https://admin:pa/ss@10.0.0.1/redfish": invalid port ":pa" after host`: `parse "https://[redacted]@10.0.0.1/redfish": invalid port ":pa" after host`,
-		"https://admin:p@ss@bmc/redfish":                                              "https://[redacted]@bmc/redfish",
-		"https://admin:a:b@bmc":                                                       "https://[redacted]@bmc",
-		"https://token@bmc":                                                           "https://[redacted]@bmc",
-		"GET: Authorization: Basic YWRtaW46aHVudGVyMg== refused":                      "GET: Authorization: Basic [redacted] refused",
-		`header map[Authorization:[Basic YWRtaW46aHVudGVyMg==]]`:                      `header map[Authorization:[Basic [redacted]]]`,
-		"pull https://registry:5000/node@sha256:abc failed":                           "pull https://registry:5000/node@sha256:abc failed",
-		"see https://example.test/a and mail ops@example.test":                        "see https://example.test/a and mail ops@example.test",
-		"basic authentication failed for https://bmc.example.test:8443":               "basic authentication failed for https://bmc.example.test:8443",
+		"https://token@bmc":                                          "https://[redacted]@bmc",
+		"https://user@corp:hunter2@bmc":                              "https://[redacted]@bmc",
+		"GET: Authorization: Basic YWRtaW46aHVudGVyMg== refused":     "GET: Authorization: Basic [redacted] refused",
+		`header map[Authorization:[Basic YWRtaW46aHVudGVyMg==]]`:     `header map[Authorization:[Basic [redacted]]]`,
+		`{\"Authorization\":\"Basic YWRtaW46aHVudGVyMg==\"}`:         `{\"Authorization\":\"Basic [redacted]\"}`,
+		`"headers":{"Authorization":["Basic YWRtaW46aHVudGVyMg=="]}`: `"headers":{"Authorization":["Basic [redacted]"]}`,
 	} {
 		if got := SanitizeText(in); got != want {
 			t.Errorf("%s\n got %s\nwant %s", in, got, want)
+		}
+	}
+	for _, harmless := range []string{
+		"pull https://registry:5000/node@sha256:abc failed",
+		"pull https://[fd00::1]:5000/node:v1@sha256:abc failed",
+		"see https://example.test/a and mail ops@example.test",
+		"https://bmc.example.test:8443: basic authentication failed",
+		`Get "https://[fd00::1]/redfish/v1": dial tcp [fd00::1]:443: connect: connection refused`,
+		"https://bmc.example.test: no route to host",
+		"oci://registry.example.test/a:v1, https://b.example.test/c?d=e:f#g",
+	} {
+		if got := SanitizeText(harmless); got != harmless {
+			t.Errorf("changed harmless text\nfrom %s\nto   %s", harmless, got)
+		}
+	}
+}
+
+// TestRedactReachesEveryPlace puts a credential wherever Redact promises to
+// look for one.
+func TestRedactReachesEveryPlace(t *testing.T) {
+	const leak = "hunter2"
+	const message = "dial https://admin:" + leak + "@bmc failed"
+	conditions := []any{map[string]any{"type": "Ready", "message": message}}
+	for name, o := range map[string]map[string]any{
+		"data":                {"kind": "Secret", "data": map[string]any{"a": leak}},
+		"stringData":          {"kind": "Secret", "stringData": map[string]any{"a": leak}},
+		"event message":       {"message": message},
+		"event note":          {"note": message},
+		"conditions":          {"status": map[string]any{"conditions": conditions}},
+		"v1beta1 conditions":  {"status": map[string]any{"v1beta1": map[string]any{"conditions": conditions}}},
+		"old conditions":      {"status": map[string]any{"deprecated": map[string]any{"v1beta1": map[string]any{"conditions": conditions}}}},
+		"failureMessage":      {"status": map[string]any{"failureMessage": message}},
+		"errorMessage":        {"status": map[string]any{"errorMessage": message}},
+		"last applied":        {"metadata": map[string]any{"annotations": map[string]any{"kubectl.kubernetes.io/last-applied-configuration": leak}}},
+		"bootstrap token":     {"metadata": map[string]any{"annotations": map[string]any{"infrastructure.cluster.x-k8s.io/bootstrap-token": leak}}},
+		"boot nonce":          {"metadata": map[string]any{"annotations": map[string]any{"infrastructure.cluster.x-k8s.io/boot-nonce": leak}}},
+		"bootstrap URL":       {"metadata": map[string]any{"annotations": map[string]any{"infrastructure.cluster.x-k8s.io/bootstrap-url": leak}}},
+		"binding":             {"metadata": map[string]any{"annotations": map[string]any{"infrastructure.cluster.x-k8s.io/x-binding": leak}}},
+		"file content":        {"spec": map[string]any{"files": []any{map[string]any{"content": leak}}}},
+		"user password":       {"spec": map[string]any{"template": map[string]any{"spec": map[string]any{"users": []any{map[string]any{"passwd": leak}}}}}},
+		"join token":          {"spec": map[string]any{"joinConfiguration": map[string]any{"discovery": map[string]any{"bootstrapToken": map[string]any{"token": leak}}}}},
+		"TLS bootstrap token": {"spec": map[string]any{"joinConfiguration": map[string]any{"discovery": map[string]any{"tlsBootstrapToken": leak}}}},
+		"init tokens": {"spec": map[string]any{"kubeadmConfigSpec": map[string]any{"initConfiguration": map[string]any{
+			"bootstrapTokens": []any{map[string]any{"token": leak}}}}}},
+		"certificate key": {"spec": map[string]any{"joinConfiguration": map[string]any{"controlPlane": map[string]any{"certificateKey": leak}}}},
+		"discovery kubeconfig": {"spec": map[string]any{"joinConfiguration": map[string]any{"discovery": map[string]any{"file": map[string]any{
+			"kubeConfig": map[string]any{"user": map[string]any{"exec": map[string]any{"env": []any{map[string]any{"value": leak}}}}}}}}}},
+	} {
+		Redact(o)
+		if b, _ := json.Marshal(o); strings.Contains(string(b), leak) {
+			t.Errorf("%s: %s", name, b)
+		}
+	}
+}
+
+func TestErrorsAreSanitized(t *testing.T) {
+	const message = `admission webhook refused https://admin:hunter2@bmc`
+	gr := schema.GroupResource{Resource: "physicalhosts"}
+	for name, err := range map[string]error{
+		"bad request": apierrors.NewBadRequest(message),
+		"forbidden":   apierrors.NewForbidden(gr, "a", errors.New(message)),
+		"conflict":    apierrors.NewConflict(gr, "a", errors.New(message)),
+	} {
+		if got := ToConnect(err).Error(); strings.Contains(got, "hunter2") || !strings.Contains(got, "[redacted]") {
+			t.Errorf("%s: %s", name, got)
 		}
 	}
 }

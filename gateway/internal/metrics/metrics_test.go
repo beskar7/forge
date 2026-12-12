@@ -75,10 +75,17 @@ func TestRead(t *testing.T) {
 // A number that could not be read must not look like "nothing happened".
 func TestReadFails(t *testing.T) {
 	for name, h := range map[string]http.HandlerFunc{
-		"status":   func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "secret detail", http.StatusForbidden) },
-		"redirect": func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/login", http.StatusFound) },
-		"html":     func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<html>")) },
-		"large":    func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(make([]byte, maxResponse+10)) },
+		"status": func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "secret detail", http.StatusForbidden) },
+		// The target would answer properly: only not going there is an error.
+		"redirect": func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/elsewhere" {
+				_, _ = w.Write([]byte(empty))
+				return
+			}
+			http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
+		},
+		"html":  func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<html>")) },
+		"large": func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(make([]byte, maxResponse+10)) },
 		"one query": func(w http.ResponseWriter, r *http.Request) {
 			if strings.Contains(r.FormValue("query"), "cleaning") {
 				w.WriteHeader(http.StatusUnprocessableEntity)

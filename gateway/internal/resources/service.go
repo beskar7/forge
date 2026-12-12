@@ -164,6 +164,9 @@ func decode(o *forgev1.Object) (*unstructured.Unstructured, error) {
 	if err := utiljson.Unmarshal(o.Json, &m); err != nil {
 		return nil, invalid("object is not valid JSON: %v", err)
 	}
+	if err := checkShape(m, 0, 0); err != nil {
+		return nil, err
+	}
 	return &unstructured.Unstructured{Object: m}, nil
 }
 

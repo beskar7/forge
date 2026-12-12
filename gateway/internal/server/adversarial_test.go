@@ -14,6 +14,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -168,12 +170,39 @@ func TestCompressedBomb(t *testing.T) {
 	}
 }
 
-// TestSlowBody: a client that stops sending loses its connection; one that
-// has sent everything keeps a response that takes longer.
+// TestSlowBody: a client that stops sending loses its connection, whatever the
+// gateway thinks of its request; one that has sent everything keeps a response that takes longer.
 func TestSlowBody(t *testing.T) {
 	old := bodyTimeout
 	bodyTimeout = 300 * time.Millisecond
 	defer func() { bodyTimeout = old }()
+
+	gw, sess := testGateway(t)
+	front := httptest.NewServer(gw)
+	defer front.Close()
+	signedIn := fmt.Sprintf("Origin: %s\r\n%s: %s\r\nCookie: __Host-forge-session=%s\r\n", origin, auth.CSRFHeader, sess.CSRFToken, sess.ID)
+	for name, head := range map[string]string{
+		"signed in":    "Host: forge.example\r\n" + signedIn,
+		"no session":   "Host: forge.example\r\n",
+		"another host": "Host: evil.example\r\n",
+		"foreign":      "Host: forge.example\r\n" + strings.Replace(signedIn, origin, "https://evil.example", 1),
+	} {
+		for framing, body := range map[string]string{
+			"length":  "Content-Length: 1000\r\n\r\n{",
+			"chunked": "Transfer-Encoding: chunked\r\n\r\n5\r\n{",
+		} {
+			c, err := net.Dial("tcp", front.Listener.Addr().String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = fmt.Fprintf(c, "POST /forge.v1alpha1.ResourceService/List HTTP/1.1\r\nContent-Type: application/json\r\n%s%s", head, body)
+			_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+			if _, err := io.ReadAll(c); err != nil { // until the server closes
+				t.Errorf("%s, %s: the connection is still open: %v", name, framing, err)
+			}
+			_ = c.Close()
+		}
+	}
 
 	done := make(chan error, 1)
 	srv := httptest.NewServer(limitBody(limitBodyTime(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -216,5 +245,110 @@ func TestSlowBody(t *testing.T) {
 	defer func() { _ = whole.Close() }()
 	if err := wait(); err != nil {
 		t.Errorf("a long response was cut off: %v", err)
+	}
+}
+
+// TestConcurrentCalls: one user's calls wait for each other beyond a limit,
+// watches and other users do not.
+func TestConcurrentCalls(t *testing.T) {
+	release := make(chan struct{})
+	var running atomic.Int32
+	l := &concurrencyLimit{users: map[string]*userSlots{}}
+	h := l.wrap(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		running.Add(1)
+		<-release
+		running.Add(-1)
+	}))
+	var all sync.WaitGroup
+	call := func(ctx context.Context, user, method string) {
+		all.Add(1)
+		go func() {
+			defer all.Done()
+			r := httptest.NewRequest(http.MethodPost, "/forge.v1alpha1.ResourceService/"+method, nil)
+			h.ServeHTTP(httptest.NewRecorder(), r.WithContext(auth.WithIdentity(ctx, &auth.Identity{Username: user})))
+		}()
+	}
+	reach := func(want int32, what string) {
+		t.Helper()
+		for range 200 {
+			if running.Load() == want {
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		time.Sleep(30 * time.Millisecond) // for one too many
+		if n := running.Load(); n != want {
+			t.Fatalf("%s: %d calls run, want %d", what, n, want)
+		}
+	}
+	gone, leave := context.WithCancel(context.Background())
+	for range maxConcurrentCalls {
+		call(context.Background(), "forge:alice", "List")
+	}
+	reach(maxConcurrentCalls, "up to the limit")
+	for range 5 {
+		call(gone, "forge:alice", "List")
+	}
+	reach(maxConcurrentCalls, "over the limit")
+	call(context.Background(), "forge:alice", "Watch")
+	call(context.Background(), "forge:bob", "List")
+	reach(maxConcurrentCalls+2, "a watch and another user")
+	leave() // the waiting ones give up and free nothing they never had
+	reach(maxConcurrentCalls+2, "after the waiting calls left")
+	close(release)
+	all.Wait()
+	if len(l.users) != 0 {
+		t.Errorf("%d users kept", len(l.users))
+	}
+}
+
+func TestSessionInfoChecksTheOrigin(t *testing.T) {
+	h, sess := testGateway(t)
+	for o, want := range map[string]int{origin: http.StatusOK, "https://evil.example": http.StatusForbidden, "null": http.StatusForbidden} {
+		r := rpc("/auth/session", sess, nil)
+		r.Method = http.MethodGet
+		r.Header.Set("Origin", o)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want || (want != http.StatusOK && strings.Contains(w.Body.String(), sess.CSRFToken)) {
+			t.Errorf("%s: %d %s", o, w.Code, w.Body.String())
+		}
+	}
+}
+
+// TestCallLimitIsInPlace fills a user's places with requests that never end
+// and sees the next one wait, for every service.
+func TestCallLimitIsInPlace(t *testing.T) {
+	h, sess := testGateway(t)
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	for _, path := range []string{"ResourceService/List", "SystemService/GetInfo", "CredentialsService/CreateBMCCredentials", "ProvisioningService/ProvisionNode"} {
+		send := func(length int) net.Conn {
+			c, err := net.Dial("tcp", srv.Listener.Addr().String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = fmt.Fprintf(c, "POST /forge.v1alpha1.%s HTTP/1.1\r\nHost: forge.example\r\nContent-Type: application/json\r\nOrigin: %s\r\n%s: %s\r\nCookie: __Host-forge-session=%s\r\nContent-Length: %d\r\n\r\n{}",
+				path, origin, auth.CSRFHeader, sess.CSRFToken, sess.ID, length)
+			return c
+		}
+		var held []net.Conn
+		for range maxConcurrentCalls {
+			held = append(held, send(100))
+		}
+		time.Sleep(100 * time.Millisecond)
+		next := send(2)
+		_ = next.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+		if n, _ := next.Read(make([]byte, 1)); n != 0 {
+			t.Errorf("%s: a call over the limit was answered", path)
+		}
+		for _, c := range held {
+			_ = c.Close()
+		}
+		_ = next.SetReadDeadline(time.Now().Add(10 * time.Second))
+		if n, err := next.Read(make([]byte, 1)); n != 1 {
+			t.Errorf("%s: the waiting call was never answered: %v", path, err)
+		}
+		_ = next.Close()
 	}
 }

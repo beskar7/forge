@@ -8,40 +8,85 @@ import (
 	"strings"
 )
 
-// userinfoRE matches credentials embedded in URLs (scheme://user:pass@host).
-var userinfoRE = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s@:]+(:[^/\s@]*)?@`)
+// schemeRE finds where a URL starts.
+var schemeRE = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://`)
 
-// looseUserinfoRE also finds passwords written into a URL without escaping,
-// which may contain "/", "@" or ":". It takes everything up to the last "@".
-var looseUserinfoRE = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s@:"]*:([^\s"]*)@`)
+// imageRefRE matches a URL whose "@" introduces an image digest rather than
+// ending credentials: https://registry:5000/node@sha256:...
+var imageRefRE = regexp.MustCompile(`^(\[[0-9a-fA-F:.%]+\]|[A-Za-z0-9.-]+)(:[0-9]{1,5})?/[^@\s]*@sha(256|512):[0-9a-fA-F]+`)
 
-// portPathRE matches what follows host: in an ordinary URL with a port, as in
-// https://registry:5000/image@sha256:..., which is not a password.
-var portPathRE = regexp.MustCompile(`^[0-9]{1,5}/`)
+// badPortRE matches an authority whose "port" is none: the start of a
+// password with a character that ends the authority, such as "/" or " ".
+var badPortRE = regexp.MustCompile(`^[^/?#\[\]:@\s"]*:[^/?#\s"]*[^0-9/?#\s"][^/?#\s"]*`)
+
+// urlErrorRE matches the part of a URL Go's parser quotes in its errors,
+// which for a password it cannot parse is the password.
+var urlErrorRE = regexp.MustCompile(`(invalid port |invalid URL escape |invalid character )"(?:[^"\\]|\\.)*"`)
 
 // bearerRE matches bearer tokens in free text.
 var bearerRE = regexp.MustCompile(`(?i)(bearer\s+)[A-Za-z0-9\-._~+/]+=*`)
 
 // basicRE matches an HTTP basic authorization header, in which the password
 // is only encoded.
-var basicRE = regexp.MustCompile(`(?i)(authorization["']?\s*[:=]\s*["'\[]*basic\s+)[A-Za-z0-9+/]+=*`)
+var basicRE = regexp.MustCompile(`(?i)(authorization[\\"']*\s*[:=]\s*[\\"'\[]*basic\s+)[A-Za-z0-9+/]+=*`)
 
-// SanitizeText removes URL userinfo and authorization values from free text such as
-// event messages, condition messages and error strings.
+// maxPassword bounds the search for the "@" after a password that contains
+// white space or quotes.
+const maxPassword = 128
+
+// SanitizeText removes URL userinfo and authorization values from free text
+// such as event messages, condition messages and error strings. Passwords
+// are often written into URLs without escaping, so it removes too much
+// rather than too little.
 func SanitizeText(s string) string {
 	if s == "" {
 		return s
 	}
-	s = looseUserinfoRE.ReplaceAllStringFunc(s, func(m string) string {
-		g := looseUserinfoRE.FindStringSubmatch(m)
-		if portPathRE.MatchString(g[2]) {
-			return m
-		}
-		return g[1] + "[redacted]@"
-	})
-	s = userinfoRE.ReplaceAllString(s, "${1}[redacted]@")
+	s = sanitizeURLs(s)
+	s = urlErrorRE.ReplaceAllString(s, `${1}"[redacted]"`)
 	s = bearerRE.ReplaceAllString(s, "${1}[redacted]")
 	s = basicRE.ReplaceAllString(s, "${1}[redacted]")
+	return s
+}
+
+func sanitizeURLs(s string) string {
+	starts := schemeRE.FindAllStringIndex(s, -1)
+	if starts == nil {
+		return s
+	}
+	var out strings.Builder
+	out.WriteString(s[:starts[0][1]])
+	for i, at := range starts {
+		rest := s[at[1]:]
+		if i+1 < len(starts) {
+			rest = s[at[1]:starts[i+1][1]]
+		}
+		out.WriteString(sanitizeURL(rest))
+	}
+	return out.String()
+}
+
+// sanitizeURL gets the text after "://", up to and including the next one.
+func sanitizeURL(s string) string {
+	const marker = "[redacted]@"
+	end := strings.IndexAny(s, " \t\r\n\"")
+	if end < 0 {
+		end = len(s)
+	}
+	if i := strings.LastIndexByte(s[:end], '@'); i >= 0 {
+		if imageRefRE.MatchString(s[:end]) {
+			return s
+		}
+		return marker + s[i+1:]
+	}
+	// Punctuation after a URL is not part of it.
+	if bad := badPortRE.FindString(strings.TrimRight(s[:end], ":;,.)'")); bad != "" {
+		near := s[:min(len(s), end+maxPassword)]
+		if i := strings.LastIndexByte(near, '@'); i >= 0 {
+			return marker + s[i+1:]
+		}
+		return "[redacted]" + s[len(bad):]
+	}
 	return s
 }
 
@@ -113,8 +158,9 @@ func Redact(obj map[string]any) {
 
 // redactInlineSecrets hides inline credentials that bootstrap and control
 // plane kinds may carry: KubeadmConfig-style files[].content (when not
-// sourced from a Secret) and users[].passwd. It walks nested specs so that
-// templates and control plane specs are covered.
+// sourced from a Secret), users[].passwd, and the tokens and keys a node
+// joins with. It walks nested specs so that templates and control plane specs
+// are covered.
 func redactInlineSecrets(v any) {
 	switch t := v.(type) {
 	case map[string]any:
@@ -124,6 +170,20 @@ func redactInlineSecrets(v any) {
 				redactListField(e, "content")
 			case "users":
 				redactListField(e, "passwd")
+			case "bootstrapTokens":
+				redactListField(e, "token")
+			case "bootstrapToken":
+				redactListField([]any{e}, "token")
+			case "tlsBootstrapToken", "certificateKey":
+				if _, ok := e.(string); ok {
+					t[k] = RedactedValue
+				}
+			case "kubeConfig":
+				// Of a kubeconfig used for discovery; holds credentials or
+				// the command that gets them.
+				if m, ok := e.(map[string]any); ok && m["user"] != nil {
+					m["user"] = RedactedValue
+				}
 			}
 			redactInlineSecrets(e)
 		}

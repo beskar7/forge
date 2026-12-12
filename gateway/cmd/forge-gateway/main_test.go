@@ -83,8 +83,12 @@ func TestIDPRedirectPolicy(t *testing.T) {
 	}))
 	defer srv.Close()
 
+	made, err := idpHTTPClient("")
+	if err != nil {
+		t.Fatal(err)
+	}
 	c := srv.Client()
-	c.CheckRedirect = idpRedirectPolicy
+	c.CheckRedirect = made.CheckRedirect // as the gateway uses it
 	c.Transport.(*http.Transport).TLSClientConfig.RootCAs.AddCert(other.Certificate())
 
 	resp, err := c.Post(srv.URL+"/token", "application/x-www-form-urlencoded", strings.NewReader("client_secret=s"))

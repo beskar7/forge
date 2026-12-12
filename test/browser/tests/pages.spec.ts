@@ -55,9 +55,11 @@ for (const { path, shows, signedOut } of PAGES) {
             await page.setViewportSize(size);
             await expectNoOverflow(page);
             await expectAccessible(page);
-            // In WebKit, Playwright adds a stylesheet for each screenshot, which
-            // the Content-Security-Policy blocks and the browser then logs.
-            if (browserName !== 'webkit') {
+            // For people to look at, so not in CI, where nobody does and
+            // Firefox at times never finishes them. In WebKit, Playwright adds
+            // a stylesheet for each, which the Content-Security-Policy blocks
+            // and the browser then logs.
+            if (!process.env['CI'] && browserName !== 'webkit') {
               await info.attach(`${view} ${size.width}px`, {
                 body: await page.screenshot({ fullPage: true }),
                 contentType: 'image/png',
