@@ -89,7 +89,8 @@ type ResourceServiceClient interface {
 	Update(context.Context, *connect.Request[v1alpha1.UpdateRequest]) (*connect.Response[v1alpha1.UpdateResponse], error)
 	// Delete deletes an object with UID and resourceVersion preconditions. A
 	// PhysicalHost that a machine still claims is refused unless the request
-	// says allow_claimed (ADR-0019).
+	// says allow_claimed (ADR-0019). A Cluster API Machine that a control plane
+	// manages is always refused.
 	Delete(context.Context, *connect.Request[v1alpha1.DeleteRequest]) (*connect.Response[v1alpha1.DeleteResponse], error)
 	// ForceRelease tells Beskar7 to release the host of a Beskar7Machine that
 	// is already being deleted without powering the host off. Ordinary updates
@@ -283,7 +284,8 @@ type ResourceServiceHandler interface {
 	Update(context.Context, *connect.Request[v1alpha1.UpdateRequest]) (*connect.Response[v1alpha1.UpdateResponse], error)
 	// Delete deletes an object with UID and resourceVersion preconditions. A
 	// PhysicalHost that a machine still claims is refused unless the request
-	// says allow_claimed (ADR-0019).
+	// says allow_claimed (ADR-0019). A Cluster API Machine that a control plane
+	// manages is always refused.
 	Delete(context.Context, *connect.Request[v1alpha1.DeleteRequest]) (*connect.Response[v1alpha1.DeleteResponse], error)
 	// ForceRelease tells Beskar7 to release the host of a Beskar7Machine that
 	// is already being deleted without powering the host off. Ordinary updates

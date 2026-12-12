@@ -1,0 +1,58 @@
+@if (deleting()) {
+  <p class="dim">
+    @if (paused()) {
+      This cluster is paused and being deleted, so its deletion does not finish. Remove the pause
+      (<span class="mono">spec.paused</span> or the annotation) with kubectl to let it finish.
+    } @else {
+      This cluster is being deleted.
+    }
+  </p>
+} @else if (confirming()) {
+  <form
+    class="confirm"
+    aria-labelledby="pause-title"
+    (submit)="$event.preventDefault(); run()"
+    (keydown)="onKey($event)"
+  >
+    <h3 id="pause-title" tabindex="-1">
+      {{ paused() ? 'Resume this cluster?' : 'Pause this cluster?' }}
+    </h3>
+    <div id="pause-effects" class="effects">
+      @for (e of effects(); track e) {
+        <p>{{ e }}</p>
+      }
+    </div>
+    @if (error(); as err) {
+      <div id="pause-error" class="b7-alert b7-tone-error" role="alert" tabindex="-1">
+        <div class="b7-alert__body">{{ err }}</div>
+      </div>
+    }
+    <div class="row">
+      <button
+        type="submit"
+        class="b7-btn b7-btn--primary b7-btn--sm"
+        aria-describedby="pause-effects"
+        [disabled]="busy()"
+      >
+        {{ busy() ? 'Working…' : paused() ? 'Resume cluster' : 'Pause cluster' }}
+      </button>
+      <button
+        type="button"
+        class="b7-btn b7-btn--ghost b7-btn--sm"
+        [disabled]="busy()"
+        (click)="cancel()"
+      >
+        Cancel
+      </button>
+    </div>
+  </form>
+} @else {
+  <button
+    id="pause-start"
+    type="button"
+    class="b7-btn b7-btn--secondary b7-btn--sm"
+    (click)="start()"
+  >
+    {{ paused() ? 'Resume' : 'Pause' }}
+  </button>
+}

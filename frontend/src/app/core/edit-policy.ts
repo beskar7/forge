@@ -16,7 +16,7 @@ const NO_UPDATE: Record<string, string> = {
   [`${infra}/Beskar7ClusterTemplate`]:
     'Templates are not edited in place: clusters already made from it would not change. Create a new template and point the ClusterClass at it.',
   ['cluster.x-k8s.io/Cluster']:
-    'Forge does not edit Clusters yet. Change the cluster through its control plane and machine deployments, or in the source it is managed from.',
+    'Forge does not edit Clusters, apart from pausing and resuming them on the Summary tab. Change the cluster through its control plane and machine deployments, or in the source it is managed from.',
 };
 
 /** Why Forge does not update objects of this kind in place, or null. */

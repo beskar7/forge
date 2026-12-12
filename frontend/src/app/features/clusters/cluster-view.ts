@@ -13,7 +13,7 @@ export const CLUSTER_NAME_LABEL = 'cluster.x-k8s.io/cluster-name';
 export const CONTROL_PLANE_LABEL = 'cluster.x-k8s.io/control-plane';
 export const DEPLOYMENT_NAME_LABEL = 'cluster.x-k8s.io/deployment-name';
 export const SET_NAME_LABEL = 'cluster.x-k8s.io/set-name';
-/** Pauses reconciliation of one object; on a Cluster, of everything in it. */
+/** Pauses one object only; a Cluster's spec.paused pauses everything in it. */
 export const PAUSED_ANNOTATION = 'cluster.x-k8s.io/paused';
 
 /** Replica counts Cluster API v1beta2 reports for a control plane or workers. */
@@ -155,6 +155,11 @@ function summary(r: CapiObjectRef | undefined): RefSummary | undefined {
 
 export function isBeskar7Ref(r: RefSummary | undefined, kind: string): boolean {
   return r?.kind === kind && r.group === INFRA_GROUP;
+}
+
+/** Whether the cluster's machines are paused too, not only the Cluster object. */
+export function machinesPaused(c: CapiCluster): boolean {
+  return !!c.spec?.paused;
 }
 
 export function isPaused(c: KubeObject & { spec?: { paused?: boolean } }): boolean {

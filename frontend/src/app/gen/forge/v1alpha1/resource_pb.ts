@@ -889,7 +889,8 @@ export const ResourceService: GenService<{
   /**
    * Delete deletes an object with UID and resourceVersion preconditions. A
    * PhysicalHost that a machine still claims is refused unless the request
-   * says allow_claimed (ADR-0019).
+   * says allow_claimed (ADR-0019). A Cluster API Machine that a control plane
+   * manages is always refused.
    *
    * @generated from rpc forge.v1alpha1.ResourceService.Delete
    */

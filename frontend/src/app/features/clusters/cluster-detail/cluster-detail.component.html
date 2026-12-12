@@ -52,8 +52,13 @@
     @if (r.paused) {
       <div class="b7-alert b7-tone-warning" role="status">
         <div class="b7-alert__body">
-          Reconciliation is paused: Cluster API and Beskar7 do not act on this cluster or its
-          machines until it is resumed.
+          @if (allPaused()) {
+            Reconciliation is paused: Cluster API and Beskar7 do not act on this cluster or its
+            machines until it is resumed.
+          } @else {
+            Only the Cluster object is paused, by an annotation. Cluster API and Beskar7 still act
+            on its machines.
+          }
         </div>
       </div>
     }
@@ -234,6 +239,13 @@
             </section>
           </div>
 
+          @if (r.beskar7) {
+            <section class="b7-card" aria-labelledby="h-ops">
+              <h2 id="h-ops" class="section-title">Operations</h2>
+              <app-pause-cluster [cluster]="c" />
+            </section>
+          }
+
           <section class="b7-card machines" aria-labelledby="h-machines">
             <div class="row between">
               <h2 id="h-machines" class="section-title">Machines</h2>
@@ -286,6 +298,13 @@
                       <span class="b7-mono">{{ tpl.kind }} {{ tpl.name }}</span>
                     }
                   </p>
+                }
+                @if (scalable(d.deployment)) {
+                  <app-scale-deployment
+                    [deployment]="d.deployment"
+                    [clusterPaused]="allPaused()"
+                    (scaled)="refresh(true)"
+                  />
                 }
                 @if (d.machines.length) {
                   <ng-container

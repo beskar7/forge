@@ -339,7 +339,7 @@ describe('ClusterDetailComponent', () => {
     });
     button('YAML')!.click();
     await settle();
-    expect(text()).toContain('Forge does not edit Clusters yet');
+    expect(text()).toContain('Forge does not edit Clusters, apart from pausing');
     expect(el.querySelector('button[type=submit]')).toBeNull();
   });
 });

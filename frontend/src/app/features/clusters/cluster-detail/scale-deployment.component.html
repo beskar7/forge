@@ -1,0 +1,110 @@
+@if (blocked(); as why) {
+  <p class="dim">{{ why }}</p>
+} @else if (current()) {
+  <form
+    class="confirm"
+    [attr.aria-label]="'Scale ' + name()"
+    (submit)="$event.preventDefault(); run()"
+    (keydown)="onKey($event)"
+    novalidate
+  >
+    <label class="b7-field" [attr.for]="id() + '-count'">
+      <span class="b7-label">Machines (now {{ have() }})</span>
+      <input
+        data-part="count"
+        class="b7-input count"
+        type="text"
+        inputmode="numeric"
+        autocomplete="off"
+        [id]="id() + '-count'"
+        [attr.aria-describedby]="id() + '-effects'"
+        [attr.aria-invalid]="!!problem()"
+        [value]="countText()"
+        [disabled]="busy()"
+        (input)="onCount($event)"
+      />
+    </label>
+    <div class="effects" aria-live="polite" [id]="id() + '-effects'">
+      @if (problem(); as p) {
+        <p>{{ p }}</p>
+      }
+      @for (e of effects(); track e) {
+        <p>{{ e }}</p>
+      }
+    </div>
+    @if (down()) {
+      <label class="b7-field" [attr.for]="id() + '-confirm'">
+        <span class="b7-label"
+          >Type <span class="mono">{{ name() }}</span> to confirm</span
+        >
+        <input
+          data-part="confirm"
+          class="b7-input b7-input--mono"
+          autocomplete="off"
+          spellcheck="false"
+          [id]="id() + '-confirm'"
+          [attr.aria-describedby]="id() + '-effects'"
+          [value]="confirmText()"
+          [disabled]="busy()"
+          (input)="onConfirm($event)"
+        />
+      </label>
+    }
+    @if (error(); as err) {
+      <div data-part="error" class="b7-alert b7-tone-error" role="alert" tabindex="-1">
+        <div class="b7-alert__body">{{ err }}</div>
+      </div>
+    }
+    <div class="row">
+      <button
+        type="submit"
+        class="b7-btn b7-btn--sm"
+        [class.b7-btn--danger]="down()"
+        [class.b7-btn--primary]="!down()"
+        [disabled]="!ready()"
+      >
+        @if (busy()) {
+          Working…
+        } @else if (problem() || want() === have()) {
+          Scale
+        } @else {
+          Scale {{ down() ? 'down' : 'up' }} to {{ want() }}
+        }
+      </button>
+      <button
+        type="button"
+        class="b7-btn b7-btn--ghost b7-btn--sm"
+        [disabled]="busy()"
+        (click)="cancel()"
+      >
+        Cancel
+      </button>
+    </div>
+  </form>
+} @else {
+  <button
+    data-part="start"
+    type="button"
+    class="b7-btn b7-btn--secondary b7-btn--sm"
+    [attr.aria-label]="'Scale ' + name()"
+    [disabled]="busy()"
+    (click)="open()"
+  >
+    Scale
+  </button>
+  @if (done() !== null) {
+    <p data-part="done" role="status" tabindex="-1">
+      Set to {{ done() }}.
+      {{
+        clusterPaused()
+          ? 'Nothing happens until the cluster is resumed.'
+          : 'Cluster API now creates or deletes the machines; Refresh shows how far it is.'
+      }}
+    </p>
+  }
+  @if (error(); as err) {
+    <div data-part="error" class="b7-alert b7-tone-error" role="alert" tabindex="-1">
+      <div class="b7-alert__body">{{ err }}</div>
+    </div>
+  }
+}

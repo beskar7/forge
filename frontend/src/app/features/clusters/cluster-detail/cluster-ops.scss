@@ -1,0 +1,31 @@
+:host,
+.confirm,
+.effects {
+  display: grid;
+  gap: var(--space-12);
+  justify-items: start;
+}
+
+.confirm,
+.effects {
+  max-width: 40rem;
+}
+
+.count {
+  width: 8rem;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+h3,
+p {
+  margin: 0;
+}
+
+h3 {
+  font-size: 1rem;
+}

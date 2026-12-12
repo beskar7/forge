@@ -246,6 +246,8 @@
                   </p>
                 } @else if (canForceRelease()) {
                   <app-force-release [machine]="m" [host]="host()" />
+                } @else if (hasMachine()) {
+                  <app-delete-machine [machine]="m" />
                 }
               }
               @default {
