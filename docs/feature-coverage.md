@@ -33,6 +33,7 @@ Fields marked `main` in the "Since" column are on `origin/main` only and are exp
 
 - Gateway: the generic `ResourceService` (List, Get, Watch, Create, Update as a JSON Patch with a leading `resourceVersion` test, Delete with a UID precondition, protected-path enforcement, redaction) exists. It is covered by unit tests only (`gateway/internal/resources/policy_test.go`, `redact_test.go`: diff generation, protected paths, pointer escaping, allowlist, redaction). There are no handler-level, integration or end-to-end tests. Gateway status for allowlisted kinds is therefore "Implemented (unit-tested)" for generic CRUD.
 - Frontend: PhysicalHost (list, detail, registration, credential rotation, pool membership, YAML edit), PhysicalHostPool (list, detail, create, YAML edit, delete), Beskar7Machine (list, detail, read-only YAML, release guidance and ownerless delete) Beskar7MachineTemplate (list, detail, create, clone to edit, delete when unused), and Cluster (list, and a read-only detail page with the Beskar7Cluster, control plane, and machine tree down to Beskar7 machines and hosts; M5a). Other kinds are shown only where those pages need them.
+- Schema-derived Form tab (M6b, ADR-0015) on PhysicalHost and PhysicalHostPool pages: edits spec from the schema the cluster publishes, with schema validation, Forge wording and warnings, controller-owned fields read-only, then the same dry-run diff and apply as YAML.
 - YAML workspace (`/workspace`, M6a, ADR-0014): multi-document YAML pasted, read from a local file, or loaded from the cluster for one kind and namespace; every document reviewed as a server-side dry run against the live object with a diff; applied in file order, stopping at the first failure. Covers every kind the gateway allows writes to, except that Secrets are refused and Beskar7Machine, template and Cluster objects can be created but not updated in place (same policy as their pages).
 - Lab: PhysicalHost registration and credential rotation emulator-validated (scenario A). Everything else not yet validated.
 
@@ -42,13 +43,15 @@ Writable spec fields, counted as one row per field in the field tables below. `m
 
 | Kind | Fields | Form-covered | YAML-covered | Protected (controller-owned) | Omitted from forms | Planned for forms |
 |---|---|---|---|---|---|---|
-| PhysicalHost | 11 | 0 | 11 (host YAML tab) | 2 | 2 | 7 |
-| PhysicalHostPool | 3 | 2 (create form) | 3 (pool YAML tab) | 0 | 0 | 1 (matchExpressions; YAML only) |
+| PhysicalHost | 11 | 7 (host Form tab, M6b) | 11 (host YAML tab) | 2 | 2 | 0 |
+| PhysicalHostPool | 3 | 3 (pool Form tab, M6b; create form covers 2) | 3 (pool YAML tab) | 0 | 0 | 0 |
 | Beskar7Machine | 14 | 0 | 0 editable; 14 visible read-only (machine YAML tab, by Forge policy) | 1 | 13 (created by Cluster API from templates) | 0 |
 | Beskar7MachineTemplate | 16 | 12 (create and clone form) | 0 editable; 16 visible read-only (template YAML tab, by Forge policy: clone to edit) | 1 (providerID, gateway path) | 0 | 3 (template labels, annotations and set-based selector rules: copied unchanged on clone, not editable) |
 | Beskar7Cluster | 3 | 0 | Planned (M3/M4), 3 visible | 0 | 0 | 3 |
 | Beskar7ClusterTemplate | 5 | 0 | Planned (M3/M4), 5 visible | 0 | 2 | 3 |
-| **Total** | **52** | **14** | **14 editable; Beskar7Machine 14 and Beskar7MachineTemplate 16 read-only; others planned (M4)** | **4** | **17** | **17** |
+| **Total** | **52** | **22** | **14 editable; Beskar7Machine 14 and Beskar7MachineTemplate 16 read-only; others planned (M4)** | **4** | **17** | **9** |
+
+"Form-covered" means editable in a form: the schema-derived Form tab (ADR-0015) on hosts and pools, or a dedicated create form. Controller-owned fields appear in the Form tab read-only and count as protected, not form-covered.
 
 "YAML-covered" means the field is visible and, unless protected, editable in the YAML editor (edit, server-side dry-run diff, apply). Protected fields are visible and rejected on edit by the gateway.
 
@@ -109,14 +112,14 @@ Common to all Beskar7 kinds: group `infrastructure.cluster.x-k8s.io`, version `v
 
 | JSON path | Type | Constraints / immutability | Since | Form coverage | YAML coverage | Forge policy |
 |---|---|---|---|---|---|---|
-| `spec.redfishConnection.address` | string | Required. Pattern `^(https?://)[a-zA-Z0-9.-]+(:[0-9]+)?(/.*)?$`. Host must be listed in the credentials Secret's `bmc-addresses` annotation; `http://` also needs `bmc-insecure-transport: "true"` | v0.4 or earlier | Not started | Supported (host YAML tab) | editable |
-| `spec.redfishConnection.credentialsSecretRef` | string | Required, minLength 1. Secret in the same namespace with keys `username`, `password` | v0.4 or earlier | Not started | Supported (host YAML tab) | editable (Secret created through the write-only credentials workflow, planned) |
-| `spec.redfishConnection.insecureSkipVerify` | boolean | Default `false`. Needs `bmc-insecure-transport: "true"` on the Secret. Conflicts with `caBundleSecretRef` (rejected at reconcile, `InsecureCABundleConflict`, not at admission) | v0.4 or earlier | Not started | Supported (host YAML tab) | editable in YAML; a warning is planned for forms (none shown yet) |
-| `spec.redfishConnection.caBundleSecretRef` | string | Optional. Secret with `ca.crt` (preferred) or `tls.crt`; credentials Secret must carry `bmc-ca-secret` naming it | v0.5 or earlier | Not started | Supported (host YAML tab) | editable |
+| `spec.redfishConnection.address` | string | Required. Pattern `^(https?://)[a-zA-Z0-9.-]+(:[0-9]+)?(/.*)?$`. Host must be listed in the credentials Secret's `bmc-addresses` annotation; `http://` also needs `bmc-insecure-transport: "true"` | v0.4 or earlier | Schema form (host Form tab, M6b) | Supported (host YAML tab) | editable |
+| `spec.redfishConnection.credentialsSecretRef` | string | Required, minLength 1. Secret in the same namespace with keys `username`, `password` | v0.4 or earlier | Schema form (host Form tab, M6b) | Supported (host YAML tab) | editable (Secret created through the write-only credentials workflow, planned) |
+| `spec.redfishConnection.insecureSkipVerify` | boolean | Default `false`. Needs `bmc-insecure-transport: "true"` on the Secret. Conflicts with `caBundleSecretRef` (rejected at reconcile, `InsecureCABundleConflict`, not at admission) | v0.4 or earlier | Schema form (host Form tab, M6b) | Supported (host YAML tab) | editable in YAML; a warning is planned for forms (none shown yet) |
+| `spec.redfishConnection.caBundleSecretRef` | string | Optional. Secret with `ca.crt` (preferred) or `tls.crt`; credentials Secret must carry `bmc-ca-secret` naming it | v0.5 or earlier | Schema form (host Form tab, M6b) | Supported (host YAML tab) | editable |
 | `spec.consumerRef` | ObjectReference (`apiVersion`, `kind`, `name`, `namespace`, `uid`, `resourceVersion`, `fieldPath`) | Written by the Beskar7Machine controller on claim, cleared on release | v0.4 or earlier | Deliberately omitted (controller-owned) | Visible in YAML; edits refused by the gateway | protected-controller-owned |
-| `spec.networkDataSecretRef` | string | maxLength 253, DNS-1123 subdomain pattern. Secret key `networkData` (64 KiB max), annotated `network-data-host: <host>` | v0.11.0 | Not started | Supported (host YAML tab) | editable |
-| `spec.cleaning.mode` | enum `Disabled` \| `Metadata` | Default `Disabled`. Applies at the next release. `Metadata` needs manager `--cleaning-image-url` | v0.12.0 | Not started | Supported (host YAML tab) | editable in YAML; a warning for `Disabled` during Cleaning or Error is planned (none shown yet) |
-| `spec.cleaning.request` | string | maxLength 253. Opaque retry token, acted on only while held in Error after a failed cleaning run | v0.12.0 | Not started (dedicated workflow) | Supported (host YAML tab) | editable in YAML (not protected); a dedicated cleaning-retry workflow is planned |
+| `spec.networkDataSecretRef` | string | maxLength 253, DNS-1123 subdomain pattern. Secret key `networkData` (64 KiB max), annotated `network-data-host: <host>` | v0.11.0 | Schema form (host Form tab, M6b) | Supported (host YAML tab) | editable |
+| `spec.cleaning.mode` | enum `Disabled` \| `Metadata` | Default `Disabled`. Applies at the next release. `Metadata` needs manager `--cleaning-image-url` | v0.12.0 | Schema form (host Form tab, M6b) | Supported (host YAML tab) | editable in YAML; a warning for `Disabled` during Cleaning or Error is planned (none shown yet) |
+| `spec.cleaning.request` | string | maxLength 253. Opaque retry token, acted on only while held in Error after a failed cleaning run | v0.12.0 | Schema form (host Form tab, M6b); a dedicated workflow is still planned | Supported (host YAML tab) | editable in YAML (not protected); a dedicated cleaning-retry workflow is planned |
 | `spec.inspection.imageURL` | string | Required inside `spec.inspection`. Pattern `^https?://[^\s]+$` | main | Deliberately omitted (unreleased; no controller acts on it) | Visible in YAML; not acted upon | omitted: not acted upon at `c3156a8` |
 | `spec.inspection.request` | string | maxLength 253 | main | Deliberately omitted (unreleased; no controller acts on it) | Visible in YAML; not acted upon | omitted: not acted upon at `c3156a8` |
 | `spec.consumerPool` | string | maxLength 63, DNS subdomain pattern. Set and cleared together with `consumerRef` | v0.14.0 | Deliberately omitted (controller-owned) | Visible in YAML; edits refused by the gateway | protected-controller-owned |

@@ -470,6 +470,9 @@
           }
         }
 
+        @case ('form') {
+          <app-resource-form [kind]="kind" [object]="h" [policy]="formPolicy" />
+        }
         @case ('yaml') {
           <app-resource-yaml [kind]="kind" [object]="h" />
         }

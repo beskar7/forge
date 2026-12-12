@@ -16,5 +16,6 @@
 | [0012](0012-write-only-bmc-credentials.md) | Write-only BMC credentials for host registration | Accepted |
 | [0013](0013-guided-provisioning.md) | Guided provisioning of a single Kairos k3s node | Accepted |
 | [0014](0014-yaml-workspace.md) | YAML workspace: multi-document review and apply through the existing mutations | Accepted |
+| [0015](0015-schema-forms.md) | Schema-derived forms for editing spec | Accepted |
 
 New ADRs use the next number and the template in [template.md](template.md).

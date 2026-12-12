@@ -18,18 +18,20 @@ import { Router, RouterLink } from '@angular/router';
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
 import { CapabilitiesService } from '../../../core/capabilities.service';
 import type { PhysicalHost, PhysicalHostPool } from '../../../core/k8s';
+import { formPolicy } from '../../../core/form-policy';
 import { Kinds } from '../../../core/kinds';
 import { liveList } from '../../../core/live-list';
 import { AgePipe } from '../../../shared/age.pipe';
 import { ConditionsTableComponent } from '../../../shared/conditions-table.component';
 import { LiveIndicatorComponent } from '../../../shared/live-indicator.component';
 import { PoolsAvailabilityComponent } from '../../../shared/pools-availability/pools-availability.component';
+import { ResourceFormComponent } from '../../../shared/resource-form/resource-form.component';
 import { ResourceYamlComponent } from '../../../shared/resource-yaml/resource-yaml.component';
 import { StatusPlateComponent } from '../../../shared/status-plate.component';
 import { hostRow } from '../../hosts/host-view';
 import { POOL_FINALIZER, poolLabel, poolMembers, poolNameProblem, poolRow } from '../pool-view';
 
-type Tab = 'summary' | 'members' | 'conditions' | 'yaml';
+type Tab = 'summary' | 'members' | 'conditions' | 'form' | 'yaml';
 
 @Component({
   selector: 'app-pool-detail',
@@ -40,6 +42,7 @@ type Tab = 'summary' | 'members' | 'conditions' | 'yaml';
     ConditionsTableComponent,
     LiveIndicatorComponent,
     PoolsAvailabilityComponent,
+    ResourceFormComponent,
     ResourceYamlComponent,
     StatusPlateComponent,
   ],
@@ -97,12 +100,14 @@ export class PoolDetailComponent {
   );
   protected readonly label = computed(() => poolLabel(this.name()));
 
+  protected readonly formPolicy = formPolicy(Kinds.PhysicalHostPool);
   protected readonly kind = Kinds.PhysicalHostPool;
   protected readonly tab = signal<Tab>('summary');
   protected readonly tabs: { id: Tab; label: string }[] = [
     { id: 'summary', label: 'Summary' },
     { id: 'members', label: 'Members' },
     { id: 'conditions', label: 'Conditions' },
+    { id: 'form', label: 'Form' },
     { id: 'yaml', label: 'YAML' },
   ];
 

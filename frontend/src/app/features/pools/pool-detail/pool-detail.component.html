@@ -323,6 +323,9 @@
           <app-conditions-table [conditions]="p.status?.conditions ?? []" />
         }
 
+        @case ('form') {
+          <app-resource-form [kind]="kind" [object]="p" [policy]="formPolicy" />
+        }
         @case ('yaml') {
           <app-resource-yaml [kind]="kind" [object]="p" />
         }
