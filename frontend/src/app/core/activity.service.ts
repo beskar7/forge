@@ -25,6 +25,7 @@ export class ActivityService {
   private readonly doc = inject(DOCUMENT);
 
   private lastReport = -Infinity;
+  private lastInput = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
 
   /** Watches for input until the returned function is called. */
@@ -50,19 +51,20 @@ export class ActivityService {
 
   /** Reports now, or once the interval since the last report has passed. */
   record(): void {
+    this.lastInput = Date.now();
     if (this.timer) {
       return;
     }
-    const wait = this.lastReport + INTERVAL_MS - Date.now();
+    // At most the interval: the clock may have been set back.
+    const wait = Math.min(INTERVAL_MS, this.lastReport + INTERVAL_MS - Date.now());
     if (wait <= 0) {
       this.report();
       return;
     }
-    const due = Date.now() + wait;
     this.timer = setTimeout(() => {
       this.timer = null;
-      // Much too late means the computer slept: the input is old.
-      if (Date.now() - due < INTERVAL_MS) {
+      // Older input means that the computer slept since.
+      if (Date.now() - this.lastInput < 2 * INTERVAL_MS) {
         this.report();
       }
     }, wait);

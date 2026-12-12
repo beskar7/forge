@@ -1,0 +1,33 @@
+:host {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+}
+
+.bar select {
+  width: auto;
+}
+
+.groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: var(--space-12);
+}
+
+.b7-card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+h2,
+p {
+  margin: 0;
+}

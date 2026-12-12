@@ -27,6 +27,7 @@ import (
 	"github.com/beskar7/forge/gateway/internal/credentials"
 	"github.com/beskar7/forge/gateway/internal/kube"
 	"github.com/beskar7/forge/gateway/internal/localaccounts"
+	"github.com/beskar7/forge/gateway/internal/metrics"
 	"github.com/beskar7/forge/gateway/internal/provisioning"
 	"github.com/beskar7/forge/gateway/internal/resources"
 	"github.com/beskar7/forge/gateway/internal/server"
@@ -61,6 +62,10 @@ type options struct {
 	groupsClaim    string
 	groupsPrefix   string
 	allowedGroups  string
+
+	promURL      string
+	promSelector string
+	promCAFile   string
 
 	devUser   string
 	devGroups string
@@ -99,6 +104,10 @@ func main() {
 	flag.StringVar(&o.clusterTitle, "cluster-display-name", env("FORGE_CLUSTER_DISPLAY_NAME", "Management cluster"), "management cluster display name")
 	flag.StringVar(&o.beskar7NS, "beskar7-namespace", env("FORGE_BESKAR7_NAMESPACE", "capb7-system"), "namespace of the Beskar7 controller, for version reporting")
 	flag.StringVar(&o.componentNS, "component-namespaces", env("FORGE_COMPONENT_NAMESPACES", "capi-system,capi-kubeadm-bootstrap-system,capi-kubeadm-control-plane-system"), "comma-separated namespaces of further controllers shown in component health, read as the signed-in user")
+
+	flag.StringVar(&o.promURL, "prometheus-url", env("FORGE_PROMETHEUS_URL", ""), "base URL of a Prometheus server that collects the Beskar7 metrics; empty shows none. A bearer token is read from FORGE_PROMETHEUS_TOKEN")
+	flag.StringVar(&o.promSelector, "prometheus-selector", env("FORGE_PROMETHEUS_SELECTOR", ""), `label matchers for this management cluster on a Prometheus server that collects several, such as cluster="prod"`)
+	flag.StringVar(&o.promCAFile, "prometheus-ca-file", env("FORGE_PROMETHEUS_CA_FILE", ""), "PEM file of additional CAs trusted for Prometheus only")
 
 	flag.StringVar(&o.authMode, "auth-mode", env("FORGE_AUTH_MODE", "oidc"), "oidc or dev")
 	flag.StringVar(&o.issuer, "oidc-issuer-url", env("FORGE_OIDC_ISSUER_URL", ""), "OIDC issuer URL")
@@ -267,6 +276,14 @@ func run(o options, log *slog.Logger) error {
 		log.Warn("DEV AUTH MODE: every login is the fixed development identity; never use this outside local development", "user", o.devUser)
 	}
 
+	prom, err := metrics.New(metrics.Config{
+		URL: o.promURL, Selector: o.promSelector, CAFile: o.promCAFile,
+		Token: strings.TrimSpace(os.Getenv("FORGE_PROMETHEUS_TOKEN")),
+	})
+	if err != nil {
+		return fmt.Errorf("metrics: %w", err)
+	}
+
 	c, err := kube.Load(o.clusterName, o.clusterTitle, o.kubeconfig, o.kubeContext)
 	if err != nil {
 		return err
@@ -278,7 +295,7 @@ func run(o options, log *slog.Logger) error {
 		Auth:         a,
 		Registry:     reg,
 		Resources:    resources.NewService(reg, resources.DefaultPolicies(), al, o.maxWatches),
-		System:       system.New(reg, string(mode), o.beskar7NS, splitList(o.componentNS)...),
+		System:       system.New(reg, string(mode), o.beskar7NS, splitList(o.componentNS)...).WithMetrics(prom, log),
 		Credentials:  credentials.NewService(reg, al),
 		Provisioning: provisioning.NewService(reg, al),
 		Log:          log,

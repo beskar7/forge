@@ -189,6 +189,45 @@
             }
           },
           "additionalProperties": false
+        },
+        "prometheus": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "url": {
+              "type": "string",
+              "pattern": "^(https?://[^\\s@?#]+)?$"
+            },
+            "selector": {
+              "type": "string"
+            },
+            "token": {
+              "type": "object",
+              "properties": {
+                "existingSecret": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            },
+            "caBundle": {
+              "type": "object",
+              "properties": {
+                "configMap": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            }
+          }
         }
       }
     },
@@ -233,6 +272,12 @@
               }
             },
             "components": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "metrics": {
               "type": "array",
               "items": {
                 "type": "string"

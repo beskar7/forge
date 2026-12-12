@@ -6,6 +6,7 @@ import {
   GetCapabilitiesResponseSchema,
   GetComponentHealthResponseSchema,
   GetInfoResponseSchema,
+  GetMetricsResponseSchema,
   type SystemService,
 } from '../app/gen/forge/v1alpha1/system_pb';
 
@@ -42,6 +43,10 @@ export class FakeSystemClient {
         },
       ],
     });
+  }
+
+  async getMetrics() {
+    return create(GetMetricsResponseSchema, {});
   }
 
   async getComponentHealth() {

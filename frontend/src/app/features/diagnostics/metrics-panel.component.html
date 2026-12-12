@@ -1,0 +1,88 @@
+<div class="bar">
+  <label class="b7-label" for="metrics-window">Period</label>
+  <select id="metrics-window" class="b7-select" (change)="select($event)">
+    @for (w of windows; track w.id) {
+      <option [value]="w.id" [selected]="w.id === window()">{{ w.label }}</option>
+    }
+  </select>
+  <button
+    type="button"
+    class="b7-btn b7-btn--secondary b7-btn--sm"
+    [disabled]="loading()"
+    (click)="load()"
+  >
+    {{ loading() ? 'Reading…' : 'Read again' }}
+  </button>
+  @if (data()) {
+    <span class="dim" [title]="readAt() | date: 'medium'">Read {{ readAt() | age }} ago</span>
+  }
+</div>
+
+@if (error(); as e) {
+  <div class="b7-alert b7-tone-error" role="alert">
+    <div class="b7-alert__body">
+      {{ e }}
+      @if (refused()) {
+        An administrator can grant it with the metrics role of the Forge chart.
+      } @else if (data()) {
+        What is shown below is the last result.
+      }
+    </div>
+  </div>
+}
+
+@if (data(); as d) {
+  @if (!d.configured) {
+    <p>
+      No Prometheus server is configured. Forge shows metrics from a server that already collects
+      them; an administrator can set <span class="b7-mono">gateway.prometheus.url</span> in the
+      Forge chart.
+    </p>
+  } @else {
+    @if (!d.collecting) {
+      <div class="b7-alert b7-tone-warning" role="status">
+        <div class="b7-alert__body">
+          Prometheus receives no metrics from a Beskar7 controller now.
+          @if (groups().length) {
+            The numbers below are from earlier in the period and may be incomplete.
+          } @else {
+            It may not be set up to collect them, or the controller does not run.
+          }
+        </div>
+      </div>
+    }
+    @if (d.partial) {
+      <div class="b7-alert b7-tone-warning" role="status">
+        <div class="b7-alert__body">Prometheus reported that these numbers may be incomplete.</div>
+      </div>
+    }
+    @if (groups().length) {
+      <p class="dim">
+        All namespaces. Prometheus estimates the counts, so they can be slightly off. They start
+        when it began to collect.
+      </p>
+      <div class="groups">
+        @for (g of groups(); track g.title) {
+          <section class="b7-card" [attr.aria-label]="g.title">
+            <h2 class="b7-h3">{{ g.title }}</h2>
+            @if (g.hint) {
+              <p class="dim">{{ g.hint }}</p>
+            }
+            @if (g.rows.length) {
+              <dl class="b7-kv">
+                @for (r of g.rows; track r.label) {
+                  <dt>{{ r.label }}</dt>
+                  <dd>{{ r.value }}</dd>
+                }
+              </dl>
+            } @else {
+              <p>None recorded.</p>
+            }
+          </section>
+        }
+      </div>
+    }
+  }
+} @else if (!error()) {
+  <p class="dim">Reading…</p>
+}

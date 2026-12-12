@@ -117,9 +117,10 @@ describe('DiagnosticsComponent', () => {
     };
     expect(key('ArrowRight')).toBe('tab-events');
     expect(key('ArrowRight')).toBe('tab-components');
+    expect(key('ArrowRight')).toBe('tab-metrics');
     expect(key('ArrowRight')).toBe('tab-problems');
-    expect(key('ArrowLeft')).toBe('tab-components');
+    expect(key('ArrowLeft')).toBe('tab-metrics');
     expect(key('Home')).toBe('tab-problems');
-    expect(key('End')).toBe('tab-components');
+    expect(key('End')).toBe('tab-metrics');
   });
 });

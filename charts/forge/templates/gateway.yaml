@@ -116,6 +116,30 @@ spec:
               value: {{ .Values.gateway.beskar7Namespace | quote }}
             - name: FORGE_COMPONENT_NAMESPACES
               value: {{ join "," .Values.gateway.componentNamespaces | quote }}
+            {{- with .Values.gateway.prometheus }}
+            {{- if .url }}
+            - name: FORGE_PROMETHEUS_URL
+              value: {{ .url | quote }}
+            {{- with .selector }}
+            - name: FORGE_PROMETHEUS_SELECTOR
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if .token.existingSecret }}
+            {{- if not (hasPrefix "https://" .url) }}
+            {{- fail "gateway.prometheus.token needs an https gateway.prometheus.url" }}
+            {{- end }}
+            - name: FORGE_PROMETHEUS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .token.existingSecret | quote }}
+                  key: {{ .token.key | quote }}
+            {{- end }}
+            {{- if .caBundle.configMap }}
+            - name: FORGE_PROMETHEUS_CA_FILE
+              value: /etc/forge/prometheus-ca/ca.pem
+            {{- end }}
+            {{- end }}
+            {{- end }}
             - name: FORGE_LOG_LEVEL
               value: {{ .Values.gateway.logLevel | quote }}
             - name: GOMEMLIMIT
@@ -138,8 +162,14 @@ spec:
           resources:
             {{- toYaml .Values.gateway.resources | nindent 12 }}
           {{- $ca := and (eq $mode "oidc") $oidc.caBundle.configMap }}
-          {{- if or $ca (eq $mode "local") }}
+          {{- $promCA := and .Values.gateway.prometheus.url .Values.gateway.prometheus.caBundle.configMap }}
+          {{- if or $ca $promCA (eq $mode "local") }}
           volumeMounts:
+            {{- if $promCA }}
+            - name: prometheus-ca
+              mountPath: /etc/forge/prometheus-ca
+              readOnly: true
+            {{- end }}
             {{- if $ca }}
             - name: oidc-ca
               mountPath: /etc/forge/oidc-ca
@@ -152,8 +182,16 @@ spec:
               readOnly: true
             {{- end }}
           {{- end }}
-      {{- if or $ca (eq $mode "local") }}
+      {{- if or $ca $promCA (eq $mode "local") }}
       volumes:
+        {{- if $promCA }}
+        - name: prometheus-ca
+          configMap:
+            name: {{ $promCA | quote }}
+            items:
+              - key: {{ .Values.gateway.prometheus.caBundle.key | quote }}
+                path: ca.pem
+        {{- end }}
         {{- if $ca }}
         - name: oidc-ca
           configMap:

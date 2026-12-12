@@ -205,6 +205,137 @@ func (ComponentHealth_State) EnumDescriptor() ([]byte, []int) {
 	return file_forge_v1alpha1_system_proto_rawDescGZIP(), []int{16, 0}
 }
 
+type GetMetricsRequest_Window int32
+
+const (
+	GetMetricsRequest_WINDOW_UNSPECIFIED GetMetricsRequest_Window = 0
+	GetMetricsRequest_WINDOW_HOUR        GetMetricsRequest_Window = 1
+	GetMetricsRequest_WINDOW_DAY         GetMetricsRequest_Window = 2
+	GetMetricsRequest_WINDOW_WEEK        GetMetricsRequest_Window = 3
+)
+
+// Enum value maps for GetMetricsRequest_Window.
+var (
+	GetMetricsRequest_Window_name = map[int32]string{
+		0: "WINDOW_UNSPECIFIED",
+		1: "WINDOW_HOUR",
+		2: "WINDOW_DAY",
+		3: "WINDOW_WEEK",
+	}
+	GetMetricsRequest_Window_value = map[string]int32{
+		"WINDOW_UNSPECIFIED": 0,
+		"WINDOW_HOUR":        1,
+		"WINDOW_DAY":         2,
+		"WINDOW_WEEK":        3,
+	}
+)
+
+func (x GetMetricsRequest_Window) Enum() *GetMetricsRequest_Window {
+	p := new(GetMetricsRequest_Window)
+	*p = x
+	return p
+}
+
+func (x GetMetricsRequest_Window) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GetMetricsRequest_Window) Descriptor() protoreflect.EnumDescriptor {
+	return file_forge_v1alpha1_system_proto_enumTypes[3].Descriptor()
+}
+
+func (GetMetricsRequest_Window) Type() protoreflect.EnumType {
+	return &file_forge_v1alpha1_system_proto_enumTypes[3]
+}
+
+func (x GetMetricsRequest_Window) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GetMetricsRequest_Window.Descriptor instead.
+func (GetMetricsRequest_Window) EnumDescriptor() ([]byte, []int) {
+	return file_forge_v1alpha1_system_proto_rawDescGZIP(), []int{18, 0}
+}
+
+type MetricSample_Metric int32
+
+const (
+	MetricSample_METRIC_UNSPECIFIED MetricSample_Metric = 0
+	// Reconciliations. group: controller.
+	MetricSample_METRIC_RECONCILES MetricSample_Metric = 1
+	// Reconciliations that ended with an error. group: controller.
+	MetricSample_METRIC_RECONCILE_ERRORS MetricSample_Metric = 2
+	// Connections to BMCs. group: outcome.
+	MetricSample_METRIC_BMC_CONNECTIONS MetricSample_Metric = 3
+	// Power operations. group: operation, outcome: outcome.
+	MetricSample_METRIC_POWER_OPERATIONS MetricSample_Metric = 4
+	// Machines that finished provisioning. group: outcome.
+	MetricSample_METRIC_PROVISIONINGS MetricSample_Metric = 5
+	// Mean time from creation to ready, in seconds, of the successful ones.
+	MetricSample_METRIC_PROVISIONING_SECONDS_MEAN MetricSample_Metric = 6
+	// Attempts to claim a host that ended without one. group: outcome.
+	MetricSample_METRIC_UNMET_CLAIMS MetricSample_Metric = 7
+	// Finished disk cleaning runs. group: outcome.
+	MetricSample_METRIC_CLEANINGS MetricSample_Metric = 8
+	// Failed attempts to resolve a target image digest. group: outcome.
+	MetricSample_METRIC_DIGEST_FAILURES MetricSample_Metric = 9
+)
+
+// Enum value maps for MetricSample_Metric.
+var (
+	MetricSample_Metric_name = map[int32]string{
+		0: "METRIC_UNSPECIFIED",
+		1: "METRIC_RECONCILES",
+		2: "METRIC_RECONCILE_ERRORS",
+		3: "METRIC_BMC_CONNECTIONS",
+		4: "METRIC_POWER_OPERATIONS",
+		5: "METRIC_PROVISIONINGS",
+		6: "METRIC_PROVISIONING_SECONDS_MEAN",
+		7: "METRIC_UNMET_CLAIMS",
+		8: "METRIC_CLEANINGS",
+		9: "METRIC_DIGEST_FAILURES",
+	}
+	MetricSample_Metric_value = map[string]int32{
+		"METRIC_UNSPECIFIED":               0,
+		"METRIC_RECONCILES":                1,
+		"METRIC_RECONCILE_ERRORS":          2,
+		"METRIC_BMC_CONNECTIONS":           3,
+		"METRIC_POWER_OPERATIONS":          4,
+		"METRIC_PROVISIONINGS":             5,
+		"METRIC_PROVISIONING_SECONDS_MEAN": 6,
+		"METRIC_UNMET_CLAIMS":              7,
+		"METRIC_CLEANINGS":                 8,
+		"METRIC_DIGEST_FAILURES":           9,
+	}
+)
+
+func (x MetricSample_Metric) Enum() *MetricSample_Metric {
+	p := new(MetricSample_Metric)
+	*p = x
+	return p
+}
+
+func (x MetricSample_Metric) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MetricSample_Metric) Descriptor() protoreflect.EnumDescriptor {
+	return file_forge_v1alpha1_system_proto_enumTypes[4].Descriptor()
+}
+
+func (MetricSample_Metric) Type() protoreflect.EnumType {
+	return &file_forge_v1alpha1_system_proto_enumTypes[4]
+}
+
+func (x MetricSample_Metric) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MetricSample_Metric.Descriptor instead.
+func (MetricSample_Metric) EnumDescriptor() ([]byte, []int) {
+	return file_forge_v1alpha1_system_proto_rawDescGZIP(), []int{20, 0}
+}
+
 type GetInfoRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1440,6 +1571,210 @@ func (x *ComponentPod) GetCreatedAt() int64 {
 	return 0
 }
 
+type GetMetricsRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Cluster *ClusterRef            `protobuf:"bytes,1,opt,name=cluster,proto3" json:"cluster,omitempty"`
+	// How far back to count. Unspecified is a day.
+	Window        GetMetricsRequest_Window `protobuf:"varint,2,opt,name=window,proto3,enum=forge.v1alpha1.GetMetricsRequest_Window" json:"window,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetMetricsRequest) Reset() {
+	*x = GetMetricsRequest{}
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetMetricsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetMetricsRequest) ProtoMessage() {}
+
+func (x *GetMetricsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetMetricsRequest.ProtoReflect.Descriptor instead.
+func (*GetMetricsRequest) Descriptor() ([]byte, []int) {
+	return file_forge_v1alpha1_system_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *GetMetricsRequest) GetCluster() *ClusterRef {
+	if x != nil {
+		return x.Cluster
+	}
+	return nil
+}
+
+func (x *GetMetricsRequest) GetWindow() GetMetricsRequest_Window {
+	if x != nil {
+		return x.Window
+	}
+	return GetMetricsRequest_WINDOW_UNSPECIFIED
+}
+
+type GetMetricsResponse struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Cluster *ClusterRef            `protobuf:"bytes,1,opt,name=cluster,proto3" json:"cluster,omitempty"`
+	// False when the gateway has no Prometheus server; nothing else is set then.
+	Configured bool `protobuf:"varint,2,opt,name=configured,proto3" json:"configured,omitempty"`
+	// True when Prometheus receives metrics from a Beskar7 controller now.
+	// When false, samples are from earlier in the window, if there are any.
+	Collecting bool `protobuf:"varint,3,opt,name=collecting,proto3" json:"collecting,omitempty"`
+	// True when Prometheus warned that a result may be incomplete.
+	Partial       bool            `protobuf:"varint,4,opt,name=partial,proto3" json:"partial,omitempty"`
+	Samples       []*MetricSample `protobuf:"bytes,5,rep,name=samples,proto3" json:"samples,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetMetricsResponse) Reset() {
+	*x = GetMetricsResponse{}
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetMetricsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetMetricsResponse) ProtoMessage() {}
+
+func (x *GetMetricsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetMetricsResponse.ProtoReflect.Descriptor instead.
+func (*GetMetricsResponse) Descriptor() ([]byte, []int) {
+	return file_forge_v1alpha1_system_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *GetMetricsResponse) GetCluster() *ClusterRef {
+	if x != nil {
+		return x.Cluster
+	}
+	return nil
+}
+
+func (x *GetMetricsResponse) GetConfigured() bool {
+	if x != nil {
+		return x.Configured
+	}
+	return false
+}
+
+func (x *GetMetricsResponse) GetCollecting() bool {
+	if x != nil {
+		return x.Collecting
+	}
+	return false
+}
+
+func (x *GetMetricsResponse) GetPartial() bool {
+	if x != nil {
+		return x.Partial
+	}
+	return false
+}
+
+func (x *GetMetricsResponse) GetSamples() []*MetricSample {
+	if x != nil {
+		return x.Samples
+	}
+	return nil
+}
+
+// MetricSample is one number over the window, for all namespaces. Counts are
+// estimates: Prometheus extrapolates between its samples. A missing sample
+// means that nothing was recorded.
+type MetricSample struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Metric        MetricSample_Metric    `protobuf:"varint,1,opt,name=metric,proto3,enum=forge.v1alpha1.MetricSample_Metric" json:"metric,omitempty"`
+	Group         string                 `protobuf:"bytes,2,opt,name=group,proto3" json:"group,omitempty"`
+	Outcome       string                 `protobuf:"bytes,3,opt,name=outcome,proto3" json:"outcome,omitempty"`
+	Value         float64                `protobuf:"fixed64,4,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MetricSample) Reset() {
+	*x = MetricSample{}
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MetricSample) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MetricSample) ProtoMessage() {}
+
+func (x *MetricSample) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MetricSample.ProtoReflect.Descriptor instead.
+func (*MetricSample) Descriptor() ([]byte, []int) {
+	return file_forge_v1alpha1_system_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *MetricSample) GetMetric() MetricSample_Metric {
+	if x != nil {
+		return x.Metric
+	}
+	return MetricSample_METRIC_UNSPECIFIED
+}
+
+func (x *MetricSample) GetGroup() string {
+	if x != nil {
+		return x.Group
+	}
+	return ""
+}
+
+func (x *MetricSample) GetOutcome() string {
+	if x != nil {
+		return x.Outcome
+	}
+	return ""
+}
+
+func (x *MetricSample) GetValue() float64 {
+	if x != nil {
+		return x.Value
+	}
+	return 0
+}
+
 var File_forge_v1alpha1_system_proto protoreflect.FileDescriptor
 
 const file_forge_v1alpha1_system_proto_rawDesc = "" +
@@ -1572,14 +1907,51 @@ const file_forge_v1alpha1_system_proto_rawDesc = "" +
 	"\x10last_termination\x18\x06 \x01(\tR\x0flastTermination\x12,\n" +
 	"\x12last_terminated_at\x18\a \x01(\x03R\x10lastTerminatedAt\x12\x1d\n" +
 	"\n" +
-	"created_at\x18\b \x01(\x03R\tcreatedAt2\x9d\x04\n" +
+	"created_at\x18\b \x01(\x03R\tcreatedAt\"\xdf\x01\n" +
+	"\x11GetMetricsRequest\x124\n" +
+	"\acluster\x18\x01 \x01(\v2\x1a.forge.v1alpha1.ClusterRefR\acluster\x12@\n" +
+	"\x06window\x18\x02 \x01(\x0e2(.forge.v1alpha1.GetMetricsRequest.WindowR\x06window\"R\n" +
+	"\x06Window\x12\x16\n" +
+	"\x12WINDOW_UNSPECIFIED\x10\x00\x12\x0f\n" +
+	"\vWINDOW_HOUR\x10\x01\x12\x0e\n" +
+	"\n" +
+	"WINDOW_DAY\x10\x02\x12\x0f\n" +
+	"\vWINDOW_WEEK\x10\x03\"\xdc\x01\n" +
+	"\x12GetMetricsResponse\x124\n" +
+	"\acluster\x18\x01 \x01(\v2\x1a.forge.v1alpha1.ClusterRefR\acluster\x12\x1e\n" +
+	"\n" +
+	"configured\x18\x02 \x01(\bR\n" +
+	"configured\x12\x1e\n" +
+	"\n" +
+	"collecting\x18\x03 \x01(\bR\n" +
+	"collecting\x12\x18\n" +
+	"\apartial\x18\x04 \x01(\bR\apartial\x126\n" +
+	"\asamples\x18\x05 \x03(\v2\x1c.forge.v1alpha1.MetricSampleR\asamples\"\xac\x03\n" +
+	"\fMetricSample\x12;\n" +
+	"\x06metric\x18\x01 \x01(\x0e2#.forge.v1alpha1.MetricSample.MetricR\x06metric\x12\x14\n" +
+	"\x05group\x18\x02 \x01(\tR\x05group\x12\x18\n" +
+	"\aoutcome\x18\x03 \x01(\tR\aoutcome\x12\x14\n" +
+	"\x05value\x18\x04 \x01(\x01R\x05value\"\x98\x02\n" +
+	"\x06Metric\x12\x16\n" +
+	"\x12METRIC_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11METRIC_RECONCILES\x10\x01\x12\x1b\n" +
+	"\x17METRIC_RECONCILE_ERRORS\x10\x02\x12\x1a\n" +
+	"\x16METRIC_BMC_CONNECTIONS\x10\x03\x12\x1b\n" +
+	"\x17METRIC_POWER_OPERATIONS\x10\x04\x12\x18\n" +
+	"\x14METRIC_PROVISIONINGS\x10\x05\x12$\n" +
+	" METRIC_PROVISIONING_SECONDS_MEAN\x10\x06\x12\x17\n" +
+	"\x13METRIC_UNMET_CLAIMS\x10\a\x12\x14\n" +
+	"\x10METRIC_CLEANINGS\x10\b\x12\x1a\n" +
+	"\x16METRIC_DIGEST_FAILURES\x10\t2\xf7\x04\n" +
 	"\rSystemService\x12O\n" +
 	"\aGetInfo\x12\x1e.forge.v1alpha1.GetInfoRequest\x1a\x1f.forge.v1alpha1.GetInfoResponse\"\x03\x90\x02\x01\x12X\n" +
 	"\n" +
 	"GetSession\x12!.forge.v1alpha1.GetSessionRequest\x1a\".forge.v1alpha1.GetSessionResponse\"\x03\x90\x02\x01\x12g\n" +
 	"\x0fGetCapabilities\x12&.forge.v1alpha1.GetCapabilitiesRequest\x1a'.forge.v1alpha1.GetCapabilitiesResponse\"\x03\x90\x02\x01\x12\x85\x01\n" +
 	"\x19GetComponentConfiguration\x120.forge.v1alpha1.GetComponentConfigurationRequest\x1a1.forge.v1alpha1.GetComponentConfigurationResponse\"\x03\x90\x02\x01\x12p\n" +
-	"\x12GetComponentHealth\x12).forge.v1alpha1.GetComponentHealthRequest\x1a*.forge.v1alpha1.GetComponentHealthResponse\"\x03\x90\x02\x01BCZAgithub.com/beskar7/forge/gateway/gen/forge/v1alpha1;forgev1alpha1b\x06proto3"
+	"\x12GetComponentHealth\x12).forge.v1alpha1.GetComponentHealthRequest\x1a*.forge.v1alpha1.GetComponentHealthResponse\"\x03\x90\x02\x01\x12X\n" +
+	"\n" +
+	"GetMetrics\x12!.forge.v1alpha1.GetMetricsRequest\x1a\".forge.v1alpha1.GetMetricsResponse\"\x03\x90\x02\x01BCZAgithub.com/beskar7/forge/gateway/gen/forge/v1alpha1;forgev1alpha1b\x06proto3"
 
 var (
 	file_forge_v1alpha1_system_proto_rawDescOnce sync.Once
@@ -1593,65 +1965,77 @@ func file_forge_v1alpha1_system_proto_rawDescGZIP() []byte {
 	return file_forge_v1alpha1_system_proto_rawDescData
 }
 
-var file_forge_v1alpha1_system_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_forge_v1alpha1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_forge_v1alpha1_system_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_forge_v1alpha1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_forge_v1alpha1_system_proto_goTypes = []any{
 	(Capability_State)(0),                     // 0: forge.v1alpha1.Capability.State
 	(ManagerFlag_State)(0),                    // 1: forge.v1alpha1.ManagerFlag.State
 	(ComponentHealth_State)(0),                // 2: forge.v1alpha1.ComponentHealth.State
-	(*GetInfoRequest)(nil),                    // 3: forge.v1alpha1.GetInfoRequest
-	(*GetInfoResponse)(nil),                   // 4: forge.v1alpha1.GetInfoResponse
-	(*ManagementCluster)(nil),                 // 5: forge.v1alpha1.ManagementCluster
-	(*GetSessionRequest)(nil),                 // 6: forge.v1alpha1.GetSessionRequest
-	(*GetSessionResponse)(nil),                // 7: forge.v1alpha1.GetSessionResponse
-	(*GetCapabilitiesRequest)(nil),            // 8: forge.v1alpha1.GetCapabilitiesRequest
-	(*Capability)(nil),                        // 9: forge.v1alpha1.Capability
-	(*ComponentVersion)(nil),                  // 10: forge.v1alpha1.ComponentVersion
-	(*GetCapabilitiesResponse)(nil),           // 11: forge.v1alpha1.GetCapabilitiesResponse
-	(*GetComponentConfigurationRequest)(nil),  // 12: forge.v1alpha1.GetComponentConfigurationRequest
-	(*GetComponentConfigurationResponse)(nil), // 13: forge.v1alpha1.GetComponentConfigurationResponse
-	(*ManagerConfiguration)(nil),              // 14: forge.v1alpha1.ManagerConfiguration
-	(*ManagerFlag)(nil),                       // 15: forge.v1alpha1.ManagerFlag
-	(*GetComponentHealthRequest)(nil),         // 16: forge.v1alpha1.GetComponentHealthRequest
-	(*GetComponentHealthResponse)(nil),        // 17: forge.v1alpha1.GetComponentHealthResponse
-	(*ComponentNamespace)(nil),                // 18: forge.v1alpha1.ComponentNamespace
-	(*ComponentHealth)(nil),                   // 19: forge.v1alpha1.ComponentHealth
-	(*ComponentPod)(nil),                      // 20: forge.v1alpha1.ComponentPod
-	(*ClusterRef)(nil),                        // 21: forge.v1alpha1.ClusterRef
+	(GetMetricsRequest_Window)(0),             // 3: forge.v1alpha1.GetMetricsRequest.Window
+	(MetricSample_Metric)(0),                  // 4: forge.v1alpha1.MetricSample.Metric
+	(*GetInfoRequest)(nil),                    // 5: forge.v1alpha1.GetInfoRequest
+	(*GetInfoResponse)(nil),                   // 6: forge.v1alpha1.GetInfoResponse
+	(*ManagementCluster)(nil),                 // 7: forge.v1alpha1.ManagementCluster
+	(*GetSessionRequest)(nil),                 // 8: forge.v1alpha1.GetSessionRequest
+	(*GetSessionResponse)(nil),                // 9: forge.v1alpha1.GetSessionResponse
+	(*GetCapabilitiesRequest)(nil),            // 10: forge.v1alpha1.GetCapabilitiesRequest
+	(*Capability)(nil),                        // 11: forge.v1alpha1.Capability
+	(*ComponentVersion)(nil),                  // 12: forge.v1alpha1.ComponentVersion
+	(*GetCapabilitiesResponse)(nil),           // 13: forge.v1alpha1.GetCapabilitiesResponse
+	(*GetComponentConfigurationRequest)(nil),  // 14: forge.v1alpha1.GetComponentConfigurationRequest
+	(*GetComponentConfigurationResponse)(nil), // 15: forge.v1alpha1.GetComponentConfigurationResponse
+	(*ManagerConfiguration)(nil),              // 16: forge.v1alpha1.ManagerConfiguration
+	(*ManagerFlag)(nil),                       // 17: forge.v1alpha1.ManagerFlag
+	(*GetComponentHealthRequest)(nil),         // 18: forge.v1alpha1.GetComponentHealthRequest
+	(*GetComponentHealthResponse)(nil),        // 19: forge.v1alpha1.GetComponentHealthResponse
+	(*ComponentNamespace)(nil),                // 20: forge.v1alpha1.ComponentNamespace
+	(*ComponentHealth)(nil),                   // 21: forge.v1alpha1.ComponentHealth
+	(*ComponentPod)(nil),                      // 22: forge.v1alpha1.ComponentPod
+	(*GetMetricsRequest)(nil),                 // 23: forge.v1alpha1.GetMetricsRequest
+	(*GetMetricsResponse)(nil),                // 24: forge.v1alpha1.GetMetricsResponse
+	(*MetricSample)(nil),                      // 25: forge.v1alpha1.MetricSample
+	(*ClusterRef)(nil),                        // 26: forge.v1alpha1.ClusterRef
 }
 var file_forge_v1alpha1_system_proto_depIdxs = []int32{
-	5,  // 0: forge.v1alpha1.GetInfoResponse.clusters:type_name -> forge.v1alpha1.ManagementCluster
-	21, // 1: forge.v1alpha1.GetCapabilitiesRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	7,  // 0: forge.v1alpha1.GetInfoResponse.clusters:type_name -> forge.v1alpha1.ManagementCluster
+	26, // 1: forge.v1alpha1.GetCapabilitiesRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
 	0,  // 2: forge.v1alpha1.Capability.state:type_name -> forge.v1alpha1.Capability.State
-	21, // 3: forge.v1alpha1.GetCapabilitiesResponse.cluster:type_name -> forge.v1alpha1.ClusterRef
-	9,  // 4: forge.v1alpha1.GetCapabilitiesResponse.capabilities:type_name -> forge.v1alpha1.Capability
-	10, // 5: forge.v1alpha1.GetCapabilitiesResponse.components:type_name -> forge.v1alpha1.ComponentVersion
-	21, // 6: forge.v1alpha1.GetComponentConfigurationRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
-	21, // 7: forge.v1alpha1.GetComponentConfigurationResponse.cluster:type_name -> forge.v1alpha1.ClusterRef
-	14, // 8: forge.v1alpha1.GetComponentConfigurationResponse.managers:type_name -> forge.v1alpha1.ManagerConfiguration
-	15, // 9: forge.v1alpha1.ManagerConfiguration.flags:type_name -> forge.v1alpha1.ManagerFlag
+	26, // 3: forge.v1alpha1.GetCapabilitiesResponse.cluster:type_name -> forge.v1alpha1.ClusterRef
+	11, // 4: forge.v1alpha1.GetCapabilitiesResponse.capabilities:type_name -> forge.v1alpha1.Capability
+	12, // 5: forge.v1alpha1.GetCapabilitiesResponse.components:type_name -> forge.v1alpha1.ComponentVersion
+	26, // 6: forge.v1alpha1.GetComponentConfigurationRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	26, // 7: forge.v1alpha1.GetComponentConfigurationResponse.cluster:type_name -> forge.v1alpha1.ClusterRef
+	16, // 8: forge.v1alpha1.GetComponentConfigurationResponse.managers:type_name -> forge.v1alpha1.ManagerConfiguration
+	17, // 9: forge.v1alpha1.ManagerConfiguration.flags:type_name -> forge.v1alpha1.ManagerFlag
 	1,  // 10: forge.v1alpha1.ManagerFlag.state:type_name -> forge.v1alpha1.ManagerFlag.State
-	21, // 11: forge.v1alpha1.GetComponentHealthRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
-	21, // 12: forge.v1alpha1.GetComponentHealthResponse.cluster:type_name -> forge.v1alpha1.ClusterRef
-	18, // 13: forge.v1alpha1.GetComponentHealthResponse.namespaces:type_name -> forge.v1alpha1.ComponentNamespace
-	19, // 14: forge.v1alpha1.ComponentNamespace.components:type_name -> forge.v1alpha1.ComponentHealth
+	26, // 11: forge.v1alpha1.GetComponentHealthRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	26, // 12: forge.v1alpha1.GetComponentHealthResponse.cluster:type_name -> forge.v1alpha1.ClusterRef
+	20, // 13: forge.v1alpha1.GetComponentHealthResponse.namespaces:type_name -> forge.v1alpha1.ComponentNamespace
+	21, // 14: forge.v1alpha1.ComponentNamespace.components:type_name -> forge.v1alpha1.ComponentHealth
 	2,  // 15: forge.v1alpha1.ComponentHealth.state:type_name -> forge.v1alpha1.ComponentHealth.State
-	20, // 16: forge.v1alpha1.ComponentHealth.pods:type_name -> forge.v1alpha1.ComponentPod
-	3,  // 17: forge.v1alpha1.SystemService.GetInfo:input_type -> forge.v1alpha1.GetInfoRequest
-	6,  // 18: forge.v1alpha1.SystemService.GetSession:input_type -> forge.v1alpha1.GetSessionRequest
-	8,  // 19: forge.v1alpha1.SystemService.GetCapabilities:input_type -> forge.v1alpha1.GetCapabilitiesRequest
-	12, // 20: forge.v1alpha1.SystemService.GetComponentConfiguration:input_type -> forge.v1alpha1.GetComponentConfigurationRequest
-	16, // 21: forge.v1alpha1.SystemService.GetComponentHealth:input_type -> forge.v1alpha1.GetComponentHealthRequest
-	4,  // 22: forge.v1alpha1.SystemService.GetInfo:output_type -> forge.v1alpha1.GetInfoResponse
-	7,  // 23: forge.v1alpha1.SystemService.GetSession:output_type -> forge.v1alpha1.GetSessionResponse
-	11, // 24: forge.v1alpha1.SystemService.GetCapabilities:output_type -> forge.v1alpha1.GetCapabilitiesResponse
-	13, // 25: forge.v1alpha1.SystemService.GetComponentConfiguration:output_type -> forge.v1alpha1.GetComponentConfigurationResponse
-	17, // 26: forge.v1alpha1.SystemService.GetComponentHealth:output_type -> forge.v1alpha1.GetComponentHealthResponse
-	22, // [22:27] is the sub-list for method output_type
-	17, // [17:22] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	22, // 16: forge.v1alpha1.ComponentHealth.pods:type_name -> forge.v1alpha1.ComponentPod
+	26, // 17: forge.v1alpha1.GetMetricsRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	3,  // 18: forge.v1alpha1.GetMetricsRequest.window:type_name -> forge.v1alpha1.GetMetricsRequest.Window
+	26, // 19: forge.v1alpha1.GetMetricsResponse.cluster:type_name -> forge.v1alpha1.ClusterRef
+	25, // 20: forge.v1alpha1.GetMetricsResponse.samples:type_name -> forge.v1alpha1.MetricSample
+	4,  // 21: forge.v1alpha1.MetricSample.metric:type_name -> forge.v1alpha1.MetricSample.Metric
+	5,  // 22: forge.v1alpha1.SystemService.GetInfo:input_type -> forge.v1alpha1.GetInfoRequest
+	8,  // 23: forge.v1alpha1.SystemService.GetSession:input_type -> forge.v1alpha1.GetSessionRequest
+	10, // 24: forge.v1alpha1.SystemService.GetCapabilities:input_type -> forge.v1alpha1.GetCapabilitiesRequest
+	14, // 25: forge.v1alpha1.SystemService.GetComponentConfiguration:input_type -> forge.v1alpha1.GetComponentConfigurationRequest
+	18, // 26: forge.v1alpha1.SystemService.GetComponentHealth:input_type -> forge.v1alpha1.GetComponentHealthRequest
+	23, // 27: forge.v1alpha1.SystemService.GetMetrics:input_type -> forge.v1alpha1.GetMetricsRequest
+	6,  // 28: forge.v1alpha1.SystemService.GetInfo:output_type -> forge.v1alpha1.GetInfoResponse
+	9,  // 29: forge.v1alpha1.SystemService.GetSession:output_type -> forge.v1alpha1.GetSessionResponse
+	13, // 30: forge.v1alpha1.SystemService.GetCapabilities:output_type -> forge.v1alpha1.GetCapabilitiesResponse
+	15, // 31: forge.v1alpha1.SystemService.GetComponentConfiguration:output_type -> forge.v1alpha1.GetComponentConfigurationResponse
+	19, // 32: forge.v1alpha1.SystemService.GetComponentHealth:output_type -> forge.v1alpha1.GetComponentHealthResponse
+	24, // 33: forge.v1alpha1.SystemService.GetMetrics:output_type -> forge.v1alpha1.GetMetricsResponse
+	28, // [28:34] is the sub-list for method output_type
+	22, // [22:28] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_forge_v1alpha1_system_proto_init() }
@@ -1665,8 +2049,8 @@ func file_forge_v1alpha1_system_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_forge_v1alpha1_system_proto_rawDesc), len(file_forge_v1alpha1_system_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   18,
+			NumEnums:      5,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
