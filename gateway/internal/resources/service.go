@@ -271,6 +271,7 @@ func (s *Service) List(ctx context.Context, req *connect.Request[forgev1.ListReq
 			return nil, ToConnect(err)
 		}
 		resp.Items = append(resp.Items, o)
+		list.Items[i].Object = nil // a page of them takes far more memory than the answer
 	}
 	return connect.NewResponse(resp), nil
 }

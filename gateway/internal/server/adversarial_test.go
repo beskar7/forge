@@ -255,7 +255,7 @@ func TestSlowBody(t *testing.T) {
 func TestConcurrentCalls(t *testing.T) {
 	release := make(chan struct{})
 	var running atomic.Int32
-	l := &concurrencyLimit{users: map[string]*userSlots{}}
+	l := newConcurrencyLimit()
 	h := l.wrap(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		running.Add(1)
 		<-release
@@ -297,10 +297,66 @@ func TestConcurrentCalls(t *testing.T) {
 	reach(maxConcurrentCalls+2, "a watch and another user")
 	leave() // the waiting ones give up and free nothing they never had
 	reach(maxConcurrentCalls+2, "after the waiting calls left")
+	for i := range maxTotalCalls {
+		call(context.Background(), fmt.Sprintf("forge:user-%d", i), "List")
+	}
+	reach(maxTotalCalls+1, "all places taken, and the watch")
+	call(context.Background(), "forge:carol", "Watch")
+	reach(maxTotalCalls+2, "another watch")
 	close(release)
 	all.Wait()
-	if len(l.users) != 0 {
-		t.Errorf("%d users kept", len(l.users))
+	if len(l.users) != 0 || len(l.total) != 0 {
+		t.Errorf("%d users and %d places kept", len(l.users), len(l.total))
+	}
+}
+
+// TestUnreadAnswer: a client that does not take its answer loses its place,
+// and a connection that did is not cut off later, when it may carry a watch.
+func TestUnreadAnswer(t *testing.T) {
+	defer func(d time.Duration) { answerTimeout = d }(answerTimeout)
+	answerTimeout = 300 * time.Millisecond
+	ended := make(chan error, 1)
+	l := newConcurrencyLimit()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := l.wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case strings.HasSuffix(r.URL.Path, "/Huge"):
+				_, err := w.Write(make([]byte, 64<<20))
+				ended <- err
+			case strings.HasSuffix(r.URL.Path, "/Watch"):
+				time.Sleep(2 * answerTimeout)
+				_, _ = io.WriteString(w, "still here")
+			}
+		}))
+		h.ServeHTTP(w, r.WithContext(auth.WithIdentity(r.Context(), &auth.Identity{Username: "forge:alice"})))
+	}))
+	defer srv.Close()
+
+	c, err := net.Dial("tcp", srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	_, _ = io.WriteString(c, "GET /Huge HTTP/1.1\r\nHost: x\r\n\r\n")
+	select {
+	case err := <-ended:
+		if err == nil {
+			t.Error("all was written to a client that reads nothing")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the call still holds its place")
+	}
+
+	for _, path := range []string{"/List", "/Watch"} { // on one connection
+		resp, err := srv.Client().Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(path, err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if err != nil || (path == "/Watch" && string(body) != "still here") {
+			t.Errorf("%s: %q, %v", path, body, err)
+		}
 	}
 }
 

@@ -6,7 +6,8 @@ import { FakeResourceClient } from '../../testing/fake-resource-client';
 import { physicalHost } from '../../testing/fixtures';
 import type { PhysicalHost } from './k8s';
 import { Kinds } from './kinds';
-import { backoffDelay, createLiveList, type LiveListOptions } from './live-list';
+import { FLUSH_MS, backoffDelay, createLiveList, type LiveListOptions } from './live-list';
+import { AWAY_AFTER_MS, TabVisibility } from './tab-visibility';
 
 describe('backoffDelay', () => {
   it('grows exponentially with jitter between half and full cap', () => {
@@ -59,6 +60,26 @@ describe('createLiveList', () => {
     expect(l.status()).toBe('live');
     expect(client.watchCalls[0].resourceVersion).toBe('100');
     expect(l.items().find((h) => h.metadata.name === 'b')?.status?.state).toBe('InUse');
+  });
+
+  it('shows a burst of changes in a few steps', async () => {
+    vi.useFakeTimers();
+    try {
+      const burst = Array.from({ length: 300 }, (_, i) => ({
+        type: 'ADDED' as const,
+        object: physicalHost(`h${i}`),
+      }));
+      const l = start(new FakeResourceClient([[physicalHost('a')]], [burst]));
+      const seen = new Set<number>();
+      for (let t = 0; t < 2 * FLUSH_MS; t += 5) {
+        await vi.advanceTimersByTimeAsync(5);
+        seen.add(l.items().length);
+      }
+      expect(l.items()).toHaveLength(301);
+      expect(seen.size).toBeLessThanOrEqual(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('resumes a watch the server ended from the last resource version', async () => {
@@ -142,5 +163,112 @@ describe('createLiveList', () => {
     await vi.waitFor(() => expect(l.status()).toBe('live'));
     expect(l.items().length).toBe(2);
     expect(l.truncated()).toBe(true);
+  });
+
+  describe('in a tab out of sight', () => {
+    let visibility: DocumentVisibilityState = 'visible';
+    const show = (v: DocumentVisibilityState) => {
+      visibility = v;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    beforeEach(() => {
+      visibility = 'visible';
+      vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+    const settle = () => vi.advanceTimersByTimeAsync(FLUSH_MS + 50);
+
+    it('closes the stream after a while and resumes where it stopped', async () => {
+      const client = new FakeResourceClient(
+        [[physicalHost('a')]],
+        [
+          [{ type: 'ADDED', object: physicalHost('b'), rv: '120' }],
+          [{ type: 'ADDED', object: physicalHost('c'), rv: '130' }],
+        ],
+      );
+      const l = start(client);
+      await settle();
+      expect(client.openWatches).toBe(1);
+      show('hidden');
+      await vi.advanceTimersByTimeAsync(AWAY_AFTER_MS - 1000);
+      expect(client.openWatches).toBe(1);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(client.openWatches).toBe(0);
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(client.watchCalls.length).toBe(1);
+      expect(client.listCalls.length).toBe(1);
+      expect(names(l)).toEqual(['a', 'b']);
+      expect(l.error()).toBeNull();
+
+      show('visible');
+      await settle();
+      expect(client.watchCalls.map((w) => w.resourceVersion)).toEqual(['100', '120']);
+      expect(client.listCalls.length).toBe(1);
+      expect(names(l)).toEqual(['a', 'b', 'c']);
+      expect(l.status()).toBe('live');
+    });
+
+    it('keeps the stream through a short absence', async () => {
+      const client = new FakeResourceClient([[physicalHost('a')]], [[], []]);
+      start(client);
+      await settle();
+      show('hidden');
+      await vi.advanceTimersByTimeAsync(AWAY_AFTER_MS / 2);
+      show('visible');
+      await vi.advanceTimersByTimeAsync(2 * AWAY_AFTER_MS);
+      expect(client.watchCalls.length).toBe(1);
+      expect(client.openWatches).toBe(1);
+    });
+
+    it('lists again when the version expired meanwhile', async () => {
+      const client = new FakeResourceClient(
+        [[physicalHost('a')], [physicalHost('z')]],
+        [[], [{ error: Code.OutOfRange }], []],
+      );
+      const l = start(client);
+      await settle();
+      show('hidden');
+      await vi.advanceTimersByTimeAsync(AWAY_AFTER_MS);
+      show('visible');
+      await settle();
+      expect(names(l)).toEqual(['z']);
+      expect(client.openWatches).toBe(1);
+    });
+
+    it('loads the list, but opens no stream, and does not spin on errors', async () => {
+      TestBed.inject(TabVisibility);
+      show('hidden');
+      await vi.advanceTimersByTimeAsync(AWAY_AFTER_MS);
+      const client = new FakeResourceClient([Code.Unavailable, [physicalHost('a')]], [[]]);
+      const l = start(client);
+      await settle();
+      expect(client.listCalls.length).toBe(1);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(client.listCalls.length).toBe(2);
+      expect(names(l)).toEqual(['a']);
+      expect(client.watchCalls.length).toBe(0);
+      show('visible');
+      await settle();
+      expect(client.openWatches).toBe(1);
+    });
+
+    it('stops for good when the list is dropped while away', async () => {
+      const ns = signal('lab');
+      const client = new FakeResourceClient([[physicalHost('a')], [physicalHost('b')]], [[], []]);
+      start(client, { namespace: ns });
+      await settle();
+      show('hidden');
+      await vi.advanceTimersByTimeAsync(AWAY_AFTER_MS);
+      ns.set('other');
+      TestBed.tick();
+      await settle();
+      show('visible');
+      await settle();
+      expect(client.openWatches).toBe(1); // of the new namespace only
+    });
   });
 });

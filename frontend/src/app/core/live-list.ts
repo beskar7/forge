@@ -14,6 +14,7 @@ import { ResourceService, WatchResponse_Type } from '../gen/forge/v1alpha1/resou
 import { RESOURCE_CLIENT, describeError } from './api';
 import { decodeObject, type KubeObject } from './k8s';
 import type { KindId } from './kinds';
+import { TabVisibility } from './tab-visibility';
 
 export type LiveStatus = 'loading' | 'live' | 'reconnecting' | 'error';
 
@@ -41,6 +42,8 @@ const PAGE = 500;
 const DEFAULT_MAX = 5000;
 /** A watch that ends sooner than this without events counts as a failure. */
 const MIN_WATCH_MS = 5000;
+/** Changes are shown at most this often; a rollout can bring hundreds at once. */
+export const FLUSH_MS = 250;
 /**
  * Errors that retrying cannot fix: no permission, no session, a bad request,
  * or a kind the cluster does not serve (CRD not installed).
@@ -81,7 +84,8 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
  * Lists a kind and keeps the result current with a watch stream. The watch
  * resumes from its last resource version when the server ends it, relists
  * when the version has expired, and retries other failures with jittered
- * exponential backoff. Permission errors stop the loop.
+ * exponential backoff. Permission errors stop the loop. While the tab is out
+ * of sight the stream is closed; it resumes in the same way afterwards.
  *
  * Must be called in an injection context.
  */
@@ -113,6 +117,8 @@ export function createLiveList<T extends KubeObject>(
   const max = opts.maxItems ?? DEFAULT_MAX;
   const reloadTick = signal(0);
   let flushScheduled = false;
+  let flushedAt = 0;
+  let flushTimer: ReturnType<typeof setTimeout> | undefined;
 
   const items = computed(() => {
     version();
@@ -126,12 +132,26 @@ export function createLiveList<T extends KubeObject>(
     flushScheduled = true;
     queueMicrotask(() => {
       flushScheduled = false;
+      clearTimeout(flushTimer);
+      flushTimer = undefined;
+      flushedAt = Date.now();
       version.update((v) => v + 1);
       updatedAt.set(new Date());
     });
   };
 
+  /** A lone change shows at once, the rest of a burst together. */
+  const flushSoon = () => {
+    const wait = flushedAt + FLUSH_MS - Date.now();
+    if (wait <= 0) {
+      flush();
+    } else {
+      flushTimer ??= setTimeout(flush, Math.min(wait, FLUSH_MS));
+    }
+  };
+
   let controller: AbortController | null = null;
+  const tab = injector.get(TabVisibility);
 
   const run = async (
     signal: AbortSignal,
@@ -142,7 +162,17 @@ export function createLiveList<T extends KubeObject>(
     const kindRef = { group: kind.group, kind: kind.kind };
     let attempt = 0;
     let rv = '';
+    let stream: AbortController | null = null;
+    const closeStream = () => stream?.abort();
+    signal.addEventListener('abort', closeStream);
+    const stopListening = tab.onChange((away) => {
+      if (away) {
+        closeStream();
+      }
+    });
+    signal.addEventListener('abort', stopListening);
     while (!signal.aborted) {
+      stream = null;
       try {
         if (!rv) {
           const listed = new Map<string, T>();
@@ -179,16 +209,25 @@ export function createLiveList<T extends KubeObject>(
           flush();
           attempt = 0;
         }
+        if (tab.away) {
+          status.set('reconnecting');
+          await tab.back(signal);
+          continue;
+        }
         status.set('live');
         error.set(null);
+        stream = new AbortController();
         const opened = Date.now();
         let received = 0;
         for await (const ev of client.watch(
           { kind: kindRef, namespace, labelSelector, fieldSelector, resourceVersion: rv },
-          { signal },
+          { signal: stream.signal },
         )) {
           if (signal.aborted) {
             return;
+          }
+          if (stream.signal.aborted) {
+            break;
           }
           received++;
           attempt = 0;
@@ -206,12 +245,12 @@ export function createLiveList<T extends KubeObject>(
           } else {
             truncated.set(true);
           }
-          flush();
+          flushSoon();
         }
         // The server ended the watch; resume from rv. A stream that closes
         // at once without events (a proxy or server problem) backs off so it
         // cannot become a hot reconnect loop.
-        if (received === 0 && Date.now() - opened < MIN_WATCH_MS) {
+        if (received === 0 && !stream.signal.aborted && Date.now() - opened < MIN_WATCH_MS) {
           await sleep(backoffDelay(attempt++), signal);
         }
       } catch (err) {
@@ -220,6 +259,9 @@ export function createLiveList<T extends KubeObject>(
         // retried like any other interruption.
         if (signal.aborted) {
           return;
+        }
+        if (stream?.signal.aborted) {
+          continue; // closed because the tab is out of sight
         }
         if (err instanceof ConnectError && err.code === Code.OutOfRange) {
           rv = '';
@@ -259,7 +301,10 @@ export function createLiveList<T extends KubeObject>(
     { injector },
   );
 
-  destroyRef.onDestroy(() => controller?.abort());
+  destroyRef.onDestroy(() => {
+    controller?.abort();
+    clearTimeout(flushTimer);
+  });
 
   return {
     items,

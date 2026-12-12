@@ -13,7 +13,7 @@ Security behaviour (identity mapping, CSRF, origin checks, protected paths, reda
 
 ## Browser tests
 
-`make browser-test` needs Docker, Go and Node. It starts, on loopback ports 28453 to 28456:
+`make browser-test` needs Docker, Go and Node. It starts, on loopback ports 28453 to 28457:
 
 - a real API server (envtest) with the Beskar7 CRDs, the chart's RBAC roles and the objects in `test/browser/seed`. No controller runs; tests change status themselves where a controller would.
 - the gateway binary with local accounts, under the chart's ServiceAccount.
@@ -30,3 +30,7 @@ make browser-test ARGS="--project=firefox -g 'deletes a host'"
 Every test also fails on an exception, a blocked resource or an unexpected error in the browser console. Pages fail on any WCAG 2.2 A or AA violation axe finds and on sideways scrolling. axe finds only part of what WCAG asks for, so this is not a conformance claim.
 
 Not covered: kinds the test API server does not serve (control planes, ClusterClass), metrics, and anything a controller or a BMC does.
+
+`make performance-test` starts the same stack with a large inventory and
+measures pages, bursts of changes and many users at once; see
+[performance](../performance.md). It takes about three minutes.

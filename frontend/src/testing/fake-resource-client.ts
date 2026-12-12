@@ -25,6 +25,8 @@ export interface ListCall {
 export class FakeResourceClient {
   readonly listCalls: ListCall[] = [];
   readonly watchCalls: { resourceVersion: string }[] = [];
+  /** Watches past their script and not yet aborted. */
+  openWatches = 0;
   readonly eventCalls: { uid: string }[] = [];
   /** Events returned by listEvents. */
   events: KubeObject[] = [];
@@ -93,12 +95,14 @@ export class FakeResourceClient {
       };
     }
     // Stay open until the consumer aborts.
+    this.openWatches++;
     await new Promise<void>((resolve) => {
       if (opts.signal?.aborted) {
         resolve();
       }
       opts.signal?.addEventListener('abort', () => resolve(), { once: true });
     });
+    this.openWatches--;
     throw new ConnectError('aborted', Code.Canceled);
   }
 }

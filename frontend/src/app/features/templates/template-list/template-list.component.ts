@@ -19,11 +19,12 @@ import { NamespaceService } from '../../../core/namespace.service';
 import { AgePipe } from '../../../shared/age.pipe';
 import { LiveIndicatorComponent } from '../../../shared/live-indicator.component';
 import { machinesFrom, templateRow, templateSearch } from '../template-view';
+import { MoreRowsComponent, RowWindow } from '../../../shared/row-window';
 
 /** Beskar7MachineTemplates in the selected namespace, with the machines made from each. */
 @Component({
   selector: 'app-template-list',
-  imports: [RouterLink, AgePipe, DatePipe, LiveIndicatorComponent],
+  imports: [MoreRowsComponent, RouterLink, AgePipe, DatePipe, LiveIndicatorComponent],
   templateUrl: './template-list.component.html',
   styleUrl: './template-list.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -51,6 +52,7 @@ export class TemplateListComponent {
   protected readonly visible = computed(() =>
     this.rows().filter((r) => templateSearch(r, this.text())),
   );
+  protected readonly shown = new RowWindow(this.visible);
   protected readonly allNamespaces = computed(() => this.ns.selected() === '');
   /** Counts are shown only from a complete, current machine list (else 0 would read as unused). */
   protected readonly countsKnown = computed(() => {

@@ -4,6 +4,8 @@
 # Docker, Go, Node and helm (or Docker for helm). Arguments go to `playwright test`.
 #
 # With FORGE_BROWSER_SERVE=1 it starts everything and waits instead of testing.
+# With FORGE_PERFORMANCE=1 it adds a large inventory, gives the gateway the
+# memory limit of the chart and runs the performance tests instead.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -43,6 +45,12 @@ if command -v helm >/dev/null 2>&1; then helm=(helm); else
   helm=(docker run --rm -v "$root:/apps" -w /apps "$HELM_IMAGE"); fi
 "${helm[@]}" template forge charts/forge -n forge -f test/browser/values.yaml > "$work/chart.yaml"
 
+large=${FORGE_PERFORMANCE:+1}
+if [[ -n $large ]]; then
+  export FORGE_MEMORY_LIMIT=$((512 << 20)) # As the chart sets it.
+  set -- --config performance.config.ts "$@"
+fi
+
 echo "==> starting the API server, the gateway and the frontend"
 # With host networking nginx would listen on every interface; the test stack
 # is for this machine only.
@@ -53,9 +61,9 @@ chmod 0644 "$work/nginx.template"
 docker run -d --name "$name-frontend" -v "$work/nginx.template:/etc/nginx/templates/default.conf.template:ro" --network host --read-only --tmpfs /tmp --tmpfs /etc/nginx/conf.d:uid=101 \
   -e FORGE_LISTEN_PORT=28454 -e FORGE_GATEWAY_UPSTREAM=127.0.0.1:28455 forge-frontend:browser-tests >/dev/null
 "$work/browser-stack" -gateway "$GATEWAY" -rbac "$work/chart.yaml" -seed test/browser/seed -out "$work" \
-  -crds gateway/test/integration/testdata/crds,test/browser/crds &
+  -crds gateway/test/integration/testdata/crds,test/browser/crds ${large:+-large} &
 stack=$!
-for _ in $(seq 1 300); do
+for _ in $(seq 1 900); do
   [[ -f $work/ready.json ]] && break
   kill -0 "$stack" 2>/dev/null || { echo "the test stack did not start" >&2; exit 1; }
   sleep 0.2
@@ -75,6 +83,13 @@ docker run --rm --name "$name-tests" --init --ipc=host --network host --user "$(
   -e FORGE_STACK=/stack/ready.json -v "$work/ready.json:/stack/ready.json:ro" \
   -v "$root/test/browser:/work" -w /work "$PLAYWRIGHT_IMAGE" npx playwright test "$@" &
 wait $!
+
+if [[ -n $large ]]; then
+  # The chart's limit; the kernel would have ended the gateway above it.
+  peak=$(awk '/^VmHWM/ {print int($2 / 1024)}' "/proc/$(cat "$work/gateway.pid")/status")
+  echo "==> most memory the gateway used: $peak MiB"
+  [[ $peak -lt 512 ]] || { echo "more than the chart allows" >&2; exit 1; }
+fi
 
 # Everything the tests did is in the log now; none of it may be a credential.
 # A full run must have written a BMC password, or there was nothing to find.

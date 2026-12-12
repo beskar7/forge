@@ -51,7 +51,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (r of rows(); track r.key) {
+          @for (r of shown.rows(); track r.key) {
             <tr [class.deleting]="r.deleting">
               <td class="b7-mono">
                 <a [routerLink]="['/pools', r.name]">{{ r.name }}</a>
@@ -85,5 +85,6 @@
         </tbody>
       </table>
     </div>
+    <app-more-rows [window]="shown" />
   }
 </section>

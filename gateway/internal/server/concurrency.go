@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/beskar7/forge/gateway/internal/auth"
 )
@@ -16,7 +17,15 @@ import (
 // More wait for their turn before their body is read, so that a single user
 // cannot fill the gateway's memory with large requests and answers. Watch
 // streams are long-lived and have a limit of their own.
-const maxConcurrentCalls = 8
+const maxConcurrentCalls = 4
+
+// maxTotalCalls is how many calls of all users are worked on at once. A call
+// may need some 25 MiB, so it goes with the memory limit in the chart.
+const maxTotalCalls = 12
+
+// answerTimeout ends a call whose client does not take the answer, since
+// that client holds a place others wait for.
+var answerTimeout = 90 * time.Second
 
 // How many calls and watch streams of one user may be open at all, the
 // waiting ones included, since each holds a connection and its buffers. The
@@ -28,8 +37,13 @@ const (
 )
 
 type concurrencyLimit struct {
+	total chan struct{}
 	mu    sync.Mutex
 	users map[string]*userSlots
+}
+
+func newConcurrencyLimit() *concurrencyLimit {
+	return &concurrencyLimit{total: make(chan struct{}, maxTotalCalls), users: map[string]*userSlots{}}
 }
 
 type userSlots struct {
@@ -62,6 +76,17 @@ func (l *concurrencyLimit) wrap(next http.Handler) http.Handler {
 		select {
 		case u.slots <- struct{}{}:
 			defer func() { <-u.slots }()
+		case <-r.Context().Done():
+			return
+		}
+		// Last, so that a user's waiting calls do not take places of others.
+		select {
+		case l.total <- struct{}{}:
+			defer func() { <-l.total }()
+			c := http.NewResponseController(w)
+			_ = c.SetWriteDeadline(time.Now().Add(answerTimeout))
+			// The connection may carry a watch next.
+			defer func() { _ = c.SetWriteDeadline(time.Time{}) }()
 			// The time spent waiting does not count against the body.
 			limitBodyTime(&bodyTimeout, next).ServeHTTP(w, r)
 		case <-r.Context().Done():

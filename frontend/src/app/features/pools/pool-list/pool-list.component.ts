@@ -11,11 +11,13 @@ import { LiveIndicatorComponent } from '../../../shared/live-indicator.component
 import { PoolsAvailabilityComponent } from '../../../shared/pools-availability/pools-availability.component';
 import { StatusPlateComponent } from '../../../shared/status-plate.component';
 import { poolRow } from '../pool-view';
+import { MoreRowsComponent, RowWindow } from '../../../shared/row-window';
 
 /** PhysicalHostPools are cluster-scoped, so the namespace filter does not apply. */
 @Component({
   selector: 'app-pool-list',
   imports: [
+    MoreRowsComponent,
     RouterLink,
     AgePipe,
     DatePipe,
@@ -37,6 +39,7 @@ export class PoolListComponent {
       .map(poolRow)
       .sort((a, b) => a.name.localeCompare(b.name)),
   );
+  protected readonly shown = new RowWindow(this.rows);
   /** Permission hint; the gateway enforces RBAC either way. */
   protected readonly canCreate = signal<boolean | null>(null);
 

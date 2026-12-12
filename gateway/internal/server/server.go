@@ -89,7 +89,7 @@ func Handler(o Options) http.Handler {
 	}
 	// Refusals of these can quote credentials or cloud-config.
 	quietOpts := append(slices.Clone(connectOpts[:2]), connect.WithInterceptors(o.Audit.Interceptor(false)))
-	calls := &concurrencyLimit{users: map[string]*userSlots{}}
+	calls := newConcurrencyLimit()
 	// Each service is mounted at its own "/<package>.<Service>/" prefix; every
 	// RPC goes through the session middleware.
 	path, h := forgev1alpha1connect.NewResourceServiceHandler(o.Resources, connectOpts...)

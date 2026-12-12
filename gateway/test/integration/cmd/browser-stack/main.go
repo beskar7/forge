@@ -39,6 +39,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -70,8 +71,9 @@ var accounts = map[string][]string{
 }
 
 type options struct {
-	gateway, crds, rbac, seed, out           string
-	edgeAddr, frontend, gatewayAddr, apiAddr string
+	gateway, crds, rbac, seed, out                       string
+	edgeAddr, frontend, gatewayAddr, apiAddr, healthAddr string
+	large                                                bool
 }
 
 func main() {
@@ -84,7 +86,9 @@ func main() {
 	flag.StringVar(&o.edgeAddr, "edge", "127.0.0.1:28453", "TLS address the browser opens")
 	flag.StringVar(&o.frontend, "frontend", "127.0.0.1:28454", "frontend container")
 	flag.StringVar(&o.gatewayAddr, "gateway-listen", "127.0.0.1:28455", "gateway address")
+	flag.StringVar(&o.healthAddr, "health-listen", "127.0.0.1:28457", "health endpoints of the gateway")
 	flag.StringVar(&o.apiAddr, "api", "127.0.0.1:28456", "admin API address, for tests")
+	flag.BoolVar(&o.large, "large", false, "add the large inventory of the performance tests")
 	flag.Parse()
 	if err := run(o); err != nil {
 		log.Fatal("browser-stack: ", err)
@@ -108,7 +112,7 @@ func run(o options) error {
 		return fmt.Errorf("start API server: %w", err)
 	}
 	defer func() { _ = env.Stop() }()
-	admin.QPS, admin.Burst = 200, 400
+	admin.QPS, admin.Burst = 1000, 1000
 
 	s, err := newSeeder(admin)
 	if err != nil {
@@ -136,6 +140,15 @@ func run(o options) error {
 		}
 	}
 
+	if o.large {
+		for i := range 15 {
+			accounts[fmt.Sprintf("crowd-%02d", i)] = []string{"viewers"}
+		}
+		if err := s.scale(ctx); err != nil {
+			return fmt.Errorf("large inventory: %w", err)
+		}
+	}
+
 	kubeconfig := filepath.Join(o.out, "gateway.kubeconfig")
 	if err := gatewayKubeconfig(ctx, s.kube, admin, kubeconfig); err != nil {
 		return err
@@ -152,7 +165,7 @@ func run(o options) error {
 	}
 	defer func() { _ = gwLog.Close() }()
 	gw := exec.CommandContext(ctx, o.gateway, //nolint:gosec // paths come from the runner script
-		"--listen="+o.gatewayAddr, "--auth-mode=local", "--local-accounts-file="+accountsFile,
+		"--listen="+o.gatewayAddr, "--health-listen="+o.healthAddr, "--auth-mode=local", "--local-accounts-file="+accountsFile,
 		"--allowed-origins=https://"+o.edgeAddr, "--kubeconfig="+kubeconfig, "--log-level=debug",
 		"--cluster-name=browser-tests", "--cluster-display-name=Browser tests",
 		"--component-namespaces=capi-system")
@@ -160,6 +173,9 @@ func run(o options) error {
 	gw.Cancel = func() error { return gw.Process.Signal(syscall.SIGTERM) }
 	gw.WaitDelay = 20 * time.Second
 	if err := gw.Start(); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(o.out, "gateway.pid"), []byte(strconv.Itoa(gw.Process.Pid)), 0o600); err != nil {
 		return err
 	}
 	failed := make(chan error, 3)
@@ -173,8 +189,11 @@ func run(o options) error {
 	if err := serveAPI(ctx, o.apiAddr, admin, failed); err != nil {
 		return err
 	}
-	if err := waitFor(ctx, "http://"+o.gatewayAddr+"/healthz", failed); err != nil {
-		return err
+	// Both listeners, and both answers the probes need.
+	for _, u := range []string{o.gatewayAddr + "/healthz", o.healthAddr + "/healthz", o.healthAddr + "/readyz"} {
+		if err := waitFor(ctx, "http://"+u, failed); err != nil {
+			return err
+		}
 	}
 
 	ready, err := json.Marshal(map[string]any{

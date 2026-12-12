@@ -118,8 +118,10 @@ gateway:
   # ClusterIP Service, where ingress affinity cannot pin a user to a pod.
   replicas: 1
   resources:
-    requests: {cpu: 50m, memory: 64Mi}
-    limits: {memory: 256Mi}
+    requests: {cpu: 50m, memory: 128Mi}
+    # The gateway works on a fixed number of calls at once, which fit here
+    # (docs/performance.md).
+    limits: {memory: 512Mi}
   podAnnotations: {}
   nodeSelector: {}
   tolerations: []
