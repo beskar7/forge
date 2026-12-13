@@ -48,7 +48,7 @@ No version has been released yet. Everything below is on `main` and will make up
 - Found in the final reviews ([#39](https://github.com/beskar7/forge/pull/39)):
   - Guided provisioning undoes a create whose answer was lost.
   - Quick actions send no status and refuse numbers the browser may have rounded.
-  - A live list drops its objects when access to them ends.
+  - A live list drops its objects when it stops on an error it cannot retry, such as losing access.
   - The navigation leaves out pages of kinds the cluster does not serve.
 
 ### Security
