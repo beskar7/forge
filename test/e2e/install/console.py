@@ -102,7 +102,8 @@ def wait():
     good = 0
     for _ in range(120):
         try:
-            ok = all(call("GET", path)[0] == 200 for path in ("/", "/auth/session"))
+            # 401 is the gateway's answer to a request without a session.
+            ok = call("GET", "/")[0] == 200 and call("GET", "/auth/session")[0] == 401
         except OSError:
             ok = False
         good = good + 1 if ok else 0

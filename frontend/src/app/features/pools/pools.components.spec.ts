@@ -219,9 +219,19 @@ describe('PoolDetailComponent', () => {
       return list(req);
     };
     configure(client);
-    const { el, settle } = await render(PoolDetailComponent, { name: 'rack-a' });
-    el.querySelector<HTMLButtonElement>('#tab-members')!.click();
-    await settle();
+    const f = TestBed.createComponent(PoolDetailComponent);
+    f.componentRef.setInput('name', 'rack-a');
+    const el = f.nativeElement as HTMLElement;
+    // Let the page react to the failure before the list is tried again.
+    await vi.waitFor(() => {
+      f.detectChanges();
+      el.querySelector<HTMLButtonElement>('#tab-members')!.click();
+      f.detectChanges();
+      expect(el.querySelector('.b7-tone-error')).not.toBeNull();
+    });
+    expect(namespaces).toEqual(['']);
+    await f.whenStable();
+    f.detectChanges();
     expect(namespaces).toEqual(['', '']);
     expect(el.querySelectorAll('tbody tr')).toHaveLength(2);
     expect(el.textContent).not.toContain('not permitted to list hosts');
