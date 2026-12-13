@@ -3,7 +3,7 @@
 | ADR | Title | Status |
 |---|---|---|
 | [0001](0001-repository-layout.md) | Monorepo layout and component boundaries | Accepted |
-| [0002](0002-frontend-stack.md) | Frontend stack: Angular 20 LTS, Node 24, Vitest | Accepted |
+| [0002](0002-frontend-stack.md) | Frontend stack: Angular 22, Node 24, Vitest | Accepted |
 | [0003](0003-api-contract.md) | Connect RPC contract and generic allowlisted resource service | Accepted |
 | [0004](0004-kubernetes-authorization.md) | Kubernetes authorization through constrained impersonation | Accepted |
 | [0005](0005-sessions.md) | Backend-for-frontend OIDC sessions held in gateway memory | Accepted |

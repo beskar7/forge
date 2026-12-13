@@ -4,12 +4,12 @@ Date: 2026-12-13, at the end of milestone M9. Revision: see the commit that last
 
 ## Verdict
 
-**Not ready for a release candidate yet.** Two items block it, and both need the maintainer:
+**Not ready for a release candidate yet.** Two items blocked it at the end of M9. The first is resolved by milestone M10; the second still needs the maintainer:
 
-1. **Angular 20 left long-term support on 2026-11-28** and receives no security fixes (risk R-09, [Angular releases](https://angular.dev/reference/releases)). The implementation mandate asked for Angular 20; on 2026-12-13 the maintainer decided to move to Angular 22 (supported until 2028-06) once M9 is merged. That is the next milestone; it updates ADR-0002 and reruns every test.
+1. **Angular 20 left long-term support on 2026-11-28** and receives no security fixes (risk R-09, [Angular releases](https://angular.dev/reference/releases)). The implementation mandate asked for Angular 20; on 2026-12-13 the maintainer decided to move to Angular 22 (supported until 2028-06) once M9 is merged. **Resolved in M10:** the frontend now runs on Angular 22.3 (ADR-0002 amended, risk R-09 mitigated), with every unit, browser and accessibility test rerun.
 2. **The license is not decided.** ADR-0010 (Apache-2.0) is still "Proposed", although the repository is public and every file carries an Apache-2.0 header.
 
-Everything else needed for a release candidate is in place, or is a documented limitation that does not block one. The two items above are the only open findings rated high.
+Everything else needed for a release candidate is in place, or is a documented limitation that does not block one. The license is the only open finding rated high.
 
 Decide before the API is called stable (not blocking): `ResourceService` carries two Beskar7-specific parts, `ForceRelease` and `DeleteRequest.allow_claimed`. Moving them to a service of their own later would break the API (`forge.v1alpha1`).
 
@@ -73,7 +73,7 @@ Optional items of the mandate that were not built: controller logs in the consol
 
 ## Open decisions for the maintainer
 
-- Angular upgrade: decided, Angular 22 after M9 (blocking until done).
+- Angular upgrade: done in M10 (Angular 22).
 - License: accept ADR-0010 (blocking, above).
 - API shape of host and machine operations, before the API is called stable.
 - Product name "Beskar7 Forge", not yet in the design system's naming guidelines.

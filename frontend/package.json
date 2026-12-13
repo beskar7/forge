@@ -55,7 +55,7 @@
     "vitest": "^4.1.12"
   },
   "engines": {
-    "node": "^24.11.0"
+    "node": "^24.15.0"
   },
   "overrides": {
     "tinypool": "2.2.0",
