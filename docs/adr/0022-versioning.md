@@ -5,7 +5,7 @@
 
 ## Context
 
-Forge has had no release yet. The chart says 0.1.0, and no version has been tagged. Before the first release, three questions need a written answer:
+When this was decided, Forge had had no release yet: the chart said 0.1.0, and no version had been tagged. Before the first release, three questions need a written answer:
 
 - What a version number promises to someone who installs Forge.
 - What the Connect API (`forge.v1alpha1`, ADR-0003) promises to its clients.
@@ -24,7 +24,7 @@ Beskar7's own API (`infrastructure.cluster.x-k8s.io/v1beta2`) is not Forge's to 
 - From 1.0.0, a change that needs action from an operator or breaks a supported API client needs a new major version. While the API is alpha, the only supported client is the Forge frontend of the same release, so an alpha package version may still be replaced in a minor release.
 - A change to the chart's values that needs action on upgrade, such as a renamed or removed value or a changed default, is listed in the changelog under "Changed", with what to do.
 - Only the maintainer tags and publishes releases (tag `vX.Y.Z`).
-- A release candidate has a pre-release version, `X.Y.Z-rc.N` (tag `vX.Y.Z-rc.N`), and gets its own changelog section. Within one minor version, every rule here that applies to releases also applies to release candidates, from the first one on.
+- A release candidate has a pre-release version, `X.Y.Z-rc.N` (tag `vX.Y.Z-rc.N`), and gets its own changelog section. Release candidates count as releases for every rule here, so the first release candidate is the first release.
 
 ### The forge API
 
