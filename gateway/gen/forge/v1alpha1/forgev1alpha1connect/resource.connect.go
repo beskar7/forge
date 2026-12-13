@@ -88,13 +88,14 @@ type ResourceServiceClient interface {
 	// resourceVersion precondition. It never forces field ownership.
 	Update(context.Context, *connect.Request[v1alpha1.UpdateRequest]) (*connect.Response[v1alpha1.UpdateResponse], error)
 	// Delete deletes an object with UID and resourceVersion preconditions. A
-	// PhysicalHost that a machine still claims is refused unless the request
-	// says allow_claimed (ADR-0019). A Cluster API Machine that a control plane
-	// manages is always refused.
+	// PhysicalHost that a machine still claims is refused; deleting it all the
+	// same is HostOperationsService.DeleteClaimedHost (ADR-0019). A Cluster API
+	// Machine that a control plane manages is always refused.
 	Delete(context.Context, *connect.Request[v1alpha1.DeleteRequest]) (*connect.Response[v1alpha1.DeleteResponse], error)
-	// ForceRelease tells Beskar7 to release the host of a Beskar7Machine that
-	// is already being deleted without powering the host off. Ordinary updates
-	// may not set this annotation.
+	// Deprecated: use HostOperationsService.ForceReleaseHost, which does the
+	// same. Left out of the next package version (ADR-0022).
+	//
+	// Deprecated: do not use.
 	ForceRelease(context.Context, *connect.Request[v1alpha1.ForceReleaseRequest]) (*connect.Response[v1alpha1.ForceReleaseResponse], error)
 	// ListEvents lists Kubernetes events, optionally for one involved object.
 	ListEvents(context.Context, *connect.Request[v1alpha1.ListEventsRequest]) (*connect.Response[v1alpha1.ListEventsResponse], error)
@@ -246,6 +247,8 @@ func (c *resourceServiceClient) Delete(ctx context.Context, req *connect.Request
 }
 
 // ForceRelease calls forge.v1alpha1.ResourceService.ForceRelease.
+//
+// Deprecated: do not use.
 func (c *resourceServiceClient) ForceRelease(ctx context.Context, req *connect.Request[v1alpha1.ForceReleaseRequest]) (*connect.Response[v1alpha1.ForceReleaseResponse], error) {
 	return c.forceRelease.CallUnary(ctx, req)
 }
@@ -283,13 +286,14 @@ type ResourceServiceHandler interface {
 	// resourceVersion precondition. It never forces field ownership.
 	Update(context.Context, *connect.Request[v1alpha1.UpdateRequest]) (*connect.Response[v1alpha1.UpdateResponse], error)
 	// Delete deletes an object with UID and resourceVersion preconditions. A
-	// PhysicalHost that a machine still claims is refused unless the request
-	// says allow_claimed (ADR-0019). A Cluster API Machine that a control plane
-	// manages is always refused.
+	// PhysicalHost that a machine still claims is refused; deleting it all the
+	// same is HostOperationsService.DeleteClaimedHost (ADR-0019). A Cluster API
+	// Machine that a control plane manages is always refused.
 	Delete(context.Context, *connect.Request[v1alpha1.DeleteRequest]) (*connect.Response[v1alpha1.DeleteResponse], error)
-	// ForceRelease tells Beskar7 to release the host of a Beskar7Machine that
-	// is already being deleted without powering the host off. Ordinary updates
-	// may not set this annotation.
+	// Deprecated: use HostOperationsService.ForceReleaseHost, which does the
+	// same. Left out of the next package version (ADR-0022).
+	//
+	// Deprecated: do not use.
 	ForceRelease(context.Context, *connect.Request[v1alpha1.ForceReleaseRequest]) (*connect.Response[v1alpha1.ForceReleaseResponse], error)
 	// ListEvents lists Kubernetes events, optionally for one involved object.
 	ListEvents(context.Context, *connect.Request[v1alpha1.ListEventsRequest]) (*connect.Response[v1alpha1.ListEventsResponse], error)

@@ -33,6 +33,7 @@ func TestOnlyReadsAreExempt(t *testing.T) {
 	for _, f := range []protoreflect.FileDescriptor{
 		forgev1.File_forge_v1alpha1_resource_proto, forgev1.File_forge_v1alpha1_system_proto,
 		forgev1.File_forge_v1alpha1_credentials_proto, forgev1.File_forge_v1alpha1_provisioning_proto,
+		forgev1.File_forge_v1alpha1_host_proto,
 	} {
 		for i := range f.Services().Len() {
 			methods := f.Services().Get(i).Methods()
@@ -49,7 +50,7 @@ func TestOnlyReadsAreExempt(t *testing.T) {
 	}
 	slices.Sort(changing)
 	// Watch streams, and the interceptor covers unary calls only.
-	want := []string{"Create", "CreateBMCCredentials", "Delete", "ForceRelease", "ProvisionNode", "RotateBMCCredentials", "Update", "Watch"}
+	want := []string{"Create", "CreateBMCCredentials", "Delete", "DeleteClaimedHost", "ForceRelease", "ForceReleaseHost", "ProvisionNode", "RotateBMCCredentials", "Update", "Watch"}
 	if !slices.Equal(changing, want) {
 		t.Errorf("calls that are audited: %v", changing)
 	}
@@ -59,6 +60,7 @@ func TestAction(t *testing.T) {
 	for proc, want := range map[string]string{
 		"/forge.v1alpha1.ResourceService/Update":                  "update",
 		"/forge.v1alpha1.ResourceService/ForceRelease":            "force-release",
+		"/forge.v1alpha1.HostOperationsService/DeleteClaimedHost": "delete-claimed-host",
 		"/forge.v1alpha1.CredentialsService/RotateBMCCredentials": "rotate-bmc-credentials",
 	} {
 		if got := action(proc); got != want {

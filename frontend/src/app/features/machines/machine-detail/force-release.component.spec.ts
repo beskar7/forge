@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Code } from '@connectrpc/connect';
 
 import { KindResourceClient } from '../../../../testing/kind-resource-client';
-import { RESOURCE_CLIENT } from '../../../core/api';
+import { HOST_OPERATIONS_CLIENT, RESOURCE_CLIENT } from '../../../core/api';
 import type { Beskar7Machine, PhysicalHost } from '../../../core/k8s';
 import { DELETE_FOR_MOVE, MACHINE_FINALIZER, beingReleased } from '../machine-view';
 import { ForceReleaseComponent } from './force-release.component';
@@ -42,7 +42,10 @@ describe('ForceReleaseComponent', () => {
   it('needs the server to be off and the name typed', async () => {
     const client = new KindResourceClient();
     TestBed.configureTestingModule({
-      providers: [{ provide: RESOURCE_CLIENT, useValue: client.asClient() }],
+      providers: [
+        { provide: RESOURCE_CLIENT, useValue: client.asClient() },
+        { provide: HOST_OPERATIONS_CLIENT, useValue: client.asHostClient() },
+      ],
     });
     const f = TestBed.createComponent(ForceReleaseComponent);
     f.componentRef.setInput('machine', machine());
@@ -73,7 +76,7 @@ describe('ForceReleaseComponent', () => {
     submit().click();
     await settle();
     expect(client.writes[1]).toMatchObject({
-      op: 'forceRelease',
+      op: 'forceReleaseHost',
       body: { ref: { namespace: 'team-a', name: 'm0', uid: 'uid-m0' }, resourceVersion: '7' },
     });
     expect(el.querySelector('#force-confirm')).toBeNull();
@@ -90,7 +93,10 @@ describe('ForceReleaseComponent', () => {
 
   async function confirmed(client: KindResourceClient) {
     TestBed.configureTestingModule({
-      providers: [{ provide: RESOURCE_CLIENT, useValue: client.asClient() }],
+      providers: [
+        { provide: RESOURCE_CLIENT, useValue: client.asClient() },
+        { provide: HOST_OPERATIONS_CLIENT, useValue: client.asHostClient() },
+      ],
     });
     const f = TestBed.createComponent(ForceReleaseComponent);
     f.componentRef.setInput('machine', machine());

@@ -10,6 +10,7 @@ import {
 import { createConnectTransport } from '@connectrpc/connect-web';
 
 import { CredentialsService } from '../gen/forge/v1alpha1/credentials_pb';
+import { HostOperationsService } from '../gen/forge/v1alpha1/host_pb';
 import { ProvisioningService } from '../gen/forge/v1alpha1/provisioning_pb';
 import { ResourceService } from '../gen/forge/v1alpha1/resource_pb';
 import { SystemService } from '../gen/forge/v1alpha1/system_pb';
@@ -51,6 +52,15 @@ export const RESOURCE_CLIENT = new InjectionToken<Client<typeof ResourceService>
   {
     providedIn: 'root',
     factory: () => createClient(ResourceService, inject(TRANSPORT)),
+  },
+);
+
+/** Host operations the generic resource calls cannot express (ADR-0019). */
+export const HOST_OPERATIONS_CLIENT = new InjectionToken<Client<typeof HostOperationsService>>(
+  'host operations client',
+  {
+    providedIn: 'root',
+    factory: () => createClient(HostOperationsService, inject(TRANSPORT)),
   },
 );
 

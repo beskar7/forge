@@ -13,7 +13,7 @@ import {
   untracked,
 } from '@angular/core';
 
-import { RESOURCE_CLIENT, describeError } from '../../../core/api';
+import { HOST_OPERATIONS_CLIENT, RESOURCE_CLIENT, describeError } from '../../../core/api';
 import type { Beskar7Machine, PhysicalHost } from '../../../core/k8s';
 import { Kinds } from '../../../core/kinds';
 
@@ -34,6 +34,7 @@ export class ForceReleaseComponent {
   readonly host = input<PhysicalHost>();
 
   private readonly client = inject(RESOURCE_CLIENT);
+  private readonly hostOps = inject(HOST_OPERATIONS_CLIENT);
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
@@ -151,8 +152,8 @@ export class ForceReleaseComponent {
     this.busy.set(true);
     this.error.set(null);
     try {
-      await this.client.forceRelease({
-        ref: { kind: Kinds.Beskar7Machine, namespace, name, uid },
+      await this.hostOps.forceReleaseHost({
+        ref: { namespace, name, uid },
         resourceVersion,
       });
       if (uid === this.uid) {

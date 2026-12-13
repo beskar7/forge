@@ -127,6 +127,8 @@ func TestChangesAreAudited(t *testing.T) {
 		"ResourceService/Update":                  "update",
 		"ResourceService/Delete":                  "delete",
 		"ResourceService/ForceRelease":            "force-release",
+		"HostOperationsService/DeleteClaimedHost": "delete-claimed-host",
+		"HostOperationsService/ForceReleaseHost":  "force-release-host",
 		"CredentialsService/CreateBMCCredentials": "create-bmc-credentials",
 		"CredentialsService/RotateBMCCredentials": "rotate-bmc-credentials",
 		"ProvisioningService/ProvisionNode":       "provision-node",
@@ -143,12 +145,14 @@ func TestChangesAreAudited(t *testing.T) {
 				t.Errorf("%s: no %s in %s", path, want, out)
 			}
 		}
-		// Only these services may have a refusal's message in the record.
+		// Refusals of these can quote credentials or cloud-config, so the
+		// record leaves their message out.
 		want := `"detail":""`
 		if action == "provision-node" {
 			want = `"detail":"host , cluster "`
 		}
-		if quiet := !strings.HasPrefix(path, "ResourceService/"); quiet != strings.Contains(out, want) {
+		quiet := strings.HasPrefix(path, "CredentialsService/") || strings.HasPrefix(path, "ProvisioningService/")
+		if quiet != strings.Contains(out, want) {
 			t.Errorf("%s: detail in %s", path, out)
 		}
 		if strings.Contains(out, sess.ID) {

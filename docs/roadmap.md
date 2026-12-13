@@ -44,4 +44,3 @@ Status as of 2026-12-13. The [release readiness assessment](release-readiness.md
 ## Open questions for the maintainer
 
 - Product name "Beskar7 Forge" does not appear in the design system naming guidelines; confirm with the design maintainers.
-- API shape: `ForceRelease` and `DeleteRequest.allow_claimed` sit in the generic `ResourceService`; moving them later breaks `forge.v1alpha1`.

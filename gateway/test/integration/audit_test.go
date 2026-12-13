@@ -67,7 +67,8 @@ func apiEvent(t *testing.T, id string) auditEvent {
 // auditRig serves the services with their records going to the buffer. fault,
 // if set, stands between the gateway and the API server.
 func auditRig(t *testing.T, fault func(next http.RoundTripper, r *http.Request) (*http.Response, error)) (*bytes.Buffer,
-	forgev1alpha1connect.ResourceServiceClient, forgev1alpha1connect.CredentialsServiceClient, forgev1alpha1connect.ProvisioningServiceClient) {
+	forgev1alpha1connect.ResourceServiceClient, forgev1alpha1connect.CredentialsServiceClient, forgev1alpha1connect.ProvisioningServiceClient,
+	forgev1alpha1connect.HostOperationsServiceClient) {
 	t.Helper()
 	cfg := rest.CopyConfig(gwConfig)
 	if fault != nil {
@@ -84,7 +85,10 @@ func auditRig(t *testing.T, fault func(next http.RoundTripper, r *http.Request) 
 	reg := clusters.NewRegistry(c)
 	loud, quiet := connect.WithInterceptors(log.Interceptor(true)), connect.WithInterceptors(log.Interceptor(false))
 	mux := http.NewServeMux()
-	path, h := forgev1alpha1connect.NewResourceServiceHandler(resources.NewService(reg, resources.DefaultPolicies(), log, 1), loud)
+	rs := resources.NewService(reg, resources.DefaultPolicies(), log, 1)
+	path, h := forgev1alpha1connect.NewResourceServiceHandler(rs, loud)
+	mux.Handle(path, identityFromHeaders(h))
+	path, h = forgev1alpha1connect.NewHostOperationsServiceHandler(rs, loud)
 	mux.Handle(path, identityFromHeaders(h))
 	path, h = forgev1alpha1connect.NewCredentialsServiceHandler(credentials.NewService(reg, log), quiet)
 	mux.Handle(path, identityFromHeaders(h))
@@ -94,13 +98,14 @@ func auditRig(t *testing.T, fault func(next http.RoundTripper, r *http.Request) 
 	t.Cleanup(srv.Close)
 	return buf, forgev1alpha1connect.NewResourceServiceClient(srv.Client(), srv.URL),
 		forgev1alpha1connect.NewCredentialsServiceClient(srv.Client(), srv.URL),
-		forgev1alpha1connect.NewProvisioningServiceClient(srv.Client(), srv.URL)
+		forgev1alpha1connect.NewProvisioningServiceClient(srv.Client(), srv.URL),
+		forgev1alpha1connect.NewHostOperationsServiceClient(srv.Client(), srv.URL)
 }
 
 // Every change leaves a record, refused ones too; the records carry no values,
 // and the API server knows the request by the same ID.
 func TestAuditRecords(t *testing.T) {
-	buf, rc, cc, _ := auditRig(t, nil)
+	buf, rc, cc, _, _ := auditRig(t, nil)
 
 	one := func() map[string]any {
 		t.Helper()
@@ -219,7 +224,7 @@ func same(t *testing.T, what string, got []string, want ...string) {
 func TestAuditOfEveryWrite(t *testing.T) {
 	ctx := t.Context()
 	lose := false
-	buf, rc, _, _ := auditRig(t, func(next http.RoundTripper, r *http.Request) (*http.Response, error) {
+	buf, rc, _, _, _ := auditRig(t, func(next http.RoundTripper, r *http.Request) (*http.Response, error) {
 		res, err := next.RoundTrip(r)
 		if lose && err == nil && r.Method != http.MethodGet {
 			lose = false
@@ -305,7 +310,7 @@ func TestAuditOfProvisioning(t *testing.T) {
 	provisionerRole(t, kubernetes.NewForConfigOrDie(admin))
 	dc := dynamic.NewForConfigOrDie(admin)
 	fault := ""
-	buf, _, _, pc := auditRig(t, func(next http.RoundTripper, r *http.Request) (*http.Response, error) {
+	buf, _, _, pc, _ := auditRig(t, func(next http.RoundTripper, r *http.Request) (*http.Response, error) {
 		dry := r.URL.Query().Has("dryRun")
 		switch {
 		case fault == "pin answer" && r.Method == http.MethodPatch && !dry:
@@ -382,7 +387,7 @@ func TestCreateIsUndoneWhenItsAnswerIsLost(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	stored := make(chan bool, 1)
-	_, _, _, pc := auditRig(t, func(next http.RoundTripper, r *http.Request) (*http.Response, error) {
+	_, _, _, pc, _ := auditRig(t, func(next http.RoundTripper, r *http.Request) (*http.Response, error) {
 		if r.Method != http.MethodPost || r.URL.Query().Has("dryRun") || ctx.Err() != nil ||
 			!strings.HasSuffix(r.URL.Path, "/beskar7clusters") {
 			return next.RoundTrip(r)
@@ -421,7 +426,7 @@ func TestPinIsUndoneWhenTheRequestIsCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	applied := make(chan bool, 1)
-	_, _, _, pc := auditRig(t, func(next http.RoundTripper, r *http.Request) (*http.Response, error) {
+	_, _, _, pc, _ := auditRig(t, func(next http.RoundTripper, r *http.Request) (*http.Response, error) {
 		if r.Method != http.MethodPatch || r.URL.Query().Has("dryRun") || ctx.Err() != nil {
 			return next.RoundTrip(r)
 		}

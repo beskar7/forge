@@ -905,8 +905,11 @@ type DeleteRequest struct {
 	// Required: the resourceVersion the operator confirmed.
 	ResourceVersion string `protobuf:"bytes,3,opt,name=resource_version,json=resourceVersion,proto3" json:"resource_version,omitempty"`
 	DryRun          bool   `protobuf:"varint,4,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
-	// Delete a PhysicalHost although a machine claims it. The server keeps
-	// running as it is: nothing powers it off or wipes it.
+	// Deprecated: use HostOperationsService.DeleteClaimedHost. Delete a
+	// PhysicalHost although a machine claims it. Left out of the next package
+	// version (ADR-0022).
+	//
+	// Deprecated: Marked as deprecated in forge/v1alpha1/resource.proto.
 	AllowClaimed  bool `protobuf:"varint,5,opt,name=allow_claimed,json=allowClaimed,proto3" json:"allow_claimed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -970,6 +973,7 @@ func (x *DeleteRequest) GetDryRun() bool {
 	return false
 }
 
+// Deprecated: Marked as deprecated in forge/v1alpha1/resource.proto.
 func (x *DeleteRequest) GetAllowClaimed() bool {
 	if x != nil {
 		return x.AllowClaimed
@@ -1762,13 +1766,13 @@ const file_forge_v1alpha1_resource_proto_rawDesc = "" +
 	"\rUpdateRequest\x124\n" +
 	"\acluster\x18\x01 \x01(\v2\x1a.forge.v1alpha1.ClusterRefR\acluster\x12.\n" +
 	"\x06object\x18\x02 \x01(\v2\x16.forge.v1alpha1.ObjectR\x06object\x12\x17\n" +
-	"\adry_run\x18\x03 \x01(\bR\x06dryRun\"\xdb\x01\n" +
+	"\adry_run\x18\x03 \x01(\bR\x06dryRun\"\xdf\x01\n" +
 	"\rDeleteRequest\x124\n" +
 	"\acluster\x18\x01 \x01(\v2\x1a.forge.v1alpha1.ClusterRefR\acluster\x12+\n" +
 	"\x03ref\x18\x02 \x01(\v2\x19.forge.v1alpha1.ObjectRefR\x03ref\x12)\n" +
 	"\x10resource_version\x18\x03 \x01(\tR\x0fresourceVersion\x12\x17\n" +
-	"\adry_run\x18\x04 \x01(\bR\x06dryRun\x12#\n" +
-	"\rallow_claimed\x18\x05 \x01(\bR\fallowClaimed\"\xa3\x01\n" +
+	"\adry_run\x18\x04 \x01(\bR\x06dryRun\x12'\n" +
+	"\rallow_claimed\x18\x05 \x01(\bB\x02\x18\x01R\fallowClaimed\"\xa3\x01\n" +
 	"\x13ForceReleaseRequest\x124\n" +
 	"\acluster\x18\x01 \x01(\v2\x1a.forge.v1alpha1.ClusterRefR\acluster\x12+\n" +
 	"\x03ref\x18\x02 \x01(\v2\x19.forge.v1alpha1.ObjectRefR\x03ref\x12)\n" +
@@ -1813,7 +1817,7 @@ const file_forge_v1alpha1_resource_proto_rawDesc = "" +
 	"\x0eUpdateResponse\x126\n" +
 	"\x06result\x18\x01 \x01(\v2\x1e.forge.v1alpha1.MutationResultR\x06result\"H\n" +
 	"\x0eDeleteResponse\x126\n" +
-	"\x06result\x18\x01 \x01(\v2\x1e.forge.v1alpha1.MutationResultR\x06result2\x81\a\n" +
+	"\x06result\x18\x01 \x01(\v2\x1e.forge.v1alpha1.MutationResultR\x06result2\x86\a\n" +
 	"\x0fResourceService\x12U\n" +
 	"\tListKinds\x12 .forge.v1alpha1.ListKindsRequest\x1a!.forge.v1alpha1.ListKindsResponse\"\x03\x90\x02\x01\x12U\n" +
 	"\tGetSchema\x12 .forge.v1alpha1.GetSchemaRequest\x1a!.forge.v1alpha1.GetSchemaResponse\"\x03\x90\x02\x01\x12F\n" +
@@ -1822,8 +1826,8 @@ const file_forge_v1alpha1_resource_proto_rawDesc = "" +
 	"\x05Watch\x12\x1c.forge.v1alpha1.WatchRequest\x1a\x1d.forge.v1alpha1.WatchResponse0\x01\x12G\n" +
 	"\x06Create\x12\x1d.forge.v1alpha1.CreateRequest\x1a\x1e.forge.v1alpha1.CreateResponse\x12G\n" +
 	"\x06Update\x12\x1d.forge.v1alpha1.UpdateRequest\x1a\x1e.forge.v1alpha1.UpdateResponse\x12G\n" +
-	"\x06Delete\x12\x1d.forge.v1alpha1.DeleteRequest\x1a\x1e.forge.v1alpha1.DeleteResponse\x12Y\n" +
-	"\fForceRelease\x12#.forge.v1alpha1.ForceReleaseRequest\x1a$.forge.v1alpha1.ForceReleaseResponse\x12X\n" +
+	"\x06Delete\x12\x1d.forge.v1alpha1.DeleteRequest\x1a\x1e.forge.v1alpha1.DeleteResponse\x12^\n" +
+	"\fForceRelease\x12#.forge.v1alpha1.ForceReleaseRequest\x1a$.forge.v1alpha1.ForceReleaseResponse\"\x03\x88\x02\x01\x12X\n" +
 	"\n" +
 	"ListEvents\x12!.forge.v1alpha1.ListEventsRequest\x1a\".forge.v1alpha1.ListEventsResponse\"\x03\x90\x02\x01\x12[\n" +
 	"\vCheckAccess\x12\".forge.v1alpha1.CheckAccessRequest\x1a#.forge.v1alpha1.CheckAccessResponse\"\x03\x90\x02\x01BCZAgithub.com/beskar7/forge/gateway/gen/forge/v1alpha1;forgev1alpha1b\x06proto3"

@@ -11,7 +11,7 @@ Date: 2026-12-13, at the end of milestone M9. Revision: see the commit that last
 
 Everything else needed for a release candidate is in place, or is a documented limitation that does not block one. No finding rated high is open.
 
-Decide before the API is called stable (not blocking): `ResourceService` carries two Beskar7-specific parts, `ForceRelease` and `DeleteRequest.allow_claimed`. Moving them to a service of their own later would break the API (`forge.v1alpha1`).
+Decided on 2026-12-13: `ForceRelease` and `DeleteRequest.allow_claimed` moved out of the generic `ResourceService` into `HostOperationsService` ([ADR-0019](adr/0019-host-operations.md)). The old parts are deprecated and still served, as [ADR-0022](adr/0022-versioning.md) requires; the next package version of the API leaves them out.
 
 ## Final reviews
 
