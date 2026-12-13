@@ -81,8 +81,22 @@ func TestMappingAllowedGroups(t *testing.T) {
 }
 
 func TestMappingValidate(t *testing.T) {
-	if (Mapping{UsernameClaim: "sub", UsernamePrefix: "system:x"}).Validate() == nil {
-		t.Error("system: prefix must be refused")
+	if err := testMapping().Validate(); err != nil {
+		t.Fatalf("a prefixed mapping must be accepted: %v", err)
+	}
+	if (Mapping{UsernameClaim: "sub", UsernamePrefix: "system:x", GroupsPrefix: "forge:"}).Validate() == nil {
+		t.Error("system: username prefix must be refused")
+	}
+	if (Mapping{UsernameClaim: "sub", UsernamePrefix: "forge:", GroupsPrefix: "system:x"}).Validate() == nil {
+		t.Error("system: groups prefix must be refused")
+	}
+	// Without a prefix, an IdP group such as kubeadm:cluster-admins would be
+	// the real Kubernetes group.
+	if (Mapping{UsernameClaim: "sub", UsernamePrefix: "", GroupsPrefix: "forge:"}).Validate() == nil {
+		t.Error("empty username prefix must be refused")
+	}
+	if (Mapping{UsernameClaim: "sub", UsernamePrefix: "forge:", GroupsPrefix: ""}).Validate() == nil {
+		t.Error("empty groups prefix must be refused")
 	}
 	if (Mapping{}).Validate() == nil {
 		t.Error("empty username claim must be refused")
@@ -283,6 +297,22 @@ func TestOIDCModeRequiresSecureCookies(t *testing.T) {
 	_, err := New(context.Background(), Config{Mode: ModeOIDC, IssuerURL: "https://idp", ClientID: "c", RedirectURL: "https://f/auth/callback", Mapping: testMapping()}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), "secure cookies") {
 		t.Fatalf("expected secure cookie refusal, got %v", err)
+	}
+}
+
+func TestOIDCModeRefusesPlainHTTPIssuer(t *testing.T) {
+	cfg := Config{Mode: ModeOIDC, ClientID: "c", RedirectURL: "https://f/auth/callback", SecureCookies: true, Mapping: testMapping()}
+	for _, issuer := range []string{"http://idp.example.com", "http://10.0.0.1:8080/realms/x", "ftp://idp", "idp.example.com"} {
+		cfg.IssuerURL = issuer
+		_, err := New(context.Background(), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		if err == nil || !strings.Contains(err.Error(), "issuer URL") {
+			t.Errorf("%s: expected an issuer refusal, got %v", issuer, err)
+		}
+	}
+	for _, issuer := range []string{"https://idp.example.com", "http://127.0.0.1:1", "http://[::1]:1", "http://localhost:1"} {
+		if err := checkIssuer(issuer); err != nil {
+			t.Errorf("%s: refused: %v", issuer, err)
+		}
 	}
 }
 

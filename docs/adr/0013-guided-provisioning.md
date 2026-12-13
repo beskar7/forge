@@ -41,7 +41,9 @@ A separate `ProvisioningService.ProvisionNode` builds the example's objects on t
 - **Dry run first, then undo on failure.** Every request first runs all six writes as a server-side dry run, and stops at the first failure. A real run starts only if every dry run passes. If a real write still fails, the steps already done are undone newest first:
   - created objects are deleted, pinned to their UID;
   - the label is removed after a JSON Patch test of its value. A pin left by an earlier run that this request replaced is removed, not restored: no machine selects it, so the host is pinnable either way.
-  - The undo runs even if the browser disconnects. Each step's outcome (done, failed, undone, undo failed) is returned and audited.
+  - The undo runs even if the browser disconnects. A browser that goes away stops the run, and what was done is undone.
+  - Every object a run creates carries the annotation `forge.beskar7.io/provision-run` with that run's pin value. When a create fails other than as already existing (the browser went away, or the connection dropped after the API server stored the object), the gateway reads the name back; if the object carries this run's value, it counts as created and the undo deletes it.
+  - Each step's outcome (done, failed, undone, undo failed) is returned and audited.
 - **As the user.** Every read and write is impersonated. The flow needs:
   - get, list and patch on PhysicalHosts;
   - get, list, create and delete on Beskar7Clusters, Beskar7Machines, Clusters and Machines;

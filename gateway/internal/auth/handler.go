@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -131,6 +132,28 @@ type Authenticator struct {
 	now func() time.Time
 }
 
+// checkIssuer refuses an issuer reached over plain HTTP, which would carry
+// the code exchange, the client secret and refresh tokens in the clear. An
+// issuer on this machine's loopback interface is allowed, for tests.
+func checkIssuer(issuer string) error {
+	u, err := url.Parse(issuer)
+	if err != nil || u.Host == "" {
+		return fmt.Errorf("oidc issuer URL %q is not an absolute URL", issuer)
+	}
+	if u.Scheme == "https" {
+		return nil
+	}
+	if u.Scheme == "http" {
+		if ip := net.ParseIP(u.Hostname()); ip != nil && ip.IsLoopback() {
+			return nil
+		}
+		if u.Hostname() == "localhost" {
+			return nil
+		}
+	}
+	return errors.New("oidc issuer URL must use https")
+}
+
 // New creates an Authenticator. In OIDC mode it performs provider discovery.
 func New(ctx context.Context, cfg Config, log *slog.Logger) (*Authenticator, error) {
 	if err := cfg.Mapping.Validate(); err != nil {
@@ -169,6 +192,9 @@ func New(ctx context.Context, cfg Config, log *slog.Logger) (*Authenticator, err
 		}
 		if !cfg.SecureCookies {
 			return nil, errors.New("oidc mode requires secure cookies")
+		}
+		if err := checkIssuer(cfg.IssuerURL); err != nil {
+			return nil, err
 		}
 		a.idp = cfg.HTTPClient
 		if a.idp == nil {

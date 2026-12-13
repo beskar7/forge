@@ -112,6 +112,13 @@ describe('ForceReleaseComponent', () => {
     return { f, el, settle };
   }
 
+  it('says a host with cleaning on stays in Cleaning', async () => {
+    const { el } = await confirmed(new KindResourceClient());
+    const text = el.querySelector('#force-effects')?.textContent ?? '';
+    expect(text).toContain('Cleaning is on for this host');
+    expect(text).not.toContain('Another machine can then claim');
+  });
+
   it('withdraws when the cleaning setting it described changes', async () => {
     const client = new KindResourceClient();
     const { f, el, settle } = await confirmed(client);

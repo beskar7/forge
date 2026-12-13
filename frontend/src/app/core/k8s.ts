@@ -250,6 +250,39 @@ export function encodeObject(obj: KubeObject): Uint8Array {
   return new TextEncoder().encode(JSON.stringify(obj));
 }
 
+/** The path of an integer JSON.parse may already have rounded, if any. */
+export function unsafeIntegerPath(v: unknown, path = ''): string | null {
+  if (typeof v === 'number') {
+    return Number.isInteger(v) && !Number.isSafeInteger(v) ? path || '/' : null;
+  }
+  if (v && typeof v === 'object') {
+    for (const [k, e] of Object.entries(v)) {
+      const p = unsafeIntegerPath(e, `${path}/${k}`);
+      if (p) {
+        return p;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * An object a quick action edited, for an update: without status, which an
+ * update never changes, and refused if JSON.parse may have rounded one of its
+ * integers, which the update would otherwise write back changed.
+ */
+export function encodeUpdate(obj: KubeObject): Uint8Array {
+  const rest: KubeObject & { status?: unknown } = { ...obj };
+  delete rest.status;
+  const unsafe = unsafeIntegerPath(rest);
+  if (unsafe) {
+    throw new Error(
+      `${unsafe} holds a number too large for the browser to keep exactly. Edit this object with kubectl.`,
+    );
+  }
+  return encodeObject(rest as KubeObject);
+}
+
 export function condition(obj: { status?: unknown }, type: string): Condition | undefined {
   const conds = (obj.status as { conditions?: Condition[] } | undefined)?.conditions;
   return conds?.find((c) => c.type === type);

@@ -49,7 +49,7 @@ Latest stable Chromium (Chrome, Edge), Firefox and WebKit (Safari). Older versio
 
 ## Degradation when kinds are not served
 
-- `SystemService.GetCapabilities` checks each kind through API discovery. A kind the management cluster does not serve is reported with state `UNAVAILABLE` and the reason "the management cluster does not serve <Kind.group>". The frontend hides or disables the matching views and actions and shows the reason; it never simulates the kind.
+- `SystemService.GetCapabilities` checks each kind through API discovery. A kind the management cluster does not serve is reported with state `UNAVAILABLE` and the reason "the management cluster does not serve <Kind.group>". The navigation leaves out the pages of host pools, Beskar7 machines, machine templates and clusters when their kind is not served, and pages that show pools say why they are missing. A page reached directly, and the lists on other pages, show the gateway's answer, "the management cluster does not serve <Kind.group>", as an error. Forge never simulates a kind.
 - Capabilities Beskar7 does not provide at all (`console.serial`, `console.graphical`, `beskar7.power`, `beskar7.reinspect`, `beskar7.secure-erase`) are always reported unavailable with the reason.
 - Fields absent from the served schema of an older Beskar7 are not rendered in forms. Unknown fields in live objects are preserved on update (diff-based JSON Patch).
 - Feature-gated behaviour that cannot be detected through discovery (for example `PhysicalHostPool` served while `--enable-host-pools` is off, or `--cleaning-image-url` unset) is surfaced through the conditions Beskar7 sets (`PoolNotAvailable`, `CleaningNotConfigured`).

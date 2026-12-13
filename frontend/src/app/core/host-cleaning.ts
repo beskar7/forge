@@ -63,8 +63,12 @@ export function wipeStarted(before: PhysicalHost | null, after: PhysicalHost): s
   if (now === 'no' || (before && ahead(before) !== 'no')) {
     return null;
   }
+  // A host held after a failed wipe is retried at once; any other host in
+  // Error is waiting for its BMC.
   const when =
-    after.status?.state === 'Error' ? 'as soon as its BMC answers' : 'as soon as this is applied';
+    after.status?.state === 'Error' && !cleaningHeld(after)
+      ? 'as soon as its BMC answers'
+      : 'as soon as this is applied';
   return (
     (now === 'maybe'
       ? 'Cleaning is on and no wipe is recorded for this host. With host pools on, Beskar7 boots a free host in a pool '

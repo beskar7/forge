@@ -79,6 +79,11 @@ func (m Mapping) Validate() error {
 	if m.UsernameClaim == "" {
 		return errors.New("username claim must be set")
 	}
+	// Without a prefix, IdP names become real Kubernetes subjects, such as
+	// kubeadm:cluster-admins, which the gateway may impersonate.
+	if m.UsernamePrefix == "" || m.GroupsPrefix == "" {
+		return errors.New("username and groups prefixes must be set")
+	}
 	if strings.HasPrefix(m.UsernamePrefix, "system:") || strings.HasPrefix(m.GroupsPrefix, "system:") {
 		return errors.New("username and groups prefixes must not start with system")
 	}

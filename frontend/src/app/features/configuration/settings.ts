@@ -362,6 +362,11 @@ export function advice(
       'For host pools, list every host namespace of each pool and every namespace whose machines claim through one.',
     );
   }
+  if (changed.has('hostPools') && values['hostPools'] === true) {
+    out.push(
+      'With host pools on, Beskar7 wipes every free host that has a pool label and cleaning on and no recorded wipe, as soon as it is Available. Check those hosts first.',
+    );
+  }
   if (changed.has('hostPools') && values['hostPools'] === false) {
     out.push(
       'Without host pools, no claim on a host in another namespace is valid. Check for machines that use a pool first.',

@@ -1,6 +1,6 @@
 import { isScalar, parseAllDocuments, parseDocument, stringify, type Document } from 'yaml';
 
-import type { KubeObject } from '../core/k8s';
+import { type KubeObject, unsafeIntegerPath } from '../core/k8s';
 
 /** The object without fields that are not edited through Forge. */
 export function editable(o: KubeObject): KubeObject {
@@ -25,21 +25,7 @@ export function toYaml(o: unknown): string {
   return stringify(o, { lineWidth: 0, version: '1.1' });
 }
 
-/** The path of an integer JSON.parse may already have rounded, if any. */
-export function unsafeIntegerPath(v: unknown, path = ''): string | null {
-  if (typeof v === 'number') {
-    return Number.isInteger(v) && !Number.isSafeInteger(v) ? path || '/' : null;
-  }
-  if (v && typeof v === 'object') {
-    for (const [k, e] of Object.entries(v)) {
-      const p = unsafeIntegerPath(e, `${path}/${k}`);
-      if (p) {
-        return p;
-      }
-    }
-  }
-  return null;
-}
+export { unsafeIntegerPath };
 
 /** The path of a literal "<<" key, which YAML 1.1 would read as a merge. */
 export function mergeKeyPath(v: unknown, path = ''): string | null {

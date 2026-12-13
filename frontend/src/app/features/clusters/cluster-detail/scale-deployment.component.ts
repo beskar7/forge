@@ -15,7 +15,7 @@ import {
 } from '@angular/core';
 
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
-import { decodeObject, encodeObject } from '../../../core/k8s';
+import { decodeObject, encodeUpdate } from '../../../core/k8s';
 import { Kinds } from '../../../core/kinds';
 import type { CapiMachineGroup } from '../cluster-view';
 import {
@@ -170,7 +170,7 @@ export class ScaleDeploymentComponent {
     this.busy.set(true);
     this.error.set(null);
     try {
-      await this.client.update({ object: { json: encodeObject(withReplicas(d, want)) } });
+      await this.client.update({ object: { json: encodeUpdate(withReplicas(d, want)) } });
       this.current.set(null);
       this.done.set({ count: want, annotated: d });
       this.focus('done');

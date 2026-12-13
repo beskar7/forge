@@ -373,6 +373,47 @@ func TestAuditOfProvisioning(t *testing.T) {
 	})
 }
 
+// A browser that goes away after the API server stored an object, before its
+// answer arrived, leaves nothing: the gateway finds the object by its run
+// annotation and the undo deletes it.
+func TestCreateIsUndoneWhenItsAnswerIsLost(t *testing.T) {
+	provisionerRole(t, kubernetes.NewForConfigOrDie(admin))
+	availableHost(t, "aud-lost")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stored := make(chan bool, 1)
+	_, _, _, pc := auditRig(t, func(next http.RoundTripper, r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodPost || r.URL.Query().Has("dryRun") || ctx.Err() != nil ||
+			!strings.HasSuffix(r.URL.Path, "/beskar7clusters") {
+			return next.RoundTrip(r)
+		}
+		res, err := next.RoundTrip(r)
+		if err == nil {
+			_ = res.Body.Close()
+		}
+		stored <- err == nil && res.StatusCode == http.StatusCreated
+		cancel()
+		<-r.Context().Done()
+		return nil, r.Context().Err()
+	})
+	_, _ = pc.ProvisionNode(ctx, as("pia", []string{provisioners}, provisionReq("aud-l", "aud-lost", false)))
+	select {
+	case ok := <-stored:
+		if !ok {
+			t.Fatal("the Beskar7Cluster was not stored")
+		}
+	default:
+		t.Fatal("the run did not reach the Beskar7Cluster")
+	}
+	for range 50 {
+		if !exists(t, gvrB7Cluster, "aud-l-cl") {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Error("the Beskar7Cluster whose answer was lost was left behind")
+}
+
 // A browser that goes away while the host is being pinned leaves no pin.
 func TestPinIsUndoneWhenTheRequestIsCancelled(t *testing.T) {
 	provisionerRole(t, kubernetes.NewForConfigOrDie(admin))

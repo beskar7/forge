@@ -12,13 +12,15 @@ Status as of 2026-12-13. Milestones follow the implementation mandate; each land
 | M5 | Cluster API inventory, topology, provisioning lifecycle views, guided provisioning | Done: M5a cluster inventory and topology, read-only (PR #17); M5b provisioning steps per machine and host (PR #18); M5c guided single-node provisioning from Beskar7's proven Kairos example, with dry run and undo (ADR-0013, PR #19); M5d guided provisioning VM-lab-validated on a disposable host, to a Ready node (validation scenario D; undo on a real cluster, multi-node and physical hardware not covered) |
 | M6 | Schema-derived forms, YAML workspace, multi-document import, diff, component configuration, Helm values export | Done: M6a YAML workspace (ADR-0014, PR #23); M6b schema-derived Form tab for hosts and pools (ADR-0015, PR #24); M6c component configuration and Helm values export (ADR-0016). All lab-checked; the limits are in validation scenario E |
 | M7 | Events and diagnostics, component health, metrics, dangerous-operation workflows, audit | Done: M7a Diagnostics page (problems across hosts, machines and clusters with advice; live events; PR #26); M7b component health (ADR-0017, PR #27), an idle timeout that open tabs do not defeat (R-10, PR #28), metrics from an existing Prometheus (ADR-0018, PR #29); M7c host operations (delete, retry or skip cleaning, pause, force release; ADR-0019, PR #30) and cluster operations (scale, delete a Machine, pause; ADR-0020, PR #31). M7d audit (every change and session leaves a record, matched to the API server's audit log; R-04, ADR-0021, PR #32). Controller logs in the console and a diagnostic export, both optional, are not built |
-| M8 | Hardening and lab qualification, in five parts | In progress |
+| M8 | Hardening and lab qualification, in five parts | Done (PR #34 to PR #38) |
 | M8a | Browser suite in three engines, accessibility, visual review | Done |
 | M8b | Adversarial tests and closing the threat model | Done |
 | M8c | [Performance](performance.md) with 1,000 hosts, limits in total, watch streams of hidden tabs | Done |
 | M8d | Helm upgrade and rollback, disconnected install | Done |
-| M8e | [Host lifecycle](validation.md#lifecycle-run-m8e) in the lab through the console | In review |
-| M9 | Release candidate readiness review (no tag or release) | Not started |
+| M8e | [Host lifecycle](validation.md#lifecycle-run-m8e) in the lab through the console | Done |
+| M9 | Release candidate readiness review (no tag or release), in two parts | In progress |
+| M9a | Final architecture, security and code reviews, and the fixes they led to | In review |
+| M9b | Documentation, compatibility and coverage, build evidence, screenshots, readiness assessment | Not started |
 
 ## Discovery baseline
 

@@ -16,7 +16,7 @@ import { RouterLink } from '@angular/router';
 
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
 import { wipeStarted } from '../../../core/host-cleaning';
-import { type PhysicalHost, type PhysicalHostPool, encodeObject } from '../../../core/k8s';
+import { type PhysicalHost, type PhysicalHostPool, encodeUpdate } from '../../../core/k8s';
 import { Kinds } from '../../../core/kinds';
 import { liveList } from '../../../core/live-list';
 import { PoolsAvailabilityComponent } from '../../../shared/pools-availability/pools-availability.component';
@@ -294,7 +294,7 @@ export class PoolMembershipComponent {
     this.notice.set(null);
     try {
       const desired = withPoolLabel(base, pool, member);
-      await this.client.update({ object: { json: encodeObject(desired) } });
+      await this.client.update({ object: { json: encodeUpdate(desired) } });
       return gen === this.generation;
     } catch (err) {
       if (gen === this.generation) {
