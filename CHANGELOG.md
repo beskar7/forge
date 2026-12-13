@@ -9,15 +9,15 @@ No version has been released yet. Everything below is on `main` and will make up
 ### Added
 
 - Gateway with the Connect API `forge.v1alpha1`: a generic, allowlisted resource service, system information and capabilities. Every request to the API server runs as the signed-in user, through impersonation ([#1](https://github.com/beskar7/forge/pull/1)).
-- Sign-in through OIDC, with sessions held in the gateway ([#1](https://github.com/beskar7/forge/pull/1), [#5](https://github.com/beskar7/forge/pull/5)). Local Forge accounts for installs without an identity provider ([#6](https://github.com/beskar7/forge/pull/6)).
+- Sign-in through OIDC, with sessions held in the gateway ([#1](https://github.com/beskar7/forge/pull/1)). The identity provider's CA can be given (`--oidc-ca-file`, chart value `caBundle`), and so can its token endpoint's authentication method (`--oidc-token-auth-method`) ([#5](https://github.com/beskar7/forge/pull/5)). Local Forge accounts for installs without an identity provider ([#6](https://github.com/beskar7/forge/pull/6)).
 - Console shell, overview and physical host pages ([#2](https://github.com/beskar7/forge/pull/2)).
-- Container images, the Helm chart and its RBAC profiles ([#3](https://github.com/beskar7/forge/pull/3)).
+- Container images: a distroless gateway, and an unprivileged nginx frontend with a new CSP nonce on every response. A Helm chart that fails closed, with minimal gateway RBAC, NetworkPolicies and optional RBAC profiles ([#3](https://github.com/beskar7/forge/pull/3)).
 - YAML view and edit, with a server dry run and a diff before every change ([#7](https://github.com/beskar7/forge/pull/7)).
 - Host registration with write-only BMC credentials ([#8](https://github.com/beskar7/forge/pull/8)), and credential rotation from the host page ([#10](https://github.com/beskar7/forge/pull/10)).
 - Host pools: pages, controller flag detection, and pool membership on the host page ([#13](https://github.com/beskar7/forge/pull/13), [#14](https://github.com/beskar7/forge/pull/14)).
 - Beskar7Machine pages, with a release that knows about Cluster API ([#15](https://github.com/beskar7/forge/pull/15)). Beskar7MachineTemplate pages, with create and clone to edit ([#16](https://github.com/beskar7/forge/pull/16)).
 - Cluster inventory and topology ([#17](https://github.com/beskar7/forge/pull/17)), and provisioning steps on the machine and host pages ([#18](https://github.com/beskar7/forge/pull/18)).
-- Guided provisioning of a single Kairos k3s node ([#19](https://github.com/beskar7/forge/pull/19)). It replaces a provisioning pin that no machine selects any more ([#22](https://github.com/beskar7/forge/pull/22)).
+- Guided provisioning of a single Kairos k3s node ([#19](https://github.com/beskar7/forge/pull/19)). It can use a host whose earlier pin no machine selects any more, and replaces that pin ([#22](https://github.com/beskar7/forge/pull/22)).
 - YAML workspace for reviewing and applying several documents at once ([#23](https://github.com/beskar7/forge/pull/23)).
 - Form tab derived from each kind's schema, for hosts and pools ([#24](https://github.com/beskar7/forge/pull/24)).
 - Beskar7 configuration page, with an export of Helm values ([#25](https://github.com/beskar7/forge/pull/25)).
@@ -38,8 +38,18 @@ No version has been released yet. Everything below is on `main` and will make up
 - Deep links work on first load, and the BMC TLS state is shown accurately ([#9](https://github.com/beskar7/forge/pull/9)).
 - Gateway and frontend pods drain before they stop during rollouts ([#11](https://github.com/beskar7/forge/pull/11)).
 - An unattended session ends although its tab stays open ([#28](https://github.com/beskar7/forge/pull/28)).
-- Five defects found by the host lifecycle run in the lab ([#38](https://github.com/beskar7/forge/pull/38)).
-- Findings of the final architecture, security and code reviews ([#39](https://github.com/beskar7/forge/pull/39)).
+- The token exchange with the identity provider no longer sends codes and secrets twice ([#5](https://github.com/beskar7/forge/pull/5)).
+- Found in the host lifecycle run in the lab ([#38](https://github.com/beskar7/forge/pull/38)):
+  - Every edit of a host that makes Beskar7 wipe it now warns first: in "Add to pool", the Form tab, the YAML tab and the workspace.
+  - Free pool members that were not wiped are marked.
+  - Pool members can be read with rights in the pool's only host namespace.
+  - Force release says when it does not know the host's cleaning setting.
+  - After a failed install, the advice no longer leads back to the old template.
+- Found in the final reviews ([#39](https://github.com/beskar7/forge/pull/39)):
+  - Guided provisioning undoes a create whose answer was lost.
+  - Quick actions send no status and refuse numbers the browser may have rounded.
+  - A live list drops its objects when access to them ends.
+  - The navigation leaves out pages of kinds the cluster does not serve.
 
 ### Security
 
