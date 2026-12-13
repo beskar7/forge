@@ -44,7 +44,7 @@ The gateway uses API discovery and the served OpenAPI schema, not compiled-in ty
 | Gateway image | `gcr.io/distroless/static-debian12:nonroot`, pinned by digest | User 65532, read-only root file system |
 | Frontend image | `nginxinc/nginx-unprivileged` 1.31 Alpine slim, pinned by digest, Alpine updates applied at build | User 101 |
 | Helm | 3.17 (tested) | Chart `charts/forge`, one gateway replica; the chart requires Kubernetes 1.29 or later (`kubeVersion`) |
-| Connect API | `forge.v1alpha1` | No stability promise yet; changes are checked with `buf breaking` |
+| Connect API | `forge.v1alpha1` | Alpha. No wire-breaking change within the version, checked with `buf breaking`; the rules are in [ADR-0022](adr/0022-versioning.md) |
 
 The gateway binary and the frontend bundle build reproducibly ([release readiness](release-readiness.md#reproducible-build)).
 

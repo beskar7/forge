@@ -4,7 +4,7 @@ Web console for [Beskar7](https://github.com/beskar7/beskar7), the Cluster API i
 
 Forge shows and edits Beskar7 and Cluster API resources on a management cluster: physical hosts, host pools, machines, templates and clusters, with live status, conditions and events. Kubernetes stays the source of truth and Beskar7 controllers stay in charge of provisioning. Forge acts as the signed-in user through Kubernetes RBAC and never talks to BMCs.
 
-> Status: release candidate review done, not yet a release candidate. See [docs/release-readiness.md](docs/release-readiness.md) for what blocks one, and [docs/roadmap.md](docs/roadmap.md) and [docs/feature-coverage.md](docs/feature-coverage.md) for what works today.
+> Status: no release yet. The release candidate review found nothing that blocks one; see [docs/release-readiness.md](docs/release-readiness.md), [CHANGELOG.md](CHANGELOG.md) for what the first release will contain, and [docs/roadmap.md](docs/roadmap.md) and [docs/feature-coverage.md](docs/feature-coverage.md) for what works today.
 
 ## Components
 
@@ -28,6 +28,10 @@ make dev-frontend  # Angular dev server, proxying to that gateway
 ```
 
 See [docs/development/getting-started.md](docs/development/getting-started.md).
+
+## Versioning
+
+Releases follow Semantic Versioning, and changes are recorded in [CHANGELOG.md](CHANGELOG.md). What a version promises, for installs and for the `forge.v1alpha1` API, is in [ADR-0022](docs/adr/0022-versioning.md).
 
 ## Security
 
