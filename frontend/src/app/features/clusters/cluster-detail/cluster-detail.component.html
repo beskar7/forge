@@ -373,7 +373,7 @@
                 {{ r.controlPlane?.kind }} conditions
               </h2>
               <app-conditions-table
-                [label]="r.controlPlane?.kind + ' conditions'"
+                [label]="(r.controlPlane?.kind ?? 'Control plane') + ' conditions'"
                 [conditions]="controlPlane()?.status?.conditions ?? []"
               />
             </section>
