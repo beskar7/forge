@@ -105,8 +105,16 @@ jobs:
           V: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p dist
-          helm package charts/forge -d dist
-          out=$(helm push "dist/forge-$V.tgz" "oci://$REGISTRY/charts" 2>&1)
+          chart="oci://$REGISTRY/charts/forge"
+          # helm package writes timestamps: a published chart is pulled, not
+          # packaged and pushed again, so its digest and attestation stay valid.
+          if helm show chart "$chart" --version "$V" >/dev/null 2>&1; then
+            echo "$chart:$V is already published; reusing it"
+            out=$(helm pull "$chart" --version "$V" -d dist 2>&1)
+          else
+            helm package charts/forge -d dist
+            out=$(helm push "dist/forge-$V.tgz" "oci://$REGISTRY/charts" 2>&1)
+          fi
           echo "$out"
           digest=$(sed -n 's/^Digest: \(sha256:[0-9a-f]\{64\}\)$/\1/p' <<< "$out")
           [[ -n $digest ]] || { echo "no chart digest" >&2; exit 1; }
