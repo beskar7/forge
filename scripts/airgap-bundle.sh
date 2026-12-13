@@ -21,6 +21,7 @@ done
 cp "$dir/forge-$v.tgz" "$b/chart/"
 cp deploy/base/forge.yaml "$b/manifests/forge.yaml"
 cp -r deploy/base deploy/overlays "$b/kustomize/"
+cp docs/operations/install.md "$b/INSTALL.md"
 
 cat > "$b/README.md" <<EOF
 # Beskar7 Forge $v without internet access
@@ -50,13 +51,15 @@ frontend.image.digest (Helm) or digest: in a kustomize images entry.
 - Helm: helm install forge chart/forge-$v.tgz -n forge --create-namespace
   -f values.yaml, with global.imageRegistry set to your registry
   (registry.example.com/beskar7).
-- Kustomize: copy kustomize/overlays/example, set your registry, host and
-  identity provider, and run kubectl apply -k on it.
+- Kustomize: edit kustomize/overlays/example (registry, host, identity
+  provider) and run kubectl apply -k kustomize/overlays/example. If you copy
+  the overlay elsewhere, copy kustomize/base with it or fix its resources path.
 - Manifests: edit manifests/forge.yaml (images, host, identity provider) and
   run kubectl apply -f manifests/forge.yaml.
 
-The install guide (docs/operations/install.md at tag v$v) describes the
-values, the identity provider, local accounts and the RBAC for users.
+INSTALL.md, the install guide of this release, describes the values, the
+identity provider, local accounts and the RBAC for users. Its links point
+into the repository and need a connection.
 EOF
 
 (cd "$b" && find . -type f | LC_ALL=C sort | sed 's#^\./##' | xargs sha256sum) > "$work/sums"

@@ -5,10 +5,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 HELM_IMAGE=alpine/helm:3.17.2@sha256:b80eb190fca14707e94a5090235a3f1bf2f206f26761f2890d16a1e570386236
-helm() {
-  if command -v helm >/dev/null 2>&1; then command helm "$@"; else
-    docker run --rm -v "$PWD:/apps" -w /apps "$HELM_IMAGE" "$@"; fi
-}
+# Always the pinned Helm: versions differ in whitespace (Helm 4 adds blank
+# lines), and CI compares the output byte for byte.
+helm() { docker run --rm -v "$PWD:/apps" -w /apps "$HELM_IMAGE" "$@"; }
 ns=forge
 out=deploy/base/forge.yaml
 tmp=$(mktemp)

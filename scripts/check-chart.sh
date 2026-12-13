@@ -73,12 +73,12 @@ echo "ok: local mode renders without OIDC values"
 # Plain manifests and the kustomize base are rendered from the chart and
 # committed; they must match it, and the example overlay must build.
 ./scripts/render-manifests.sh >/dev/null
-git diff --exit-code -- deploy/base/forge.yaml >/dev/null ||
+git diff --exit-code -- deploy/base/forge.yaml ||
   { echo "FAIL: deploy/base/forge.yaml is stale: run scripts/render-manifests.sh" >&2; exit 1; }
 grep -q 'image: ghcr.io/beskar7/forge-gateway:' deploy/base/forge.yaml || { echo "FAIL: manifests do not use the published images" >&2; exit 1; }
 kubectl kustomize deploy/overlays/example > build/chart/kustomize-example.yaml
-grep -q 'image: registry.example.com/beskar7/forge-gateway:' build/chart/kustomize-example.yaml &&
-  grep -q 'host: forge.example.org' build/chart/kustomize-example.yaml ||
-  { echo "FAIL: the example overlay does not set images and host" >&2; exit 1; }
+for want in 'image: registry.example.com/beskar7/forge-gateway:' 'host: forge.example.org'; do
+  grep -q "$want" build/chart/kustomize-example.yaml || { echo "FAIL: the example overlay does not set: $want" >&2; exit 1; }
+done
 echo "ok: manifests are current and the kustomize overlay builds"
 echo "chart checks passed"

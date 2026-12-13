@@ -25,6 +25,11 @@ Both images run as non-root with read-only root filesystems and pass the
 `restricted` Pod Security Standard. Prefer pinning by digest
 (`gateway.image.digest`, `frontend.image.digest`).
 
+If the packages on GHCR are not public, pulling them needs credentials:
+`docker login ghcr.io` and `helm registry login ghcr.io` with a token that may
+read packages, and a pull Secret in Forge's namespace named in
+`global.imagePullSecrets`.
+
 Every image, the chart and the release files carry a build provenance
 attestation from the release workflow, which you can check before installing:
 
@@ -41,8 +46,10 @@ ones. The other ways install the same objects:
   placeholder values in [`deploy/values.yaml`](../../deploy/values.yaml), in
   namespace `forge`, with the RBAC profiles but no bindings. Replace the
   placeholders (host, issuer, client ID, and the TLS and client Secret names),
-  create the Secrets of steps 2 and 3, and run `kubectl apply -f`. For other
-  namespaces or settings, use the chart, or render it with `helm template`.
+  then create the namespace `forge`, the Secrets of steps 2 and 3, and run
+  `kubectl apply -f`. For a public client using PKCE only, delete the
+  `FORGE_OIDC_CLIENT_SECRET` entry. For other namespaces or settings, use the
+  chart, or render it with `helm template`.
 - **Kustomize.** Copy the [example overlay](../../deploy/overlays/example),
   point its resource at a release, e.g.
   `https://github.com/beskar7/forge//deploy/base?ref=v0.1.0-rc.2`, set the

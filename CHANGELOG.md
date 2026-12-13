@@ -6,11 +6,11 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ### Added
 
-- Releases publish the images to `ghcr.io/beskar7/forge-gateway` and `ghcr.io/beskar7/forge-frontend`, and the chart to `oci://ghcr.io/beskar7/charts/forge`, with build provenance attestations. The release page has the chart package, plain manifests and a bundle for installs without internet access. `deploy/base` is a kustomize base, with an example overlay ([ADR-0023](docs/adr/0023-release-distribution.md)).
+- Releases publish the images to `ghcr.io/beskar7/forge-gateway` and `ghcr.io/beskar7/forge-frontend`, and the chart to `oci://ghcr.io/beskar7/charts/forge`, with build provenance attestations. The release page has the chart package, plain manifests and a bundle for installs without internet access. `deploy/base` is a kustomize base, with an example overlay ([ADR-0023](docs/adr/0023-release-distribution.md), [#52](https://github.com/beskar7/forge/pull/52)).
 
 ### Changed
 
-- The chart's `global.imageRegistry` defaults to `ghcr.io/beskar7`. Installs that use their own registry already set it. Namespaced objects of the chart carry the release namespace.
+- The chart's `global.imageRegistry` defaults to `ghcr.io/beskar7` ([#52](https://github.com/beskar7/forge/pull/52)). Installs with their own registry in `global.imageRegistry` are not affected. If you put the full image path into `gateway.image.repository` and `frontend.image.repository`, or use images without a registry, set `global.imageRegistry: ""` before upgrading. Namespaced objects of the chart now carry the release namespace.
 
 ## [0.1.0-rc.1] - 2026-12-13
 
