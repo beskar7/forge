@@ -11,7 +11,8 @@ import {
   withPaused,
   withReplicas,
 } from './cluster-ops';
-import { type CapiMachine, PAUSED_ANNOTATION, isPaused, machinesPaused } from './cluster-view';
+import { PAUSED_ANNOTATION } from '../../core/k8s';
+import { type CapiMachine, isPaused, machinesPaused } from './cluster-view';
 
 const md = () => group('MachineDeployment', 'workers');
 
@@ -125,7 +126,11 @@ describe('deleting a machine', () => {
     m.status = { ...m.status, conditions: [{ type: 'UpToDate', status: 'True' }] };
     expect(text()).not.toContain('out of date');
     m.status.conditions = [{ type: 'UpToDate', status: 'False', reason: 'NotUpToDate' }];
-    expect(text()).toContain('its replacement is too');
+    expect(text()).toContain('Unless its deployment uses the OnDelete strategy');
+    // An update in place is running; the settings are not the old ones.
+    m.status.conditions = [{ type: 'UpToDate', status: 'False', reason: 'Updating' }];
+    expect(text()).not.toContain('out of date');
+    m.status.conditions = [{ type: 'UpToDate', status: 'False', reason: 'NotUpToDate' }];
     m.metadata.ownerReferences = [];
     expect(text()).not.toContain('out of date');
   });

@@ -1,25 +1,12 @@
 import type { FormPolicy } from '../shared/schema-form/form-state';
+import { wipeStarted } from './host-cleaning';
+import type { PhysicalHost } from './k8s';
 import type { KindId } from './kinds';
 
 const infra = 'infrastructure.cluster.x-k8s.io';
 
 const claimed =
   'Set by the Beskar7Machine controller when a machine claims the host, and cleared on release.';
-
-/** Beskar7 wipes such a host at once when cleaning is turned on (releasedForCleaning). */
-function freeUnwipedPoolHost(live: unknown): boolean {
-  const h = live as {
-    metadata?: { labels?: Record<string, string> };
-    spec?: { consumerRef?: unknown };
-    status?: { state?: string; conditions?: { type: string; status: string }[] };
-  };
-  return (
-    h.status?.state === 'Available' &&
-    !h.spec?.consumerRef &&
-    Object.keys(h.metadata?.labels ?? {}).some((k) => k.startsWith(`pool.beskar7.${infra}/`)) &&
-    !h.status.conditions?.some((c) => c.type === 'HostCleaned' && c.status === 'True')
-  );
-}
 
 const physicalHost: FormPolicy = {
   'spec.redfishConnection': { label: 'BMC connection' },
@@ -52,15 +39,18 @@ const physicalHost: FormPolicy = {
     label: 'Cleaning mode',
     help: 'Applies at the next release; a free host in a pool is wiped at once. Metadata wipes the first and last 8 MiB of each disk and partition, and needs the manager flag --cleaning-image-url.',
     warn: (v, live) => {
-      const state = (live as { status?: { state?: string } }).status?.state ?? '';
-      const before = (live as { spec?: { cleaning?: { mode?: string } } }).spec?.cleaning?.mode;
-      const disabling = (v ?? 'Disabled') === 'Disabled' && before === 'Metadata';
+      const host = live as PhysicalHost;
+      const state = host.status?.state ?? '';
+      const disabling =
+        (v ?? 'Disabled') === 'Disabled' && host.spec?.cleaning?.mode === 'Metadata';
       if (disabling && (state === 'Cleaning' || state === 'Error')) {
         return `The host is ${state}: disabling cleaning now makes it Available without wiping its disks.`;
       }
-      return v === 'Metadata' && before !== 'Metadata' && freeUnwipedPoolHost(live)
-        ? 'This host is free and in a pool, and no wipe is recorded. With host pools on, Beskar7 boots it and wipes its disks as soon as this is applied.'
-        : null;
+      const mode = v as string | undefined;
+      return wipeStarted(host, {
+        ...host,
+        spec: { ...host.spec, cleaning: { ...host.spec?.cleaning, mode } },
+      });
     },
   },
   'spec.cleaning.request': {

@@ -147,6 +147,25 @@ describe('WorkspaceComponent', () => {
     expect(t.text()).toContain('2 applied');
   });
 
+  it('warns when a document makes Beskar7 wipe a host', async () => {
+    const fake = new FakeResources();
+    fake.live.set('free', liveHost('free'));
+    const t = await setup(fake);
+    const cleaning = 'spec:\n  cleaning:\n    mode: Metadata\n';
+    const label = '  labels:\n    pool.beskar7.infrastructure.cluster.x-k8s.io/rack-a: ""\n';
+    const warnings = async (text: string) => {
+      await t.type(text);
+      await t.click('Review');
+      const found = [...t.el.querySelectorAll('.doc .b7-tone-warning')].map((w) => w.textContent);
+      await t.click('Back to the text');
+      return found.join(' ');
+    };
+    expect(await warnings(hostDoc('free', label + cleaning))).toContain('a free host in a pool');
+    expect(await warnings(hostDoc('free', cleaning))).toBe('');
+    // A new host has no state yet, and is wiped before it is Available.
+    expect(await warnings(hostDoc('new', cleaning))).toContain('What is on its disks is lost');
+  });
+
   it('stops at the first failure and says what stays applied', async () => {
     const fake = new FakeResources();
     fake.live.set('b', liveHost('b', { a: 1 }));

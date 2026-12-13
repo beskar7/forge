@@ -233,6 +233,9 @@ export interface KubeEvent extends KubeObject {
   reportingComponent?: string;
 }
 
+/** Pauses one object only, whatever its value; a Cluster's spec.paused pauses everything in it. */
+export const PAUSED_ANNOTATION = 'cluster.x-k8s.io/paused';
+
 export const Labels = {
   zone: 'topology.kubernetes.io/zone',
   clusterName: 'cluster.x-k8s.io/cluster-name',

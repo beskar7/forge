@@ -1,4 +1,5 @@
 import {
+  PAUSED_ANNOTATION,
   type Beskar7Machine,
   type Condition,
   type KubeObject,
@@ -6,7 +7,7 @@ import {
   condition,
 } from '../../core/k8s';
 import type { CapiCluster, CapiMachine } from '../clusters/cluster-view';
-import { CLUSTER_NAME_LABEL, PAUSED_ANNOTATION } from '../clusters/cluster-view';
+import { CLUSTER_NAME_LABEL } from '../clusters/cluster-view';
 import { DEPLOY_FAILURE_PREFIX } from '../../shared/lifecycle/lifecycle';
 import { ADVICE } from './advice';
 

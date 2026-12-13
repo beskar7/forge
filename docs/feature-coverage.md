@@ -64,7 +64,7 @@ Writable spec fields, counted as one row per field in the field tables below. `m
 | Standalone reinspection of an idle host | Unsupported | None at v0.15.1 | Unavailable, capability `beskar7.reinspect` reported unavailable |
 | Onboarding inspection (`spec.inspection`) | Planned but not implemented | API served from v0.15.0; no controller reads it (#289) | Field omitted from forms; visible in YAML |
 | Host pools (`PhysicalHostPool`) | Supported behind a feature gate | Manager flag `--enable-host-pools` (Helm `hostPools.enabled`) plus pool ClusterRole; v0.14.0+ | CRUD when the kind is served; capability `beskar7.hostpools` |
-| Pool membership | Supported behind a feature gate | Label `pool.beskar7.infrastructure.cluster.x-k8s.io/<pool>` on PhysicalHost | Label editor on host; warns when the label makes Beskar7 wipe the host |
+| Pool membership | Supported behind a feature gate | Label `pool.beskar7.infrastructure.cluster.x-k8s.io/<pool>` on PhysicalHost | Label editor on host; warns when the label makes Beskar7 wipe the host, as do the Form tab, the YAML tab and the workspace for any edit that does |
 | Disk cleaning on release | Dependent on external infrastructure | `spec.cleaning.mode: Metadata` plus manager `--cleaning-image-url` (inspector image) | Form field; warn when not configured (`HostCleaned=False/CleaningNotConfigured`) |
 | Cleaning retry | Supported and available | New value in `spec.cleaning.request` while held in Error | Dedicated confirmation workflow |
 | Secure erase | Unsupported | Metadata wipe only (first and last 8 MiB of each disk and partition) | Unavailable, capability `beskar7.secure-erase` reported unavailable |

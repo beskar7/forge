@@ -3,6 +3,7 @@ import {
   type CapiObjectRef,
   type Condition,
   type KubeObject,
+  PAUSED_ANNOTATION,
   refGroup,
 } from '../../core/k8s';
 import { type MachineRow, machineRow } from '../machines/machine-view';
@@ -13,8 +14,6 @@ export const CLUSTER_NAME_LABEL = 'cluster.x-k8s.io/cluster-name';
 export const CONTROL_PLANE_LABEL = 'cluster.x-k8s.io/control-plane';
 export const DEPLOYMENT_NAME_LABEL = 'cluster.x-k8s.io/deployment-name';
 export const SET_NAME_LABEL = 'cluster.x-k8s.io/set-name';
-/** Pauses one object only; a Cluster's spec.paused pauses everything in it. */
-export const PAUSED_ANNOTATION = 'cluster.x-k8s.io/paused';
 
 /** Replica counts Cluster API v1beta2 reports for a control plane or workers. */
 export interface Replicas {

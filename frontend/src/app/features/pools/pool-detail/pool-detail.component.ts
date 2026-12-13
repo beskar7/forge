@@ -148,7 +148,7 @@ export class PoolDetailComponent {
       });
     });
     effect(() => {
-      if (this.labelled.status() === 'error') {
+      if (this.labelled.denied()) {
         this.refused.set(true);
       }
     });

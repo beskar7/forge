@@ -31,6 +31,8 @@ export interface LiveList<T extends KubeObject> {
   items: Signal<T[]>;
   status: Signal<LiveStatus>;
   error: Signal<string | null>;
+  /** The error is a missing permission, not a failure that may pass. */
+  denied: Signal<boolean>;
   /** True when the item cap was reached and the list is incomplete. */
   truncated: Signal<boolean>;
   /** Time of the last successful list or event. */
@@ -112,6 +114,7 @@ export function createLiveList<T extends KubeObject>(
   const version = signal(0);
   const status = signal<LiveStatus>('loading');
   const error = signal<string | null>(null);
+  const denied = signal(false);
   const truncated = signal(false);
   const updatedAt = signal<Date | null>(null);
   const max = opts.maxItems ?? DEFAULT_MAX;
@@ -301,6 +304,7 @@ export function createLiveList<T extends KubeObject>(
           continue;
         }
         if (err instanceof ConnectError && TERMINAL.has(err.code)) {
+          denied.set(err.code === Code.PermissionDenied);
           status.set('error');
           error.set(describeError(err));
           return;
@@ -332,6 +336,7 @@ export function createLiveList<T extends KubeObject>(
         truncated.set(false);
         flush();
         status.set('loading');
+        denied.set(false);
         error.set(null);
         void run(controller.signal, ns, ls, fs);
       });
@@ -348,6 +353,7 @@ export function createLiveList<T extends KubeObject>(
     items,
     status: status.asReadonly(),
     error: error.asReadonly(),
+    denied: denied.asReadonly(),
     truncated: truncated.asReadonly(),
     updatedAt: updatedAt.asReadonly(),
     reload: () => reloadTick.update((v) => v + 1),

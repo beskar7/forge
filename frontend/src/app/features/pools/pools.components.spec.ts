@@ -1,7 +1,7 @@
 import type { Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { Code } from '@connectrpc/connect';
+import { Code, ConnectError } from '@connectrpc/connect';
 
 import { RESOURCE_CLIENT } from '../../core/api';
 import { CapabilitiesService } from '../../core/capabilities.service';
@@ -200,6 +200,61 @@ describe('PoolDetailComponent', () => {
     two.spec!.hostNamespaces = ['hw', 'lab'];
     el = await members(two);
     expect(el.textContent).toContain('Members could not be listed');
+  });
+
+  it('keeps reading all namespaces after a failure that is not a refusal', async () => {
+    const client = new KindResourceClient({
+      PhysicalHostPool: [pool('rack-a')],
+      PhysicalHost: [host('hw', 'cp0', ['rack-a']), host('lab', 'stray', ['rack-a'])],
+    });
+    const list = client.list.bind(client);
+    const namespaces: (string | undefined)[] = [];
+    client.list = async (req) => {
+      if (req.kind?.kind === 'PhysicalHost') {
+        namespaces.push(req.namespace);
+        if (namespaces.length === 1) {
+          throw new ConnectError('gateway restarts', Code.Unavailable);
+        }
+      }
+      return list(req);
+    };
+    configure(client);
+    const { el, settle } = await render(PoolDetailComponent, { name: 'rack-a' });
+    el.querySelector<HTMLButtonElement>('#tab-members')!.click();
+    await settle();
+    expect(namespaces).toEqual(['', '']);
+    expect(el.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(el.textContent).not.toContain('not permitted to list hosts');
+  });
+
+  it('asks for all namespaces again when another pool is opened', async () => {
+    const client = new KindResourceClient({
+      PhysicalHostPool: [pool('rack-a'), pool('rack-b')],
+      PhysicalHost: [host('lab', 'stray', ['rack-b'])],
+    });
+    client.namespacedOnly = ['PhysicalHost'];
+    configure(client);
+    const { f, el, settle } = await render(PoolDetailComponent, { name: 'rack-a' });
+    const members = async (check: () => void) =>
+      vi.waitFor(async () => {
+        await settle();
+        el.querySelector<HTMLButtonElement>('#tab-members')!.click();
+        await settle();
+        check();
+      });
+    await members(() => expect(el.textContent).toContain('Read in namespace hw only'));
+    client.namespacedOnly = [];
+    f.componentRef.setInput('name', 'rack-b');
+    await members(() => expect(el.querySelector('tbody')?.textContent).toContain('stray'));
+  });
+
+  it('marks a free member that was not wiped', async () => {
+    const free = host('hw', 'cp0', ['rack-a']);
+    free.status = { state: 'Available' };
+    const { el, settle } = await detail(pool('rack-a'), [free]);
+    el.querySelector<HTMLButtonElement>('#tab-members')!.click();
+    await settle();
+    expect(el.querySelector('tbody')?.textContent).toContain('Not wiped: no claims through a pool');
   });
 
   it('withdraws the confirmation when the pool is replaced under the same name', async () => {

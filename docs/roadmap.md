@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of 2026-12-12. Milestones follow the implementation mandate; each lands as one or more reviewed pull requests.
+Status as of 2026-12-13. Milestones follow the implementation mandate; each lands as one or more reviewed pull requests.
 
 | Milestone | Scope | Status |
 |---|---|---|

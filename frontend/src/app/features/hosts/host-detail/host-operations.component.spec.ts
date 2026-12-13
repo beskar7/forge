@@ -5,7 +5,7 @@ import { Code } from '@connectrpc/connect';
 import { KindResourceClient } from '../../../../testing/kind-resource-client';
 import { RESOURCE_CLIENT } from '../../../core/api';
 import type { KubeObject, PhysicalHost } from '../../../core/k8s';
-import { PAUSED_ANNOTATION } from '../../clusters/cluster-view';
+import { PAUSED_ANNOTATION } from '../../../core/k8s';
 import { HostOperationsComponent } from './host-operations.component';
 
 function host(claimed = false, rv = '42'): PhysicalHost {

@@ -139,12 +139,8 @@
     @if (addWarning(); as w) {
       <p class="b7-alert b7-tone-warning">{{ w }}</p>
     }
-    @if (addWipes()) {
-      <p class="b7-alert b7-tone-error">
-        Cleaning is on for this host and no wipe is recorded. With host pools on, Beskar7 boots the
-        server as soon as it is added and wipes the first and last 8 MiB of every disk and
-        partition. What is on its disks is lost.
-      </p>
+    @if (addWipes(); as w) {
+      <p class="b7-alert b7-tone-error">{{ w }}</p>
     }
   </div>
 </form>

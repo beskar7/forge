@@ -1,31 +1,12 @@
-import { type KubeObject, type PhysicalHost, condition } from '../../../core/k8s';
-import { PAUSED_ANNOTATION } from '../../clusters/cluster-view';
+import { cleaningHeld, isClaimed, isPaused, wipeAhead } from '../../../core/host-cleaning';
+import { PAUSED_ANNOTATION, type PhysicalHost, condition } from '../../../core/k8s';
 import { hostPoolNames } from '../../pools/pool-view';
 
 /** What an operator can do to a host beyond editing its spec (ADR-0019). */
 export type HostOp = 'retry-clean' | 'skip-clean' | 'pause' | 'resume' | 'delete';
 
-export function isPaused(o: KubeObject): boolean {
-  return PAUSED_ANNOTATION in (o.metadata.annotations ?? {});
-}
-
-export function isClaimed(h: PhysicalHost): boolean {
-  return !!h.spec?.consumerRef;
-}
-
 function wipes(h: PhysicalHost): boolean {
   return h.spec?.cleaning?.mode === 'Metadata';
-}
-
-/** The host is held in Error after a failed wipe (Beskar7's cleaningHeld). */
-export function cleaningHeld(h: PhysicalHost): boolean {
-  const c = condition(h, 'HostCleaned');
-  return (
-    !isClaimed(h) &&
-    h.status?.state === 'Error' &&
-    c?.status === 'False' &&
-    (c.reason === 'CleaningFailed' || c.reason === 'CleaningTimedOut')
-  );
 }
 
 /** A wipe is waiting or running, and has not reported success. */
@@ -35,37 +16,6 @@ function cleaningNow(h: PhysicalHost): boolean {
     h.status?.state === 'Cleaning' &&
     condition(h, 'HostCleaned')?.status !== 'True'
   );
-}
-
-/**
- * Whether Beskar7 boots this host and wipes it when it next works on it
- * (mayBootCleaning: released, a run not booted yet, or a retry not seen yet). 'maybe': only when the
- * controller runs with host pools on, which Forge may not know.
- */
-export function wipeAhead(h: PhysicalHost): 'yes' | 'maybe' | 'no' {
-  if (isClaimed(h) || !wipes(h)) {
-    return 'no';
-  }
-  const state = h.status?.state ?? '';
-  if (state === 'Cleaning') {
-    return cleaningNow(h) && !h.status?.cleaning?.startedAt ? 'yes' : 'no';
-  }
-  const request = h.spec?.cleaning?.request;
-  if (cleaningHeld(h) && request && request !== h.status?.cleaning?.observedRequest) {
-    return 'yes'; // a retry Beskar7 has not seen yet
-  }
-  const available = condition(h, 'HostAvailable');
-  if (
-    ['', 'InUse', 'Inspecting', 'Deploying', 'Ready'].includes(state) ||
-    (available?.status === 'False' && available.reason === 'HostClaimed')
-  ) {
-    return 'yes';
-  }
-  return state === 'Available' &&
-    hostPoolNames(h).length > 0 &&
-    condition(h, 'HostCleaned')?.status !== 'True'
-    ? 'maybe'
-    : 'no';
 }
 
 /** The operations that do something for the host as it is now. */

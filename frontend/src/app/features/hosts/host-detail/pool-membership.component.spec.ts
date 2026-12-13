@@ -149,6 +149,15 @@ describe('PoolMembershipComponent', () => {
       false,
     );
     expect(await change(() => undefined)).toBe(true);
+    // Being wiped anyway: adding the pool starts nothing new.
+    expect(await change((h) => (h.status!.state = 'Ready'))).toBe(false);
+    // A failed BMC contact only delays it.
+    expect(await change((h) => (h.status!.state = 'Error'))).toBe(true);
+    expect(warning()).toContain('as soon as its BMC answers');
+    await change(() => undefined);
+    type('pool-add', 'Not_A_Name');
+    await settle();
+    expect(button('Add and wipe')).toBeUndefined();
     expect(client.writes).toHaveLength(0);
   });
 

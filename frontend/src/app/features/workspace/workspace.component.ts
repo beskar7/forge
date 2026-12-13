@@ -12,6 +12,7 @@ import {
 import { Code, ConnectError } from '@connectrpc/connect';
 
 import { RESOURCE_CLIENT, describeError } from '../../core/api';
+import { wipeWarnings } from '../../core/host-cleaning';
 import { type KubeObject, decodeObject, encodeObject } from '../../core/k8s';
 import { noUpdateReason } from '../../core/edit-policy';
 import type { KindId } from '../../core/kinds';
@@ -256,7 +257,7 @@ export class WorkspaceComponent {
         const result = res.result?.object ? decodeObject<KubeObject>(res.result.object.json) : doc;
         r.action = 'create';
         r.diff = withContext(lineDiff('', toYaml(forDiff(result))));
-        r.warnings = res.result?.warnings ?? [];
+        r.warnings = [...(res.result?.warnings ?? []), ...wipeWarnings(null, result)];
         r.desired = doc;
         return r;
       }
@@ -282,7 +283,7 @@ export class WorkspaceComponent {
       }
       r.diff = withContext(lines);
       r.paths = ops.map((op) => `${op.op} ${op.path}`);
-      r.warnings = res.result?.warnings ?? [];
+      r.warnings = [...(res.result?.warnings ?? []), ...wipeWarnings(live, result)];
       r.desired = desired;
       return r;
     } catch (err) {

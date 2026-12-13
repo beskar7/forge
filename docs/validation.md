@@ -45,17 +45,22 @@ machine deployment were made with kubectl.
 | Retry cleaning | Wiped in 27 seconds. The partition table, bootstrap data and SSH key were gone from the part of the disk that was read (the first 200 MiB) |
 | Install again, let the server ignore the shutdown request, delete the machine, force release | Released within 2 seconds of the request, 16 seconds after the delete |
 | Skip cleaning while the wipe runs | Server forced off, host `Available` with its old data; the pool did not hand it out and the waiting machine said why |
-| Turn cleaning on again in the Form tab | Wiped at once, checked on the disk |
+| Scale to 0, turn cleaning on again in the Form tab | The waiting machine went away unclaimed; the host was wiped at once, checked on the disk |
 | Remove the host from the pool, delete the pool | Done. All hosts then matched their state before the run, and nothing temporary was left |
 
-Found and fixed: the console did not say that adding a free host to a pool, or
-turning cleaning on for one in a pool, wipes it at once; its advice for a failed
-install led back to the old template; a pool's members could not be read with
-rights in its host namespace only; force release spoke about the cleaning setting
-of a host the user cannot see; and a free member that was not wiped looked
-claimable. The warning in the Form tab and the member list were checked in the
-lab; "Add and wipe", the new advice, the member mark and the force release text
-are covered by unit tests only.
+Found and fixed, partly in the review afterwards:
+
+- Nothing said that a free host is wiped at once when it joins a pool with
+  cleaning on, or when cleaning is turned on for one in a pool. One check now
+  warns in "Add to pool", the Form tab, the YAML tab and the workspace. It also
+  covers a host in `Error` because of its BMC, which is wiped once that answers.
+- The advice for a failed install led back to the old template.
+- A pool's members could not be read with rights in its host namespace only.
+- Force release described the cleaning setting of a host the user cannot see.
+- A free member that was not wiped looked claimable through the pool.
+
+In the lab, the first version of the Form tab warning and the member list were
+checked. The rest, and all later wording, is covered by unit tests only.
 
 ## Automated test summary
 

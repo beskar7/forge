@@ -4,11 +4,11 @@ const REPLACE =
 
 /** A MachineSet replaces from its own template, also when the deployment has a newer one. */
 const FROM_TEMPLATE =
-  'If the cause is in the machine template, such as a wrong URL or digest, a replacement fails the same way: clone the template, correct the clone and point the MachineDeployment or control plane at it. That replaces every machine made from the old template, healthy ones included. If the new machine then finds no free host, scale a MachineDeployment whose machines are not needed to 0 and back up.';
+  'If the cause is in the machine template, such as a wrong URL or digest, a replacement fails the same way: clone the template, correct the clone and point the MachineDeployment or control plane at it. That replaces every machine made from the old template, healthy ones included. A control plane can hold the rollout until its failed Machine is deleted, so delete that one then. If the new machine then finds no free host, scale a MachineDeployment whose machines are not needed to 0 and back up.';
 
 /** Changing the template reference rolls out every machine, healthy ones too. */
 const ROLLOUT =
-  'clone the machine template, correct the clone and point the MachineDeployment or control plane at it. That replaces every machine made from the old template and wipes their hosts, healthy ones included.';
+  'clone the machine template, correct the clone and point the MachineDeployment or control plane at it. That replaces every machine made from the old template and wipes their hosts, healthy ones included. A control plane can hold the rollout until its failed Machine is deleted, so delete that one then.';
 
 /**
  * What a Beskar7 condition reason means for an operator, from the v0.15 API

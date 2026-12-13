@@ -112,7 +112,7 @@ export interface PoolMember {
   ignored: boolean;
   /** The host is claimed through this pool. */
   claimedHere: boolean;
-  /** Free, but no machine can claim it through the pool: no wipe is recorded. */
+  /** Free, but no machine can claim it through a pool: no wipe is recorded. Others still can. */
   notWiped: boolean;
 }
 

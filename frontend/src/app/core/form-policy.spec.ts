@@ -21,7 +21,10 @@ describe('cleaning mode warning', () => {
     expect(warn('Metadata', host('Available'))).toContain('as soon as this is applied');
     expect(warn('Disabled', host('Available'))).toBeNull();
     expect(warn('Metadata', host('Available', { cleaning: { mode: 'Metadata' } }))).toBeNull();
-    expect(warn('Metadata', host('Ready', { consumerRef: { name: 'm' } }))).toBeNull();
+    expect(warn('Metadata', host('Available', { consumerRef: { name: 'm' } }))).toBeNull();
+    expect(warn('Metadata', host('Error'))).toContain('as soon as its BMC answers');
+    // Turned back on before Beskar7 acted on the skip.
+    expect(warn('Metadata', host('Cleaning'))).toContain('What is on its disks is lost');
     const alone = host('Available');
     alone.metadata.labels = { team: 'infra' };
     expect(warn('Metadata', alone)).toBeNull();

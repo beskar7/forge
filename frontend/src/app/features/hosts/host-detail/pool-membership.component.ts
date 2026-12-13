@@ -15,11 +15,11 @@ import {
 import { RouterLink } from '@angular/router';
 
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
+import { wipeStarted } from '../../../core/host-cleaning';
 import { type PhysicalHost, type PhysicalHostPool, encodeObject } from '../../../core/k8s';
 import { Kinds } from '../../../core/kinds';
 import { liveList } from '../../../core/live-list';
 import { PoolsAvailabilityComponent } from '../../../shared/pools-availability/pools-availability.component';
-import { isPaused, wipeAhead } from './host-ops';
 import {
   type MembershipState,
   claimDependsOnPool,
@@ -131,13 +131,7 @@ export class PoolMembershipComponent {
   protected readonly addWipes = computed(() => {
     const h = this.host();
     const name = this.addName().trim();
-    return (
-      !!name &&
-      !this.addProblem() &&
-      !isPaused(h) &&
-      wipeAhead(h) === 'no' &&
-      wipeAhead(withPoolLabel(h, name, true)) !== 'no'
-    );
+    return this.addProblem() ? null : wipeStarted(h, withPoolLabel(h, name, true));
   });
 
   /** The claimed pool whose removal is being confirmed. */
