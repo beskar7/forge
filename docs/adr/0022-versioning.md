@@ -34,7 +34,7 @@ Beskar7's own API (`infrastructure.cluster.x-k8s.io/v1beta2`) is not Forge's to 
 - **Deprecation.** A deprecated RPC or field is marked `deprecated = true` in the proto file and listed under "Deprecated" in the changelog.
 - **Stability levels.**
   - Alpha, the current level: a new package version may come in any minor release, and clients other than the Forge frontend are not supported.
-  - Beta: deprecated parts stay for at least two minor releases. The API moves to beta only after the open question about `ForceRelease` and `DeleteRequest.allow_claimed` in `ResourceService` is decided ([release readiness](../release-readiness.md)).
+  - Beta: deprecated parts stay for at least two minor releases. The first beta package leaves out what alpha deprecated, such as `ResourceService.ForceRelease` and `DeleteRequest.allow_claimed`, which `HostOperationsService` replaced ([ADR-0019](0019-host-operations.md)).
   - v1: breaking changes only in a new major release of Forge.
 
 ### Changelog

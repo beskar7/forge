@@ -27,11 +27,16 @@ No version has been released yet. Everything below is on `main` and will make up
 - Support for Beskar7 v0.15 as the target release ([#33](https://github.com/beskar7/forge/pull/33)).
 - Limits on what one request or user can cost the gateway ([#35](https://github.com/beskar7/forge/pull/35)), and support for large inventories within the chart's memory limit ([#36](https://github.com/beskar7/forge/pull/36)).
 - Install, upgrade and rollback without internet access, tested end to end ([#37](https://github.com/beskar7/forge/pull/37)).
+- `HostOperationsService` in the API, with `DeleteClaimedHost` and `ForceReleaseHost`. They are recorded in the audit stream as `delete-claimed-host` and `force-release-host`. The console uses them for deleting a claimed host and for force release ([ADR-0019](docs/adr/0019-host-operations.md)).
 
 ### Changed
 
 - The frontend runs on Angular 22, because Angular 20 left long-term support on 2026-11-28 ([#41](https://github.com/beskar7/forge/pull/41)).
 - Forge is licensed Apache-2.0 ([ADR-0010](docs/adr/0010-license.md), [#43](https://github.com/beskar7/forge/pull/43)).
+
+### Deprecated
+
+- `ResourceService.ForceRelease` and `DeleteRequest.allow_claimed`. Use `HostOperationsService.ForceReleaseHost` and `DeleteClaimedHost`. Both are still served, and the next package version of the API leaves them out.
 
 ### Fixed
 

@@ -15,7 +15,7 @@ Go 1.27, `connectrpc.com/connect`, client-go 0.35. Single binary `forge-gateway`
 7. The router sends the request to one of:
    - `/auth/*`: `POST /auth/logout` and `GET /auth/session` in every mode; `GET /auth/login` and `GET /auth/callback` in `oidc` and `dev` mode; `POST /auth/local/login` in `local` mode.
    - `/healthz` and `/readyz`.
-   - One prefix per Connect service: `ResourceService`, `SystemService`, `CredentialsService`, `ProvisioningService`.
+   - One prefix per Connect service: `ResourceService`, `HostOperationsService`, `SystemService`, `CredentialsService`, `ProvisioningService`.
 
 Every RPC then passes these steps:
 
@@ -38,7 +38,7 @@ The HTTP server itself accepts at most 1000 connections, reads headers within 10
 | `internal/localaccounts` | Account file parsing and reload, Argon2id verification, guessing limits (ADR-0011) |
 | `internal/kube` | Base config, impersonating clients, per-user API rate limits, discovery, REST mapping, OpenAPI |
 | `internal/clusters` | `ClusterRef` resolution |
-| `internal/resources` | `ResourceService`: allowlist policy, protected paths, JSON Patch diff, redaction, error mapping, `ForceRelease`, claimed-host and control-plane-machine delete checks |
+| `internal/resources` | `ResourceService`: allowlist policy, protected paths, JSON Patch diff, redaction, error mapping, claimed-host and control-plane-machine delete checks. `HostOperationsService` (ADR-0019): `DeleteClaimedHost` and `ForceReleaseHost` |
 | `internal/credentials` | `CredentialsService`: write-only BMC credential Secrets (ADR-0012) |
 | `internal/provisioning` | `ProvisioningService`: input validation, cloud-config rendering, host pin, dry run and undo (ADR-0013) |
 | `internal/system` | `SystemService`: info, session, capabilities, component configuration, component health, metrics |

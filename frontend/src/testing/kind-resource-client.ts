@@ -1,5 +1,6 @@
 import { Code, ConnectError, type Client } from '@connectrpc/connect';
 
+import { type HostOperationsService } from '../app/gen/forge/v1alpha1/host_pb';
 import { type ResourceService, WatchResponse_Type } from '../app/gen/forge/v1alpha1/resource_pb';
 import { decodeObject, encodeObject, type KubeObject } from '../app/core/k8s';
 
@@ -13,12 +14,12 @@ interface Req {
 /**
  * ResourceService fake that answers list calls by kind (pages that run
  * several live lists at once), keeps watches open until aborted, and records
- * writes. Field selectors on metadata.name and label "exists" selectors are
+ * writes, those of HostOperationsService included (asHostClient). Field selectors on metadata.name and label "exists" selectors are
  * applied, as the API server would.
  */
 export class KindResourceClient {
   readonly writes: {
-    op: 'create' | 'update' | 'delete' | 'forceRelease';
+    op: 'create' | 'update' | 'delete' | 'deleteClaimedHost' | 'forceReleaseHost';
     dryRun: boolean;
     body: unknown;
   }[] = [];
@@ -39,6 +40,10 @@ export class KindResourceClient {
 
   asClient(): Client<typeof ResourceService> {
     return this as unknown as Client<typeof ResourceService>;
+  }
+
+  asHostClient(): Client<typeof HostOperationsService> {
+    return this as unknown as Client<typeof HostOperationsService>;
   }
 
   async list(req: Req) {
@@ -136,8 +141,15 @@ export class KindResourceClient {
     return { result: { dryRun: !!req.dryRun } };
   }
 
-  async forceRelease(req: { ref: unknown; resourceVersion: string }) {
-    this.writes.push({ op: 'forceRelease', dryRun: false, body: req });
+  async deleteClaimedHost(req: { ref: unknown; resourceVersion: string; dryRun?: boolean }) {
+    this.writes.push({ op: 'deleteClaimedHost', dryRun: !!req.dryRun, body: req });
+    await this.gate;
+    this.fail(!!req.dryRun);
+    return { result: { dryRun: !!req.dryRun } };
+  }
+
+  async forceReleaseHost(req: { ref: unknown; resourceVersion: string }) {
+    this.writes.push({ op: 'forceReleaseHost', dryRun: false, body: req });
     await this.gate;
     this.fail(false);
     return {};

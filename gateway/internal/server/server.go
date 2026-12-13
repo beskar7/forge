@@ -94,6 +94,8 @@ func Handler(o Options) http.Handler {
 	// RPC goes through the session middleware.
 	path, h := forgev1alpha1connect.NewResourceServiceHandler(o.Resources, connectOpts...)
 	mux.Handle(path, o.Auth.Middleware(calls.wrap(h)))
+	path, h = forgev1alpha1connect.NewHostOperationsServiceHandler(o.Resources, connectOpts...)
+	mux.Handle(path, o.Auth.Middleware(calls.wrap(h)))
 	path, h = forgev1alpha1connect.NewSystemServiceHandler(o.System, connectOpts...)
 	mux.Handle(path, o.Auth.Middleware(calls.wrap(h)))
 	if o.Credentials != nil {

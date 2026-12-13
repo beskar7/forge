@@ -67,6 +67,7 @@ var (
 	admin    *rest.Config // envtest's admin, used only for fixtures
 	gwConfig *rest.Config // the gateway's own identity
 	client   forgev1alpha1connect.ResourceServiceClient
+	hostOps  forgev1alpha1connect.HostOperationsServiceClient
 	creds    forgev1alpha1connect.CredentialsServiceClient
 	prov     forgev1alpha1connect.ProvisioningServiceClient
 	sys      forgev1alpha1connect.SystemServiceClient
@@ -147,6 +148,8 @@ rules:
 	path, h := forgev1alpha1connect.NewResourceServiceHandler(svc)
 	mux := http.NewServeMux()
 	mux.Handle(path, identityFromHeaders(h))
+	path, h = forgev1alpha1connect.NewHostOperationsServiceHandler(svc)
+	mux.Handle(path, identityFromHeaders(h))
 	path, h = forgev1alpha1connect.NewCredentialsServiceHandler(credentials.NewService(clusters.NewRegistry(cluster),
 		audit.New(io.Discard, slog.New(slog.DiscardHandler))))
 	mux.Handle(path, identityFromHeaders(h))
@@ -168,6 +171,7 @@ rules:
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	client = forgev1alpha1connect.NewResourceServiceClient(srv.Client(), srv.URL)
+	hostOps = forgev1alpha1connect.NewHostOperationsServiceClient(srv.Client(), srv.URL)
 	creds = forgev1alpha1connect.NewCredentialsServiceClient(srv.Client(), srv.URL)
 	prov = forgev1alpha1connect.NewProvisioningServiceClient(srv.Client(), srv.URL)
 	sys = forgev1alpha1connect.NewSystemServiceClient(srv.Client(), srv.URL)

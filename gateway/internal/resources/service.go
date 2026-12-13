@@ -641,15 +641,39 @@ func (s *Service) Update(ctx context.Context, req *connect.Request[forgev1.Updat
 
 // Delete implements ResourceService.
 func (s *Service) Delete(ctx context.Context, req *connect.Request[forgev1.DeleteRequest]) (*connect.Response[forgev1.DeleteResponse], error) {
-	ref := req.Msg.Ref
-	auditRef(ctx, ref.GetKind(), ref, req.Msg.DryRun)
+	m := req.Msg
+	// allow_claimed is deprecated in favour of DeleteClaimedHost, and honoured
+	// until the package version that leaves it out (ADR-0022).
+	res, err := s.deleteObject(ctx, m.Cluster, m.Ref.GetKind(), m.Ref, m.ResourceVersion, m.DryRun, m.AllowClaimed) //nolint:staticcheck // see above
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&forgev1.DeleteResponse{Result: res}), nil
+}
+
+// DeleteClaimedHost implements HostOperationsService.
+func (s *Service) DeleteClaimedHost(ctx context.Context, req *connect.Request[forgev1.DeleteClaimedHostRequest]) (*connect.Response[forgev1.DeleteClaimedHostResponse], error) {
+	m := req.Msg
+	// The kind in the request is ignored: this call deletes hosts only.
+	kind := &forgev1.KindRef{Group: physicalHostKind.Group, Kind: physicalHostKind.Kind}
+	res, err := s.deleteObject(ctx, m.Cluster, kind, m.Ref, m.ResourceVersion, m.DryRun, true)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&forgev1.DeleteClaimedHostResponse{Result: res}), nil
+}
+
+// deleteObject deletes ref, of the given kind. allowClaimed lets a claimed
+// PhysicalHost be deleted.
+func (s *Service) deleteObject(ctx context.Context, cluster *forgev1.ClusterRef, kind *forgev1.KindRef, ref *forgev1.ObjectRef, rv string, dryRun, allowClaimed bool) (*forgev1.MutationResult, error) {
+	auditRef(ctx, kind, ref, dryRun)
 	if ref == nil || ref.Name == "" || ref.Uid == "" {
 		return nil, invalid("delete requires name and uid")
 	}
-	if req.Msg.ResourceVersion == "" {
+	if rv == "" {
 		return nil, invalid("delete requires the resource_version that was confirmed")
 	}
-	r, err := s.resolve(req.Msg.Cluster, ref.Kind, VerbDelete)
+	r, err := s.resolve(cluster, kind, VerbDelete)
 	if err != nil {
 		return nil, err
 	}
@@ -663,7 +687,6 @@ func (s *Service) Delete(ctx context.Context, req *connect.Request[forgev1.Delet
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
 	uid := types.UID(ref.Uid)
-	rv := req.Msg.ResourceVersion
 	detail := ""
 	if r.policy.GroupKind == physicalHostKind || r.policy.GroupKind == machineKind {
 		// The resourceVersion precondition ties the delete to the state seen here.
@@ -682,7 +705,7 @@ func (s *Service) Delete(ctx context.Context, req *connect.Request[forgev1.Delet
 		} else if consumer := claimedBy(live.Object); consumer != "" {
 			// Deleted all the same, if the request says so.
 			detail = "claimed by " + consumer
-			if !req.Msg.AllowClaimed {
+			if !allowClaimed {
 				return nil, connect.NewError(connect.CodeFailedPrecondition,
 					fmt.Errorf("the host is claimed by %s; release it by deleting that machine first", consumer))
 			}
@@ -690,12 +713,12 @@ func (s *Service) Delete(ctx context.Context, req *connect.Request[forgev1.Delet
 	}
 	pre := &metav1.Preconditions{UID: &uid, ResourceVersion: &rv}
 	policy := metav1.DeletePropagationBackground
-	err = ri.Delete(ctx, ref.Name, metav1.DeleteOptions{Preconditions: pre, DryRun: dryRunOpt(req.Msg.DryRun), PropagationPolicy: &policy})
-	s.wrote(ctx, req.Msg.DryRun, err, detail)
+	err = ri.Delete(ctx, ref.Name, metav1.DeleteOptions{Preconditions: pre, DryRun: dryRunOpt(dryRun), PropagationPolicy: &policy})
+	s.wrote(ctx, dryRun, err, detail)
 	if err != nil {
 		return nil, ToConnect(err)
 	}
-	return connect.NewResponse(&forgev1.DeleteResponse{Result: &forgev1.MutationResult{DryRun: req.Msg.DryRun}}), nil
+	return &forgev1.MutationResult{DryRun: dryRun}, nil
 }
 
 // ListEvents implements ResourceService.

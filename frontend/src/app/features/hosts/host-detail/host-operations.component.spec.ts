@@ -3,7 +3,7 @@ import { Router, provideRouter } from '@angular/router';
 import { Code } from '@connectrpc/connect';
 
 import { KindResourceClient } from '../../../../testing/kind-resource-client';
-import { RESOURCE_CLIENT } from '../../../core/api';
+import { HOST_OPERATIONS_CLIENT, RESOURCE_CLIENT } from '../../../core/api';
 import type { KubeObject, PhysicalHost } from '../../../core/k8s';
 import { PAUSED_ANNOTATION } from '../../../core/k8s';
 import { HostOperationsComponent } from './host-operations.component';
@@ -26,7 +26,11 @@ const machine = {
 
 async function render(h: PhysicalHost, client: KindResourceClient) {
   TestBed.configureTestingModule({
-    providers: [provideRouter([]), { provide: RESOURCE_CLIENT, useValue: client.asClient() }],
+    providers: [
+      provideRouter([]),
+      { provide: RESOURCE_CLIENT, useValue: client.asClient() },
+      { provide: HOST_OPERATIONS_CLIENT, useValue: client.asHostClient() },
+    ],
   });
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   const f = TestBed.createComponent(HostOperationsComponent);
@@ -70,11 +74,12 @@ describe('HostOperationsComponent', () => {
     await type('cp0');
     await click('Delete host');
     expect(client.writes).toHaveLength(1);
+    expect(client.writes[0].op).toBe('delete');
     expect(client.writes[0].body).toMatchObject({
       ref: { namespace: 'hw', name: 'cp0', uid: 'uid-cp0' },
       resourceVersion: '42',
-      allowClaimed: false,
     });
+    expect(client.writes[0].body).not.toHaveProperty('allowClaimed');
     expect(navigate).toHaveBeenCalledWith(['/hosts']);
   });
 
@@ -92,7 +97,12 @@ describe('HostOperationsComponent', () => {
     expect(button('Delete host')!.disabled).toBe(true);
     await type('cp0');
     await click('Delete host');
-    expect(client.writes[0].body).toMatchObject({ allowClaimed: true });
+    expect(client.writes).toHaveLength(1);
+    expect(client.writes[0].op).toBe('deleteClaimedHost');
+    expect(client.writes[0].body).toMatchObject({
+      ref: { namespace: 'hw', name: 'cp0', uid: 'uid-cp0' },
+      resourceVersion: '42',
+    });
   });
 
   it('says when the claiming machine is gone', async () => {

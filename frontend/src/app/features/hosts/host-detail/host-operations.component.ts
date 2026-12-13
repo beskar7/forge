@@ -15,7 +15,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import { Code, ConnectError } from '@connectrpc/connect';
 
-import { RESOURCE_CLIENT, describeError } from '../../../core/api';
+import { HOST_OPERATIONS_CLIENT, RESOURCE_CLIENT, describeError } from '../../../core/api';
 import { type PhysicalHost, encodeUpdate } from '../../../core/k8s';
 import { isClaimed } from '../../../core/host-cleaning';
 import { Kinds } from '../../../core/kinds';
@@ -102,6 +102,7 @@ export class HostOperationsComponent {
   readonly host = input.required<PhysicalHost>();
 
   private readonly client = inject(RESOURCE_CLIENT);
+  private readonly hostOps = inject(HOST_OPERATIONS_CLIENT);
   private readonly router = inject(Router);
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
@@ -246,11 +247,14 @@ export class HostOperationsComponent {
     try {
       if (op === 'delete') {
         const { namespace, name, uid, resourceVersion } = h.metadata;
-        await this.client.delete({
-          ref: { kind: Kinds.PhysicalHost, namespace, name, uid },
-          resourceVersion,
-          allowClaimed: this.override(),
-        });
+        if (this.override()) {
+          await this.hostOps.deleteClaimedHost({ ref: { namespace, name, uid }, resourceVersion });
+        } else {
+          await this.client.delete({
+            ref: { kind: Kinds.PhysicalHost, namespace, name, uid },
+            resourceVersion,
+          });
+        }
         // The host can vanish, and this card with it, before the answer is here.
         if (this.router.url === page) {
           await this.router.navigate(['/hosts']);

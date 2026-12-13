@@ -92,33 +92,49 @@ func forceReleaseProblem(m *unstructured.Unstructured) string {
 	return ""
 }
 
-// ForceRelease implements ResourceService.
+// ForceRelease implements ResourceService. It is deprecated in favour of
+// ForceReleaseHost, and served until the package version that leaves it out
+// (ADR-0022).
 func (s *Service) ForceRelease(ctx context.Context, req *connect.Request[forgev1.ForceReleaseRequest]) (*connect.Response[forgev1.ForceReleaseResponse], error) {
-	ref, rv := req.Msg.Ref, req.Msg.ResourceVersion
+	if err := s.forceRelease(ctx, req.Msg.Cluster, req.Msg.Ref, req.Msg.ResourceVersion); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&forgev1.ForceReleaseResponse{}), nil
+}
+
+// ForceReleaseHost implements HostOperationsService.
+func (s *Service) ForceReleaseHost(ctx context.Context, req *connect.Request[forgev1.ForceReleaseHostRequest]) (*connect.Response[forgev1.ForceReleaseHostResponse], error) {
+	if err := s.forceRelease(ctx, req.Msg.Cluster, req.Msg.Ref, req.Msg.ResourceVersion); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&forgev1.ForceReleaseHostResponse{}), nil
+}
+
+func (s *Service) forceRelease(ctx context.Context, cluster *forgev1.ClusterRef, ref *forgev1.ObjectRef, rv string) error {
 	auditRef(ctx, &forgev1.KindRef{Group: beskar7MachineKind.Group, Kind: beskar7MachineKind.Kind}, ref, false)
 	if ref == nil || ref.Namespace == "" || ref.Name == "" || ref.Uid == "" || rv == "" {
-		return nil, invalid("force release requires namespace, name, uid and resource_version")
+		return invalid("force release requires namespace, name, uid and resource_version")
 	}
-	r, err := s.resolve(req.Msg.Cluster, &forgev1.KindRef{Group: beskar7MachineKind.Group, Kind: beskar7MachineKind.Kind}, VerbUpdate)
+	r, err := s.resolve(cluster, &forgev1.KindRef{Group: beskar7MachineKind.Group, Kind: beskar7MachineKind.Kind}, VerbUpdate)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	ri, err := r.client(ctx, ref.Namespace)
 	if err != nil {
-		return nil, ToConnect(err)
+		return ToConnect(err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
 	changed := connect.NewError(connect.CodeAborted, errors.New("the machine changed since it was loaded; review it and confirm again"))
 	live, err := ri.Get(ctx, ref.Name, metav1.GetOptions{})
 	if err != nil {
-		return nil, ToConnect(err)
+		return ToConnect(err)
 	}
 	if string(live.GetUID()) != ref.Uid || live.GetResourceVersion() != rv {
-		return nil, changed
+		return changed
 	}
 	if problem := forceReleaseProblem(live); problem != "" {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New(problem))
+		return connect.NewError(connect.CodeFailedPrecondition, errors.New(problem))
 	}
 	// A merge patch that carries the resourceVersion is refused when it is stale.
 	body, err := json.Marshal(map[string]any{"metadata": map[string]any{
@@ -126,12 +142,12 @@ func (s *Service) ForceRelease(ctx context.Context, req *connect.Request[forgev1
 		"annotations": map[string]any{forceReleaseAnnotation: "true"},
 	}})
 	if err != nil {
-		return nil, ToConnect(err)
+		return ToConnect(err)
 	}
 	_, err = ri.Patch(ctx, ref.Name, types.MergePatchType, body, metav1.PatchOptions{FieldManager: fieldManager})
 	s.wrote(ctx, false, err, "")
 	if err != nil {
-		return nil, ToConnect(err)
+		return ToConnect(err)
 	}
-	return connect.NewResponse(&forgev1.ForceReleaseResponse{}), nil
+	return nil
 }

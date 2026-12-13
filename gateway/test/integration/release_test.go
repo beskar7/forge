@@ -85,11 +85,19 @@ func TestDeleteHostClaimedDuringTheCheck(t *testing.T) {
 func TestDeleteClaimedHost(t *testing.T) {
 	ctx := context.Background()
 	hosts := dynamic.NewForConfigOrDie(admin).Resource(hostGVR).Namespace(nsA)
+	// allow is HostOperationsService.DeleteClaimedHost; without it, the
+	// ordinary ResourceService.Delete.
 	del := func(h *unstructured.Unstructured, rv string, allow bool) error {
 		r := ref(nsA, h.GetName())
 		r.Uid = string(h.GetUID())
-		_, err := client.Delete(ctx, as("forge:olivia", operator,
-			&forgev1.DeleteRequest{Ref: r, ResourceVersion: rv, AllowClaimed: allow}))
+		var err error
+		if allow {
+			r.Kind = nil
+			_, err = hostOps.DeleteClaimedHost(ctx, as("forge:olivia", operator,
+				&forgev1.DeleteClaimedHostRequest{Ref: r, ResourceVersion: rv}))
+		} else {
+			_, err = client.Delete(ctx, as("forge:olivia", operator, &forgev1.DeleteRequest{Ref: r, ResourceVersion: rv}))
+		}
 		return err
 	}
 
@@ -115,10 +123,22 @@ func TestDeleteClaimedHost(t *testing.T) {
 		t.Fatalf("a refused delete removed the host: %v", err)
 	}
 	if err := del(h, h.GetResourceVersion(), true); err != nil {
-		t.Fatalf("delete with allow_claimed: %v", err)
+		t.Fatalf("delete claimed host: %v", err)
 	}
 	if _, err := hosts.Get(ctx, h.GetName(), metav1.GetOptions{}); !apierrors.IsNotFound(err) {
 		t.Fatalf("host still exists: %v", err)
+	}
+
+	// The deprecated allow_claimed is honoured until forge.v1alpha1 is replaced.
+	h = newHost(t, nsA, "claimed-old")
+	if h, err = hosts.Patch(ctx, h.GetName(), types.MergePatchType, claim, metav1.PatchOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	r := ref(nsA, h.GetName())
+	r.Uid = string(h.GetUID())
+	if _, err := client.Delete(ctx, as("forge:olivia", operator,
+		&forgev1.DeleteRequest{Ref: r, ResourceVersion: h.GetResourceVersion(), AllowClaimed: true})); err != nil { //nolint:staticcheck // the deprecated field is what is tested
+		t.Fatalf("delete with allow_claimed: %v", err)
 	}
 }
 
@@ -180,14 +200,14 @@ func TestForceRelease(t *testing.T) {
 		}
 		return m
 	}
-	buf, rc, _, _ := auditRig(t, nil)
+	buf, rc, _, _, hc := auditRig(t, nil)
 	release := func(m *unstructured.Unstructured, groups ...string) error {
 		buf.Reset()
-		_, err := rc.ForceRelease(ctx, as("forge:olivia", groups, &forgev1.ForceReleaseRequest{
+		_, err := hc.ForceReleaseHost(ctx, as("forge:olivia", groups, &forgev1.ForceReleaseHostRequest{
 			Ref:             &forgev1.ObjectRef{Namespace: nsA, Name: m.GetName(), Uid: string(m.GetUID())},
 			ResourceVersion: m.GetResourceVersion()}))
 		outcome := strings.Fields(brief(t, buf)[0])
-		if (err == nil) != (outcome[3] == "success") || outcome[0] != "force-release" || outcome[2] != m.GetName() {
+		if (err == nil) != (outcome[3] == "success") || outcome[0] != "force-release-host" || outcome[2] != m.GetName() {
 			t.Errorf("error %v, record %v", err, outcome)
 		}
 		return err
@@ -231,8 +251,8 @@ func TestForceRelease(t *testing.T) {
 				t.Error(err)
 			}
 		})
-		_, err := svc.ForceRelease(auth.WithIdentity(ctx, &auth.Identity{Username: "forge:olivia", Groups: []string{releasers}}),
-			connect.NewRequest(&forgev1.ForceReleaseRequest{
+		_, err := svc.ForceReleaseHost(auth.WithIdentity(ctx, &auth.Identity{Username: "forge:olivia", Groups: []string{releasers}}),
+			connect.NewRequest(&forgev1.ForceReleaseHostRequest{
 				Ref:             &forgev1.ObjectRef{Namespace: nsA, Name: m.GetName(), Uid: string(m.GetUID())},
 				ResourceVersion: m.GetResourceVersion()}))
 		wantCode(t, err, connect.CodeAborted)
@@ -248,6 +268,24 @@ func TestForceRelease(t *testing.T) {
 		wantCode(t, release(startDelete(t, "fr-moving"), releasers), connect.CodeFailedPrecondition)
 		if annotated(t, "fr-unowned") || annotated(t, "fr-moving") {
 			t.Fatal("a refused force release set the annotation")
+		}
+	})
+
+	t.Run("the deprecated ResourceService.ForceRelease still works", func(t *testing.T) {
+		create(t, "fr-old", true, nil)
+		m := startDelete(t, "fr-old")
+		buf.Reset()
+		_, err := rc.ForceRelease(ctx, as("forge:olivia", []string{releasers}, &forgev1.ForceReleaseRequest{ //nolint:staticcheck // the deprecated call is what is tested
+			Ref:             &forgev1.ObjectRef{Namespace: nsA, Name: m.GetName(), Uid: string(m.GetUID())},
+			ResourceVersion: m.GetResourceVersion()}))
+		if err != nil {
+			t.Fatalf("force release: %v", err)
+		}
+		if outcome := strings.Fields(brief(t, buf)[0]); outcome[0] != "force-release" || outcome[3] != "success" {
+			t.Errorf("record %v", outcome)
+		}
+		if !annotated(t, "fr-old") {
+			t.Fatal("the annotation was not set")
 		}
 	})
 }

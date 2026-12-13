@@ -1,0 +1,52 @@
+// Copyright 2026 The Beskar7 Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package forge.v1alpha1;
+
+import "forge/v1alpha1/common.proto";
+import "forge/v1alpha1/resource.proto";
+
+option go_package = "github.com/beskar7/forge/gateway/gen/forge/v1alpha1;forgev1alpha1";
+
+// HostOperationsService carries the Beskar7 host operations that the generic
+// ResourceService cannot express (ADR-0019). Each call is a single, named
+// decision that an operator confirms, and the audit stream records it under
+// its own action. Like every call, it runs with the caller's own identity.
+service HostOperationsService {
+  // DeleteClaimedHost deletes a PhysicalHost although a machine may still
+  // claim it. The server keeps running as it is: nothing powers it off or
+  // wipes it. The delete carries the uid and the resourceVersion the operator
+  // confirmed, so it is refused if the host changed since. Use
+  // ResourceService.Delete for a host that nothing claims.
+  rpc DeleteClaimedHost(DeleteClaimedHostRequest) returns (DeleteClaimedHostResponse);
+
+  // ForceReleaseHost tells Beskar7 to release the host of a Beskar7Machine
+  // that is already being deleted, without powering the host off. Ordinary
+  // updates may not set this annotation.
+  rpc ForceReleaseHost(ForceReleaseHostRequest) returns (ForceReleaseHostResponse);
+}
+
+message DeleteClaimedHostRequest {
+  ClusterRef cluster = 1;
+  // The PhysicalHost. namespace, name and uid are required; kind is ignored.
+  ObjectRef ref = 2;
+  // Required: the resourceVersion the operator confirmed.
+  string resource_version = 3;
+  bool dry_run = 4;
+}
+
+message DeleteClaimedHostResponse {
+  MutationResult result = 1;
+}
+
+message ForceReleaseHostRequest {
+  ClusterRef cluster = 1;
+  // The Beskar7Machine. namespace, name and uid are required; kind is ignored.
+  ObjectRef ref = 2;
+  // Required: the resourceVersion the operator confirmed.
+  string resource_version = 3;
+}
+
+message ForceReleaseHostResponse {}

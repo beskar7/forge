@@ -29,7 +29,7 @@ flowchart TB
 |---|---|---|
 | Frontend | Operator workflows, forms, YAML workspace, live views | [frontend.md](frontend.md) |
 | Gateway | Sessions, authorization mapping, allowlisted resource access, redaction, audit, limits | [gateway.md](gateway.md) |
-| Contract | `proto/forge/v1alpha1`: `ResourceService`, `SystemService`, `CredentialsService`, `ProvisioningService` | [ADR-0003](../adr/0003-api-contract.md) |
+| Contract | `proto/forge/v1alpha1`: `ResourceService`, `HostOperationsService`, `SystemService`, `CredentialsService`, `ProvisioningService` | [ADR-0003](../adr/0003-api-contract.md) |
 | Authorization | Impersonation, chart RBAC profiles | [authorization.md](authorization.md) |
 | Helm chart | `charts/forge`: frontend, one gateway replica, gateway RBAC, optional RBAC profiles, network policy, ingress | [install](../operations/install.md) |
 | Console | Not provided; design for a future backend | [console.md](console.md) |
@@ -60,7 +60,7 @@ Object pages of kinds Forge updates in place have a Form tab next to YAML. The f
 
 ### Host operations
 
-The host page offers delete, retry cleaning, skip cleaning, pause and resume, each only in the states where it works. The gateway refuses to delete a claimed PhysicalHost unless the request sets `allow_claimed`; the delete is pinned to the checked uid and resourceVersion. Retry, skip, pause and resume are ordinary updates. On the machine page, force release calls `ForceRelease`, which sets the `force-release` annotation only on a Beskar7Machine that is being deleted. See [ADR-0019](../adr/0019-host-operations.md).
+The host page offers delete, retry cleaning, skip cleaning, pause and resume, each only in the states where it works. The gateway's generic delete refuses a claimed PhysicalHost; deleting one all the same is `HostOperationsService.DeleteClaimedHost`. Either delete is pinned to the checked uid and resourceVersion. Retry, skip, pause and resume are ordinary updates. On the machine page, force release calls `HostOperationsService.ForceReleaseHost`, which sets the `force-release` annotation only on a Beskar7Machine that is being deleted. See [ADR-0019](../adr/0019-host-operations.md).
 
 ### Cluster operations
 
