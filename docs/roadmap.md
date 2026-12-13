@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of 2026-12-13. The [release readiness assessment](release-readiness.md) says what blocks a release candidate. Milestones follow the implementation mandate; each lands as one or more reviewed pull requests.
+Status as of 2026-12-13. The [release readiness assessment](release-readiness.md) records the review before a first release; nothing blocks a release candidate now. Milestones follow the implementation mandate; each lands as one or more reviewed pull requests.
 
 | Milestone | Scope | Status |
 |---|---|---|
