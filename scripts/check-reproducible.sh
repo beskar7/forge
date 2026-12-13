@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the gateway binary and the frontend bundle twice, each time from a
-# clean export of the committed tree in a different directory with empty build
-# caches, and fails unless both builds are bit-for-bit identical. With
+# clean export of the committed tree in a different directory with build
+# caches of its own (downloaded modules and packages are shared), and fails unless both builds are bit-for-bit identical. With
 # --images it also builds both container images and checks that the binary and
 # the bundle inside them are those same bytes. Uncommitted changes are not
 # built. Prints the SHA-256 of each artefact.
@@ -14,7 +14,16 @@ commit=$(git rev-parse --short=7 HEAD)
 version=repro
 ldflags="-s -w -buildid= -X github.com/beskar7/forge/gateway/internal/version.Version=$version -X github.com/beskar7/forge/gateway/internal/version.Commit=$commit"
 work=$(mktemp -d)
-trap 'chmod -R u+w "$work" 2>/dev/null; rm -rf "$work"' EXIT
+tag=repro-$$
+cleanup() {
+  if $images; then
+    docker rm -f "forge-gw-$tag" "forge-fe-$tag" >/dev/null 2>&1 || true
+    docker rmi -f "forge-gateway:$tag" "forge-frontend:$tag" >/dev/null 2>&1 || true
+  fi
+  chmod -R u+w "$work" 2>/dev/null
+  rm -rf "$work"
+}
+trap cleanup EXIT
 
 build() { # $1: name of the copy
   local dir=$work/$1
@@ -26,6 +35,9 @@ build() { # $1: name of the copy
   (cd "$dir/src/frontend" &&
     npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null &&
     npx ng build --configuration production >/dev/null)
+  # A build that produced nothing must not pass as identical.
+  [ -s "$dir/src/frontend/dist/frontend/browser/index.html" ] && [ -s "$dir/out/forge-gateway" ] ||
+    { echo "FAIL: build $1 produced no frontend or no gateway" >&2; exit 1; }
   (cd "$dir/src/frontend/dist/frontend/browser" && find . -type f -print0 | sort -z |
     xargs -0 sha256sum) >"$dir/out/frontend.sha256"
 }
@@ -50,13 +62,13 @@ fi
 
 if $images; then
   src=$work/a/src
-  docker build -q -t forge-gateway:repro --build-arg VERSION=$version --build-arg COMMIT="$commit" "$src/gateway" >/dev/null
-  docker build -q -t forge-frontend:repro "$src/frontend" >/dev/null
+  docker build -q -t "forge-gateway:$tag" --build-arg VERSION=$version --build-arg COMMIT="$commit" "$src/gateway" >/dev/null
+  docker build -q -t "forge-frontend:$tag" "$src/frontend" >/dev/null
   mkdir -p "$work/img"
-  cid=$(docker create forge-gateway:repro)
+  cid=$(docker create --name "forge-gw-$tag" "forge-gateway:$tag")
   docker cp "$cid:/forge-gateway" "$work/img/forge-gateway" >/dev/null
   docker rm "$cid" >/dev/null
-  cid=$(docker create forge-frontend:repro)
+  cid=$(docker create --name "forge-fe-$tag" "forge-frontend:$tag")
   docker cp "$cid:/usr/share/nginx/html" "$work/img/html" >/dev/null
   docker rm "$cid" >/dev/null
   gw_i=$(sha256sum <"$work/img/forge-gateway" | cut -d' ' -f1)
@@ -65,6 +77,5 @@ if $images; then
     echo "FAIL: the gateway image holds a different binary ($gw_i)" >&2; fail=1; fi
   if [ "$fe_i" = "$fe_a" ]; then echo "ok: the frontend image holds the same bundle"; else
     echo "FAIL: the frontend image holds a different bundle ($fe_i)" >&2; fail=1; fi
-  docker rmi -f forge-gateway:repro forge-frontend:repro >/dev/null
 fi
 exit $fail

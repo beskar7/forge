@@ -325,7 +325,7 @@ No status fields.
 | Safety implications | Used only through ClusterClass. A templated `controlPlaneEndpoint` would give every cluster the same endpoint. |
 | Forge frontend status | No page. Created through the YAML workspace with a dry-run diff; updates in place are refused by Forge policy (create a new template and point the ClusterClass at it) |
 | Gateway status | Tested: generic CRUD; protected annotations and labels also refused in `spec.template.metadata` |
-| Automated tests | Gateway unit tests (allowlist, template metadata). Frontend unit tests of the workspace's update refusal. |
+| Automated tests | Gateway unit tests (allowlist, template metadata). The workspace's update refusal is unit-tested with a Beskar7MachineTemplate; this kind goes through the same policy table without a test of its own. |
 | Lab validation | Not validated |
 | Known limitations | ClusterClass with CAPK KairosControlPlane is blocked (kairos#6293). No status. |
 

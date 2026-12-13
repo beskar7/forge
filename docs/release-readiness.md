@@ -41,9 +41,9 @@ The security review confirmed the main controls in the code: all tenant access i
 
 ### Reproducible build
 
-`scripts/check-reproducible.sh` exports the committed tree twice into different directories. It builds the gateway binary and the frontend bundle in each with empty build caches, and fails unless the two builds are byte-identical. With `--images` it also builds both container images and checks that the binary and the bundle inside them are those same bytes. CI runs it on every change.
+`scripts/check-reproducible.sh` exports the committed tree twice into different directories. It builds the gateway binary and the frontend bundle in each with build caches of their own (the Go module and npm download caches are shared), and fails unless the two builds are byte-identical. With `--images` it also builds both container images and checks that the binary and the bundle inside them are those same bytes. CI runs it on every change.
 
-Result after M9a (899df3b, Go 1.27.5, Node 24.24): both builds identical; the gateway image held the same binary, and the frontend image the same bundle (90 files). The same held at the end of M8 (0e14613).
+Result after M9a (899df3b, Go 1.27.5; locally with Node 24.24, in CI with Node 24.22): both builds identical; the gateway image held the same binary, and the frontend image the same bundle (90 files). The same held at the end of M8 (0e14613).
 
 The images themselves are not byte-reproducible. Layer timestamps differ, and the frontend image applies the Alpine security updates available on the day it is built. Their base images are pinned by digest.
 
