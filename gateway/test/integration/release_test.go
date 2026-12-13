@@ -92,7 +92,8 @@ func TestDeleteClaimedHost(t *testing.T) {
 		r.Uid = string(h.GetUID())
 		var err error
 		if allow {
-			r.Kind = nil
+			// A misleading kind is ignored: the call deletes PhysicalHosts only.
+			r.Kind = &forgev1.KindRef{Group: "cluster.x-k8s.io", Kind: "Machine"}
 			_, err = hostOps.DeleteClaimedHost(ctx, as("forge:olivia", operator,
 				&forgev1.DeleteClaimedHostRequest{Ref: r, ResourceVersion: rv}))
 		} else {
