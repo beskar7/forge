@@ -19,24 +19,24 @@ import { filter, map } from 'rxjs';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import {
-  LucideAngularModule,
-  Boxes,
-  Cpu,
-  FileCode,
-  FileStack,
-  Layers,
-  Server,
-  LayoutDashboard,
-  LogOut,
-  Moon,
-  Sun,
-  MonitorCog,
-  SlidersHorizontal,
-  Stethoscope,
-  PanelLeftClose,
-  PanelLeftOpen,
-  UserRound,
-} from 'lucide-angular';
+  LucideDynamicIcon,
+  LucideBoxes,
+  LucideCpu,
+  LucideFileCode,
+  LucideFileStack,
+  LucideLayers,
+  LucideServer,
+  LucideLayoutDashboard,
+  LucideLogOut,
+  LucideMoon,
+  LucideSun,
+  LucideMonitorCog,
+  LucideSlidersHorizontal,
+  LucideStethoscope,
+  LucidePanelLeftClose,
+  LucidePanelLeftOpen,
+  LucideUserRound,
+} from '@lucide/angular';
 
 import { ActivityService } from '../core/activity.service';
 import { CapabilitiesService } from '../core/capabilities.service';
@@ -59,7 +59,7 @@ interface Crumb {
     RouterLinkActive,
     MatMenuModule,
     MatTooltipModule,
-    LucideAngularModule,
+    LucideDynamicIcon,
     SessionBannerComponent,
   ],
   templateUrl: './shell.component.html',
@@ -76,33 +76,33 @@ export class ShellComponent {
   private readonly route = inject(ActivatedRoute);
 
   protected readonly icons = {
-    Boxes,
-    Cpu,
-    FileCode,
-    FileStack,
-    Layers,
-    Server,
-    LayoutDashboard,
-    LogOut,
-    Moon,
-    Sun,
-    MonitorCog,
-    SlidersHorizontal,
-    Stethoscope,
-    PanelLeftClose,
-    PanelLeftOpen,
-    UserRound,
+    Boxes: LucideBoxes,
+    Cpu: LucideCpu,
+    FileCode: LucideFileCode,
+    FileStack: LucideFileStack,
+    Layers: LucideLayers,
+    Server: LucideServer,
+    LayoutDashboard: LucideLayoutDashboard,
+    LogOut: LucideLogOut,
+    Moon: LucideMoon,
+    Sun: LucideSun,
+    MonitorCog: LucideMonitorCog,
+    SlidersHorizontal: LucideSlidersHorizontal,
+    Stethoscope: LucideStethoscope,
+    PanelLeftClose: LucidePanelLeftClose,
+    PanelLeftOpen: LucidePanelLeftOpen,
+    UserRound: LucideUserRound,
   };
   protected collapsed = false;
 
   protected readonly themeIcon = computed(() => {
     switch (this.theme.preference()) {
       case 'light':
-        return Sun;
+        return LucideSun;
       case 'dark':
-        return Moon;
+        return LucideMoon;
       default:
-        return MonitorCog;
+        return LucideMonitorCog;
     }
   });
 
