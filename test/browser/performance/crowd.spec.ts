@@ -96,6 +96,7 @@ test('clients that do not read their streams cannot fill the memory', async () =
             const s = connect({ host: hostname, port: Number(port), rejectUnauthorized: false });
             sockets.push(s);
             s.once('error', reject);
+            s.once('close', () => reject(new Error('a stream was closed before it was answered')));
             s.once('data', (d) => {
               const text = d.toString('latin1');
               answers.push(text.slice(9, 12));
