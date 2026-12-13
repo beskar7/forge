@@ -10,11 +10,17 @@ published: build them and push them to a registry your cluster can pull from.
 
 ## 1. Build and push the images
 
+Build from the release tag, here `v0.1.0-rc.1`. The image tags must match the
+chart's `appVersion`, which the chart uses unless `gateway.image.tag` or
+`frontend.image.tag` says otherwise.
+
 ```bash
-docker build -t registry.example.com/beskar7/forge-gateway:0.1.0 gateway
-docker build -t registry.example.com/beskar7/forge-frontend:0.1.0 frontend
-docker push registry.example.com/beskar7/forge-gateway:0.1.0
-docker push registry.example.com/beskar7/forge-frontend:0.1.0
+git checkout v0.1.0-rc.1
+docker build -t registry.example.com/beskar7/forge-gateway:0.1.0-rc.1 \
+  --build-arg VERSION=0.1.0-rc.1 --build-arg COMMIT="$(git rev-parse --short HEAD)" gateway
+docker build -t registry.example.com/beskar7/forge-frontend:0.1.0-rc.1 frontend
+docker push registry.example.com/beskar7/forge-gateway:0.1.0-rc.1
+docker push registry.example.com/beskar7/forge-frontend:0.1.0-rc.1
 ```
 
 Both images run as non-root with read-only root filesystems and pass the
@@ -31,22 +37,22 @@ across:
 
 ```bash
 docker save -o forge-images.tar \
-  registry.example.com/beskar7/forge-gateway:0.1.0 \
-  registry.example.com/beskar7/forge-frontend:0.1.0
+  registry.example.com/beskar7/forge-gateway:0.1.0-rc.1 \
+  registry.example.com/beskar7/forge-frontend:0.1.0-rc.1
 helm package charts/forge
 ```
 
 On the other side, load the images, tag them for the registry there if its name
 differs, and push them. Each push prints a digest; put it into
 `gateway.image.digest` and `frontend.image.digest`. Then install
-`forge-0.1.0.tgz` in place of `charts/forge` below. A registry that wants
+`forge-0.1.0-rc.1.tgz` in place of `charts/forge` below. A registry that wants
 credentials needs a pull Secret in Forge's namespace, named in
 `global.imagePullSecrets`.
 
 ```bash
 docker load -i forge-images.tar
-docker push registry.example.com/beskar7/forge-gateway:0.1.0
-docker push registry.example.com/beskar7/forge-frontend:0.1.0
+docker push registry.example.com/beskar7/forge-gateway:0.1.0-rc.1
+docker push registry.example.com/beskar7/forge-frontend:0.1.0-rc.1
 ```
 
 ## 2. Register the OIDC client

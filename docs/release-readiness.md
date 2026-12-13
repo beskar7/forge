@@ -4,7 +4,7 @@ Date: 2026-12-13, at the end of milestone M9. Revision: see the commit that last
 
 ## Verdict
 
-**No finding blocks a release candidate any more.** Two items blocked one at the end of M9; both are resolved. Whether and when to cut a release candidate stays the maintainer's decision, and the [known limitations](#known-limitations) below still apply. The [changelog](../CHANGELOG.md) and the [versioning policy](adr/0022-versioning.md) are in place.
+**No finding blocks a release candidate any more.** Two items blocked one at the end of M9; both are resolved. On 2026-12-13 the maintainer cut the first release candidate, 0.1.0-rc.1. The [known limitations](#known-limitations) below still apply. The [changelog](../CHANGELOG.md) and the [versioning policy](adr/0022-versioning.md) are in place.
 
 1. **Angular 20 left long-term support on 2026-11-28** and receives no security fixes (risk R-09, [Angular releases](https://angular.dev/reference/releases)). The implementation mandate asked for Angular 20; on 2026-12-13 the maintainer decided to move to Angular 22 (supported until 2028-06) once M9 is merged. **Resolved in M10:** the frontend now runs on Angular 22.3 (ADR-0002 amended, risk R-09 mitigated), with every unit, browser and accessibility test rerun.
 2. **The license was not decided.** ADR-0010 (Apache-2.0) was still "Proposed", although the repository was public and the root `LICENSE` file and the headers of most Go sources already said Apache-2.0. **Resolved on 2026-12-13:** the maintainer accepted ADR-0010. The licenses of the Go modules in the gateway and of the npm packages in the frontend bundle were checked at the same time: all permissive.

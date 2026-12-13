@@ -4,7 +4,9 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
-No version has been released yet. Everything below is on `main` and will make up the first release.
+## [0.1.0-rc.1] - 2026-12-13
+
+The first release candidate of 0.1.0.
 
 ### Added
 
@@ -57,4 +59,5 @@ No version has been released yet. Everything below is on `main` and will make up
 - The gateway refuses empty identity prefixes and plain-HTTP OIDC issuers ([#39](https://github.com/beskar7/forge/pull/39)).
 - CI checks the licenses of the Go modules in the gateway ([#44](https://github.com/beskar7/forge/pull/44)). It already checked dependency licenses with Trivy, and scanned for vulnerabilities and secrets.
 
-[Unreleased]: https://github.com/beskar7/forge/commits/main
+[Unreleased]: https://github.com/beskar7/forge/compare/v0.1.0-rc.1...HEAD
+[0.1.0-rc.1]: https://github.com/beskar7/forge/releases/tag/v0.1.0-rc.1
