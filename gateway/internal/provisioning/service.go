@@ -143,7 +143,7 @@ func (s *session) create(gk schema.GroupKind, obj func(dry bool) map[string]any)
 				o.SetAnnotations(a)
 			}
 			u, err := rc.Create(ctx, o, metav1.CreateOptions{DryRun: dryRun(dry), FieldManager: fieldManager})
-			if err != nil && !dry && s.run != "" && !apierrors.IsAlreadyExists(err) {
+			if err != nil && !dry && s.run != "" && !refusedUnstored(err) {
 				// The API server may have stored the object and its answer
 				// been lost. If this run's object exists, it was created, and
 				// the undo must delete it.
@@ -172,6 +172,13 @@ func (s *session) create(gk schema.GroupKind, obj func(dry bool) map[string]any)
 			})
 		},
 	}
+}
+
+// refusedUnstored reports an answer from the API server that means the
+// object was not stored, so there is nothing to look for.
+func refusedUnstored(err error) bool {
+	return apierrors.IsAlreadyExists(err) || apierrors.IsForbidden(err) || apierrors.IsInvalid(err) ||
+		apierrors.IsBadRequest(err) || apierrors.IsConflict(err) || apierrors.IsNotFound(err)
 }
 
 // pin returns the step that labels the host. The patch tests the

@@ -72,3 +72,18 @@ func TestCreateLeavesAnotherRunsObjectAlone(t *testing.T) {
 		t.Fatal("another run's object was taken for this run's")
 	}
 }
+
+func TestCreateRefusedByTheServerIsNotLookedFor(t *testing.T) {
+	// A refusal means nothing was stored by this request: an object of that
+	// name is somebody else's, even with this run's value on it.
+	other := &unstructured.Unstructured{Object: cluster(false)}
+	other.SetAnnotations(map[string]string{RunAnnotation: "edge-0-abc"})
+	ss, _ := lostAnswer(other)
+	ss.dc.(*dynamicfake.FakeDynamicClient).PrependReactor("create", "beskar7clusters",
+		func(clienttesting.Action) (bool, runtime.Object, error) {
+			return true, nil, apierrors.NewForbidden(clusterGVR.GroupResource(), "edge", errors.New("quota"))
+		})
+	if _, err := ss.create(gkB7Cluster, cluster).do(context.Background(), false); !apierrors.IsForbidden(err) {
+		t.Fatalf("got %v: a refused create was taken for this run's", err)
+	}
+}
