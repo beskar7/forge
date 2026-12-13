@@ -11,6 +11,8 @@
 | Reproducible build | Two clean builds of the committed tree compared byte for byte, and with the images | `scripts/check-reproducible.sh` | `make reproducible-check` |
 | Lab validation | Manual and scripted runs against the lab | `docs/validation.md` (sanitized results) | see validation guide |
 
+Known flake, tolerated and logged: in the performance test "clients that do not read their streams cannot fill the memory", the proxies in front of the gateway in the browser test stack (the TLS edge and nginx) have now and then dropped one of 480 streams, or answered one request with neither 200 nor 429. The cause is not known; nginx running out of connections was ruled out. The test allows at most five such streams, logs them, and the test script prints nginx's alert and critical lines. The gateway's limit itself is strict and unit-tested.
+
 Security behaviour (identity mapping, CSRF, origin checks, protected paths, redaction) must keep regression tests for every finding.
 
 ## Browser tests
