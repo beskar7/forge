@@ -174,12 +174,14 @@ jobs:
         with:
           persist-credentials: false
       - name: vulnerabilities, secrets, misconfiguration and licenses
+        # deploy/overlays holds kustomize patches, not whole objects; the job
+        # helm-chart scans the overlay as built.
         run: |
           docker run --rm -v "$PWD:/src" -w /src aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 fs \
             --scanners vuln,secret,misconfig,license \
             --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed \
             --config trivy.yaml --ignorefile .trivyignore.yaml \
-            --skip-dirs frontend/node_modules --skip-dirs bin .
+            --skip-dirs frontend/node_modules --skip-dirs bin --skip-dirs deploy/overlays .
 
   chart:
     name: helm-chart

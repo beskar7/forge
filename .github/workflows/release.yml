@@ -1,0 +1,138 @@
+name: release
+
+# Publishes a release when the maintainer pushes a version tag (ADR-0023):
+# images and the chart to GHCR, and the chart package, plain manifests and the
+# bundle for installs without internet access as files of the GitHub release.
+# Every artifact gets a build provenance attestation. The tag must match the
+# chart's version, the changelog and the rendered manifests (scripts/release-check.sh).
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+"
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io/beskar7
+
+jobs:
+  release:
+    name: release
+    if: github.repository == 'beskar7/forge'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # create the GitHub release and upload its files
+      packages: write # push images and the chart to GHCR
+      id-token: write # sign attestations
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: check the tag against the chart, changelog and manifests
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          ./scripts/release-check.sh "$TAG"
+          v="${TAG#v}"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [[ $v == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: log in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          echo "$GH_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: build and push the images
+        id: images
+        env:
+          V: ${{ steps.version.outputs.version }}
+        run: |
+          commit="${GITHUB_SHA::7}"
+          labels=(--label "org.opencontainers.image.source=https://github.com/beskar7/forge"
+                  --label "org.opencontainers.image.version=$V"
+                  --label "org.opencontainers.image.revision=$GITHUB_SHA")
+          docker build --platform linux/amd64 -t "$REGISTRY/forge-gateway:$V" "${labels[@]}" \
+            --build-arg VERSION="$V" --build-arg COMMIT="$commit" gateway
+          docker build --platform linux/amd64 -t "$REGISTRY/forge-frontend:$V" "${labels[@]}" frontend
+          for img in forge-gateway forge-frontend; do
+            out=$(docker push "$REGISTRY/$img:$V")
+            echo "$out"
+            digest=$(sed -n 's/.*digest: \(sha256:[0-9a-f]\{64\}\).*/\1/p' <<< "$out" | tail -1)
+            [[ -n $digest ]] || { echo "no digest for $img" >&2; exit 1; }
+            echo "${img#forge-}=$digest" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: package and push the chart
+        id: chart
+        env:
+          V: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          helm package charts/forge -d dist
+          out=$(helm push "dist/forge-$V.tgz" "oci://$REGISTRY/charts" 2>&1)
+          echo "$out"
+          digest=$(sed -n 's/^Digest: \(sha256:[0-9a-f]\{64\}\)$/\1/p' <<< "$out")
+          [[ -n $digest ]] || { echo "no chart digest" >&2; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: build the release files
+        env:
+          V: ${{ steps.version.outputs.version }}
+        run: |
+          cp deploy/base/forge.yaml "dist/forge-$V.yaml"
+          ./scripts/airgap-bundle.sh "$V" dist
+          (cd dist && sha256sum "forge-$V.tgz" "forge-$V.yaml" "forge-airgap-$V.tar.gz" > SHA256SUMS)
+          cat dist/SHA256SUMS
+          ./scripts/release-notes.sh "$V" > notes.md
+
+      - name: attest the gateway image
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/forge-gateway
+          subject-digest: ${{ steps.images.outputs.gateway }}
+          push-to-registry: true
+      - name: attest the frontend image
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/forge-frontend
+          subject-digest: ${{ steps.images.outputs.frontend }}
+          push-to-registry: true
+      - name: attest the chart
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/charts/forge
+          subject-digest: ${{ steps.chart.outputs.digest }}
+          push-to-registry: true
+      - name: attest the release files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: dist/SHA256SUMS
+
+      - name: publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          V: ${{ steps.version.outputs.version }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          files=("dist/forge-$V.tgz" "dist/forge-$V.yaml" "dist/forge-airgap-$V.tar.gz" dist/SHA256SUMS)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # A release made by hand before the files existed: add them, keep its notes.
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            flags=()
+            if [[ $PRERELEASE == true ]]; then flags=(--prerelease --latest=false); fi
+            gh release create "$TAG" --verify-tag --title "Forge $V" --notes-file notes.md "${flags[@]}" "${files[@]}"
+          fi

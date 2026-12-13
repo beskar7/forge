@@ -1,0 +1,658 @@
+# Beskar7 Forge 0.1.0-rc.1, rendered from charts/forge with deploy/values.yaml by
+# scripts/render-manifests.sh. Do not edit: change the chart or the values and
+# render again. The objects use the namespace "forge", and Roles in the Beskar7
+# namespace capb7-system; to use other namespaces, install the chart instead.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: forge
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+---
+# Source: forge/templates/networkpolicy.yaml
+# Frontend: accepts HTTP from the ingress controller; talks only to the
+# gateway and DNS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: forge-frontend
+  namespace: "forge"
+  labels:
+    helm.sh/chart: forge-0.1.0-rc.1
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/version: "0.1.0-rc.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: beskar7-forge
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: forge
+      app.kubernetes.io/instance: forge
+      app.kubernetes.io/component: frontend
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - {port: 8080, protocol: TCP}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: forge
+              app.kubernetes.io/instance: forge
+              app.kubernetes.io/component: gateway
+      ports:
+        - {port: 8080, protocol: TCP}
+    - ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+---
+# Source: forge/templates/networkpolicy.yaml
+# Gateway: accepts traffic only from the frontend pods (and kubelet probes,
+# which NetworkPolicy does not filter); talks to the API server, the IdP and
+# DNS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: forge-gateway
+  namespace: "forge"
+  labels:
+    helm.sh/chart: forge-0.1.0-rc.1
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/version: "0.1.0-rc.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: beskar7-forge
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: forge
+      app.kubernetes.io/instance: forge
+      app.kubernetes.io/component: gateway
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: forge
+              app.kubernetes.io/instance: forge
+              app.kubernetes.io/component: frontend
+      ports:
+        - {port: 8080, protocol: TCP}
+  egress:
+    - ports:
+        - {port: 443, protocol: TCP}
+        - {port: 6443, protocol: TCP}
+    - ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+---
+# Source: forge/templates/gateway-rbac.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: forge-gateway
+  namespace: "forge"
+  labels:
+    helm.sh/chart: forge-0.1.0-rc.1
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/version: "0.1.0-rc.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: beskar7-forge
+    app.kubernetes.io/component: gateway
+automountServiceAccountToken: false
+---
+# Source: forge/templates/gateway-rbac.yaml
+# The gateway acts as the signed-in user through impersonation. It holds no
+# read or write rights on workload resources itself. Kubernetes RBAC cannot
+# restrict impersonation by name prefix; the gateway rejects system: names
+# and always applies the configured prefixes (risk R-01).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: forge-gateway-impersonator
+  labels:
+    helm.sh/chart: forge-0.1.0-rc.1
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/version: "0.1.0-rc.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: beskar7-forge
+    app.kubernetes.io/component: gateway
+rules:
+  - apiGroups: [""]
+    resources: [users, groups]
+    verbs: [impersonate]
+---
+# Source: forge/templates/rbac-profiles.yaml
+# Example profiles. Secrets are never granted: Forge does not read them.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: forge-viewer
+  labels:
+    helm.sh/chart: forge-0.1.0-rc.1
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/version: "0.1.0-rc.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: beskar7-forge
+rules:
+  - apiGroups: [infrastructure.cluster.x-k8s.io]
+    resources: [physicalhosts, physicalhostpools, beskar7machines, beskar7machinetemplates, beskar7clusters, beskar7clustertemplates]
+    verbs: [get, list, watch]
+  - apiGroups: [cluster.x-k8s.io]
+    resources: [clusters, machines, machinesets, machinedeployments, machinehealthchecks, clusterclasses]
+    verbs: [get, list, watch]
+  - apiGroups: [controlplane.cluster.x-k8s.io]
+    resources: [kubeadmcontrolplanes, kairoscontrolplanes]
+    verbs: [get, list, watch]
+  - apiGroups: [bootstrap.cluster.x-k8s.io]
+    resources: [kubeadmconfigs, kubeadmconfigtemplates]
+    verbs: [get, list, watch]
+  - apiGroups: ["", events.k8s.io]
+    resources: [events]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get, list]
+---
+# Source: forge/templates/rbac-profiles.yaml
+# Operator: viewer plus editing of machine-side resources. PhysicalHost and
+# pool writes choose BMC endpoints and boot images and are therefore left to
+# an infrastructure-admin role you define deliberately (risk R-05).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: forge-operator
+  labels:
+    helm.sh/chart: forge-0.1.0-rc.1
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/version: "0.1.0-rc.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: beskar7-forge
+rules:
+  - apiGroups: [infrastructure.cluster.x-k8s.io]
+    resources: [physicalhosts, physicalhostpools, beskar7clusters, beskar7clustertemplates]
+    verbs: [get, list, watch]
+  - apiGroups: [infrastructure.cluster.x-k8s.io]
+    resources: [beskar7machines, beskar7machinetemplates]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [cluster.x-k8s.io]
+    resources: [clusters, machinedeployments, machinehealthchecks]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [cluster.x-k8s.io]
+    resources: [machinesets, clusterclasses]
+    verbs: [get, list, watch]
+  # Deleting a Machine releases its host (ADR-0020). It is no wider than the
+  # deletes on clusters and machinedeployments above.
+  - apiGroups: [cluster.x-k8s.io]
+    resources: [machines]
+    verbs: [get, list, watch, delete]
+  - apiGroups: [controlplane.cluster.x-k8s.io]
+    resources: [kubeadmcontrolplanes, kairoscontrolplanes]
+    verbs: [get, list, watch]
+  - apiGroups: [bootstrap.cluster.x-k8s.io]
+    resources: [kubeadmconfigs, kubeadmconfigtemplates]
+    verbs: [get, list, watch]
+  - apiGroups: ["", events.k8s.io]
+    resources: [events]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get, list]
+---
+# Source: forge/templates/rbac-profiles.yaml
+# Guided provisioning (ADR-0013): the verbs ProvisionNode and its undo use,
+# except Secrets. They apply to every object of these kinds in the bound
+# namespace, not only Forge's (any host patch, any Cluster delete). Bind it
+# with a RoleBinding in the namespaces where hosts may be provisioned, only to
+# trusted users; a ClusterRoleBinding grants it everywhere.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: forge-provisioner
+  labels:
+    helm.sh/chart: forge-0.1.0-rc.1
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/version: "0.1.0-rc.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: beskar7-forge
+rules:
+  - apiGroups: [infrastructure.cluster.x-k8s.io]
+    resources: [physicalhosts]
+    verbs: [get, list, patch]
+  - apiGroups: [infrastructure.cluster.x-k8s.io]
+    resources: [beskar7clusters, beskar7machines]
+    verbs: [get, list, create, delete]
+  - apiGroups: [cluster.x-k8s.io]
+    resources: [clusters, machines]
+    verbs: [get, list, create, delete]
+  # Secrets (the bootstrap data) are deliberately not granted here, as for
+  # BMC credentials (ADR-0012): add create and delete on secrets with a
+  # namespaced Role in each provisioning namespace.
+---
+# Source: forge/templates/rbac-profiles.yaml
+# Component health: whether the controllers run. Bound below only in the
+# namespaces Forge reads. Deployments and Pods show their arguments and
+# environment to a holder who uses kubectl, so this is separate from viewer.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: forge-components
+  labels:
+    helm.sh/chart: forge-0.1.0-rc.1
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/version: "0.1.0-rc.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: beskar7-forge
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [list]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+---
+# Source: forge/templates/rbac-profiles.yaml
+# Metrics tab (ADR-0018). Kubernetes cannot limit this URL to one component:
+# it also opens the API server's own metrics.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: forge-metrics
+  labels:
+    helm.sh/chart: forge-0.1.0-rc.1
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/version: "0.1.0-rc.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: beskar7-forge
+rules:
+  - nonResourceURLs: [/metrics]
+    verbs: [get]
+---
+# Source: forge/templates/gateway-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: forge-gateway-impersonator
+  labels:
+    helm.sh/chart: forge-0.1.0-rc.1
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/version: "0.1.0-rc.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: beskar7-forge
+    app.kubernetes.io/component: gateway
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: forge-gateway-impersonator
+subjects:
+  - kind: ServiceAccount
+    name: forge-gateway
+    namespace: forge
+---
+# Source: forge/templates/gateway-rbac.yaml
+# Version reporting: the gateway reads the Beskar7 controller Deployment.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: forge-gateway-version
+  namespace: "capb7-system"
+  labels:
+    helm.sh/chart: forge-0.1.0-rc.1
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/version: "0.1.0-rc.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: beskar7-forge
+    app.kubernetes.io/component: gateway
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [list]
+---
+# Source: forge/templates/rbac-profiles.yaml
+# Configuration page (ADR-0016): read the Beskar7 manager's Deployment. Its
+# arguments can hold the BMC proxy's credentials, which a holder can read with
+# kubectl, so this is separate from viewer.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: forge-configuration
+  namespace: "capb7-system"
+  labels:
+    helm.sh/chart: forge-0.1.0-rc.1
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/version: "0.1.0-rc.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: beskar7-forge
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [list]
+---
+# Source: forge/templates/gateway-rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: forge-gateway-version
+  namespace: "capb7-system"
+  labels:
+    helm.sh/chart: forge-0.1.0-rc.1
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/version: "0.1.0-rc.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: beskar7-forge
+    app.kubernetes.io/component: gateway
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: forge-gateway-version
+subjects:
+  - kind: ServiceAccount
+    name: forge-gateway
+    namespace: forge
+---
+# Source: forge/templates/frontend.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: forge
+  namespace: "forge"
+  labels:
+    helm.sh/chart: forge-0.1.0-rc.1
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/version: "0.1.0-rc.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: beskar7-forge
+    app.kubernetes.io/component: frontend
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/component: frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+# Source: forge/templates/gateway.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: forge-gateway
+  namespace: "forge"
+  labels:
+    helm.sh/chart: forge-0.1.0-rc.1
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/version: "0.1.0-rc.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: beskar7-forge
+    app.kubernetes.io/component: gateway
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/component: gateway
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# Source: forge/templates/frontend.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: forge-frontend
+  namespace: "forge"
+  labels:
+    helm.sh/chart: forge-0.1.0-rc.1
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/version: "0.1.0-rc.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: beskar7-forge
+    app.kubernetes.io/component: frontend
+spec:
+  replicas: 2
+  # A page and its scripts have to come from the same version. All new pods
+  # start before an old one goes, so both versions answer only for a moment.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 100%, maxUnavailable: 0}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: forge
+      app.kubernetes.io/instance: forge
+      app.kubernetes.io/component: frontend
+  template:
+    metadata:
+      labels:
+        helm.sh/chart: forge-0.1.0-rc.1
+        app.kubernetes.io/name: forge
+        app.kubernetes.io/instance: forge
+        app.kubernetes.io/version: "0.1.0-rc.1"
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/part-of: beskar7-forge
+        app.kubernetes.io/component: frontend
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+      containers:
+        - name: frontend
+          image: ghcr.io/beskar7/forge-frontend:0.1.0-rc.1
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: FORGE_GATEWAY_UPSTREAM
+              value: "forge-gateway:8080"
+            - name: FORGE_LISTEN_PORT
+              value: "8080"
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet: {path: /nginx-healthz, port: http}
+            periodSeconds: 1
+          lifecycle:
+            # nginx stops accepting at once on SIGQUIT; keep serving until
+            # the Service has dropped this pod. This counts against the
+            # 30s grace period; watch streams still open after that are
+            # ended when the pod is killed and clients reconnect.
+            preStop:
+              exec:
+                command: ["sleep", "5"]
+          livenessProbe:
+            httpGet: {path: /nginx-healthz, port: http}
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            limits:
+              memory: 128Mi
+            requests:
+              cpu: 20m
+              memory: 32Mi
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: cache, mountPath: /var/cache/nginx}
+            - {name: conf, mountPath: /etc/nginx/conf.d}
+      volumes:
+        - {name: tmp, emptyDir: {sizeLimit: 16Mi}}
+        - {name: cache, emptyDir: {sizeLimit: 64Mi}}
+        - {name: conf, emptyDir: {sizeLimit: 1Mi}}
+---
+# Source: forge/templates/gateway.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: forge-gateway
+  namespace: "forge"
+  labels:
+    helm.sh/chart: forge-0.1.0-rc.1
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/version: "0.1.0-rc.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: beskar7-forge
+    app.kubernetes.io/component: gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: forge
+      app.kubernetes.io/instance: forge
+      app.kubernetes.io/component: gateway
+  template:
+    metadata:
+      labels:
+        helm.sh/chart: forge-0.1.0-rc.1
+        app.kubernetes.io/name: forge
+        app.kubernetes.io/instance: forge
+        app.kubernetes.io/version: "0.1.0-rc.1"
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/part-of: beskar7-forge
+        app.kubernetes.io/component: gateway
+    spec:
+      serviceAccountName: forge-gateway
+      automountServiceAccountToken: true
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+        runAsUser: 65532
+        runAsGroup: 65532
+      containers:
+        - name: gateway
+          image: ghcr.io/beskar7/forge-gateway:0.1.0-rc.1
+          imagePullPolicy: IfNotPresent
+          args:
+            - --session-max-lifetime=12h
+            - --session-idle-timeout=1h
+            - --max-sessions=10000
+            - --max-watches-per-user=32
+            - --shutdown-delay=5s
+          env:
+            - name: FORGE_LISTEN
+              value: ":8080"
+            - name: FORGE_HEALTH_LISTEN
+              value: ":8081"
+            - name: FORGE_AUTH_MODE
+              value: "oidc"
+            - name: FORGE_OIDC_ISSUER_URL
+              value: "https://idp.example.com/realms/platform"
+            - name: FORGE_OIDC_CLIENT_ID
+              value: "forge"
+            - name: FORGE_OIDC_REDIRECT_URL
+              value: "https://forge.example.com/auth/callback"
+            - name: FORGE_OIDC_USERNAME_CLAIM
+              value: "email"
+            - name: FORGE_OIDC_USERNAME_PREFIX
+              value: "forge:"
+            - name: FORGE_OIDC_GROUPS_CLAIM
+              value: "groups"
+            - name: FORGE_OIDC_GROUPS_PREFIX
+              value: "forge:"
+            - name: FORGE_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: "forge-oidc"
+                  key: "client-secret"
+            - name: FORGE_OIDC_TOKEN_AUTH_METHOD
+              value: "auto"
+            - name: FORGE_ALLOWED_ORIGINS
+              value: "https://forge.example.com"
+            - name: FORGE_ALLOWED_HOSTS
+              value: "forge.example.com"
+            - name: FORGE_CLUSTER_NAME
+              value: "default"
+            - name: FORGE_CLUSTER_DISPLAY_NAME
+              value: "Management cluster"
+            - name: FORGE_BESKAR7_NAMESPACE
+              value: "capb7-system"
+            - name: FORGE_COMPONENT_NAMESPACES
+              value: "capi-system,capi-kubeadm-bootstrap-system,capi-kubeadm-control-plane-system"
+            - name: FORGE_LOG_LEVEL
+              value: "info"
+            - name: FORGE_MEMORY_LIMIT
+              valueFrom:
+                resourceFieldRef:
+                  resource: limits.memory
+          ports:
+            - name: http
+              containerPort: 8080
+            # Probes only; the Service and the NetworkPolicy leave it out.
+            - name: health
+              containerPort: 8081
+          readinessProbe:
+            httpGet: {path: /readyz, port: health}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: health}
+            periodSeconds: 20
+            timeoutSeconds: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            limits:
+              memory: 512Mi
+            requests:
+              cpu: 50m
+              memory: 128Mi
+---
+# Source: forge/templates/ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: forge
+  namespace: "forge"
+  labels:
+    helm.sh/chart: forge-0.1.0-rc.1
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/version: "0.1.0-rc.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: beskar7-forge
+spec:
+  tls:
+    - hosts: ["forge.example.com"]
+      secretName: "forge-tls"
+  rules:
+    - host: "forge.example.com"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: forge
+                port:
+                  name: http

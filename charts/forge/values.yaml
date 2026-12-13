@@ -3,9 +3,9 @@
 # accounts (gateway.auth.mode: local) need gateway.localAccounts instead.
 
 global:
-  # Registry prefix for both images, e.g. "registry.example.com/beskar7".
-  # Forge images are not published; build and push them to your registry.
-  imageRegistry: ""
+  # Registry prefix for both images. Releases publish them to ghcr.io/beskar7;
+  # set your own registry for a mirror, e.g. "registry.example.com/beskar7".
+  imageRegistry: ghcr.io/beskar7
   imagePullSecrets: []
 
 # Public URL of the console, e.g. https://forge.example.com. Used for the

@@ -1,0 +1,26 @@
+# The public URL appears three times: as the OIDC redirect URL, the allowed
+# origin and the allowed host. Keep them consistent. The OIDC client secret
+# comes from the Secret forge-oidc (key client-secret) in namespace forge.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: forge-gateway
+  namespace: forge
+spec:
+  template:
+    spec:
+      containers:
+        - name: gateway
+          env:
+            - name: FORGE_OIDC_ISSUER_URL
+              value: https://login.example.org/realms/platform
+            - name: FORGE_OIDC_CLIENT_ID
+              value: forge
+            - name: FORGE_OIDC_REDIRECT_URL
+              value: https://forge.example.org/auth/callback
+            - name: FORGE_ALLOWED_ORIGINS
+              value: https://forge.example.org
+            - name: FORGE_ALLOWED_HOSTS
+              value: forge.example.org
+            - name: FORGE_OIDC_ALLOWED_GROUPS
+              value: platform-viewers,platform-operators

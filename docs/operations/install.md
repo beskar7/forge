@@ -5,55 +5,91 @@ Install it after Beskar7: the chart grants the gateway read access to the
 Beskar7 controller Deployments in `gateway.beskar7Namespace` (default
 `capb7-system`), and the install fails if that namespace does not exist. It
 needs an OIDC provider (or local accounts, for installs without one), TLS at
-the ingress, and RoleBindings for the people who use it. Forge images are not
-published: build them and push them to a registry your cluster can pull from.
+the ingress, and RoleBindings for the people who use it.
 
-## 1. Build and push the images
+## 1. Get Forge
 
-Build from the release tag, here `v0.1.0-rc.1`. The image tags must match the
-chart's `appVersion`, which the chart uses unless `gateway.image.tag` or
-`frontend.image.tag` says otherwise.
+Each release (`vX.Y.Z`, or `vX.Y.Z-rc.N` for a release candidate) publishes:
 
-```bash
-git checkout v0.1.0-rc.1
-docker build -t registry.example.com/beskar7/forge-gateway:0.1.0-rc.1 \
-  --build-arg VERSION=0.1.0-rc.1 --build-arg COMMIT="$(git rev-parse --short HEAD)" gateway
-docker build -t registry.example.com/beskar7/forge-frontend:0.1.0-rc.1 frontend
-docker push registry.example.com/beskar7/forge-gateway:0.1.0-rc.1
-docker push registry.example.com/beskar7/forge-frontend:0.1.0-rc.1
-```
+| What | Where |
+| --- | --- |
+| Images (linux/amd64) | `ghcr.io/beskar7/forge-gateway:<version>`, `ghcr.io/beskar7/forge-frontend:<version>` |
+| Helm chart | `oci://ghcr.io/beskar7/charts/forge`, and `forge-<version>.tgz` on the [release page](https://github.com/beskar7/forge/releases) |
+| Plain manifests | `forge-<version>.yaml` on the release page; [`deploy/base/forge.yaml`](../../deploy/base/forge.yaml) at the tag |
+| Kustomize base | [`deploy/base`](../../deploy/base) at the tag, with an [example overlay](../../deploy/overlays/example) |
+| Bundle without internet access | `forge-airgap-<version>.tar.gz` on the release page |
 
+The examples below use `0.1.0-rc.2`. The chart's images default to its
+`appVersion` in `ghcr.io/beskar7`; set `global.imageRegistry` for a mirror.
 Both images run as non-root with read-only root filesystems and pass the
 `restricted` Pod Security Standard. Prefer pinning by digest
 (`gateway.image.digest`, `frontend.image.digest`).
 
+Every image, the chart and the release files carry a build provenance
+attestation from the release workflow, which you can check before installing:
+
+```bash
+gh attestation verify oci://ghcr.io/beskar7/forge-gateway:0.1.0-rc.2 --repo beskar7/forge
+gh attestation verify oci://ghcr.io/beskar7/charts/forge:0.1.0-rc.2 --repo beskar7/forge
+gh attestation verify forge-airgap-0.1.0-rc.2.tar.gz --repo beskar7/forge
+```
+
+This guide installs with Helm, which checks the values and refuses unsafe
+ones. The other ways install the same objects:
+
+- **Plain manifests.** `forge-<version>.yaml` is the chart rendered with the
+  placeholder values in [`deploy/values.yaml`](../../deploy/values.yaml), in
+  namespace `forge`, with the RBAC profiles but no bindings. Replace the
+  placeholders (host, issuer, client ID, and the TLS and client Secret names),
+  create the Secrets of steps 2 and 3, and run `kubectl apply -f`. For other
+  namespaces or settings, use the chart, or render it with `helm template`.
+- **Kustomize.** Copy the [example overlay](../../deploy/overlays/example),
+  point its resource at a release, e.g.
+  `https://github.com/beskar7/forge//deploy/base?ref=v0.1.0-rc.2`, set the
+  host, identity provider and registry, and run `kubectl apply -k`. Do not set
+  `namespace:` in the overlay: it would also move the Roles that must stay in
+  the Beskar7 namespace.
+
+To build the images yourself instead, check out the tag, build them with the
+version the chart expects, and push them to your registry:
+
+```bash
+git checkout v0.1.0-rc.2
+docker build -t registry.example.com/beskar7/forge-gateway:0.1.0-rc.2 \
+  --build-arg VERSION=0.1.0-rc.2 --build-arg COMMIT="$(git rev-parse --short HEAD)" gateway
+docker build -t registry.example.com/beskar7/forge-frontend:0.1.0-rc.2 frontend
+docker push registry.example.com/beskar7/forge-gateway:0.1.0-rc.2
+docker push registry.example.com/beskar7/forge-frontend:0.1.0-rc.2
+```
+
 ### Without internet access
 
-Forge needs nothing from the internet once it runs: two images, the chart, and
-an API server, plus an identity provider or [local
-accounts](#without-an-identity-provider-local-accounts). Build on a connected
-machine of the same CPU architecture as the cluster, and take the files
-across:
+Forge needs nothing from the internet once it runs: two images, the chart or
+the manifests, and an API server, plus an identity provider or [local
+accounts](#without-an-identity-provider-local-accounts). The bundle
+`forge-airgap-<version>.tar.gz` on the release page holds the images (as
+`docker save` archives), the chart package, the plain manifests, the
+kustomize layout, a README and `SHA256SUMS`. Take it across, check it, and
+push the images to the registry there:
 
 ```bash
-docker save -o forge-images.tar \
-  registry.example.com/beskar7/forge-gateway:0.1.0-rc.1 \
-  registry.example.com/beskar7/forge-frontend:0.1.0-rc.1
-helm package charts/forge
+tar -xzf forge-airgap-0.1.0-rc.2.tar.gz && cd forge-airgap-0.1.0-rc.2
+sha256sum -c SHA256SUMS
+docker load -i images/forge-gateway-0.1.0-rc.2.tar
+docker load -i images/forge-frontend-0.1.0-rc.2.tar
+docker tag ghcr.io/beskar7/forge-gateway:0.1.0-rc.2 registry.example.com/beskar7/forge-gateway:0.1.0-rc.2
+docker tag ghcr.io/beskar7/forge-frontend:0.1.0-rc.2 registry.example.com/beskar7/forge-frontend:0.1.0-rc.2
+docker push registry.example.com/beskar7/forge-gateway:0.1.0-rc.2
+docker push registry.example.com/beskar7/forge-frontend:0.1.0-rc.2
 ```
 
-On the other side, load the images, tag them for the registry there if its name
-differs, and push them. Each push prints a digest; put it into
-`gateway.image.digest` and `frontend.image.digest`. Then install
-`forge-0.1.0-rc.1.tgz` in place of `charts/forge` below. A registry that wants
-credentials needs a pull Secret in Forge's namespace, named in
-`global.imagePullSecrets`.
-
-```bash
-docker load -i forge-images.tar
-docker push registry.example.com/beskar7/forge-gateway:0.1.0-rc.1
-docker push registry.example.com/beskar7/forge-frontend:0.1.0-rc.1
-```
+Each push prints a digest; put it into `gateway.image.digest` and
+`frontend.image.digest`, or `digest:` in a kustomize `images` entry. Then set
+`global.imageRegistry: registry.example.com/beskar7` and install
+`chart/forge-0.1.0-rc.2.tgz` in place of the chart reference below, or use the
+manifests or the kustomize layout from the bundle with your registry. A
+registry that wants credentials needs a pull Secret in Forge's namespace,
+named in `global.imagePullSecrets`.
 
 ## 2. Register the OIDC client
 
@@ -102,8 +138,6 @@ also while a tab with live views stays open.
 ```yaml
 # values.yaml
 publicUrl: https://forge.example.com
-global:
-  imageRegistry: registry.example.com/beskar7
 gateway:
   oidc:
     issuerUrl: https://idp.example.com/realms/platform
@@ -132,7 +166,8 @@ With another ingress controller or load balancer, raise its idle and read
 timeouts for the console host the same way.
 
 ```bash
-helm install forge charts/forge -n forge --create-namespace -f values.yaml
+helm install forge oci://ghcr.io/beskar7/charts/forge --version 0.1.0-rc.2 \
+  -n forge --create-namespace -f values.yaml
 ```
 
 The chart refuses to render without `publicUrl` (https only), the issuer and
@@ -153,7 +188,7 @@ password without echo (twice) in a terminal, or one line from stdin, and
 requires at least 12 characters:
 
 ```bash
-docker run --rm -it registry.example.com/beskar7/forge-gateway:<tag> hash-password
+docker run --rm -it ghcr.io/beskar7/forge-gateway:<version> hash-password
 ```
 
 Write the account file and store it in a Secret in Forge's namespace:
@@ -420,7 +455,8 @@ left from before keeps the old version running although the upgrade succeeds.
 Then upgrade with that file:
 
 ```bash
-helm upgrade forge charts/forge -n forge -f values.yaml --wait
+helm upgrade forge oci://ghcr.io/beskar7/charts/forge --version <new version> \
+  -n forge -f values.yaml --wait
 ```
 
 - Everyone is signed out, because sessions live in the gateway. Pages keep

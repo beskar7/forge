@@ -69,4 +69,16 @@ grep -q 'secretName: "forge-accounts"' "$l" || { echo "FAIL: account Secret not 
 grep -q 'fsGroup: 65532' "$l" || { echo "FAIL: account file not readable by the gateway" >&2; exit 1; }
 if grep -q 'FORGE_OIDC_ISSUER_URL\|subPath' "$l"; then echo "FAIL: local render has OIDC issuer or subPath" >&2; exit 1; fi
 echo "ok: local mode renders without OIDC values"
+
+# Plain manifests and the kustomize base are rendered from the chart and
+# committed; they must match it, and the example overlay must build.
+./scripts/render-manifests.sh >/dev/null
+git diff --exit-code -- deploy/base/forge.yaml >/dev/null ||
+  { echo "FAIL: deploy/base/forge.yaml is stale: run scripts/render-manifests.sh" >&2; exit 1; }
+grep -q 'image: ghcr.io/beskar7/forge-gateway:' deploy/base/forge.yaml || { echo "FAIL: manifests do not use the published images" >&2; exit 1; }
+kubectl kustomize deploy/overlays/example > build/chart/kustomize-example.yaml
+grep -q 'image: registry.example.com/beskar7/forge-gateway:' build/chart/kustomize-example.yaml &&
+  grep -q 'host: forge.example.org' build/chart/kustomize-example.yaml ||
+  { echo "FAIL: the example overlay does not set images and host" >&2; exit 1; }
+echo "ok: manifests are current and the kustomize overlay builds"
 echo "chart checks passed"

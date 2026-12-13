@@ -2,6 +2,8 @@
 # install except: images loaded into kind, no Ingress (the edge proxy
 # terminates TLS), and egress opened to the edge for the IdP.
 publicUrl: https://forge.forge.test:28443
+global:
+  imageRegistry: ""
 gateway:
   image:
     repository: forge-gateway
