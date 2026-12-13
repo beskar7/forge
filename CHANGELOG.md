@@ -4,6 +4,10 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.1.0-rc.2] - 2026-12-13
+
+The second release candidate of 0.1.0, and the first published: images and the chart on GHCR, with manifests, a kustomize base and a bundle for installs without internet access.
+
 ### Added
 
 - Releases publish the images to `ghcr.io/beskar7/forge-gateway` and `ghcr.io/beskar7/forge-frontend`, and the chart to `oci://ghcr.io/beskar7/charts/forge`, with build provenance attestations. The release page has the chart package, plain manifests and a bundle for installs without internet access. `deploy/base` is a kustomize base, with an example overlay ([ADR-0023](docs/adr/0023-release-distribution.md), [#52](https://github.com/beskar7/forge/pull/52)).
@@ -67,5 +71,6 @@ The first release candidate of 0.1.0.
 - The gateway refuses empty identity prefixes and plain-HTTP OIDC issuers ([#39](https://github.com/beskar7/forge/pull/39)).
 - CI checks the licenses of the Go modules in the gateway ([#44](https://github.com/beskar7/forge/pull/44)). It already checked dependency licenses with Trivy, and scanned for vulnerabilities and secrets.
 
-[Unreleased]: https://github.com/beskar7/forge/compare/v0.1.0-rc.1...HEAD
+[Unreleased]: https://github.com/beskar7/forge/compare/v0.1.0-rc.2...HEAD
+[0.1.0-rc.2]: https://github.com/beskar7/forge/compare/v0.1.0-rc.1...v0.1.0-rc.2
 [0.1.0-rc.1]: https://github.com/beskar7/forge/releases/tag/v0.1.0-rc.1
