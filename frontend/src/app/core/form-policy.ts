@@ -1,4 +1,6 @@
 import type { FormPolicy } from '../shared/schema-form/form-state';
+import { wipeStarted } from './host-cleaning';
+import type { PhysicalHost } from './k8s';
 import type { KindId } from './kinds';
 
 const infra = 'infrastructure.cluster.x-k8s.io';
@@ -35,14 +37,20 @@ const physicalHost: FormPolicy = {
   'spec.cleaning': { label: 'Disk cleaning' },
   'spec.cleaning.mode': {
     label: 'Cleaning mode',
-    help: 'Applies at the next release. Metadata wipes the first and last 8 MiB of each disk and partition, and needs the manager flag --cleaning-image-url.',
+    help: 'Applies at the next release; a free host in a pool is wiped at once. Metadata wipes the first and last 8 MiB of each disk and partition, and needs the manager flag --cleaning-image-url.',
     warn: (v, live) => {
-      const state = (live as { status?: { state?: string } }).status?.state ?? '';
-      const before = (live as { spec?: { cleaning?: { mode?: string } } }).spec?.cleaning?.mode;
-      const disabling = (v ?? 'Disabled') === 'Disabled' && before === 'Metadata';
-      return disabling && (state === 'Cleaning' || state === 'Error')
-        ? `The host is ${state}: disabling cleaning now makes it Available without wiping its disks.`
-        : null;
+      const host = live as PhysicalHost;
+      const state = host.status?.state ?? '';
+      const disabling =
+        (v ?? 'Disabled') === 'Disabled' && host.spec?.cleaning?.mode === 'Metadata';
+      if (disabling && (state === 'Cleaning' || state === 'Error')) {
+        return `The host is ${state}: disabling cleaning now makes it Available without wiping its disks.`;
+      }
+      const mode = v as string | undefined;
+      return wipeStarted(host, {
+        ...host,
+        spec: { ...host.spec, cleaning: { ...host.spec?.cleaning, mode } },
+      });
     },
   },
   'spec.cleaning.request': {

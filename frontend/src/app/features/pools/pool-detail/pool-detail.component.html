@@ -247,6 +247,12 @@
         }
 
         @case ('members') {
+          @if (onlyNamespace(); as ns) {
+            <p class="dim">
+              Read in namespace <span class="mono">{{ ns }}</span> only, the one this pool takes
+              hosts from: you are not permitted to list hosts in all namespaces.
+            </p>
+          }
           @if (ignoredCount()) {
             <div class="b7-alert b7-tone-warning" role="status">
               <div class="b7-alert__body">
@@ -309,6 +315,11 @@
                           >
                         } @else {
                           Member
+                          @if (m.notWiped) {
+                            <div class="b7-status b7-tone-warning">
+                              Not wiped: no claims through a pool
+                            </div>
+                          }
                         }
                       </td>
                     </tr>

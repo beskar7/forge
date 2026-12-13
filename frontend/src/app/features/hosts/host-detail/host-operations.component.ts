@@ -17,13 +17,13 @@ import { Code, ConnectError } from '@connectrpc/connect';
 
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
 import { type PhysicalHost, encodeObject } from '../../../core/k8s';
+import { isClaimed } from '../../../core/host-cleaning';
 import { Kinds } from '../../../core/kinds';
 import {
   type HostOp,
   availableOps,
   consequences,
   consumerName,
-  isClaimed,
   opFacts,
   opsNote,
   withOp,

@@ -107,6 +107,22 @@ describe('ResourceYamlComponent', () => {
     expect(el.textContent).toContain('Read only: changes go through the template.');
   });
 
+  it('warns in the review when the edit makes Beskar7 wipe the host', async () => {
+    const { el, button, settle } = await setup(new StubClient());
+    button('Edit')!.click();
+    await settle();
+    const ta = el.querySelector('textarea')!;
+    ta.value = ta.value
+      .replace('rack: a', 'pool.beskar7.infrastructure.cluster.x-k8s.io/rack-a: ""')
+      .replace('spec:', 'spec:\n  cleaning:\n    mode: Metadata');
+    ta.dispatchEvent(new Event('input'));
+    button('Review changes')!.click();
+    await settle();
+    expect(el.querySelector('.b7-tone-warning')?.textContent).toContain(
+      'What is on its disks is lost',
+    );
+  });
+
   it('edits through a dry-run review, then applies', async () => {
     const client = new StubClient();
     const { el, button, settle } = await setup(client);

@@ -1,7 +1,8 @@
 import type { PhysicalHost } from '../../../core/k8s';
-import { PAUSED_ANNOTATION } from '../../clusters/cluster-view';
+import { PAUSED_ANNOTATION } from '../../../core/k8s';
 import { poolLabel } from '../../pools/pool-view';
-import { availableOps, consequences, opFacts, opsNote, wipeAhead, withOp } from './host-ops';
+import { wipeAhead } from '../../../core/host-cleaning';
+import { availableOps, consequences, opFacts, opsNote, withOp } from './host-ops';
 
 function host(over: {
   state?: string;
@@ -136,6 +137,14 @@ describe('host operations', () => {
     const member = h('Available');
     member.metadata.labels = { [poolLabel('rack-a')]: '' };
     expect(wipeAhead(member)).toBe('maybe');
+    // Any other state leads there by itself, such as Error after a failed BMC contact.
+    for (const state of ['Error', 'Enrolling', 'Onboarding', 'Unknown']) {
+      const on = h(state);
+      on.metadata.labels = member.metadata.labels;
+      expect(wipeAhead(on)).toBe('maybe');
+    }
+    seen.metadata.labels = member.metadata.labels;
+    expect(wipeAhead(seen)).toBe('no'); // held after a failed wipe
     const wiped = h('Available', { cleaned: ['True', 'HostCleaned'] });
     wiped.metadata.labels = member.metadata.labels;
     expect(wipeAhead(wiped)).toBe('no');

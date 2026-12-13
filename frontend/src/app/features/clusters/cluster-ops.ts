@@ -1,10 +1,9 @@
-import { type KubeObject, refGroup } from '../../core/k8s';
+import { type KubeObject, PAUSED_ANNOTATION, refGroup } from '../../core/k8s';
 import {
   CONTROL_PLANE_LABEL,
   type CapiCluster,
   type CapiMachine,
   type CapiMachineGroup,
-  PAUSED_ANNOTATION,
   isBeskar7Ref,
   isPaused,
   machinesPaused,
@@ -167,6 +166,12 @@ export function machineDeleteEffects({
       : other
         ? `${other.kind} ${other.name} manages this machine and may replace it.`
         : 'Nothing replaces this machine.',
+    ...(set &&
+    m.status?.conditions?.some((c) => c.type === 'UpToDate' && c.reason === 'NotUpToDate')
+      ? [
+          'This machine is out of date. Unless its deployment uses the OnDelete strategy, the replacement is made from the same old settings. If no other host is free, it can take this host again before the new machine does. If no machine of the deployment is needed meanwhile, scale it to 0 and back up instead.',
+        ]
+      : []),
     ...(controlPlane
       ? [
           'This is a control plane machine. Without another one, the cluster stops working and its data can be lost.',

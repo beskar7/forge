@@ -15,6 +15,7 @@ import {
 import { RouterLink } from '@angular/router';
 
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
+import { wipeStarted } from '../../../core/host-cleaning';
 import { type PhysicalHost, type PhysicalHostPool, encodeObject } from '../../../core/k8s';
 import { Kinds } from '../../../core/kinds';
 import { liveList } from '../../../core/live-list';
@@ -120,6 +121,17 @@ export class PoolMembershipComponent {
     return membershipState(this.host(), p) === 'ignored'
       ? `${name} does not take hosts from namespace ${this.host().metadata.namespace}: the label would be ignored until the pool lists it.`
       : null;
+  });
+
+  /**
+   * Adding the label boots the host and wipes it at once: with host pools on,
+   * Beskar7 wipes a free host with cleaning on that no wipe is recorded for.
+   * The label is enough, whether or not the pool exists or counts the host.
+   */
+  protected readonly addWipes = computed(() => {
+    const h = this.host();
+    const name = this.addName().trim();
+    return this.addProblem() ? null : wipeStarted(h, withPoolLabel(h, name, true));
   });
 
   /** The claimed pool whose removal is being confirmed. */

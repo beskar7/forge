@@ -2,9 +2,13 @@
 const REPLACE =
   'delete the Cluster API Machine. A control plane or MachineSet then replaces it; a Machine that was created on its own must be created again.';
 
+/** A MachineSet replaces from its own template, also when the deployment has a newer one. */
+const FROM_TEMPLATE =
+  'If the cause is in the machine template, such as a wrong URL or digest, a replacement fails the same way: clone the template, correct the clone and point the MachineDeployment or control plane at it. That replaces every machine made from the old template, healthy ones included. A control plane can hold the rollout until its failed Machine is deleted, so delete that one then. If the new machine then finds no free host, scale a MachineDeployment whose machines are not needed to 0 and back up.';
+
 /** Changing the template reference rolls out every machine, healthy ones too. */
 const ROLLOUT =
-  'clone the machine template, correct the clone and point the MachineDeployment or control plane at it. That replaces every machine made from the old template and wipes their hosts, healthy ones included.';
+  'clone the machine template, correct the clone and point the MachineDeployment or control plane at it. That replaces every machine made from the old template and wipes their hosts, healthy ones included. A control plane can hold the rollout until its failed Machine is deleted, so delete that one then.';
 
 /**
  * What a Beskar7 condition reason means for an operator, from the v0.15 API
@@ -35,9 +39,9 @@ export const ADVICE: Readonly<Record<string, string>> = {
   NetworkDataStale: 'The network data Secret was written for another machine than the current one.',
   // PhysicalHost: cleaning
   CleaningFailed:
-    'The wipe failed, and Beskar7 holds the host so it is not reused with its old data. Set a new value in spec.cleaning.request to try again. Setting the cleaning mode to Disabled releases the host unwiped.',
+    'The wipe failed, and Beskar7 holds the host so it is not reused with its old data. Retry cleaning on the host’s page. Skip cleaning there releases the host unwiped.',
   CleaningTimedOut:
-    'The cleaning run did not report in time, and Beskar7 holds the host so it is not reused with its old data. Check that it can boot the inspector, then set a new value in spec.cleaning.request. Setting the cleaning mode to Disabled releases the host unwiped.',
+    'The cleaning run did not report in time, and Beskar7 holds the host so it is not reused with its old data. Check that it can boot the inspector, then retry cleaning on the host’s page. Skip cleaning there releases the host unwiped.',
   CleaningPending:
     'The cleaning run has not been booted. If the message names a Secret, check what that Secret is for, then delete it. Otherwise the manager’s log has the cause: check that the BMC user may change the boot device and the power state.',
   CleaningNotConfigured:
@@ -75,6 +79,6 @@ export const ADVICE: Readonly<Record<string, string>> = {
   InvalidHostSelector: `The host selector cannot be evaluated. This failure is final, and a replacement from the same template fails too. To correct it, ${ROLLOUT}`,
   HardwareRequirementsNotMet: `The host has less CPU, memory or disk than the machine asks for. This failure is final. To keep the requirements, first make sure this host is not chosen again, for example by changing the labels the host selector matches, then ${REPLACE} To change the requirements instead, ${ROLLOUT}`,
   InspectionTimedOut: `The inspector did not report in time. Usually the host did not boot it over the network, or could not reach the Beskar7 callback URL. Check the host’s console, PXE setup and the callback URL, then ${REPLACE}`,
-  DeploymentFailed: `The inspector reported that writing the image failed: the download, the digest check or the disk. Correct the cause, then ${REPLACE}`,
+  DeploymentFailed: `The inspector reported that writing the image failed: the download, the digest check or the disk. ${FROM_TEMPLATE} Otherwise correct the cause, then ${REPLACE}`,
   DeploymentTimedOut: `The image was not written in time. Check that the host can reach the image server, or raise the manager’s deployment timeout for slow storage, then ${REPLACE}`,
 };

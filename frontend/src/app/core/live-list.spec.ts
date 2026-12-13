@@ -240,6 +240,7 @@ describe('createLiveList', () => {
       const l = start(client);
       await vi.waitFor(() => expect(l.status()).toBe('error'));
       expect(l.error()).toBeTruthy();
+      expect(l.denied()).toBe(code === Code.PermissionDenied);
       await new Promise((r) => setTimeout(r, 20));
       expect(client.listCalls.length).toBe(1);
     },

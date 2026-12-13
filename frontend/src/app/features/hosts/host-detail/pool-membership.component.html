@@ -116,10 +116,13 @@
     </datalist>
     <button
       type="submit"
-      class="b7-btn b7-btn--secondary"
+      class="b7-btn"
+      [class.b7-btn--danger]="addWipes()"
+      [class.b7-btn--secondary]="!addWipes()"
+      aria-describedby="pool-add-warning"
       [disabled]="busy() || canUpdate() === false || confirming() !== null"
     >
-      Add
+      {{ addWipes() ? 'Add and wipe' : 'Add' }}
     </button>
   </div>
   <p id="pool-add-hint" class="dim">
@@ -135,6 +138,9 @@
   <div id="pool-add-warning" aria-live="polite">
     @if (addWarning(); as w) {
       <p class="b7-alert b7-tone-warning">{{ w }}</p>
+    }
+    @if (addWipes(); as w) {
+      <p class="b7-alert b7-tone-error">{{ w }}</p>
     }
   </div>
 </form>

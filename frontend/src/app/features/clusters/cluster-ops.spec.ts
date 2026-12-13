@@ -11,7 +11,8 @@ import {
   withPaused,
   withReplicas,
 } from './cluster-ops';
-import { type CapiMachine, PAUSED_ANNOTATION, isPaused, machinesPaused } from './cluster-view';
+import { PAUSED_ANNOTATION } from '../../core/k8s';
+import { type CapiMachine, isPaused, machinesPaused } from './cluster-view';
 
 const md = () => group('MachineDeployment', 'workers');
 
@@ -117,6 +118,21 @@ describe('deleting a machine', () => {
     expect(machineDeleteEffects(facts(pooled)).join(' ')).toContain('MachinePool pool manages');
     const cp = capiMachine('cp', { 'cluster.x-k8s.io/control-plane': '' });
     expect(machineDeleteEffects(facts(cp)).join(' ')).toContain('control plane machine');
+  });
+
+  it('warns that an outdated machine is replaced from the same old template', () => {
+    const m = capiMachine('md-0', {}, { owner: ['MachineSet', 'workers-old'] });
+    const text = () => machineDeleteEffects(facts(m)).join(' ');
+    m.status = { ...m.status, conditions: [{ type: 'UpToDate', status: 'True' }] };
+    expect(text()).not.toContain('out of date');
+    m.status.conditions = [{ type: 'UpToDate', status: 'False', reason: 'NotUpToDate' }];
+    expect(text()).toContain('Unless its deployment uses the OnDelete strategy');
+    // An update in place is running; the settings are not the old ones.
+    m.status.conditions = [{ type: 'UpToDate', status: 'False', reason: 'Updating' }];
+    expect(text()).not.toContain('out of date');
+    m.status.conditions = [{ type: 'UpToDate', status: 'False', reason: 'NotUpToDate' }];
+    m.metadata.ownerReferences = [];
+    expect(text()).not.toContain('out of date');
   });
 
   it('recognises a control plane object of any provider', () => {

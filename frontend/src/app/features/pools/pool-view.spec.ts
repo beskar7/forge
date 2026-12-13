@@ -147,6 +147,30 @@ describe('poolMembers', () => {
     expect(members.map((m) => m.claimedHere)).toEqual([false, true, false]);
   });
 
+  it('marks free members that no machine can claim because they were not wiped', () => {
+    const p = pool('rack-a', { hostNamespaces: ['hw'], namespaceSelector: {} });
+    const label = poolLabel('rack-a');
+    const free = (ns: string, cleaned?: 'True' | 'False') => {
+      const h = host(ns, 'h', { [label]: '' });
+      h.status = {
+        state: 'Available',
+        conditions: cleaned && [{ type: 'HostCleaned', status: cleaned }],
+      };
+      return h;
+    };
+    const marked = (h: PhysicalHost) => poolMembers(p, [h])[0].notWiped;
+    expect(marked(free('hw'))).toBe(true);
+    expect(marked(free('hw', 'False'))).toBe(true);
+    expect(marked(free('hw', 'True'))).toBe(false);
+    expect(marked(free('other'))).toBe(false);
+    const claimed = free('hw');
+    claimed.spec = { consumerRef: { name: 'm' } };
+    expect(marked(claimed)).toBe(false);
+    const cleaning = free('hw');
+    cleaning.status!.state = 'Cleaning';
+    expect(marked(cleaning)).toBe(false);
+  });
+
   it('counts a claim only as the controller does: a current consumer on a member', () => {
     const p = pool('rack-a', { hostNamespaces: ['hw'], namespaceSelector: {} });
     const label = poolLabel('rack-a');
