@@ -27,7 +27,7 @@ No version has been released yet. Everything below is on `main` and will make up
 - Support for Beskar7 v0.15 as the target release ([#33](https://github.com/beskar7/forge/pull/33)).
 - Limits on what one request or user can cost the gateway ([#35](https://github.com/beskar7/forge/pull/35)), and support for large inventories within the chart's memory limit ([#36](https://github.com/beskar7/forge/pull/36)).
 - Install, upgrade and rollback without internet access, tested end to end ([#37](https://github.com/beskar7/forge/pull/37)).
-- `HostOperationsService` in the API, with `DeleteClaimedHost` and `ForceReleaseHost`. They are recorded in the audit stream as `delete-claimed-host` and `force-release-host`. The console uses them for deleting a claimed host and for force release ([ADR-0019](docs/adr/0019-host-operations.md)).
+- `HostOperationsService` in the API, with `DeleteClaimedHost` and `ForceReleaseHost`. They are recorded in the audit stream as `delete-claimed-host` and `force-release-host`. The console uses them for deleting a claimed host and for force release ([ADR-0019](docs/adr/0019-host-operations.md), [#48](https://github.com/beskar7/forge/pull/48), [#49](https://github.com/beskar7/forge/pull/49)).
 
 ### Changed
 

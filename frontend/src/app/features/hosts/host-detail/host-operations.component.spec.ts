@@ -79,7 +79,6 @@ describe('HostOperationsComponent', () => {
       ref: { namespace: 'hw', name: 'cp0', uid: 'uid-cp0' },
       resourceVersion: '42',
     });
-    expect(client.writes[0].body).not.toHaveProperty('allowClaimed');
     expect(navigate).toHaveBeenCalledWith(['/hosts']);
   });
 

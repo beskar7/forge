@@ -328,7 +328,7 @@ kubectl -n <namespace> logs --tail=-1 -l app.kubernetes.io/component=gateway | g
 | `user`, `subject` | Kubernetes user name, and the identity provider's subject. A refused local sign-in has the name that was typed, without the prefix |
 | `session` | Joins the records of one session |
 | `request` | Joins the records of one request; the audit ID in the API server's log |
-| `action` | Such as `update`, `delete`, `force-release`, `session-start`, `session-end`, `sign-in` |
+| `action` | Such as `update`, `delete`, `delete-claimed-host`, `force-release-host`, `session-start`, `session-end`, `sign-in` |
 | `outcome` | `success`, `refused` (by Forge, nothing was sent), `failed` (refused by the API server, or a dry run that did not succeed), `unknown` (may have taken effect) |
 | `detail` | The reason, or the fields an update changed, never their values |
 | `client` | `X-Forwarded-For` of a sign-in or session, then `|` and the address the gateway saw (the frontend proxy). A client can put any addresses at the start of the chain; only the entries your own proxies appended at its end can be trusted. With the chart behind one ingress that appends to the header, the last entry is the ingress (added by the frontend proxy) and the one before it is the client as the ingress saw it |
