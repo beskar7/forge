@@ -11,7 +11,7 @@
 | [0007](0007-design-system.md) | Vendoring the Beskar7 design system at a pinned commit | Accepted |
 | [0008](0008-console.md) | No interactive console until Beskar7 provides a backend | Accepted |
 | [0009](0009-no-database.md) | No database, broker or shared privileged cache | Accepted |
-| [0010](0010-license.md) | Proposed license: Apache-2.0 | Proposed |
+| [0010](0010-license.md) | License: Apache-2.0 | Accepted |
 | [0011](0011-local-accounts.md) | Local accounts for installs without an identity provider | Accepted |
 | [0012](0012-write-only-bmc-credentials.md) | Write-only BMC credentials for host registration | Accepted |
 | [0013](0013-guided-provisioning.md) | Guided provisioning of a single Kairos k3s node | Accepted |
