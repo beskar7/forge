@@ -1,6 +1,6 @@
 # Compatibility
 
-Date: 2026-12-12. Field-level detail is in [feature-coverage.md](feature-coverage.md).
+Date: 2026-12-13. Field-level detail is in [feature-coverage.md](feature-coverage.md).
 
 ## Beskar7
 
@@ -33,6 +33,20 @@ Forge reads the controller image tag from the Beskar7 manager Deployment (label 
 | Supported range | Kubernetes versions supported by Cluster API v1.13.x for management clusters. Versions other than the lab version are untested. |
 
 The gateway uses API discovery and the served OpenAPI schema, not compiled-in types, for Beskar7 and Cluster API kinds.
+
+## Forge build and runtime
+
+| Item | Version | Notes |
+|---|---|---|
+| Go | 1.27.5 (module toolchain) | Gateway, static binary, `CGO_ENABLED=0` |
+| Node | 24 LTS | Frontend build only; nothing runs on Node in production |
+| Angular | 20.3 | Out of support since 2026-11-28 (risk R-09). Moving to Angular 22 is the next milestone |
+| Gateway image | `gcr.io/distroless/static-debian12:nonroot`, pinned by digest | User 65532, read-only root file system |
+| Frontend image | `nginxinc/nginx-unprivileged` 1.31 Alpine slim, pinned by digest, Alpine updates applied at build | User 101 |
+| Helm | 3.17 (tested) | Chart `charts/forge`, one gateway replica; the chart requires Kubernetes 1.29 or later (`kubeVersion`) |
+| Connect API | `forge.v1alpha1` | No stability promise yet; changes are checked with `buf breaking` |
+
+The gateway binary and the frontend bundle build reproducibly ([release readiness](release-readiness.md#reproducible-build)).
 
 ## Browsers
 

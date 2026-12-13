@@ -12,14 +12,13 @@ This document measures how much of Beskar7 functionality Forge covers. It lists 
 | Lab Beskar7 version | `v0.15.1` since 2026-12-12, before that `v0.14.0` (runs with `--enable-host-pools` since 2026-12-11). Each lab check in [validation.md](validation.md) names its version |
 | API group / version | `infrastructure.cluster.x-k8s.io/v1beta2`, the only served and storage version |
 | Field source of truth | `config/crd/bases/*.yaml` in the Beskar7 tree at `v0.15.1` |
-| Document date | 2026-12-12 |
+| Document date | 2026-12-13 |
 
 ### Status legend
 
 | Status | Meaning |
 |---|---|
-| Not started | No code exists. |
-| Planned (Mx) | Scheduled for milestone Mx. No code exists. |
+| Not started | No code exists, and none is planned for this release. |
 | Implemented | Code exists. Not covered by automated tests. |
 | Implemented (unit-tested) | Code exists and is covered by unit tests. No integration or end-to-end tests. |
 | Tested | Covered by integration or end-to-end tests against a real API server. |
@@ -29,25 +28,25 @@ This document measures how much of Beskar7 functionality Forge covers. It lists 
 
 ### Current state, all kinds
 
-- Gateway: the generic `ResourceService` (List, Get, Watch, Create, Update as a JSON Patch with a leading `resourceVersion` test, Delete with a UID precondition, protected-path enforcement, redaction) exists. It is covered by unit tests only (`gateway/internal/resources/policy_test.go`, `redact_test.go`: diff generation, protected paths, pointer escaping, allowlist, redaction). There are no handler-level, integration or end-to-end tests. Gateway status for allowlisted kinds is therefore "Implemented (unit-tested)" for generic CRUD.
+- Gateway: the generic `ResourceService` (List, Get, Watch, Create, Update as a JSON Patch with a leading `resourceVersion` test, Delete with UID and resourceVersion preconditions, protected-path enforcement, redaction) is unit-tested, integration-tested against a real API server (envtest, `gateway/test/integration`: impersonation, RBAC refusals, every write path, watches, audit) and exercised by the browser suite (`test/browser`, Chromium, Firefox and WebKit). Gateway status for allowlisted kinds is therefore "Tested" for generic CRUD.
 - Frontend: PhysicalHost (list, detail, registration, credential rotation, pool membership, YAML edit), PhysicalHostPool (list, detail, create, YAML edit, delete), Beskar7Machine (list, detail, read-only YAML, release guidance and ownerless delete) Beskar7MachineTemplate (list, detail, create, clone to edit, delete when unused), and Cluster (list, and a read-only detail page with the Beskar7Cluster, control plane, and machine tree down to Beskar7 machines and hosts; M5a). Other kinds are shown only where those pages need them.
 - Schema-derived Form tab (M6b, ADR-0015) on PhysicalHost and PhysicalHostPool pages: edits spec from the schema the cluster publishes, with schema validation, Forge wording and warnings, controller-owned fields read-only, then the same dry-run diff and apply as YAML.
 - YAML workspace (`/workspace`, M6a, ADR-0014): multi-document YAML pasted, read from a local file, or loaded from the cluster for one kind and namespace; every document reviewed as a server-side dry run against the live object with a diff; applied in file order, stopping at the first failure. Covers every kind the gateway allows writes to, except that Secrets are refused and Beskar7Machine, template and Cluster objects can be created but not updated in place (same policy as their pages).
-- Lab: PhysicalHost registration and credential rotation emulator-validated (scenario A). Everything else not yet validated.
+- Lab: registration and credential rotation (scenario A), guided provisioning to a Ready node (scenario D), component configuration (scenario E), and the whole host lifecycle through the console, from wipe through claim, install, failure, recovery, release and force release (M8e, [validation.md](validation.md#lifecycle-run-m8e)). All on VMs with emulated BMCs; draining a node, BMC outages and physical hardware are not validated.
 
 ## Summary counts
 
 Writable spec fields, counted as one row per field in the field tables below. `metadata` and labels are counted separately in the annotations and labels table.
 
-| Kind | Fields | Form-covered | YAML-covered | Protected (controller-owned) | Omitted from forms | Planned for forms |
+| Kind | Fields | Form-covered | YAML-covered | Protected (controller-owned) | Omitted from forms | Not editable in forms yet |
 |---|---|---|---|---|---|---|
 | PhysicalHost | 12 | 8 (host Form tab, M6b) | 12 (host YAML tab) | 2 | 2 | 0 |
 | PhysicalHostPool | 3 | 3 (pool Form tab, M6b; create form covers 2) | 3 (pool YAML tab) | 0 | 0 | 0 |
 | Beskar7Machine | 14 | 0 | 0 editable; 14 visible read-only (machine YAML tab, by Forge policy) | 1 | 13 (created by Cluster API from templates) | 0 |
 | Beskar7MachineTemplate | 16 | 12 (create and clone form) | 0 editable; 16 visible read-only (template YAML tab, by Forge policy: clone to edit) | 1 (providerID, gateway path) | 0 | 3 (template labels, annotations and set-based selector rules: copied unchanged on clone, not editable) |
-| Beskar7Cluster | 3 | 0 | Planned (M3/M4), 3 visible | 0 | 0 | 3 |
-| Beskar7ClusterTemplate | 5 | 0 | Planned (M3/M4), 5 visible | 0 | 2 | 3 |
-| **Total** | **53** | **23** | **15 editable; Beskar7Machine 14 and Beskar7MachineTemplate 16 read-only; others planned (M4)** | **4** | **17** | **9** |
+| Beskar7Cluster | 3 | 2 (guided provisioning sets the endpoint on create) | 3 (YAML workspace: create and update with dry-run diff) | 0 | 1 (`setNodeProviderID`: YAML only) | 0 |
+| Beskar7ClusterTemplate | 5 | 0 | 5 (YAML workspace: create only; not updated in place, by Forge policy) | 0 | 5 (no page: used only through ClusterClass) | 0 |
+| **Total** | **53** | **25** | **18 editable; 5 create-only (Beskar7ClusterTemplate); Beskar7Machine 14 and Beskar7MachineTemplate 16 read-only** | **4** | **21** | **3** |
 
 "Form-covered" means editable in a form: the schema-derived Form tab (ADR-0015) on hosts and pools, or a dedicated create form. Controller-owned fields appear in the Form tab read-only and count as protected, not form-covered.
 
@@ -128,7 +127,7 @@ There are no CEL rules and no immutable fields on PhysicalHost. `spec` itself is
 
 #### PhysicalHost read-only status
 
-| JSON path | Meaning | Forge display (planned) |
+| JSON path | Meaning | Forge display |
 |---|---|---|
 | `status.state` | `""`, `Available`, `InUse`, `Inspecting`, `Deploying`, `Ready`, `Error`, `Cleaning`, `Onboarding` (v0.15.0, never entered). `Unknown`, `Enrolling` defined, never written. Free string in the CRD (no enum). | List column, detail header badge |
 | `status.ready` | True in Available/InUse | List column |
@@ -181,7 +180,7 @@ Object-level CEL: `self.metadata.name.size() <= 63`.
 
 #### PhysicalHostPool read-only status
 
-| JSON path | Meaning | Forge display (planned) |
+| JSON path | Meaning | Forge display |
 |---|---|---|
 | `status.members` | Labelled hosts in `hostNamespaces` | List column |
 | `status.available` | Members claimable now (Available, unclaimed, wiped on release) | List column |
@@ -229,7 +228,7 @@ Forge treats a Beskar7Machine spec as immutable after create, following the Clus
 
 #### Beskar7Machine read-only status
 
-| JSON path | Meaning | Forge display (planned) |
+| JSON path | Meaning | Forge display |
 |---|---|---|
 | `status.ready` | Provisioned | List, detail header |
 | `status.initialization.provisioned` | CAPI v1beta2 contract flag | Detail header |
@@ -290,23 +289,23 @@ No status fields.
 | Required RBAC verbs | Read: get, list, watch. Write: create, patch, update, delete. |
 | Feature gates | `setNodeProviderID` needs `--enable-node-provider-id`. Webhook needs `--enable-webhook=true` (chart default on). |
 | Safety implications | Only kind with admission webhooks (`failurePolicy: Fail`): if the manager is down, updates including finalizer removal fail and namespaces can stick in Terminating. Changing the endpoint of a running cluster breaks node joins. |
-| Forge frontend status | Read-only on the cluster page (ready, endpoint, setNodeProviderID, failure domains, conditions). Created with an endpoint by guided provisioning (`/clusters/provision`, ADR-0013). No Beskar7Cluster page, form or edit yet |
-| Gateway status | Implemented (unit-tested): generic CRUD |
-| Automated tests | Gateway unit tests (allowlist). Frontend unit tests of its display on the cluster page (ready, endpoint, failure domains). |
-| Lab validation | Not validated |
+| Forge frontend status | Read-only on the cluster page (ready, endpoint, setNodeProviderID, failure domains, conditions). Created with an endpoint by guided provisioning (`/clusters/provision`, ADR-0013). Created and updated through the YAML workspace with a dry-run diff. No Beskar7Cluster page or edit form |
+| Gateway status | Tested: generic CRUD |
+| Automated tests | Gateway unit and integration tests (allowlist, guided provisioning creates it). Frontend unit tests of its display on the cluster page (ready, endpoint, failure domains). Browser suite: cluster page |
+| Lab validation | Created by guided provisioning (scenario D) |
 | Known limitations | Endpoint is user-supplied, never discovered. Failure domains come only from hosts in the same namespace. No events. |
 
 #### Beskar7Cluster writable spec fields
 
 | JSON path | Type | Constraints / immutability | Since | Form coverage | YAML coverage | Forge policy |
 |---|---|---|---|---|---|---|
-| `spec.controlPlaneEndpoint.host` | string | minLength 1, maxLength 512; `controlPlaneEndpoint` minProperties 1. Webhook: IP literal or DNS-1123 subdomain; host and port both required when either is set | v0.2.0 or earlier | Not started | Planned (M3/M4) | immutable after create (Forge policy; not enforced upstream) |
-| `spec.controlPlaneEndpoint.port` | int32 | minimum 1, maximum 65535. Webhook default 6443 when host is set (no CRD default) | v0.2.0 or earlier | Not started | Planned (M3/M4) | immutable after create (Forge policy; not enforced upstream) |
-| `spec.setNodeProviderID` | boolean | Optional, default false (Go zero value; no CRD default) | v0.12.0 | Not started | Planned (M3/M4) | editable, with gate warning |
+| `spec.controlPlaneEndpoint.host` | string | minLength 1, maxLength 512; `controlPlaneEndpoint` minProperties 1. Webhook: IP literal or DNS-1123 subdomain; host and port both required when either is set | v0.2.0 or earlier | Guided provisioning (create) | YAML workspace | editable in YAML; not enforced immutable by Forge or upstream. Changing it on a running cluster breaks node joins |
+| `spec.controlPlaneEndpoint.port` | int32 | minimum 1, maximum 65535. Webhook default 6443 when host is set (no CRD default) | v0.2.0 or earlier | Guided provisioning (create) | YAML workspace | as host |
+| `spec.setNodeProviderID` | boolean | Optional, default false (Go zero value; no CRD default) | v0.12.0 | Not offered | YAML workspace | editable; the Configuration page explains the manager flag it needs |
 
 #### Beskar7Cluster read-only status
 
-| JSON path | Meaning | Forge display (planned) |
+| JSON path | Meaning | Forge display |
 |---|---|---|
 | `status.ready` | True when an endpoint is in effect (boolean; printer column declares `string`) | List column |
 | `status.initialization.provisioned` | CAPI contract flag | Detail header |
@@ -324,9 +323,9 @@ No status fields.
 | Required RBAC verbs | Read: get, list, watch. Write: create, patch, update, delete. |
 | Feature gates | None |
 | Safety implications | Used only through ClusterClass. A templated `controlPlaneEndpoint` would give every cluster the same endpoint. |
-| Forge frontend status | Not started |
-| Gateway status | Implemented (unit-tested): generic CRUD; protected annotations and labels also refused in `spec.template.metadata` |
-| Automated tests | Gateway unit tests (allowlist). No frontend tests. |
+| Forge frontend status | No page. Created through the YAML workspace with a dry-run diff; updates in place are refused by Forge policy (create a new template and point the ClusterClass at it) |
+| Gateway status | Tested: generic CRUD; protected annotations and labels also refused in `spec.template.metadata` |
+| Automated tests | Gateway unit tests (allowlist, template metadata). The workspace's update refusal is unit-tested with a Beskar7MachineTemplate; this kind goes through the same policy table without a test of its own. |
 | Lab validation | Not validated |
 | Known limitations | ClusterClass with CAPK KairosControlPlane is blocked (kairos#6293). No status. |
 
@@ -334,11 +333,11 @@ No status fields.
 
 | JSON path | Type | Constraints / immutability | Since | Form coverage | YAML coverage | Forge policy |
 |---|---|---|---|---|---|---|
-| `spec.template.metadata.labels` | map[string]string | `metadata` minProperties 1 | v0.7.0 | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
-| `spec.template.metadata.annotations` | map[string]string | | v0.7.0 | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
-| `spec.template.spec.controlPlaneEndpoint.host` | string | minLength 1, maxLength 512 | v0.7.0 | Deliberately omitted (must not be templated) | Planned (M3/M4) | omitted: per-cluster value |
-| `spec.template.spec.controlPlaneEndpoint.port` | int32 | 1 to 65535 | v0.7.0 | Deliberately omitted (must not be templated) | Planned (M3/M4) | omitted: per-cluster value |
-| `spec.template.spec.setNodeProviderID` | boolean | | v0.12.0 | Not started | Planned (M3/M4) | immutable after create (clone to edit) |
+| `spec.template.metadata.labels` | map[string]string | `metadata` minProperties 1 | v0.7.0 | Not offered | YAML workspace (create) | immutable after create (Forge policy: create a new template) |
+| `spec.template.metadata.annotations` | map[string]string | | v0.7.0 | Not offered | YAML workspace (create) | immutable after create (Forge policy: create a new template) |
+| `spec.template.spec.controlPlaneEndpoint.host` | string | minLength 1, maxLength 512 | v0.7.0 | Deliberately omitted (must not be templated) | YAML workspace (create); Forge does not warn | omitted: per-cluster value |
+| `spec.template.spec.controlPlaneEndpoint.port` | int32 | 1 to 65535 | v0.7.0 | Deliberately omitted (must not be templated) | YAML workspace (create); Forge does not warn | omitted: per-cluster value |
+| `spec.template.spec.setNodeProviderID` | boolean | | v0.12.0 | Not offered | YAML workspace (create) | immutable after create (Forge policy: create a new template) |
 
 No status fields.
 
@@ -404,7 +403,7 @@ Signed annotations carry a sibling `-binding` holding an HMAC-SHA256 keyed by th
 | Provision a single node | Beskar7's `examples/kairos-k3s-node.yaml`: bootstrap Secret, Beskar7Cluster, Cluster, Beskar7Machine, Machine | Guided form (`/clusters/provision`, implemented, ADR-0013): structured fields only; the gateway pins the chosen Available host (outside pools; a pin no Beskar7Machine selects any more is replaced) with `forge.beskar7.io/provision-target` set to a per-request value and a matching `hostSelector`, renders the Kairos cloud-config (SSH keys, no password; kubelet provider ID unless the image sets it), dry-runs all six writes for the review, then writes them in order (the bootstrap Secret before the Machine, since a missing Secret fails the machine terminally) and undoes the finished steps if one fails. VM-lab-validated (validation scenario D): a single node came up Ready with Beskar7's provider ID; the Machine stays Provisioned without a control-plane provider. Undo is integration-tested only; multi-node and physical hardware are not covered |
 | Enrol host | Create BMC Secret (`username`, `password`, `bmc-addresses`), then create PhysicalHost | Registration wizard: dry runs, then write-only Secret, then PhysicalHost (implemented) |
 | Rotate BMC credentials | Update the Secret; Secret watch triggers reconcile | Host page "Rotate credentials" form (username, password, confirmation): dry run, then `RotateBMCCredentials`; current values never read; only Forge-labelled Secrets; action disabled when patch on the Secret is denied (implemented) |
-| Edit host BMC connection or cleaning mode | Patch `spec.redfishConnection.*`, `spec.cleaning.mode` | Form plus YAML with diff preview (Not started) |
+| Edit host BMC connection or cleaning mode | Patch `spec.redfishConnection.*`, `spec.cleaning.mode` | Host Form tab (M6b) and YAML tab, each with a dry-run diff; turning cleaning on warns when it starts a wipe (implemented, lab-validated in M8e) |
 | Add or remove host from pool | Label `pool.beskar7.infrastructure.cluster.x-k8s.io/<pool>` | Host pools card on the host page (implemented): one Update per change, pinned to resourceVersion, touching only that label; warns when the pool ignores the host's namespace or does not exist, and shows labels neutrally when pools cannot be listed. Removing the pool a claim from another namespace was made through needs the pool name typed (PoolGrantRevoked); that write is pinned to the host as shown when the confirmation opened, and the confirmation is withdrawn if the claim changes. A claim from the host's own namespace does not depend on the pool, so removal is one click. Not lab-checked |
 | Create, edit, delete pool | `PhysicalHostPool` CRUD; delete waits on finalizer | Create form, YAML edit with dry-run diff, delete confirmation showing the claimed count (implemented) |
 | Release host | Delete the Beskar7Machine, or scale down MachineDeployment or control plane | Machine page (implemented): for a machine Cluster API manages (owned by a Machine, or by the MachineSet or control plane that created it), explains releasing through Cluster API, offers deleting the Cluster API Machine (ADR-0020) and no direct delete; for an unmanaged machine, typed-name delete pinned to uid and resourceVersion, warning when finalizers will hold the deletion and when a host still names it as consumer |
@@ -426,6 +425,6 @@ Signed annotations carry a sibling `-binding` holding an HMAC-SHA256 keyed by th
 
 | Gap | Effect | Status |
 |---|---|---|
-| `spec.inspection` on PhysicalHost is not blocked | A YAML edit can set a field that no Beskar7 release acts on yet | Open: frontend warning planned |
+| `spec.inspection` on PhysicalHost is not blocked | A YAML edit can set a field that no Beskar7 release acts on yet | Open, known limitation: hidden in the Form tab; the YAML tab and the workspace accept it without a warning |
 
 Closed on 2026-12-11: `Beskar7MachineTemplate.spec.template.spec.providerID` protected; `set-node-provider-id` annotation and `cluster.x-k8s.io/machine-name` label protected; MachineHealthCheck, KubeadmConfig and KubeadmConfigTemplate added to `GetCapabilities`.

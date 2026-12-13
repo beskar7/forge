@@ -56,6 +56,10 @@ verify-generated: generate ## Fail if generated code is stale
 	@git diff --exit-code -- gateway/gen frontend/src/app/gen || (echo "generated code is stale: run make generate"; exit 1)
 	@test -z "$$(git status --porcelain -- gateway/gen frontend/src/app/gen)" || (echo "untracked generated files"; exit 1)
 
+.PHONY: reproducible-check
+reproducible-check: ## Build the committed tree twice, compare the binary, bundle and images (needs Docker)
+	./scripts/check-reproducible.sh --images
+
 ## Gateway
 
 .PHONY: gateway-build

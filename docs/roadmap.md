@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of 2026-12-13. Milestones follow the implementation mandate; each lands as one or more reviewed pull requests.
+Status as of 2026-12-13. The [release readiness assessment](release-readiness.md) says what blocks a release candidate. Milestones follow the implementation mandate; each lands as one or more reviewed pull requests.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -19,8 +19,9 @@ Status as of 2026-12-13. Milestones follow the implementation mandate; each land
 | M8d | Helm upgrade and rollback, disconnected install | Done |
 | M8e | [Host lifecycle](validation.md#lifecycle-run-m8e) in the lab through the console | Done |
 | M9 | Release candidate readiness review (no tag or release), in two parts | In progress |
-| M9a | Final architecture, security and code reviews, and the fixes they led to | In review |
-| M9b | Documentation, compatibility and coverage, build evidence, screenshots, readiness assessment | Not started |
+| M9a | Final architecture, security and code reviews, and the fixes they led to | Done (PR #39) |
+| M9b | Documentation, compatibility and coverage, build evidence, screenshots, readiness assessment | In review |
+| M10 | Move the frontend to Angular 22 (Angular 20 left support on 2026-11-28; maintainer decision of 2026-12-13) | Not started |
 
 ## Discovery baseline
 
@@ -43,4 +44,5 @@ Status as of 2026-12-13. Milestones follow the implementation mandate; each land
 ## Open questions for the maintainer
 
 - Product name "Beskar7 Forge" does not appear in the design system naming guidelines; confirm with the design maintainers.
-- License: Apache-2.0 proposed (ADR-0010).
+- License: Apache-2.0 proposed (ADR-0010), not yet accepted, although the repository is public. Blocks a release candidate.
+- API shape: `ForceRelease` and `DeleteRequest.allow_claimed` sit in the generic `ResourceService`; moving them later breaks `forge.v1alpha1`.
