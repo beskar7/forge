@@ -1,0 +1,8 @@
+# Kustomize base of Forge: the rendered manifests in forge.yaml. Use it from an
+# overlay (see ../overlays/example) to set your host, IdP and registry. Do not set
+# `namespace:` in an overlay: it would also move the Roles that must stay in
+# the Beskar7 namespace.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - forge.yaml

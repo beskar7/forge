@@ -1,4 +1,4 @@
-# KSV-0125 (untrusted registry): Forge images are not published; operators
-# push them to their own registry, which the chart takes as a value. CI
-# renders the chart with a synthetic registry, so this check cannot apply.
+# KSV-0125 (untrusted registry): the images come from ghcr.io/beskar7 or a
+# mirror the operator sets as a chart value. CI renders the chart with a
+# synthetic registry, so this check cannot apply.
 AVD-KSV-0125

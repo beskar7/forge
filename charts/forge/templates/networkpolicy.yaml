@@ -5,6 +5,7 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: {{ include "forge.frontendName" . }}
+  namespace: {{ .Release.Namespace | quote }}
   labels:
     {{- include "forge.labels" . | nindent 4 }}
 spec:
@@ -37,6 +38,7 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: {{ include "forge.gatewayName" . }}
+  namespace: {{ .Release.Namespace | quote }}
   labels:
     {{- include "forge.labels" . | nindent 4 }}
 spec:

@@ -31,7 +31,7 @@ See [docs/development/getting-started.md](docs/development/getting-started.md).
 
 ## Versioning
 
-Releases follow Semantic Versioning, and changes are recorded in [CHANGELOG.md](CHANGELOG.md). What a version promises, for installs and for the `forge.v1alpha1` API, is in [ADR-0022](docs/adr/0022-versioning.md).
+Releases follow Semantic Versioning, and changes are recorded in [CHANGELOG.md](CHANGELOG.md). Each release publishes the images and the Helm chart to `ghcr.io/beskar7`, with plain manifests, a kustomize base and a bundle for installs without internet access ([install guide](docs/operations/install.md), [ADR-0023](docs/adr/0023-release-distribution.md)). What a version promises, for installs and for the `forge.v1alpha1` API, is in [ADR-0022](docs/adr/0022-versioning.md).
 
 ## Security
 

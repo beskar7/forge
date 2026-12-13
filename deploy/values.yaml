@@ -1,0 +1,17 @@
+# Chart values that scripts/render-manifests.sh renders into base/forge.yaml,
+# the plain manifests and kustomize base. Placeholders, not a working install:
+# change them with a kustomize overlay (see overlays/example) or in a copy of
+# base/forge.yaml. For anything these values do not cover, use the chart.
+publicUrl: https://forge.example.com
+gateway:
+  oidc:
+    issuerUrl: https://idp.example.com/realms/platform
+    clientId: forge
+    clientSecret:
+      existingSecret: forge-oidc
+ingress:
+  enabled: true
+  tls:
+    secretName: forge-tls
+rbacProfiles:
+  create: true

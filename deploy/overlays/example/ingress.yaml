@@ -1,0 +1,10 @@
+# Host name of the console and the TLS Secret holding its certificate.
+- op: replace
+  path: /spec/rules/0/host
+  value: forge.example.org
+- op: replace
+  path: /spec/tls/0/hosts/0
+  value: forge.example.org
+- op: replace
+  path: /spec/tls/0/secretName
+  value: forge-tls
