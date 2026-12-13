@@ -67,6 +67,7 @@ checked. The rest, and all later wording, is covered by unit tests only.
 | Component | Level | Result |
 |---|---|---|
 | Gateway auth (identity mapping, redirects, sessions, CSRF, origin, logout) | Unit | Passing |
+| Reproducible build: two clean builds of the committed tree give the same gateway binary and frontend bundle, and the images hold those bytes (`make reproducible-check`) | Build | Passing (CI job `reproducible-build`) |
 | Gateway resources (diff, protected paths, redaction, allowlist) | Unit | Passing |
 | Attacks on the gateway: every RPC without a session, without a CSRF token, from foreign origins and for another host; forged ID tokens; compressed, slow and oversized bodies; redirects from the API server; random edits against the protected fields; unsafe start options. The [threat model](security/threat-model.md#verification) lists the test behind each mitigation | Unit | Passing |
 | Frontend (session and sign-in including local accounts, live lists, host views; YAML editor: permission check, dry-run review with diff, apply, stale edits, YAML errors; line diff; credential rotation form: Secret patch access check, validation, dry run then rotate, password cleared, refusal shown) | Unit (Vitest) | Passing |

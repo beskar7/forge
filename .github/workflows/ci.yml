@@ -195,6 +195,25 @@ jobs:
             --severity MEDIUM,HIGH,CRITICAL --exit-code 1 --ignorefile .trivyignore \
             build/chart
 
+  reproducible-build:
+    name: reproducible-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # Two clean builds of the gateway binary and the frontend bundle must be
+      # identical, and the images must hold those same bytes.
+      - name: build twice and compare
+        run: ./scripts/check-reproducible.sh --images
+
   images:
     name: container-images
     runs-on: ubuntu-latest

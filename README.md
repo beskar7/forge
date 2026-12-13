@@ -4,7 +4,7 @@ Web console for [Beskar7](https://github.com/beskar7/beskar7), the Cluster API i
 
 Forge shows and edits Beskar7 and Cluster API resources on a management cluster: physical hosts, host pools, machines, templates and clusters, with live status, conditions and events. Kubernetes stays the source of truth and Beskar7 controllers stay in charge of provisioning. Forge acts as the signed-in user through Kubernetes RBAC and never talks to BMCs.
 
-> Status: early development. See [docs/roadmap.md](docs/roadmap.md) and [docs/feature-coverage.md](docs/feature-coverage.md) for what works today.
+> Status: release candidate review done, not yet a release candidate. See [docs/release-readiness.md](docs/release-readiness.md) for what blocks one, and [docs/roadmap.md](docs/roadmap.md) and [docs/feature-coverage.md](docs/feature-coverage.md) for what works today.
 
 ## Components
 
@@ -21,9 +21,10 @@ Forge shows and edits Beskar7 and Cluster API resources on a management cluster:
 Requirements: Go 1.27, Node 24, make, access to a Kubernetes cluster with Beskar7 CRDs.
 
 ```bash
-make generate   # regenerate protobuf code
-make test       # gateway and frontend unit tests
-make dev        # gateway in dev auth mode on 127.0.0.1:8081 and the Angular dev server
+make generate      # regenerate protobuf code
+make test          # gateway and frontend unit tests
+make dev-gateway   # gateway in dev auth mode on 127.0.0.1:8081
+make dev-frontend  # Angular dev server, proxying to that gateway
 ```
 
 See [docs/development/getting-started.md](docs/development/getting-started.md).

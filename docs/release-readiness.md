@@ -1,0 +1,80 @@
+# Release candidate readiness
+
+Date: 2026-12-13, at the end of milestone M9. Revision: see the commit that last changed this file. This assessment does not tag, publish or release anything; the decision is the maintainer's.
+
+## Verdict
+
+**Not ready for a release candidate yet.** Two items block it, and both need the maintainer:
+
+1. **Angular 20 left long-term support on 2026-11-28** and receives no security fixes (risk R-09, [Angular releases](https://angular.dev/reference/releases)). The implementation mandate asked for Angular 20; on 2026-12-13 the maintainer decided to move to Angular 22 (supported until 2028-06) once M9 is merged. That is the next milestone; it updates ADR-0002 and reruns every test.
+2. **The license is not decided.** ADR-0010 (Apache-2.0) is still "Proposed", although the repository is public and every file carries an Apache-2.0 header.
+
+Everything else needed for a release candidate is in place, or is a documented limitation that does not block one. The two items above are the only open findings rated high.
+
+Decide before the API is called stable (not blocking): `ResourceService` carries two Beskar7-specific parts, `ForceRelease` and `DeleteRequest.allow_claimed`. Moving them to a service of their own later would break the API (`forge.v1alpha1`).
+
+## Final reviews
+
+Three independent reviews read `main` at the end of M8 (0e14613). Their findings, and what became of them (fixes merged in PR #39):
+
+| Review | Critical or high | Medium | Low | Outcome |
+|---|---|---|---|---|
+| Architecture | Six findings: license ADR open; Angular 20 out of support; architecture docs stale; compatibility doc overstated degradation; ADR-0004 outdated; feature coverage outdated | 6 | 6 | License and Angular are open (above). The docs were rewritten in M9b, and ADR-0002, ADR-0004 and ADR-0013 corrected. The navigation now leaves out pages of kinds that are not served (M9a). Configuration reference, API policy and the layering findings are listed under [known limitations](#known-limitations) |
+| Security | None | 1: empty identity prefixes accepted by the gateway | 5 | The gateway refuses empty prefixes and plain-HTTP issuers (M9a). Register and threat-model entries that claimed more than the code (R-01, T-04, T-11, T-20) corrected. Accepted: every signed-in user sees the controller's version and whether host pools are on; schema documents are fetched per request without a cache |
+| Code | None | 1: a provisioning create whose answer was lost was not undone | 2 | Fixed and tested in unit and integration tests (M9a). Quick actions no longer send status or rounded integers; a list that loses access drops its objects (M9a) |
+
+The security review confirmed the main controls in the code: all tenant access is impersonated, inbound identity headers are stripped, the CSRF header and origin check run on every call, cookies are `__Host-` and HttpOnly, no Secret is readable, PromQL is fixed, the CSP has no `unsafe-inline`, and every CI action and base image is pinned by digest.
+
+## Evidence
+
+| Area | Evidence | Where |
+|---|---|---|
+| Unit tests | 574 frontend tests; Go unit tests for every gateway package | `make verify`, CI |
+| Integration | Gateway against a real API server (envtest 1.35, Beskar7 v0.15.1 CRDs): impersonation, RBAC, every write path, watches, audit, provisioning undo | `make gateway-integration`, CI |
+| Browser | 213 tests in Chromium, Firefox and WebKit: every page and tab in both themes at three widths, with no WCAG 2.2 A or AA violations found by axe | `make browser-test`, CI |
+| Security | Adversarial tests of every RPC (no session, no CSRF, foreign origin and host, forged tokens, oversized and slow bodies, protected fields) | [threat model](security/threat-model.md) |
+| Performance | 1,000 hosts, 1,000 machines, 100 pools, 100 clusters, 15 users | [performance.md](performance.md) |
+| Install | Install, upgrade, failed upgrade, rollback and uninstall on kind without internet access; real OIDC with Keycloak | `make e2e-install`, `make e2e-oidc`; [validation.md](validation.md) |
+| Lab | Registration, guided provisioning to a Ready node, configuration, and the whole host lifecycle through the console, on VMs with emulated BMCs | [validation.md](validation.md) |
+| Reproducible build | See below | `make reproducible-check`, CI job `reproducible-build` |
+| Screenshots | Every page, light and dark, from seeded example data | [screenshots](screenshots/README.md) |
+
+### Reproducible build
+
+`scripts/check-reproducible.sh` exports the committed tree twice into different directories. It builds the gateway binary and the frontend bundle in each with empty build caches, and fails unless the two builds are byte-identical. With `--images` it also builds both container images and checks that the binary and the bundle inside them are those same bytes. CI runs it on every change.
+
+Result after M9a (899df3b, Go 1.27.5, Node 24.24): both builds identical; the gateway image held the same binary, and the frontend image the same bundle (90 files). The same held at the end of M8 (0e14613).
+
+The images themselves are not byte-reproducible. Layer timestamps differ, and the frontend image applies the Alpine security updates available on the day it is built. Their base images are pinned by digest.
+
+## Known limitations
+
+Not supported, because Beskar7 does not offer it: power actions, remote console, standalone reinspection, secure erase, maintenance mode, firmware and RAID settings, and accelerator inventory ([feature coverage](feature-coverage.md#capability-classification)).
+
+Not validated:
+- Physical hardware. All lab runs used VMs behind emulated BMCs.
+- Draining a node, BMC outages, inspection timeouts and hardware that does not meet the requirements (validation scenarios F and I).
+- Cluster API v1.13 (the lab runs v1.12, same contract), multi-node provisioning, and a real cluster's undo of guided provisioning.
+- An identity provider other than Keycloak, and `helm upgrade` of a Beskar7 release with the exported values.
+
+Product limits:
+- One gateway replica. A restart signs everybody out (R-02, ADR-0005).
+- `spec.inspection` can be set through YAML without a warning, although no Beskar7 release acts on it.
+- Groups are read again only when the identity provider returns a new ID token on refresh (T-20).
+- The audit `client` field can be trusted only at its end ([install guide](operations/install.md#audit-records)).
+- There is no reference table of every chart value and gateway flag; `values.yaml` and `forge-gateway --help` are the reference.
+- There is no changelog and no stated versioning policy for the `forge.v1alpha1` API. Both are needed before the first release.
+
+Optional items of the mandate that were not built: controller logs in the console, and a diagnostic export with secret redaction.
+
+## Compatibility
+
+[compatibility.md](compatibility.md): Beskar7 v0.15.x (target) and v0.14.x; v0.13 without host pools. Cluster API v1.13 contract `v1beta2`. Kubernetes management clusters supported by that Cluster API release. Current Chromium, Firefox and WebKit.
+
+## Open decisions for the maintainer
+
+- Angular upgrade: decided, Angular 22 after M9 (blocking until done).
+- License: accept ADR-0010 (blocking, above).
+- API shape of host and machine operations, before the API is called stable.
+- Product name "Beskar7 Forge", not yet in the design system's naming guidelines.
+- Whether `browser-tests` and `e2e-install` become required checks on `main`.

@@ -8,6 +8,7 @@
 | Browser | Playwright and axe (Chromium, Firefox, WebKit) | `test/browser` | `make browser-test` |
 | Sign-in end to end | kind, Keycloak, the Helm chart | `test/e2e`, `gateway/test/e2e` | `make e2e-oidc` |
 | Install, upgrade, rollback, uninstall | kind without internet access, the Helm chart | `scripts/e2e-install.sh`, `test/e2e/install` | `make e2e-install` |
+| Reproducible build | Two clean builds of the committed tree compared byte for byte, and with the images | `scripts/check-reproducible.sh` | `make reproducible-check` |
 | Lab validation | Manual and scripted runs against the lab | `docs/validation.md` (sanitized results) | see validation guide |
 
 Security behaviour (identity mapping, CSRF, origin checks, protected paths, redaction) must keep regression tests for every finding.

@@ -14,10 +14,10 @@ The mandate requires Angular 20 with standalone components, signals, Material 3 
 - `@angular/build:application` (esbuild). `inlineCritical: false` so the built `index.html` contains no inline event handlers that a strict CSP would block.
 - Unit tests: `@angular/build:unit-test` with the Vitest runner and jsdom.
 - End-to-end: Playwright (Chromium, Firefox, WebKit).
-- YAML editor: CodeMirror 6 (lazy loaded). Monaco is not used: it needs web workers and `unsafe-eval`-adjacent CSP allowances and adds several MB.
+- YAML editor: a plain text area whose text the `yaml` library parses, with a line diff for the review (amended 2026-12-13: CodeMirror 6 was planned and never added). Monaco is not used: it needs web workers and `unsafe-eval`-adjacent CSP allowances and adds several MB.
 - Terminal: `@xterm/xterm` is not a dependency until a real console backend exists (ADR-0008).
 - No global state library: signal-based services per feature.
 
 ## Consequences
 
-- Angular 20 LTS ends in 2027-05. Upgrading to a supported major is tracked on the roadmap and needs its own ADR.
+- Angular 20's long-term support ended on 2026-11-28 (the earlier date in this ADR, 2027-05, was wrong). Upgrading to a supported major blocks a release candidate (risk R-09) and needs its own ADR.

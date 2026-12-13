@@ -1,6 +1,6 @@
 # Authorization
 
-See ADR-0004 for the decision and [threat model](../security/threat-model.md) T-04 and T-05.
+See [ADR-0004](../adr/0004-kubernetes-authorization.md) for the decision and the [threat model](../security/threat-model.md) T-04 and T-05.
 
 ## Identity mapping
 
@@ -12,24 +12,47 @@ See ADR-0004 for the decision and [threat model](../security/threat-model.md) T-
 | `--oidc-groups-prefix` | `forge:` | Prepended to each group. |
 | `--oidc-allowed-groups` | empty | If set, only these IdP groups pass through. |
 
-Resulting names beginning with `system:` are rejected.
+Local accounts ([ADR-0011](../adr/0011-local-accounts.md)) use the same prefixes and group allowlist, so RBAC bindings look the same in both modes. The dev mode identity goes through the same mapping.
+
+The gateway checks names at three points:
+
+- At start-up it refuses an empty username or groups prefix, a prefix that begins with `system:`, and an empty username claim. Without a prefix, an IdP name would be a real Kubernetes subject, such as `kubeadm:cluster-admins`.
+- At sign-in it refuses a username, and drops a group, that is empty, begins with `system:`, has white space around it or contains control characters.
+- Before each call to the API server it checks the identity again the same way.
+
+The chart's values schema refuses the same prefixes before anything is installed.
 
 ## Enforcement layers
 
-1. Gateway kind allowlist and verb policy (Forge-wide; independent of the user).
-2. Gateway protected-path policy for updates and creates.
+1. Gateway kind allowlist and verb policy (Forge-wide; independent of the user). Secrets are not on the allowlist.
+2. Gateway protected-path policy for updates and creates, and the delete checks for claimed hosts and control plane Machines.
 3. Kubernetes RBAC and admission for the impersonated user (authoritative).
 
 UI visibility of buttons uses `CheckAccess` and is a convenience only.
 
-## Example RBAC profiles
+## Gateway rights
 
-Example ClusterRoles and bindings are provided in `charts/forge/examples/rbac/` (M2): observer, infrastructure operator, provisioning operator, namespace operator, console operator (reserved; no console exists), Forge administrator. None of them grants Secret reads. A Forge administrator is not a Kubernetes administrator.
+The gateway's ServiceAccount has a ClusterRole with `impersonate` on users and groups, and a Role in the Beskar7 namespace to list Deployments (version, controller and host pool reporting). It has no other rights on workload resources. Kubernetes RBAC cannot restrict impersonation by name prefix; the gateway's own checks above do that.
 
-The `configuration` profile is a Role in the Beskar7 namespace that lists Deployments, for the Configuration page (ADR-0016). `GetComponentConfiguration` runs as the user; the gateway's own right to list those Deployments serves version and capability reporting only.
+## RBAC profiles
 
-The `components` profile lists Deployments and Pods in the Beskar7 namespace and `gateway.componentNamespaces`, for component health (ADR-0017). `GetComponentHealth` runs as the user too. With its own right the gateway tells every signed-in user only whether a Beskar7 manager is available.
+With `rbacProfiles.create: true` the chart (`templates/rbac-profiles.yaml`) creates these roles. `rbacProfiles.bindings` maps a role to IdP group names; the chart adds the groups prefix.
 
-The `metrics` profile grants get on the non-resource URL `/metrics`, for the Metrics tab (ADR-0018). Prometheus does not know the user, so the gateway first asks Kubernetes with a SelfSubjectAccessReview as the user, and queries Prometheus with its own configuration only when that is allowed.
+| Profile | Kind | Grants | Binding |
+|---|---|---|---|
+| `viewer` | ClusterRole | get, list, watch on Beskar7 kinds, Cluster API kinds (clusters, machines, machine sets and deployments, health checks, cluster classes), KubeadmControlPlanes, KairosControlPlanes, KubeadmConfigs and templates, Events; get and list on Namespaces | ClusterRoleBinding |
+| `operator` | ClusterRole | viewer, plus all write verbs on Beskar7Machines, Beskar7MachineTemplates, Clusters, MachineDeployments and MachineHealthChecks, and delete on Machines. PhysicalHosts, pools and Beskar7 cluster kinds stay read-only. | ClusterRoleBinding |
+| `provisioner` | ClusterRole | get, list, patch on PhysicalHosts; get, list, create, delete on Beskar7Clusters, Beskar7Machines, Clusters and Machines | RoleBinding written by hand; the chart refuses to bind it (see below) |
+| `configuration` | Role in the Beskar7 namespace | list Deployments | RoleBinding there |
+| `components` | ClusterRole | list Deployments and Pods | RoleBinding in the Beskar7 namespace and each of `gateway.componentNamespaces` |
+| `metrics` | ClusterRole | get on the non-resource URL `/metrics` | ClusterRoleBinding |
 
-The chart's `rbacProfiles` also define a `provisioner` ClusterRole for guided provisioning (ADR-0013): get, list and patch on PhysicalHosts; get, list, create and delete on Beskar7Clusters, Beskar7Machines, Clusters and Machines. Like the other profiles it grants nothing on Secrets; the flow also needs create and delete on Secrets, which an administrator adds with a namespaced Role. These verbs apply to every object of those kinds in the bound namespace, not only the flow's own: a holder can also patch any host field (including its claim) and delete any Cluster or Machine there (and, with the Secret Role, any Secret), directly with kubectl. Bind it with a RoleBinding only in the namespaces where hosts may be provisioned, and only to people trusted with that; a cluster-wide binding grants all of it in every namespace. ADR-0013 sketches an admission policy that narrows it.
+No profile grants anything on Secrets. Host and pool writes choose BMC endpoints and boot images, so they are left to an infrastructure-admin role that administrators define themselves.
+
+Notes per profile:
+
+- **configuration** ([ADR-0016](../adr/0016-component-configuration.md)): `GetComponentConfiguration` runs as the user. Manager arguments can hold credentials, so this is separate from viewer.
+- **components** ([ADR-0017](../adr/0017-component-health.md)): `GetComponentHealth` runs as the user. Every signed-in user still learns, through the gateway's own Deployment list, whether a Beskar7 manager is available.
+- **metrics** ([ADR-0018](../adr/0018-metrics.md)): Prometheus does not know the user, so the gateway first asks Kubernetes with a SelfSubjectAccessReview as the user, and queries Prometheus with its own configuration only when that is allowed. The right also opens the metrics of the API server and of other components.
+- **provisioner** ([ADR-0013](../adr/0013-guided-provisioning.md)): the flow also needs create and delete on Secrets, which an administrator adds with a namespaced Role. These verbs apply to every object of those kinds in the bound namespace, not only the flow's own: a holder can patch any host field (including its claim) and delete any Cluster or Machine there (and, with the Secret Role, any Secret), directly with kubectl. Bind it with a RoleBinding, written by hand, only in the namespaces where hosts may be provisioned, and only to people trusted with that. `rbacProfiles.bindings` has no `provisioner` entry, so the chart cannot bind it cluster-wide. ADR-0013 sketches an admission policy that narrows it.
+- **BMC credentials** ([ADR-0012](../adr/0012-write-only-bmc-credentials.md)): registering or rotating credentials from the console needs create or patch on Secrets, which no profile grants.
