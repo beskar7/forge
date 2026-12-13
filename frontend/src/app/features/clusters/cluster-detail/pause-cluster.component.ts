@@ -14,7 +14,7 @@ import {
 } from '@angular/core';
 
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
-import { encodeObject } from '../../../core/k8s';
+import { encodeUpdate } from '../../../core/k8s';
 import { pauseEffects, withPaused } from '../cluster-ops';
 import { type CapiCluster, isPaused, machinesPaused } from '../cluster-view';
 
@@ -95,7 +95,7 @@ export class PauseClusterComponent {
     const pause = !this.paused();
     try {
       const desired = withPaused(this.cluster(), pause);
-      await this.client.update({ object: { json: encodeObject(desired) } });
+      await this.client.update({ object: { json: encodeUpdate(desired) } });
       this.confirming.set(false);
       this.saved.set(pause ? 'paused' : 'resumed');
       this.focus('#pause-saved');

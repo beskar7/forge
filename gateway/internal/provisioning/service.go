@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -34,6 +35,10 @@ const (
 	// the machine name plus a random suffix, and that machine's hostSelector
 	// matches it, so the machine can claim that host only.
 	PinLabel = "forge.beskar7.io/provision-target"
+
+	// RunAnnotation marks each object a provisioning run creates with that
+	// run's pin value, so a create whose answer was lost can be recognised.
+	RunAnnotation = "forge.beskar7.io/provision-run"
 
 	// poolLabelPrefix marks pool membership (PhysicalHostPoolLabelPrefix).
 	poolLabelPrefix = "pool.beskar7.infrastructure.cluster.x-k8s.io/"
@@ -95,7 +100,9 @@ type step struct {
 }
 
 type session struct {
-	ns     string
+	ns string
+	// run is this request's pin value, recorded on every object it creates.
+	run    string
 	dc     dynamic.Interface
 	mapped func(gk schema.GroupKind) (schema.GroupVersionResource, error)
 }
@@ -126,8 +133,27 @@ func (s *session) create(gk schema.GroupKind, obj func(dry bool) map[string]any)
 			if err != nil {
 				return "", err
 			}
-			u, err := rc.Create(ctx, &unstructured.Unstructured{Object: obj(dry)},
-				metav1.CreateOptions{DryRun: dryRun(dry), FieldManager: fieldManager})
+			o := &unstructured.Unstructured{Object: obj(dry)}
+			if s.run != "" {
+				a := o.GetAnnotations()
+				if a == nil {
+					a = map[string]string{}
+				}
+				a[RunAnnotation] = s.run
+				o.SetAnnotations(a)
+			}
+			u, err := rc.Create(ctx, o, metav1.CreateOptions{DryRun: dryRun(dry), FieldManager: fieldManager})
+			if err != nil && !dry && s.run != "" && !refusedUnstored(err) {
+				// The API server may have stored the object and its answer
+				// been lost. If this run's object exists, it was created, and
+				// the undo must delete it.
+				rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+				defer cancel()
+				if live, gerr := rc.Get(rctx, name, metav1.GetOptions{}); gerr == nil &&
+					live.GetAnnotations()[RunAnnotation] == s.run {
+					return string(live.GetUID()), nil
+				}
+			}
 			if err != nil {
 				return "", err
 			}
@@ -146,6 +172,13 @@ func (s *session) create(gk schema.GroupKind, obj func(dry bool) map[string]any)
 			})
 		},
 	}
+}
+
+// refusedUnstored reports an answer from the API server that means the
+// object was not stored, so there is nothing to look for.
+func refusedUnstored(err error) bool {
+	return apierrors.IsAlreadyExists(err) || apierrors.IsForbidden(err) || apierrors.IsInvalid(err) ||
+		apierrors.IsBadRequest(err) || apierrors.IsConflict(err) || apierrors.IsNotFound(err)
 }
 
 // pin returns the step that labels the host. The patch tests the
@@ -229,7 +262,11 @@ func (s *Service) ProvisionNode(ctx context.Context, req *connect.Request[forgev
 	if err != nil {
 		return nil, resources.ToConnect(err)
 	}
-	ss := &session{ns: in.namespace, dc: dc, mapped: func(gk schema.GroupKind) (schema.GroupVersionResource, error) {
+	pin, err := pinValue(in.machineName)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, errors.New("no randomness for the pin label"))
+	}
+	ss := &session{ns: in.namespace, run: pin, dc: dc, mapped: func(gk schema.GroupKind) (schema.GroupVersionResource, error) {
 		v := apiVersion
 		if gk.Group == "" {
 			v = "v1"
@@ -245,10 +282,6 @@ func (s *Service) ProvisionNode(ctx context.Context, req *connect.Request[forgev
 	host, err := s.checkHost(ctx, ss, in)
 	if err != nil {
 		return nil, err
-	}
-	pin, err := pinValue(in.machineName)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, errors.New("no randomness for the pin label"))
 	}
 	steps := s.plan(ss, in, host, cloud, pin)
 	res := &forgev1.ProvisionNodeResponse{DryRun: req.Msg.DryRun, CloudConfig: cloud}

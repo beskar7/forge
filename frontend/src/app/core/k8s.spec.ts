@@ -2,6 +2,7 @@ import {
   condition,
   decodeObject,
   encodeObject,
+  encodeUpdate,
   parseCapacityGiB,
   totalCores,
   totalDiskGB,
@@ -55,5 +56,25 @@ describe('object helpers', () => {
     const h = physicalHost('a', { status: { conditions: [{ type: 'Ready', status: 'True' }] } });
     expect(condition(h, 'Ready')?.status).toBe('True');
     expect(condition(h, 'Missing')).toBeUndefined();
+  });
+});
+
+describe('encodeUpdate', () => {
+  const obj = (extra: object) =>
+    ({
+      apiVersion: 'v1',
+      kind: 'X',
+      metadata: { name: 'a' },
+      spec: { n: 1 },
+      ...extra,
+    }) as never;
+
+  it('leaves out status, which an update never changes', () => {
+    const sent = decodeObject(encodeUpdate(obj({ status: { big: 2 ** 60 } })));
+    expect(sent).toEqual({ apiVersion: 'v1', kind: 'X', metadata: { name: 'a' }, spec: { n: 1 } });
+  });
+
+  it('refuses an integer the browser may have rounded', () => {
+    expect(() => encodeUpdate(obj({ spec: { n: 2 ** 60 } }))).toThrow('/spec/n');
   });
 });

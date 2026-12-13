@@ -243,6 +243,13 @@ describe('the rest', () => {
     expect(on).toContain('0.14 allows 6443 only while it is in that list');
   });
 
+  it('says turning host pools on wipes free labelled hosts', () => {
+    const changed = new Set(['hostPools']);
+    expect(advice({ hostPools: true }, changed).join()).toContain('wipes every free host');
+    expect(advice({ hostPools: false }, changed).join()).not.toContain('wipes');
+    expect(advice({ hostPools: true }, new Set()).join()).not.toContain('wipes');
+  });
+
   it('knows the version it was written for', () => {
     expect(mappedVersion('v0.14.2')).toBe(true);
     expect(mappedVersion('v0.15.1')).toBe(true);

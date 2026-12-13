@@ -246,6 +246,32 @@ describe('createLiveList', () => {
     },
   );
 
+  it('drops what it listed when a relist is refused', async () => {
+    const client = new FakeResourceClient(
+      [[physicalHost('a')], Code.PermissionDenied],
+      [[{ error: Code.OutOfRange }]],
+    );
+    const l = start(client);
+    await vi.waitFor(() => expect(l.status()).toBe('error'));
+    await vi.waitFor(() => expect(l.items()).toEqual([]));
+    expect(l.denied()).toBe(true);
+  });
+
+  it('forgets a refusal when the namespace changes', async () => {
+    const ns = signal('lab');
+    const client = new FakeResourceClient(
+      [Code.PermissionDenied, [physicalHost('a', {}, 'other')]],
+      [[]],
+    );
+    const l = start(client, { namespace: ns });
+    await vi.waitFor(() => expect(l.denied()).toBe(true));
+    ns.set('other');
+    TestBed.tick();
+    expect(l.denied()).toBe(false);
+    await vi.waitFor(() => expect(names(l)).toEqual(['a']));
+    expect(l.denied()).toBe(false);
+  });
+
   it('clears items and relists when the namespace changes', async () => {
     const ns = signal('lab');
     let release!: (v: PhysicalHost[]) => void;

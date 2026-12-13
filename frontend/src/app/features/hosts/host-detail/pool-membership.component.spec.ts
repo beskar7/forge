@@ -308,7 +308,8 @@ describe('PoolMembershipComponent', () => {
     await vi.waitFor(() => expect(client.writes).toHaveLength(1));
     const body = client.writes[0].body as PhysicalHost;
     expect(body.metadata.resourceVersion).toBe('42');
-    expect(body.status?.state).toBe('Provisioned');
+    // Status is never sent with an update.
+    expect(body.status).toBeUndefined();
     expect(el).toBeTruthy();
   });
 

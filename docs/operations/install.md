@@ -331,7 +331,7 @@ kubectl -n <namespace> logs --tail=-1 -l app.kubernetes.io/component=gateway | g
 | `action` | Such as `update`, `delete`, `force-release`, `session-start`, `session-end`, `sign-in` |
 | `outcome` | `success`, `refused` (by Forge, nothing was sent), `failed` (refused by the API server, or a dry run that did not succeed), `unknown` (may have taken effect) |
 | `detail` | The reason, or the fields an update changed, never their values |
-| `client` | Forwarded address chain of a sign-in. A client can add false entries at its start |
+| `client` | `X-Forwarded-For` of a sign-in or session, then `|` and the address the gateway saw (the frontend proxy). A client can put any addresses at the start of the chain; only the entries your own proxies appended at its end can be trusted. With the chart behind one ingress that appends to the header, the last entry is the ingress (added by the frontend proxy) and the one before it is the client as the ingress saw it |
 
 The node keeps only the newest part of a container's output and deletes it with
 the Pod, and `kubectl logs` shows only the current file. Ship the records to a
@@ -362,9 +362,11 @@ Put them before broader rules: the first match decides.
 ## What the gateway itself may do
 
 - Impersonate users and groups (cluster-wide; Kubernetes cannot restrict
-  impersonation by name prefix, so the gateway enforces the prefixes and
-  rejects `system:` identities).
-- List Deployments in the Beskar7 namespace, for version reporting.
+  impersonation by name prefix, so the gateway requires both prefixes,
+  refuses to start without them, and rejects `system:` identities).
+- List Deployments in the Beskar7 namespace. Every signed-in user is shown
+  the controller's version, whether it is available and whether host pools
+  are on, even without rights in that namespace.
 - Discovery and OpenAPI reads, which every authenticated identity has.
 
 It has no other rights. Keep its namespace free of other workloads.

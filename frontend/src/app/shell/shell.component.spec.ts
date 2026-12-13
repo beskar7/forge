@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
+import { ActivityService } from '../core/activity.service';
 import { CapabilitiesService } from '../core/capabilities.service';
 import { InventoryStore } from '../core/inventory.store';
 import { NamespaceService } from '../core/namespace.service';
@@ -76,5 +77,54 @@ describe('ShellComponent', () => {
     });
     crumbsOnly();
     expect(() => TestBed.createComponent(ShellComponent)).not.toThrow();
+  });
+
+  it('leaves out the pages of kinds the management cluster does not serve', () => {
+    const items = { items: signal([]) };
+    const unserved = new Set(['beskar7.hostpools', 'capi.clusters']);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        {
+          provide: SessionService,
+          useValue: {
+            authenticated: signal(true),
+            state: signal('authenticated'),
+            authMode: signal('oidc'),
+            user: signal(null),
+          },
+        },
+        {
+          provide: CapabilitiesService,
+          useValue: {
+            load: async () => undefined,
+            clusterName: signal('mgmt'),
+            error: signal(null),
+            unavailable: (id: string) => unserved.has(id),
+          },
+        },
+        {
+          provide: NamespaceService,
+          useValue: {
+            refresh: async () => undefined,
+            known: signal([]),
+            listable: signal(true),
+            selected: signal(''),
+          },
+        },
+        { provide: InventoryStore, useValue: { hosts: items, machines: items, clusters: items } },
+        { provide: ActivityService, useValue: { start: () => () => undefined } },
+      ],
+    });
+    const f = TestBed.createComponent(ShellComponent);
+    f.detectChanges();
+    const links = [...(f.nativeElement as HTMLElement).querySelectorAll('nav a')].map((a) =>
+      a.getAttribute('href'),
+    );
+    expect(links).toContain('/hosts');
+    expect(links).toContain('/machines');
+    expect(links).toContain('/templates');
+    expect(links).not.toContain('/pools');
+    expect(links).not.toContain('/clusters');
   });
 });

@@ -115,7 +115,7 @@ func main() {
 	flag.StringVar(&o.promSelector, "prometheus-selector", env("FORGE_PROMETHEUS_SELECTOR", ""), `label matchers for this management cluster on a Prometheus server that collects several, such as cluster="prod"`)
 	flag.StringVar(&o.promCAFile, "prometheus-ca-file", env("FORGE_PROMETHEUS_CA_FILE", ""), "PEM file of additional CAs trusted for Prometheus only")
 
-	flag.StringVar(&o.authMode, "auth-mode", env("FORGE_AUTH_MODE", "oidc"), "oidc or dev")
+	flag.StringVar(&o.authMode, "auth-mode", env("FORGE_AUTH_MODE", "oidc"), "oidc, local or dev")
 	flag.StringVar(&o.issuer, "oidc-issuer-url", env("FORGE_OIDC_ISSUER_URL", ""), "OIDC issuer URL")
 	flag.StringVar(&o.clientID, "oidc-client-id", env("FORGE_OIDC_CLIENT_ID", ""), "OIDC client ID")
 	flag.StringVar(&o.redirectURL, "oidc-redirect-url", env("FORGE_OIDC_REDIRECT_URL", ""), "absolute OIDC callback URL ending in /auth/callback")

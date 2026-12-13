@@ -16,7 +16,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Code, ConnectError } from '@connectrpc/connect';
 
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
-import { type PhysicalHost, encodeObject } from '../../../core/k8s';
+import { type PhysicalHost, encodeUpdate } from '../../../core/k8s';
 import { isClaimed } from '../../../core/host-cleaning';
 import { Kinds } from '../../../core/kinds';
 import {
@@ -258,7 +258,7 @@ export class HostOperationsComponent {
         return;
       }
       const desired = withOp(h, op, `forge-${new Date().toISOString()}`);
-      await this.client.update({ object: { json: encodeObject(desired) } });
+      await this.client.update({ object: { json: encodeUpdate(desired) } });
       if (gen === this.generation) {
         this.close();
         this.notice.set(TEXT[op].done);

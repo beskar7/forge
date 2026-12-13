@@ -73,38 +73,44 @@
           <span class="label">Host pools</span>
         </a>
       }
-      <a
-        routerLink="/machines"
-        routerLinkActive="active"
-        ariaCurrentWhenActive="page"
-        [matTooltip]="collapsed ? 'Beskar7 machines' : ''"
-        matTooltipPosition="right"
-      >
-        <lucide-icon [img]="icons.Cpu" [size]="20" aria-hidden="true" />
-        <span class="label">Beskar7 machines</span>
-        <span class="count">{{ inventory.machines.items().length }}</span>
-      </a>
-      <a
-        routerLink="/templates"
-        routerLinkActive="active"
-        ariaCurrentWhenActive="page"
-        [matTooltip]="collapsed ? 'Machine templates' : ''"
-        matTooltipPosition="right"
-      >
-        <lucide-icon [img]="icons.FileStack" [size]="20" aria-hidden="true" />
-        <span class="label">Machine templates</span>
-      </a>
-      <a
-        routerLink="/clusters"
-        routerLinkActive="active"
-        ariaCurrentWhenActive="page"
-        [matTooltip]="collapsed ? 'Clusters' : ''"
-        matTooltipPosition="right"
-      >
-        <lucide-icon [img]="icons.Boxes" [size]="20" aria-hidden="true" />
-        <span class="label">Clusters</span>
-        <span class="count">{{ inventory.clusters.items().length }}</span>
-      </a>
+      @if (!caps.unavailable('beskar7.machines')) {
+        <a
+          routerLink="/machines"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          [matTooltip]="collapsed ? 'Beskar7 machines' : ''"
+          matTooltipPosition="right"
+        >
+          <lucide-icon [img]="icons.Cpu" [size]="20" aria-hidden="true" />
+          <span class="label">Beskar7 machines</span>
+          <span class="count">{{ inventory.machines.items().length }}</span>
+        </a>
+      }
+      @if (!caps.unavailable('beskar7.machinetemplates')) {
+        <a
+          routerLink="/templates"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          [matTooltip]="collapsed ? 'Machine templates' : ''"
+          matTooltipPosition="right"
+        >
+          <lucide-icon [img]="icons.FileStack" [size]="20" aria-hidden="true" />
+          <span class="label">Machine templates</span>
+        </a>
+      }
+      @if (!caps.unavailable('capi.clusters')) {
+        <a
+          routerLink="/clusters"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          [matTooltip]="collapsed ? 'Clusters' : ''"
+          matTooltipPosition="right"
+        >
+          <lucide-icon [img]="icons.Boxes" [size]="20" aria-hidden="true" />
+          <span class="label">Clusters</span>
+          <span class="count">{{ inventory.clusters.items().length }}</span>
+        </a>
+      }
       <a
         routerLink="/diagnostics"
         routerLinkActive="active"

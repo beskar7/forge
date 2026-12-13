@@ -3,7 +3,9 @@
 
 // Package kube builds Kubernetes clients that act as the signed-in user via
 // impersonation. The gateway's own credentials are used only for discovery
-// and OpenAPI schema reads, which carry no tenant data.
+// and OpenAPI schema reads, which carry no tenant data, for the readiness
+// check, and by the system service to list the Beskar7 controller
+// Deployment (ADR-0004).
 package kube
 
 import (

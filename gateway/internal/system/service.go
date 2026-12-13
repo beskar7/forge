@@ -143,14 +143,14 @@ func (s *Service) GetCapabilities(ctx context.Context, req *connect.Request[forg
 		cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 		deps, err := c.GatewayClient().AppsV1().Deployments(s.beskar7Namespace).List(cctx, metav1.ListOptions{
-			LabelSelector: "control-plane=controller-manager",
+			LabelSelector: managerSelector,
 		})
 		if err != nil {
 			resp.Capabilities = append(resp.Capabilities, controllerUnknown(readError(err)))
 		} else {
 			for _, d := range deps.Items {
 				for _, ct := range d.Spec.Template.Spec.Containers {
-					if ct.Name == "manager" {
+					if ct.Name == managerContainer {
 						resp.Components = append(resp.Components, &forgev1.ComponentVersion{
 							Name: "beskar7-controller-manager", Version: imageTag(ct.Image), Source: "Deployment " + s.beskar7Namespace + "/" + d.Name,
 						})
@@ -188,7 +188,7 @@ func hostPoolsOff(deps []appsv1.Deployment) bool {
 	managers := 0
 	for _, d := range deps {
 		for _, ct := range d.Spec.Template.Spec.Containers {
-			if ct.Name != "manager" {
+			if ct.Name != managerContainer {
 				continue
 			}
 			managers++

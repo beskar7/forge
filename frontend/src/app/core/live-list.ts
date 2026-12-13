@@ -304,6 +304,14 @@ export function createLiveList<T extends KubeObject>(
           continue;
         }
         if (err instanceof ConnectError && TERMINAL.has(err.code)) {
+          // What was listed before can no longer be kept current, so it is
+          // not shown as if it were.
+          signal.removeEventListener('abort', closeStream);
+          signal.removeEventListener('abort', stopListening);
+          stopListening();
+          current = new Map<string, T>();
+          truncated.set(false);
+          flush();
           denied.set(err.code === Code.PermissionDenied);
           status.set('error');
           error.set(describeError(err));
