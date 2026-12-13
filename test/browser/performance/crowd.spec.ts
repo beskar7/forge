@@ -67,6 +67,7 @@ test('clients that do not read their streams cannot fill the memory', async () =
   const { hostname, port, host } = new URL(stack.url);
   const sockets: TLSSocket[] = [];
   const answers: string[] = [];
+  const accepted = new Map<TLSSocket, string>();
   const first = await session('crowd-00');
   const list = await first.ctx.post('/forge.v1alpha1.ResourceService/List', {
     headers: first.headers,
@@ -96,7 +97,9 @@ test('clients that do not read their streams cannot fill the memory', async () =
             sockets.push(s);
             s.once('error', reject);
             s.once('data', (d) => {
-              answers.push(d.toString('latin1').slice(9, 12));
+              const text = d.toString('latin1');
+              answers.push(text.slice(9, 12));
+              if (text.slice(9, 12) === '200') accepted.set(s, text);
               s.pause(); // and never read again
               resolve();
             });
@@ -107,8 +110,23 @@ test('clients that do not read their streams cannot fill the memory', async () =
     await ctx.dispose();
   }
   sockets.forEach((s) => s.on('error', () => undefined));
-  expect(answers.filter((a) => a === '200')).toHaveLength(400);
-  expect(answers.filter((a) => a === '429')).toHaveLength(80);
+  // A stream can end while the others are still being opened (the API
+  // server may close a watch), and its place goes to a later request. So
+  // the gateway's limit is on streams open at once, not on answers: count
+  // the accepted streams that have ended (their last chunk sits in the
+  // socket's buffer; read() takes it without resuming the stream).
+  const ended = [...accepted].filter(([s, first]) => {
+    const rest = [first];
+    for (let chunk = s.read(); chunk; chunk = s.read()) rest.push(chunk.toString('latin1'));
+    const body = rest.join('').split('\r\n\r\n').slice(1).join('\r\n\r\n');
+    return /(^|\r\n)0\r\n\r\n/.test(`${body}\r\n\r\n`);
+  }).length;
+  const ok = answers.filter((a) => a === '200').length;
+  const refused = answers.filter((a) => a === '429').length;
+  console.log(`${ok} streams accepted (${ended} of them ended), ${refused} refused`);
+  expect(ok + refused).toBe(480);
+  expect(ok).toBeGreaterThanOrEqual(400); // the limit was reached
+  expect(ok - ended).toBeLessThanOrEqual(400); // and never passed
 
   const end = Date.now() + 15_000;
   let changes = 0;
