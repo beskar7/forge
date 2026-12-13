@@ -67,7 +67,7 @@ test('clients that do not read their streams cannot fill the memory', async () =
   const { hostname, port, host } = new URL(stack.url);
   const sockets: TLSSocket[] = [];
   const answers: string[] = [];
-  const accepted = new Map<TLSSocket, string>();
+  const accepted = new Map<TLSSocket, string>(); // with the first data received
   const first = await session('crowd-00');
   const list = await first.ctx.post('/forge.v1alpha1.ResourceService/List', {
     headers: first.headers,
@@ -100,7 +100,7 @@ test('clients that do not read their streams cannot fill the memory', async () =
               const text = d.toString('latin1');
               answers.push(text.slice(9, 12));
               if (text.slice(9, 12) === '200') accepted.set(s, text);
-              s.pause(); // and never read again
+              s.pause();
               resolve();
             });
             s.write(Buffer.concat([Buffer.from(`${head}\r\n\r\n`), frame, body]));
@@ -110,23 +110,40 @@ test('clients that do not read their streams cannot fill the memory', async () =
     await ctx.dispose();
   }
   sockets.forEach((s) => s.on('error', () => undefined));
-  // A stream can end while the others are still being opened (the API
-  // server may close a watch), and its place goes to a later request. So
-  // the gateway's limit is on streams open at once, not on answers: count
-  // the accepted streams that have ended (their last chunk sits in the
-  // socket's buffer; read() takes it without resuming the stream).
-  const ended = [...accepted].filter(([s, first]) => {
-    const rest = [first];
-    for (let chunk = s.read(); chunk; chunk = s.read()) rest.push(chunk.toString('latin1'));
-    const body = rest.join('').split('\r\n\r\n').slice(1).join('\r\n\r\n');
-    return /(^|\r\n)0\r\n\r\n/.test(`${body}\r\n\r\n`);
-  }).length;
+  // The gateway limits streams open at once, not answers: a stream that
+  // ends during the burst frees its place for a later request. None should
+  // end (a watch lasts minutes), but CI has seen the proxies in front of the
+  // gateway drop one now and then, and answer one request with neither 200
+  // nor 429. So read what the accepted sockets have received, briefly, and
+  // count a stream as ended when its last chunk arrived or its socket closed.
+  // The last chunk of a chunked body, after the headers.
+  const complete = (text: string) =>
+    /\r\n0\r\n\r\n$/.test(text.slice(text.indexOf('\r\n\r\n') + 2));
+  const ended = new Set<TLSSocket>();
+  for (const [s, first] of accepted) {
+    let text = first;
+    if (complete(text)) ended.add(s);
+    s.on('data', (d: Buffer) => {
+      text += d.toString('latin1');
+      if (complete(text)) ended.add(s);
+    });
+    s.on('end', () => ended.add(s));
+    s.on('close', () => ended.add(s));
+    if (s.destroyed || s.readableEnded) ended.add(s);
+    s.resume();
+  }
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  accepted.forEach((_, s) => s.pause()); // and never read again
   const ok = answers.filter((a) => a === '200').length;
   const refused = answers.filter((a) => a === '429').length;
-  console.log(`${ok} streams accepted (${ended} of them ended), ${refused} refused`);
-  expect(ok + refused).toBe(480);
-  expect(ok).toBeGreaterThanOrEqual(400); // the limit was reached
-  expect(ok - ended).toBeLessThanOrEqual(400); // and never passed
+  const other = answers.filter((a) => a !== '200' && a !== '429');
+  console.log(
+    `${ok} streams accepted (${ended.size} of them ended), ${refused} refused, other answers: ${other.join(' ') || 'none'}`,
+  );
+  expect(answers).toHaveLength(480);
+  expect(ended.size + other.length, 'streams disturbed on the way').toBeLessThanOrEqual(5);
+  expect(ok).toBeGreaterThanOrEqual(400 - other.length); // the limit was reached
+  expect(ok - ended.size).toBeLessThanOrEqual(400); // and never passed
 
   const end = Date.now() + 15_000;
   let changes = 0;
@@ -141,7 +158,7 @@ test('clients that do not read their streams cannot fill the memory', async () =
   const start = Date.now();
   await openConsole(first.ctx, first.headers);
   console.log(
-    `400 unread streams, ${changes} changes: a console opens in ${Date.now() - start} ms`,
+    `${ok - ended.size} unread streams, ${changes} changes: a console opens in ${Date.now() - start} ms`,
   );
   sockets.forEach((s) => s.destroy());
   await Promise.all(

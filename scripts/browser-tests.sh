@@ -26,6 +26,9 @@ cleanup() {
     kill "$stack" 2>/dev/null || true
     wait "$stack" 2>/dev/null || true
   fi
+  # nginx's own complaints (such as running out of connections) are only in
+  # its container's log, which goes with the container.
+  docker logs "$name-frontend" 2>&1 | grep -E '\[(alert|crit|emerg)\]' | tail -n 20 >&2 || true
   docker rm -f "$name-frontend" >/dev/null 2>&1 || true
   # Remove the files before printing: the terminal may be gone.
   local log=
