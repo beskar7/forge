@@ -35,4 +35,4 @@ Report vulnerabilities as described in [SECURITY.md](SECURITY.md). The threat mo
 
 ## License
 
-Apache-2.0 (proposed, see [ADR-0010](docs/adr/0010-license.md)). The Beskar7 design system assets in `frontend/src/styles/vendor/beskar7-design/` are Apache-2.0; its fonts are SIL OFL 1.1.
+Apache-2.0, see [LICENSE](LICENSE) and [ADR-0010](docs/adr/0010-license.md). The Beskar7 design system assets in `frontend/src/styles/vendor/beskar7-design/` are Apache-2.0; its fonts are SIL OFL 1.1.

@@ -44,5 +44,4 @@ Status as of 2026-12-13. The [release readiness assessment](release-readiness.md
 ## Open questions for the maintainer
 
 - Product name "Beskar7 Forge" does not appear in the design system naming guidelines; confirm with the design maintainers.
-- License: Apache-2.0 proposed (ADR-0010), not yet accepted, although the repository is public. Blocks a release candidate.
 - API shape: `ForceRelease` and `DeleteRequest.allow_claimed` sit in the generic `ResourceService`; moving them later breaks `forge.v1alpha1`.

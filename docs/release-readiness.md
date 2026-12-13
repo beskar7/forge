@@ -4,12 +4,12 @@ Date: 2026-12-13, at the end of milestone M9. Revision: see the commit that last
 
 ## Verdict
 
-**Not ready for a release candidate yet.** Two items blocked it at the end of M9. The first is resolved by milestone M10; the second still needs the maintainer:
+**No finding blocks a release candidate any more.** Two items blocked one at the end of M9; both are resolved. Whether and when to cut a release candidate stays the maintainer's decision, and the [known limitations](#known-limitations) below still apply (among them: no changelog and no versioning policy for the API yet).
 
 1. **Angular 20 left long-term support on 2026-11-28** and receives no security fixes (risk R-09, [Angular releases](https://angular.dev/reference/releases)). The implementation mandate asked for Angular 20; on 2026-12-13 the maintainer decided to move to Angular 22 (supported until 2028-06) once M9 is merged. **Resolved in M10:** the frontend now runs on Angular 22.3 (ADR-0002 amended, risk R-09 mitigated), with every unit, browser and accessibility test rerun.
-2. **The license is not decided.** ADR-0010 (Apache-2.0) is still "Proposed", although the repository is public and every file carries an Apache-2.0 header.
+2. **The license was not decided.** ADR-0010 (Apache-2.0) was still "Proposed", although the repository was public and the root `LICENSE` file and the Go sources' headers already said Apache-2.0. **Resolved on 2026-12-13:** the maintainer accepted ADR-0010. The licenses of the Go modules in the gateway and of the npm packages in the frontend bundle were checked at the same time: all permissive.
 
-Everything else needed for a release candidate is in place, or is a documented limitation that does not block one. The license is the only open finding rated high.
+Everything else needed for a release candidate is in place, or is a documented limitation that does not block one. No finding rated high is open.
 
 Decide before the API is called stable (not blocking): `ResourceService` carries two Beskar7-specific parts, `ForceRelease` and `DeleteRequest.allow_claimed`. Moving them to a service of their own later would break the API (`forge.v1alpha1`).
 
@@ -19,7 +19,7 @@ Three independent reviews read `main` at the end of M8 (0e14613). Their findings
 
 | Review | Critical or high | Medium | Low | Outcome |
 |---|---|---|---|---|
-| Architecture | Six findings: license ADR open; Angular 20 out of support; architecture docs stale; compatibility doc overstated degradation; ADR-0004 outdated; feature coverage outdated | 6 | 6 | The license is open (above); Angular was resolved in M10. The docs were rewritten in M9b, and ADR-0002, ADR-0004 and ADR-0013 corrected. The navigation now leaves out pages of kinds that are not served (M9a). Configuration reference, API policy and the layering findings are listed under [known limitations](#known-limitations) |
+| Architecture | Six findings: license ADR open; Angular 20 out of support; architecture docs stale; compatibility doc overstated degradation; ADR-0004 outdated; feature coverage outdated | 6 | 6 | The license was accepted on 2026-12-13, and Angular was resolved in M10. The docs were rewritten in M9b, and ADR-0002, ADR-0004 and ADR-0013 corrected. The navigation now leaves out pages of kinds that are not served (M9a). Configuration reference, API policy and the layering findings are listed under [known limitations](#known-limitations) |
 | Security | None | 1: empty identity prefixes accepted by the gateway | 5 | The gateway refuses empty prefixes and plain-HTTP issuers (M9a). Register and threat-model entries that claimed more than the code (R-01, T-04, T-11, T-20) corrected. Accepted: every signed-in user sees the controller's version and whether host pools are on; schema documents are fetched per request without a cache |
 | Code | None | 1: a provisioning create whose answer was lost was not undone | 2 | Fixed and tested in unit and integration tests (M9a). Quick actions no longer send status or rounded integers; a list that loses access drops its objects (M9a) |
 
@@ -64,6 +64,7 @@ Product limits:
 - The audit `client` field can be trusted only at its end ([install guide](operations/install.md#audit-records)).
 - There is no reference table of every chart value and gateway flag; `values.yaml` and `forge-gateway --help` are the reference.
 - There is no changelog and no stated versioning policy for the `forge.v1alpha1` API. Both are needed before the first release.
+- CI does not check the licenses of Go modules; ADR-0010 says how to check them by hand.
 
 Optional items of the mandate that were not built: controller logs in the console, and a diagnostic export with secret redaction.
 
@@ -74,7 +75,7 @@ Optional items of the mandate that were not built: controller logs in the consol
 ## Open decisions for the maintainer
 
 - Angular upgrade: done in M10 (Angular 22).
-- License: accept ADR-0010 (blocking, above).
+- License: done, ADR-0010 accepted (Apache-2.0).
 - API shape of host and machine operations, before the API is called stable.
 - Product name "Beskar7 Forge", not yet in the design system's naming guidelines.
 - Whether `browser-tests` and `e2e-install` become required checks on `main`.
