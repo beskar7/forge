@@ -4,6 +4,7 @@ import {
   Labels,
   type PhysicalHost,
   type PhysicalHostPool,
+  condition,
 } from '../../core/k8s';
 
 /** Added by the pool reconciler; held while claims through the pool exist. */
@@ -111,6 +112,8 @@ export interface PoolMember {
   ignored: boolean;
   /** The host is claimed through this pool. */
   claimedHere: boolean;
+  /** Free, but no machine can claim it through the pool: no wipe is recorded. */
+  notWiped: boolean;
 }
 
 /** Hosts carrying the pool label; the controller counts only those in hostNamespaces. */
@@ -127,6 +130,11 @@ export function poolMembers(pool: PhysicalHostPool, hosts: PhysicalHost[]): Pool
         // As the controller counts claims: a current consumer, through this pool, on a member.
         claimedHere:
           !ignored && !!host.spec?.consumerRef && host.spec.consumerPool === pool.metadata.name,
+        notWiped:
+          !ignored &&
+          !host.spec?.consumerRef &&
+          host.status?.state === 'Available' &&
+          condition(host, 'HostCleaned')?.status !== 'True',
       };
     })
     .sort(

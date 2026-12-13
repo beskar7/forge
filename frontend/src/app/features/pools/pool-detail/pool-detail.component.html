@@ -315,6 +315,11 @@
                           >
                         } @else {
                           Member
+                          @if (m.notWiped) {
+                            <div class="b7-status b7-tone-warning">
+                              Not wiped: cannot be claimed
+                            </div>
+                          }
                         }
                       </td>
                     </tr>
