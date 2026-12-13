@@ -9,7 +9,7 @@ import { NamespaceService } from '../../core/namespace.service';
 import { KindResourceClient } from '../../../testing/kind-resource-client';
 import { MachineDetailComponent } from './machine-detail/machine-detail.component';
 import { MachineListComponent } from './machine-list/machine-list.component';
-import { machine } from './machine-view.spec';
+import { machine } from '../../../testing/machine-fixtures';
 
 function configure(client: KindResourceClient) {
   TestBed.configureTestingModule({

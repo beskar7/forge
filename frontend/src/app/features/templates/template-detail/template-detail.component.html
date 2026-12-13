@@ -118,7 +118,7 @@
                 <dt>Pool</dt>
                 <dd class="b7-mono">
                   @if (s?.poolRef) {
-                    <a [routerLink]="['/pools', s?.poolRef]">{{ s?.poolRef }}</a>
+                    <a [routerLink]="['/pools', s.poolRef]">{{ s.poolRef }}</a>
                   } @else {
                     None (hosts in namespace {{ t.metadata.namespace }})
                   }

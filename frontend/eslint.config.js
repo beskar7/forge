@@ -31,6 +31,13 @@ module.exports = tseslint.config(
           style: "kebab-case",
         },
       ],
+      // A spec that imports another spec runs that spec's tests again, and
+      // under Vitest 4 can leave the imported file empty. Shared fixtures go
+      // in src/testing/.
+      "no-restricted-imports": [
+        "error",
+        { patterns: [{ regex: "\\.spec(\\.ts)?$", message: "Put shared test fixtures in src/testing/." }] },
+      ],
     },
   },
   {

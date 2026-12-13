@@ -10,7 +10,7 @@ import { KindResourceClient } from '../../../testing/kind-resource-client';
 import { TemplateCreateComponent } from './template-create/template-create.component';
 import { TemplateDetailComponent } from './template-detail/template-detail.component';
 import { TemplateListComponent } from './template-list/template-list.component';
-import { cloned, deployment, template } from './template-view.spec';
+import { cloned, deployment, template } from '../../../testing/template-fixtures';
 
 function configure(client: KindResourceClient) {
   TestBed.configureTestingModule({

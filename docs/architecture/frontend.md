@@ -1,6 +1,6 @@
 # Frontend
 
-Angular 20.3 standalone application ([ADR-0002](../adr/0002-frontend-stack.md)). Connect clients over `@connectrpc/connect-web`, Angular Material 20.2, the `yaml` package for YAML, Lucide icons.
+Angular 22.3 standalone application ([ADR-0002](../adr/0002-frontend-stack.md)). Connect clients over `@connectrpc/connect-web`, Angular Material 22.3, the `yaml` package for YAML, Lucide icons (`@lucide/angular`).
 
 ## Structure
 

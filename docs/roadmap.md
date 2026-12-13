@@ -18,10 +18,10 @@ Status as of 2026-12-13. The [release readiness assessment](release-readiness.md
 | M8c | [Performance](performance.md) with 1,000 hosts, limits in total, watch streams of hidden tabs | Done |
 | M8d | Helm upgrade and rollback, disconnected install | Done |
 | M8e | [Host lifecycle](validation.md#lifecycle-run-m8e) in the lab through the console | Done |
-| M9 | Release candidate readiness review (no tag or release), in two parts | In progress |
+| M9 | Release candidate readiness review (no tag or release), in two parts | Done |
 | M9a | Final architecture, security and code reviews, and the fixes they led to | Done (PR #39) |
-| M9b | Documentation, compatibility and coverage, build evidence, screenshots, readiness assessment | In review |
-| M10 | Move the frontend to Angular 22 (Angular 20 left support on 2026-11-28; maintainer decision of 2026-12-13) | Not started |
+| M9b | Documentation, compatibility and coverage, build evidence, screenshots, readiness assessment | Done (PR #40) |
+| M10 | Move the frontend to Angular 22 (Angular 20 left support on 2026-11-28; maintainer decision of 2026-12-13) | In review |
 
 ## Discovery baseline
 

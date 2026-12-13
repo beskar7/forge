@@ -46,7 +46,7 @@
         [matTooltip]="collapsed ? 'Overview' : ''"
         matTooltipPosition="right"
       >
-        <lucide-icon [img]="icons.LayoutDashboard" [size]="20" aria-hidden="true" />
+        <svg [lucideIcon]="icons.LayoutDashboard" [size]="20" aria-hidden="true"></svg>
         <span class="label">Overview</span>
       </a>
       <p class="group">Infrastructure</p>
@@ -57,7 +57,7 @@
         [matTooltip]="collapsed ? 'Physical hosts' : ''"
         matTooltipPosition="right"
       >
-        <lucide-icon [img]="icons.Server" [size]="20" aria-hidden="true" />
+        <svg [lucideIcon]="icons.Server" [size]="20" aria-hidden="true"></svg>
         <span class="label">Physical hosts</span>
         <span class="count">{{ inventory.hosts.items().length }}</span>
       </a>
@@ -69,7 +69,7 @@
           [matTooltip]="collapsed ? 'Host pools' : ''"
           matTooltipPosition="right"
         >
-          <lucide-icon [img]="icons.Layers" [size]="20" aria-hidden="true" />
+          <svg [lucideIcon]="icons.Layers" [size]="20" aria-hidden="true"></svg>
           <span class="label">Host pools</span>
         </a>
       }
@@ -81,7 +81,7 @@
           [matTooltip]="collapsed ? 'Beskar7 machines' : ''"
           matTooltipPosition="right"
         >
-          <lucide-icon [img]="icons.Cpu" [size]="20" aria-hidden="true" />
+          <svg [lucideIcon]="icons.Cpu" [size]="20" aria-hidden="true"></svg>
           <span class="label">Beskar7 machines</span>
           <span class="count">{{ inventory.machines.items().length }}</span>
         </a>
@@ -94,7 +94,7 @@
           [matTooltip]="collapsed ? 'Machine templates' : ''"
           matTooltipPosition="right"
         >
-          <lucide-icon [img]="icons.FileStack" [size]="20" aria-hidden="true" />
+          <svg [lucideIcon]="icons.FileStack" [size]="20" aria-hidden="true"></svg>
           <span class="label">Machine templates</span>
         </a>
       }
@@ -106,7 +106,7 @@
           [matTooltip]="collapsed ? 'Clusters' : ''"
           matTooltipPosition="right"
         >
-          <lucide-icon [img]="icons.Boxes" [size]="20" aria-hidden="true" />
+          <svg [lucideIcon]="icons.Boxes" [size]="20" aria-hidden="true"></svg>
           <span class="label">Clusters</span>
           <span class="count">{{ inventory.clusters.items().length }}</span>
         </a>
@@ -118,7 +118,7 @@
         [matTooltip]="collapsed ? 'Diagnostics' : ''"
         matTooltipPosition="right"
       >
-        <lucide-icon [img]="icons.Stethoscope" [size]="20" aria-hidden="true" />
+        <svg [lucideIcon]="icons.Stethoscope" [size]="20" aria-hidden="true"></svg>
         <span class="label">Diagnostics</span>
       </a>
       <a
@@ -128,7 +128,7 @@
         [matTooltip]="collapsed ? 'YAML workspace' : ''"
         matTooltipPosition="right"
       >
-        <lucide-icon [img]="icons.FileCode" [size]="20" aria-hidden="true" />
+        <svg [lucideIcon]="icons.FileCode" [size]="20" aria-hidden="true"></svg>
         <span class="label">YAML workspace</span>
       </a>
       <a
@@ -138,7 +138,7 @@
         [matTooltip]="collapsed ? 'Configuration' : ''"
         matTooltipPosition="right"
       >
-        <lucide-icon [img]="icons.SlidersHorizontal" [size]="20" aria-hidden="true" />
+        <svg [lucideIcon]="icons.SlidersHorizontal" [size]="20" aria-hidden="true"></svg>
         <span class="label">Configuration</span>
       </a>
     </nav>
@@ -179,11 +179,11 @@
         [attr.aria-expanded]="!collapsed"
         aria-label="Toggle sidebar"
       >
-        <lucide-icon
-          [img]="collapsed ? icons.PanelLeftOpen : icons.PanelLeftClose"
+        <svg
+          [lucideIcon]="collapsed ? icons.PanelLeftOpen : icons.PanelLeftClose"
           [size]="16"
           aria-hidden="true"
-        />
+        ></svg>
       </button>
     </div>
   </aside>
@@ -216,7 +216,7 @@
           [attr.aria-label]="'Theme: ' + theme.preference()"
           [matTooltip]="'Theme: ' + theme.preference()"
         >
-          <lucide-icon [img]="themeIcon()" [size]="16" aria-hidden="true" />
+          <svg [lucideIcon]="themeIcon()" [size]="16" aria-hidden="true"></svg>
         </button>
         <button
           type="button"
@@ -224,7 +224,7 @@
           [matMenuTriggerFor]="userMenu"
           [attr.aria-label]="'Account: ' + (session.user()?.displayName ?? '')"
         >
-          <lucide-icon [img]="icons.UserRound" [size]="16" aria-hidden="true" />
+          <svg [lucideIcon]="icons.UserRound" [size]="16" aria-hidden="true"></svg>
           <span class="mono">{{ session.user()?.displayName }}</span>
         </button>
         <mat-menu #userMenu="matMenu" xPosition="before">
@@ -238,7 +238,7 @@
             }
           </div>
           <button mat-menu-item type="button" (click)="logout()">
-            <lucide-icon [img]="icons.LogOut" [size]="16" aria-hidden="true" />
+            <svg [lucideIcon]="icons.LogOut" [size]="16" aria-hidden="true"></svg>
             <span>Sign out</span>
           </button>
         </mat-menu>

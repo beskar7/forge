@@ -9,6 +9,10 @@ function fakeFetch(status: number, body: unknown): typeof fetch {
 describe('SessionService', () => {
   let s: SessionService;
   beforeEach(() => {
+    // Specs share a worker: start from empty storage so the checks below
+    // see only what this service writes.
+    localStorage.clear();
+    sessionStorage.clear();
     s = TestBed.inject(SessionService);
   });
 

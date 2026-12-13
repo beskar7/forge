@@ -10,7 +10,7 @@ Forge shows and edits Beskar7 and Cluster API resources on a management cluster:
 
 | Path | Component |
 |---|---|
-| `frontend/` | Angular 20 application using the Beskar7 design system |
+| `frontend/` | Angular 22 application using the Beskar7 design system |
 | `gateway/` | Go gateway: OIDC sessions, impersonated Kubernetes access, Connect RPC API |
 | `proto/` | API contract `forge.v1alpha1` |
 | `charts/forge/` | Helm chart |
