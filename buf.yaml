@@ -7,3 +7,10 @@ lint:
 breaking:
   use:
     - FILE
+  # One-off, before the first release (ADR-0022): removes the deprecated
+  # ResourceService.ForceRelease and DeleteRequest.allow_claimed. The next
+  # pull request takes this out again, before any other change to proto/.
+  except:
+    - FIELD_NO_DELETE
+    - MESSAGE_NO_DELETE
+    - RPC_NO_DELETE

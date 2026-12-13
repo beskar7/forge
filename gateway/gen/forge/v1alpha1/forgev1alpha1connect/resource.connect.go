@@ -54,9 +54,6 @@ const (
 	ResourceServiceUpdateProcedure = "/forge.v1alpha1.ResourceService/Update"
 	// ResourceServiceDeleteProcedure is the fully-qualified name of the ResourceService's Delete RPC.
 	ResourceServiceDeleteProcedure = "/forge.v1alpha1.ResourceService/Delete"
-	// ResourceServiceForceReleaseProcedure is the fully-qualified name of the ResourceService's
-	// ForceRelease RPC.
-	ResourceServiceForceReleaseProcedure = "/forge.v1alpha1.ResourceService/ForceRelease"
 	// ResourceServiceListEventsProcedure is the fully-qualified name of the ResourceService's
 	// ListEvents RPC.
 	ResourceServiceListEventsProcedure = "/forge.v1alpha1.ResourceService/ListEvents"
@@ -92,11 +89,6 @@ type ResourceServiceClient interface {
 	// same is HostOperationsService.DeleteClaimedHost (ADR-0019). A Cluster API
 	// Machine that a control plane manages is always refused.
 	Delete(context.Context, *connect.Request[v1alpha1.DeleteRequest]) (*connect.Response[v1alpha1.DeleteResponse], error)
-	// Deprecated: use HostOperationsService.ForceReleaseHost, which does the
-	// same. Left out of the next package version (ADR-0022).
-	//
-	// Deprecated: do not use.
-	ForceRelease(context.Context, *connect.Request[v1alpha1.ForceReleaseRequest]) (*connect.Response[v1alpha1.ForceReleaseResponse], error)
 	// ListEvents lists Kubernetes events, optionally for one involved object.
 	ListEvents(context.Context, *connect.Request[v1alpha1.ListEventsRequest]) (*connect.Response[v1alpha1.ListEventsResponse], error)
 	// CheckAccess runs SelfSubjectAccessReviews for the caller. Results are
@@ -168,12 +160,6 @@ func NewResourceServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(resourceServiceMethods.ByName("Delete")),
 			connect.WithClientOptions(opts...),
 		),
-		forceRelease: connect.NewClient[v1alpha1.ForceReleaseRequest, v1alpha1.ForceReleaseResponse](
-			httpClient,
-			baseURL+ResourceServiceForceReleaseProcedure,
-			connect.WithSchema(resourceServiceMethods.ByName("ForceRelease")),
-			connect.WithClientOptions(opts...),
-		),
 		listEvents: connect.NewClient[v1alpha1.ListEventsRequest, v1alpha1.ListEventsResponse](
 			httpClient,
 			baseURL+ResourceServiceListEventsProcedure,
@@ -193,17 +179,16 @@ func NewResourceServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 
 // resourceServiceClient implements ResourceServiceClient.
 type resourceServiceClient struct {
-	listKinds    *connect.Client[v1alpha1.ListKindsRequest, v1alpha1.ListKindsResponse]
-	getSchema    *connect.Client[v1alpha1.GetSchemaRequest, v1alpha1.GetSchemaResponse]
-	list         *connect.Client[v1alpha1.ListRequest, v1alpha1.ListResponse]
-	get          *connect.Client[v1alpha1.GetRequest, v1alpha1.GetResponse]
-	watch        *connect.Client[v1alpha1.WatchRequest, v1alpha1.WatchResponse]
-	create       *connect.Client[v1alpha1.CreateRequest, v1alpha1.CreateResponse]
-	update       *connect.Client[v1alpha1.UpdateRequest, v1alpha1.UpdateResponse]
-	delete       *connect.Client[v1alpha1.DeleteRequest, v1alpha1.DeleteResponse]
-	forceRelease *connect.Client[v1alpha1.ForceReleaseRequest, v1alpha1.ForceReleaseResponse]
-	listEvents   *connect.Client[v1alpha1.ListEventsRequest, v1alpha1.ListEventsResponse]
-	checkAccess  *connect.Client[v1alpha1.CheckAccessRequest, v1alpha1.CheckAccessResponse]
+	listKinds   *connect.Client[v1alpha1.ListKindsRequest, v1alpha1.ListKindsResponse]
+	getSchema   *connect.Client[v1alpha1.GetSchemaRequest, v1alpha1.GetSchemaResponse]
+	list        *connect.Client[v1alpha1.ListRequest, v1alpha1.ListResponse]
+	get         *connect.Client[v1alpha1.GetRequest, v1alpha1.GetResponse]
+	watch       *connect.Client[v1alpha1.WatchRequest, v1alpha1.WatchResponse]
+	create      *connect.Client[v1alpha1.CreateRequest, v1alpha1.CreateResponse]
+	update      *connect.Client[v1alpha1.UpdateRequest, v1alpha1.UpdateResponse]
+	delete      *connect.Client[v1alpha1.DeleteRequest, v1alpha1.DeleteResponse]
+	listEvents  *connect.Client[v1alpha1.ListEventsRequest, v1alpha1.ListEventsResponse]
+	checkAccess *connect.Client[v1alpha1.CheckAccessRequest, v1alpha1.CheckAccessResponse]
 }
 
 // ListKinds calls forge.v1alpha1.ResourceService.ListKinds.
@@ -246,13 +231,6 @@ func (c *resourceServiceClient) Delete(ctx context.Context, req *connect.Request
 	return c.delete.CallUnary(ctx, req)
 }
 
-// ForceRelease calls forge.v1alpha1.ResourceService.ForceRelease.
-//
-// Deprecated: do not use.
-func (c *resourceServiceClient) ForceRelease(ctx context.Context, req *connect.Request[v1alpha1.ForceReleaseRequest]) (*connect.Response[v1alpha1.ForceReleaseResponse], error) {
-	return c.forceRelease.CallUnary(ctx, req)
-}
-
 // ListEvents calls forge.v1alpha1.ResourceService.ListEvents.
 func (c *resourceServiceClient) ListEvents(ctx context.Context, req *connect.Request[v1alpha1.ListEventsRequest]) (*connect.Response[v1alpha1.ListEventsResponse], error) {
 	return c.listEvents.CallUnary(ctx, req)
@@ -290,11 +268,6 @@ type ResourceServiceHandler interface {
 	// same is HostOperationsService.DeleteClaimedHost (ADR-0019). A Cluster API
 	// Machine that a control plane manages is always refused.
 	Delete(context.Context, *connect.Request[v1alpha1.DeleteRequest]) (*connect.Response[v1alpha1.DeleteResponse], error)
-	// Deprecated: use HostOperationsService.ForceReleaseHost, which does the
-	// same. Left out of the next package version (ADR-0022).
-	//
-	// Deprecated: do not use.
-	ForceRelease(context.Context, *connect.Request[v1alpha1.ForceReleaseRequest]) (*connect.Response[v1alpha1.ForceReleaseResponse], error)
 	// ListEvents lists Kubernetes events, optionally for one involved object.
 	ListEvents(context.Context, *connect.Request[v1alpha1.ListEventsRequest]) (*connect.Response[v1alpha1.ListEventsResponse], error)
 	// CheckAccess runs SelfSubjectAccessReviews for the caller. Results are
@@ -362,12 +335,6 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 		connect.WithSchema(resourceServiceMethods.ByName("Delete")),
 		connect.WithHandlerOptions(opts...),
 	)
-	resourceServiceForceReleaseHandler := connect.NewUnaryHandler(
-		ResourceServiceForceReleaseProcedure,
-		svc.ForceRelease,
-		connect.WithSchema(resourceServiceMethods.ByName("ForceRelease")),
-		connect.WithHandlerOptions(opts...),
-	)
 	resourceServiceListEventsHandler := connect.NewUnaryHandler(
 		ResourceServiceListEventsProcedure,
 		svc.ListEvents,
@@ -400,8 +367,6 @@ func NewResourceServiceHandler(svc ResourceServiceHandler, opts ...connect.Handl
 			resourceServiceUpdateHandler.ServeHTTP(w, r)
 		case ResourceServiceDeleteProcedure:
 			resourceServiceDeleteHandler.ServeHTTP(w, r)
-		case ResourceServiceForceReleaseProcedure:
-			resourceServiceForceReleaseHandler.ServeHTTP(w, r)
 		case ResourceServiceListEventsProcedure:
 			resourceServiceListEventsHandler.ServeHTTP(w, r)
 		case ResourceServiceCheckAccessProcedure:
@@ -445,10 +410,6 @@ func (UnimplementedResourceServiceHandler) Update(context.Context, *connect.Requ
 
 func (UnimplementedResourceServiceHandler) Delete(context.Context, *connect.Request[v1alpha1.DeleteRequest]) (*connect.Response[v1alpha1.DeleteResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("forge.v1alpha1.ResourceService.Delete is not implemented"))
-}
-
-func (UnimplementedResourceServiceHandler) ForceRelease(context.Context, *connect.Request[v1alpha1.ForceReleaseRequest]) (*connect.Response[v1alpha1.ForceReleaseResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("forge.v1alpha1.ResourceService.ForceRelease is not implemented"))
 }
 
 func (UnimplementedResourceServiceHandler) ListEvents(context.Context, *connect.Request[v1alpha1.ListEventsRequest]) (*connect.Response[v1alpha1.ListEventsResponse], error) {

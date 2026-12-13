@@ -55,12 +55,6 @@ service ResourceService {
   // Machine that a control plane manages is always refused.
   rpc Delete(DeleteRequest) returns (DeleteResponse);
 
-  // Deprecated: use HostOperationsService.ForceReleaseHost, which does the
-  // same. Left out of the next package version (ADR-0022).
-  rpc ForceRelease(ForceReleaseRequest) returns (ForceReleaseResponse) {
-    option deprecated = true;
-  }
-
   // ListEvents lists Kubernetes events, optionally for one involved object.
   rpc ListEvents(ListEventsRequest) returns (ListEventsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
@@ -183,21 +177,11 @@ message DeleteRequest {
   // Required: the resourceVersion the operator confirmed.
   string resource_version = 3;
   bool dry_run = 4;
-  // Deprecated: use HostOperationsService.DeleteClaimedHost. Delete a
-  // PhysicalHost although a machine claims it. Left out of the next package
-  // version (ADR-0022).
-  bool allow_claimed = 5 [deprecated = true];
+  // Field 5 was allow_claimed, removed before the first release: deleting a
+  // claimed host is HostOperationsService.DeleteClaimedHost.
+  reserved 5;
+  reserved "allow_claimed";
 }
-
-message ForceReleaseRequest {
-  ClusterRef cluster = 1;
-  // The Beskar7Machine. namespace, name and uid are required; kind is ignored.
-  ObjectRef ref = 2;
-  // Required: the resourceVersion the operator confirmed.
-  string resource_version = 3;
-}
-
-message ForceReleaseResponse {}
 
 message PatchOperation {
   string op = 1;

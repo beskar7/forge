@@ -126,7 +126,6 @@ func TestChangesAreAudited(t *testing.T) {
 		"ResourceService/Create":                  "create",
 		"ResourceService/Update":                  "update",
 		"ResourceService/Delete":                  "delete",
-		"ResourceService/ForceRelease":            "force-release",
 		"HostOperationsService/DeleteClaimedHost": "delete-claimed-host",
 		"HostOperationsService/ForceReleaseHost":  "force-release-host",
 		"CredentialsService/CreateBMCCredentials": "create-bmc-credentials",

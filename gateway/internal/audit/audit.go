@@ -281,7 +281,7 @@ func (l *Logger) Session(e auth.Event) {
 
 var wordStart = regexp.MustCompile(`([a-z0-9])([A-Z])|([A-Z])([A-Z][a-z])`)
 
-// action derives "force-release" from "/pkg.Service/ForceRelease".
+// action derives "force-release-host" from "/pkg.Service/ForceReleaseHost".
 func action(procedure string) string {
 	name := procedure[strings.LastIndexByte(procedure, '/')+1:]
 	return strings.ToLower(wordStart.ReplaceAllString(name, "$1$3-$2$4"))

@@ -27,14 +27,15 @@ Beskar7's own API (`infrastructure.cluster.x-k8s.io/v1beta2`) is not Forge's to 
 
 ### The forge API
 
-- **Wire compatibility.** Within a package version, the contract changes only in ways that keep the wire format and generated code compatible: new messages, fields, RPCs, services or enum values. CI enforces this with `buf breaking` (`FILE` rules), and no exception is made while the package is alpha. Old and new releases answer side by side during every upgrade.
+- **Wire compatibility.** Within a package version, the contract changes only in ways that keep the wire format and generated code compatible: new messages, fields, RPCs, services or enum values. CI enforces this with `buf breaking` (`FILE` rules), and being alpha is no exception; the one exception made before the first release is described below. Old and new releases answer side by side during every upgrade.
 - **Behaviour.** Changes that `buf` cannot see, such as validation, error codes or what a field means, are allowed only if the frontend of the previous minor release keeps working against the new gateway. Otherwise they count as breaking.
 - **Breaking changes.** A breaking change goes into a new package version (`forge.v1alpha2`, `forge.v1beta1` and so on). The gateway serves the old and the new version for at least one minor release, and the frontend of that release moves to the new one. The old version is removed in a later minor release. The changelog records both steps.
 - **Removing a replaced version.** This is the one change the breaking check must let through. In `buf`, only switching off the `FILE_NO_DELETE` rule allows a file to be deleted (`ignore` does not cover deleted files). So the pull request that removes the old package adds `except: [FILE_NO_DELETE]` to the `breaking` section of `buf.yaml`, and the next pull request, before any other change to `proto/`, takes it out again. Every other breaking rule stays on. Reviewers check that the removal is the only change the exception lets through, and it is listed under "Removed" in the changelog.
+- **One exception, before the first release (2026-12-13).** `ResourceService.ForceRelease` and `DeleteRequest.allow_claimed` were removed from `forge.v1alpha1` itself, rather than kept until a new package version. No release had shipped them, so no supported client used them; the console had moved to `HostOperationsService`. The removal excepted `FIELD_NO_DELETE`, `MESSAGE_NO_DELETE` and `RPC_NO_DELETE` in `buf.yaml` for that one pull request, and the next pull request restored the full check. The field's number and name are reserved. From the first release on, the rules above apply without exception.
 - **Deprecation.** A deprecated RPC or field is marked `deprecated = true` in the proto file and listed under "Deprecated" in the changelog.
 - **Stability levels.**
   - Alpha, the current level: a new package version may come in any minor release, and clients other than the Forge frontend are not supported.
-  - Beta: deprecated parts stay for at least two minor releases. The first beta package leaves out what alpha deprecated, such as `ResourceService.ForceRelease` and `DeleteRequest.allow_claimed`, which `HostOperationsService` replaced ([ADR-0019](0019-host-operations.md)).
+  - Beta: deprecated parts stay for at least two minor releases. The first beta package leaves out whatever alpha has deprecated by then.
   - v1: breaking changes only in a new major release of Forge.
 
 ### Changelog
