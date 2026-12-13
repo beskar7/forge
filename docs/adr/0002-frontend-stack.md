@@ -5,7 +5,7 @@
 
 ## Context
 
-The mandate requires Angular 20 with standalone components, signals, Material 3 and TypeScript 5.9, consistent with the KubeSwift UI reference (Angular 20.3.35, Material 20.2.14, Vitest 3.2). Angular 22 is the current major; Angular 20 is in long-term support (20.3.x receives security patches). The reference builds on Node 26, but Angular 20's supported Node range is `^20.19 || ^22.12 || ^24`.
+The mandate requires Angular 20 with standalone components, signals, Material 3 and TypeScript 5.9, consistent with the KubeSwift UI reference (Angular 20.3.35, Material 20.2.14, Vitest 3.2). Angular 22 is the current major; Angular 20 was then thought to be in long-term support (see the amendment below). The reference builds on Node 26, but Angular 20's supported Node range is `^20.19 || ^22.12 || ^24`.
 
 Amendment of 2026-12-13: Angular 20's long-term support ended on 2026-11-28, so it no longer receives security fixes (risk R-09). The maintainer chose Angular 22 (supported until 2028-06) over Angular 21 (until 2027-06), to get the longest support window from one upgrade.
 

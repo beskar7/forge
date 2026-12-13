@@ -19,7 +19,7 @@ Three independent reviews read `main` at the end of M8 (0e14613). Their findings
 
 | Review | Critical or high | Medium | Low | Outcome |
 |---|---|---|---|---|
-| Architecture | Six findings: license ADR open; Angular 20 out of support; architecture docs stale; compatibility doc overstated degradation; ADR-0004 outdated; feature coverage outdated | 6 | 6 | License and Angular are open (above). The docs were rewritten in M9b, and ADR-0002, ADR-0004 and ADR-0013 corrected. The navigation now leaves out pages of kinds that are not served (M9a). Configuration reference, API policy and the layering findings are listed under [known limitations](#known-limitations) |
+| Architecture | Six findings: license ADR open; Angular 20 out of support; architecture docs stale; compatibility doc overstated degradation; ADR-0004 outdated; feature coverage outdated | 6 | 6 | The license is open (above); Angular was resolved in M10. The docs were rewritten in M9b, and ADR-0002, ADR-0004 and ADR-0013 corrected. The navigation now leaves out pages of kinds that are not served (M9a). Configuration reference, API policy and the layering findings are listed under [known limitations](#known-limitations) |
 | Security | None | 1: empty identity prefixes accepted by the gateway | 5 | The gateway refuses empty prefixes and plain-HTTP issuers (M9a). Register and threat-model entries that claimed more than the code (R-01, T-04, T-11, T-20) corrected. Accepted: every signed-in user sees the controller's version and whether host pools are on; schema documents are fetched per request without a cache |
 | Code | None | 1: a provisioning create whose answer was lost was not undone | 2 | Fixed and tested in unit and integration tests (M9a). Quick actions no longer send status or rounded integers; a list that loses access drops its objects (M9a) |
 
@@ -29,7 +29,7 @@ The security review confirmed the main controls in the code: all tenant access i
 
 | Area | Evidence | Where |
 |---|---|---|
-| Unit tests | 574 frontend tests; Go unit tests for every gateway package | `make verify`, CI |
+| Unit tests | 557 frontend tests (before M10 the runner counted 17 of them twice, as 574); Go unit tests for every gateway package | `make verify`, CI |
 | Integration | Gateway against a real API server (envtest 1.35, Beskar7 v0.15.1 CRDs): impersonation, RBAC, every write path, watches, audit, provisioning undo | `make gateway-integration`, CI |
 | Browser | 213 tests in Chromium, Firefox and WebKit: every page and tab in both themes at three widths, with no WCAG 2.2 A or AA violations found by axe | `make browser-test`, CI |
 | Security | Adversarial tests of every RPC (no session, no CSRF, foreign origin and host, forged tokens, oversized and slow bodies, protected fields) | [threat model](security/threat-model.md) |
