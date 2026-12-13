@@ -78,4 +78,4 @@ Optional items of the mandate that were not built: controller logs in the consol
 - License: done, ADR-0010 accepted (Apache-2.0).
 - API shape of host and machine operations, before the API is called stable.
 - Product name "Beskar7 Forge", not yet in the design system's naming guidelines.
-- Required checks on `main`: done on 2026-12-13. `browser-tests` and `e2e-install` are required, with the nine checks that already were. `reproducible-build` is not required.
+- Required checks on `main`: done on 2026-12-13. Every CI job is required: `browser-tests`, `e2e-install` and `reproducible-build` joined the nine checks that already were.
