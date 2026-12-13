@@ -130,17 +130,6 @@ func TestDeleteClaimedHost(t *testing.T) {
 		t.Fatalf("host still exists: %v", err)
 	}
 
-	// The deprecated allow_claimed is honoured until forge.v1alpha1 is replaced.
-	h = newHost(t, nsA, "claimed-old")
-	if h, err = hosts.Patch(ctx, h.GetName(), types.MergePatchType, claim, metav1.PatchOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	r := ref(nsA, h.GetName())
-	r.Uid = string(h.GetUID())
-	if _, err := client.Delete(ctx, as("forge:olivia", operator,
-		&forgev1.DeleteRequest{Ref: r, ResourceVersion: h.GetResourceVersion(), AllowClaimed: true})); err != nil { //nolint:staticcheck // the deprecated field is what is tested
-		t.Fatalf("delete with allow_claimed: %v", err)
-	}
 }
 
 func TestForceRelease(t *testing.T) {
@@ -201,7 +190,7 @@ func TestForceRelease(t *testing.T) {
 		}
 		return m
 	}
-	buf, rc, _, _, hc := auditRig(t, nil)
+	buf, _, _, _, hc := auditRig(t, nil)
 	release := func(m *unstructured.Unstructured, groups ...string) error {
 		buf.Reset()
 		_, err := hc.ForceReleaseHost(ctx, as("forge:olivia", groups, &forgev1.ForceReleaseHostRequest{
@@ -272,23 +261,6 @@ func TestForceRelease(t *testing.T) {
 		}
 	})
 
-	t.Run("the deprecated ResourceService.ForceRelease still works", func(t *testing.T) {
-		create(t, "fr-old", true, nil)
-		m := startDelete(t, "fr-old")
-		buf.Reset()
-		_, err := rc.ForceRelease(ctx, as("forge:olivia", []string{releasers}, &forgev1.ForceReleaseRequest{ //nolint:staticcheck // the deprecated call is what is tested
-			Ref:             &forgev1.ObjectRef{Namespace: nsA, Name: m.GetName(), Uid: string(m.GetUID())},
-			ResourceVersion: m.GetResourceVersion()}))
-		if err != nil {
-			t.Fatalf("force release: %v", err)
-		}
-		if outcome := strings.Fields(brief(t, buf)[0]); outcome[0] != "force-release" || outcome[3] != "success" {
-			t.Errorf("record %v", outcome)
-		}
-		if !annotated(t, "fr-old") {
-			t.Fatal("the annotation was not set")
-		}
-	})
 }
 
 // Deleting a Machine releases its host; one that a control plane manages is refused.

@@ -92,16 +92,6 @@ func forceReleaseProblem(m *unstructured.Unstructured) string {
 	return ""
 }
 
-// ForceRelease implements ResourceService. It is deprecated in favour of
-// ForceReleaseHost, and served until the package version that leaves it out
-// (ADR-0022).
-func (s *Service) ForceRelease(ctx context.Context, req *connect.Request[forgev1.ForceReleaseRequest]) (*connect.Response[forgev1.ForceReleaseResponse], error) {
-	if err := s.forceRelease(ctx, req.Msg.Cluster, req.Msg.Ref, req.Msg.ResourceVersion); err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&forgev1.ForceReleaseResponse{}), nil
-}
-
 // ForceReleaseHost implements HostOperationsService.
 func (s *Service) ForceReleaseHost(ctx context.Context, req *connect.Request[forgev1.ForceReleaseHostRequest]) (*connect.Response[forgev1.ForceReleaseHostResponse], error) {
 	if err := s.forceRelease(ctx, req.Msg.Cluster, req.Msg.Ref, req.Msg.ResourceVersion); err != nil {

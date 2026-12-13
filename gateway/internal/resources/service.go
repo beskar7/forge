@@ -642,9 +642,8 @@ func (s *Service) Update(ctx context.Context, req *connect.Request[forgev1.Updat
 // Delete implements ResourceService.
 func (s *Service) Delete(ctx context.Context, req *connect.Request[forgev1.DeleteRequest]) (*connect.Response[forgev1.DeleteResponse], error) {
 	m := req.Msg
-	// allow_claimed is deprecated in favour of DeleteClaimedHost, and honoured
-	// until the package version that leaves it out (ADR-0022).
-	res, err := s.deleteObject(ctx, m.Cluster, m.Ref.GetKind(), m.Ref, m.ResourceVersion, m.DryRun, m.AllowClaimed) //nolint:staticcheck // see above
+	// A claimed host is refused here; DeleteClaimedHost deletes it (ADR-0019).
+	res, err := s.deleteObject(ctx, m.Cluster, m.Ref.GetKind(), m.Ref, m.ResourceVersion, m.DryRun, false)
 	if err != nil {
 		return nil, err
 	}

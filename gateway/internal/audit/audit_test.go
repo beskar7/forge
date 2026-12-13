@@ -50,7 +50,7 @@ func TestOnlyReadsAreExempt(t *testing.T) {
 	}
 	slices.Sort(changing)
 	// Watch streams, and the interceptor covers unary calls only.
-	want := []string{"Create", "CreateBMCCredentials", "Delete", "DeleteClaimedHost", "ForceRelease", "ForceReleaseHost", "ProvisionNode", "RotateBMCCredentials", "Update", "Watch"}
+	want := []string{"Create", "CreateBMCCredentials", "Delete", "DeleteClaimedHost", "ForceReleaseHost", "ProvisionNode", "RotateBMCCredentials", "Update", "Watch"}
 	if !slices.Equal(changing, want) {
 		t.Errorf("calls that are audited: %v", changing)
 	}
@@ -59,7 +59,7 @@ func TestOnlyReadsAreExempt(t *testing.T) {
 func TestAction(t *testing.T) {
 	for proc, want := range map[string]string{
 		"/forge.v1alpha1.ResourceService/Update":                  "update",
-		"/forge.v1alpha1.ResourceService/ForceRelease":            "force-release",
+		"/forge.v1alpha1.HostOperationsService/ForceReleaseHost":  "force-release-host",
 		"/forge.v1alpha1.HostOperationsService/DeleteClaimedHost": "delete-claimed-host",
 		"/forge.v1alpha1.CredentialsService/RotateBMCCredentials": "rotate-bmc-credentials",
 	} {

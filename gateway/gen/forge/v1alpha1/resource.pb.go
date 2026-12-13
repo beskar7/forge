@@ -905,14 +905,8 @@ type DeleteRequest struct {
 	// Required: the resourceVersion the operator confirmed.
 	ResourceVersion string `protobuf:"bytes,3,opt,name=resource_version,json=resourceVersion,proto3" json:"resource_version,omitempty"`
 	DryRun          bool   `protobuf:"varint,4,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
-	// Deprecated: use HostOperationsService.DeleteClaimedHost. Delete a
-	// PhysicalHost although a machine claims it. Left out of the next package
-	// version (ADR-0022).
-	//
-	// Deprecated: Marked as deprecated in forge/v1alpha1/resource.proto.
-	AllowClaimed  bool `protobuf:"varint,5,opt,name=allow_claimed,json=allowClaimed,proto3" json:"allow_claimed,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *DeleteRequest) Reset() {
@@ -973,112 +967,6 @@ func (x *DeleteRequest) GetDryRun() bool {
 	return false
 }
 
-// Deprecated: Marked as deprecated in forge/v1alpha1/resource.proto.
-func (x *DeleteRequest) GetAllowClaimed() bool {
-	if x != nil {
-		return x.AllowClaimed
-	}
-	return false
-}
-
-type ForceReleaseRequest struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Cluster *ClusterRef            `protobuf:"bytes,1,opt,name=cluster,proto3" json:"cluster,omitempty"`
-	// The Beskar7Machine. namespace, name and uid are required; kind is ignored.
-	Ref *ObjectRef `protobuf:"bytes,2,opt,name=ref,proto3" json:"ref,omitempty"`
-	// Required: the resourceVersion the operator confirmed.
-	ResourceVersion string `protobuf:"bytes,3,opt,name=resource_version,json=resourceVersion,proto3" json:"resource_version,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
-
-func (x *ForceReleaseRequest) Reset() {
-	*x = ForceReleaseRequest{}
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[14]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ForceReleaseRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ForceReleaseRequest) ProtoMessage() {}
-
-func (x *ForceReleaseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[14]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ForceReleaseRequest.ProtoReflect.Descriptor instead.
-func (*ForceReleaseRequest) Descriptor() ([]byte, []int) {
-	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{14}
-}
-
-func (x *ForceReleaseRequest) GetCluster() *ClusterRef {
-	if x != nil {
-		return x.Cluster
-	}
-	return nil
-}
-
-func (x *ForceReleaseRequest) GetRef() *ObjectRef {
-	if x != nil {
-		return x.Ref
-	}
-	return nil
-}
-
-func (x *ForceReleaseRequest) GetResourceVersion() string {
-	if x != nil {
-		return x.ResourceVersion
-	}
-	return ""
-}
-
-type ForceReleaseResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *ForceReleaseResponse) Reset() {
-	*x = ForceReleaseResponse{}
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[15]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ForceReleaseResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ForceReleaseResponse) ProtoMessage() {}
-
-func (x *ForceReleaseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[15]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ForceReleaseResponse.ProtoReflect.Descriptor instead.
-func (*ForceReleaseResponse) Descriptor() ([]byte, []int) {
-	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{15}
-}
-
 type PatchOperation struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Op            string                 `protobuf:"bytes,1,opt,name=op,proto3" json:"op,omitempty"`
@@ -1089,7 +977,7 @@ type PatchOperation struct {
 
 func (x *PatchOperation) Reset() {
 	*x = PatchOperation{}
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[16]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1101,7 +989,7 @@ func (x *PatchOperation) String() string {
 func (*PatchOperation) ProtoMessage() {}
 
 func (x *PatchOperation) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[16]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1114,7 +1002,7 @@ func (x *PatchOperation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PatchOperation.ProtoReflect.Descriptor instead.
 func (*PatchOperation) Descriptor() ([]byte, []int) {
-	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{16}
+	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *PatchOperation) GetOp() string {
@@ -1146,7 +1034,7 @@ type MutationResult struct {
 
 func (x *MutationResult) Reset() {
 	*x = MutationResult{}
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[17]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1158,7 +1046,7 @@ func (x *MutationResult) String() string {
 func (*MutationResult) ProtoMessage() {}
 
 func (x *MutationResult) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[17]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1171,7 +1059,7 @@ func (x *MutationResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MutationResult.ProtoReflect.Descriptor instead.
 func (*MutationResult) Descriptor() ([]byte, []int) {
-	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{17}
+	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *MutationResult) GetObject() *Object {
@@ -1216,7 +1104,7 @@ type ListEventsRequest struct {
 
 func (x *ListEventsRequest) Reset() {
 	*x = ListEventsRequest{}
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[18]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1228,7 +1116,7 @@ func (x *ListEventsRequest) String() string {
 func (*ListEventsRequest) ProtoMessage() {}
 
 func (x *ListEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[18]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1241,7 +1129,7 @@ func (x *ListEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEventsRequest.ProtoReflect.Descriptor instead.
 func (*ListEventsRequest) Descriptor() ([]byte, []int) {
-	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{18}
+	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListEventsRequest) GetCluster() *ClusterRef {
@@ -1290,7 +1178,7 @@ type ListEventsResponse struct {
 
 func (x *ListEventsResponse) Reset() {
 	*x = ListEventsResponse{}
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[19]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1302,7 +1190,7 @@ func (x *ListEventsResponse) String() string {
 func (*ListEventsResponse) ProtoMessage() {}
 
 func (x *ListEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[19]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1315,7 +1203,7 @@ func (x *ListEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEventsResponse.ProtoReflect.Descriptor instead.
 func (*ListEventsResponse) Descriptor() ([]byte, []int) {
-	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{19}
+	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ListEventsResponse) GetItems() []*Object {
@@ -1352,7 +1240,7 @@ type AccessCheck struct {
 
 func (x *AccessCheck) Reset() {
 	*x = AccessCheck{}
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[20]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1364,7 +1252,7 @@ func (x *AccessCheck) String() string {
 func (*AccessCheck) ProtoMessage() {}
 
 func (x *AccessCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[20]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1377,7 +1265,7 @@ func (x *AccessCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessCheck.ProtoReflect.Descriptor instead.
 func (*AccessCheck) Descriptor() ([]byte, []int) {
-	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{20}
+	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *AccessCheck) GetKind() *KindRef {
@@ -1425,7 +1313,7 @@ type AccessResult struct {
 
 func (x *AccessResult) Reset() {
 	*x = AccessResult{}
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[21]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1437,7 +1325,7 @@ func (x *AccessResult) String() string {
 func (*AccessResult) ProtoMessage() {}
 
 func (x *AccessResult) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[21]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1450,7 +1338,7 @@ func (x *AccessResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessResult.ProtoReflect.Descriptor instead.
 func (*AccessResult) Descriptor() ([]byte, []int) {
-	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{21}
+	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *AccessResult) GetCheck() *AccessCheck {
@@ -1477,7 +1365,7 @@ type CheckAccessRequest struct {
 
 func (x *CheckAccessRequest) Reset() {
 	*x = CheckAccessRequest{}
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[22]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1489,7 +1377,7 @@ func (x *CheckAccessRequest) String() string {
 func (*CheckAccessRequest) ProtoMessage() {}
 
 func (x *CheckAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[22]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1502,7 +1390,7 @@ func (x *CheckAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckAccessRequest.ProtoReflect.Descriptor instead.
 func (*CheckAccessRequest) Descriptor() ([]byte, []int) {
-	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{22}
+	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CheckAccessRequest) GetCluster() *ClusterRef {
@@ -1528,7 +1416,7 @@ type CheckAccessResponse struct {
 
 func (x *CheckAccessResponse) Reset() {
 	*x = CheckAccessResponse{}
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[23]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1540,7 +1428,7 @@ func (x *CheckAccessResponse) String() string {
 func (*CheckAccessResponse) ProtoMessage() {}
 
 func (x *CheckAccessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[23]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1553,7 +1441,7 @@ func (x *CheckAccessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckAccessResponse.ProtoReflect.Descriptor instead.
 func (*CheckAccessResponse) Descriptor() ([]byte, []int) {
-	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{23}
+	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *CheckAccessResponse) GetResults() []*AccessResult {
@@ -1572,7 +1460,7 @@ type CreateResponse struct {
 
 func (x *CreateResponse) Reset() {
 	*x = CreateResponse{}
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[24]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1584,7 +1472,7 @@ func (x *CreateResponse) String() string {
 func (*CreateResponse) ProtoMessage() {}
 
 func (x *CreateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[24]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1597,7 +1485,7 @@ func (x *CreateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateResponse.ProtoReflect.Descriptor instead.
 func (*CreateResponse) Descriptor() ([]byte, []int) {
-	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{24}
+	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *CreateResponse) GetResult() *MutationResult {
@@ -1616,7 +1504,7 @@ type UpdateResponse struct {
 
 func (x *UpdateResponse) Reset() {
 	*x = UpdateResponse{}
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[25]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1628,7 +1516,7 @@ func (x *UpdateResponse) String() string {
 func (*UpdateResponse) ProtoMessage() {}
 
 func (x *UpdateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[25]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1641,7 +1529,7 @@ func (x *UpdateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateResponse.ProtoReflect.Descriptor instead.
 func (*UpdateResponse) Descriptor() ([]byte, []int) {
-	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{25}
+	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *UpdateResponse) GetResult() *MutationResult {
@@ -1660,7 +1548,7 @@ type DeleteResponse struct {
 
 func (x *DeleteResponse) Reset() {
 	*x = DeleteResponse{}
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[26]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1672,7 +1560,7 @@ func (x *DeleteResponse) String() string {
 func (*DeleteResponse) ProtoMessage() {}
 
 func (x *DeleteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_v1alpha1_resource_proto_msgTypes[26]
+	mi := &file_forge_v1alpha1_resource_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1685,7 +1573,7 @@ func (x *DeleteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteResponse.ProtoReflect.Descriptor instead.
 func (*DeleteResponse) Descriptor() ([]byte, []int) {
-	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{26}
+	return file_forge_v1alpha1_resource_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *DeleteResponse) GetResult() *MutationResult {
@@ -1766,18 +1654,12 @@ const file_forge_v1alpha1_resource_proto_rawDesc = "" +
 	"\rUpdateRequest\x124\n" +
 	"\acluster\x18\x01 \x01(\v2\x1a.forge.v1alpha1.ClusterRefR\acluster\x12.\n" +
 	"\x06object\x18\x02 \x01(\v2\x16.forge.v1alpha1.ObjectR\x06object\x12\x17\n" +
-	"\adry_run\x18\x03 \x01(\bR\x06dryRun\"\xdf\x01\n" +
+	"\adry_run\x18\x03 \x01(\bR\x06dryRun\"\xcb\x01\n" +
 	"\rDeleteRequest\x124\n" +
 	"\acluster\x18\x01 \x01(\v2\x1a.forge.v1alpha1.ClusterRefR\acluster\x12+\n" +
 	"\x03ref\x18\x02 \x01(\v2\x19.forge.v1alpha1.ObjectRefR\x03ref\x12)\n" +
 	"\x10resource_version\x18\x03 \x01(\tR\x0fresourceVersion\x12\x17\n" +
-	"\adry_run\x18\x04 \x01(\bR\x06dryRun\x12'\n" +
-	"\rallow_claimed\x18\x05 \x01(\bB\x02\x18\x01R\fallowClaimed\"\xa3\x01\n" +
-	"\x13ForceReleaseRequest\x124\n" +
-	"\acluster\x18\x01 \x01(\v2\x1a.forge.v1alpha1.ClusterRefR\acluster\x12+\n" +
-	"\x03ref\x18\x02 \x01(\v2\x19.forge.v1alpha1.ObjectRefR\x03ref\x12)\n" +
-	"\x10resource_version\x18\x03 \x01(\tR\x0fresourceVersion\"\x16\n" +
-	"\x14ForceReleaseResponse\"4\n" +
+	"\adry_run\x18\x04 \x01(\bR\x06dryRunJ\x04\b\x05\x10\x06R\rallow_claimed\"4\n" +
 	"\x0ePatchOperation\x12\x0e\n" +
 	"\x02op\x18\x01 \x01(\tR\x02op\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\"\xb5\x01\n" +
@@ -1817,7 +1699,7 @@ const file_forge_v1alpha1_resource_proto_rawDesc = "" +
 	"\x0eUpdateResponse\x126\n" +
 	"\x06result\x18\x01 \x01(\v2\x1e.forge.v1alpha1.MutationResultR\x06result\"H\n" +
 	"\x0eDeleteResponse\x126\n" +
-	"\x06result\x18\x01 \x01(\v2\x1e.forge.v1alpha1.MutationResultR\x06result2\x86\a\n" +
+	"\x06result\x18\x01 \x01(\v2\x1e.forge.v1alpha1.MutationResultR\x06result2\xa6\x06\n" +
 	"\x0fResourceService\x12U\n" +
 	"\tListKinds\x12 .forge.v1alpha1.ListKindsRequest\x1a!.forge.v1alpha1.ListKindsResponse\"\x03\x90\x02\x01\x12U\n" +
 	"\tGetSchema\x12 .forge.v1alpha1.GetSchemaRequest\x1a!.forge.v1alpha1.GetSchemaResponse\"\x03\x90\x02\x01\x12F\n" +
@@ -1826,8 +1708,7 @@ const file_forge_v1alpha1_resource_proto_rawDesc = "" +
 	"\x05Watch\x12\x1c.forge.v1alpha1.WatchRequest\x1a\x1d.forge.v1alpha1.WatchResponse0\x01\x12G\n" +
 	"\x06Create\x12\x1d.forge.v1alpha1.CreateRequest\x1a\x1e.forge.v1alpha1.CreateResponse\x12G\n" +
 	"\x06Update\x12\x1d.forge.v1alpha1.UpdateRequest\x1a\x1e.forge.v1alpha1.UpdateResponse\x12G\n" +
-	"\x06Delete\x12\x1d.forge.v1alpha1.DeleteRequest\x1a\x1e.forge.v1alpha1.DeleteResponse\x12^\n" +
-	"\fForceRelease\x12#.forge.v1alpha1.ForceReleaseRequest\x1a$.forge.v1alpha1.ForceReleaseResponse\"\x03\x88\x02\x01\x12X\n" +
+	"\x06Delete\x12\x1d.forge.v1alpha1.DeleteRequest\x1a\x1e.forge.v1alpha1.DeleteResponse\x12X\n" +
 	"\n" +
 	"ListEvents\x12!.forge.v1alpha1.ListEventsRequest\x1a\".forge.v1alpha1.ListEventsResponse\"\x03\x90\x02\x01\x12[\n" +
 	"\vCheckAccess\x12\".forge.v1alpha1.CheckAccessRequest\x1a#.forge.v1alpha1.CheckAccessResponse\"\x03\x90\x02\x01BCZAgithub.com/beskar7/forge/gateway/gen/forge/v1alpha1;forgev1alpha1b\x06proto3"
@@ -1845,107 +1726,101 @@ func file_forge_v1alpha1_resource_proto_rawDescGZIP() []byte {
 }
 
 var file_forge_v1alpha1_resource_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_forge_v1alpha1_resource_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_forge_v1alpha1_resource_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_forge_v1alpha1_resource_proto_goTypes = []any{
-	(WatchResponse_Type)(0),      // 0: forge.v1alpha1.WatchResponse.Type
-	(*KindInfo)(nil),             // 1: forge.v1alpha1.KindInfo
-	(*ListKindsRequest)(nil),     // 2: forge.v1alpha1.ListKindsRequest
-	(*ListKindsResponse)(nil),    // 3: forge.v1alpha1.ListKindsResponse
-	(*GetSchemaRequest)(nil),     // 4: forge.v1alpha1.GetSchemaRequest
-	(*GetSchemaResponse)(nil),    // 5: forge.v1alpha1.GetSchemaResponse
-	(*ListRequest)(nil),          // 6: forge.v1alpha1.ListRequest
-	(*ListResponse)(nil),         // 7: forge.v1alpha1.ListResponse
-	(*GetRequest)(nil),           // 8: forge.v1alpha1.GetRequest
-	(*GetResponse)(nil),          // 9: forge.v1alpha1.GetResponse
-	(*WatchRequest)(nil),         // 10: forge.v1alpha1.WatchRequest
-	(*WatchResponse)(nil),        // 11: forge.v1alpha1.WatchResponse
-	(*CreateRequest)(nil),        // 12: forge.v1alpha1.CreateRequest
-	(*UpdateRequest)(nil),        // 13: forge.v1alpha1.UpdateRequest
-	(*DeleteRequest)(nil),        // 14: forge.v1alpha1.DeleteRequest
-	(*ForceReleaseRequest)(nil),  // 15: forge.v1alpha1.ForceReleaseRequest
-	(*ForceReleaseResponse)(nil), // 16: forge.v1alpha1.ForceReleaseResponse
-	(*PatchOperation)(nil),       // 17: forge.v1alpha1.PatchOperation
-	(*MutationResult)(nil),       // 18: forge.v1alpha1.MutationResult
-	(*ListEventsRequest)(nil),    // 19: forge.v1alpha1.ListEventsRequest
-	(*ListEventsResponse)(nil),   // 20: forge.v1alpha1.ListEventsResponse
-	(*AccessCheck)(nil),          // 21: forge.v1alpha1.AccessCheck
-	(*AccessResult)(nil),         // 22: forge.v1alpha1.AccessResult
-	(*CheckAccessRequest)(nil),   // 23: forge.v1alpha1.CheckAccessRequest
-	(*CheckAccessResponse)(nil),  // 24: forge.v1alpha1.CheckAccessResponse
-	(*CreateResponse)(nil),       // 25: forge.v1alpha1.CreateResponse
-	(*UpdateResponse)(nil),       // 26: forge.v1alpha1.UpdateResponse
-	(*DeleteResponse)(nil),       // 27: forge.v1alpha1.DeleteResponse
-	(*KindRef)(nil),              // 28: forge.v1alpha1.KindRef
-	(*ClusterRef)(nil),           // 29: forge.v1alpha1.ClusterRef
-	(*Object)(nil),               // 30: forge.v1alpha1.Object
-	(*ObjectRef)(nil),            // 31: forge.v1alpha1.ObjectRef
+	(WatchResponse_Type)(0),     // 0: forge.v1alpha1.WatchResponse.Type
+	(*KindInfo)(nil),            // 1: forge.v1alpha1.KindInfo
+	(*ListKindsRequest)(nil),    // 2: forge.v1alpha1.ListKindsRequest
+	(*ListKindsResponse)(nil),   // 3: forge.v1alpha1.ListKindsResponse
+	(*GetSchemaRequest)(nil),    // 4: forge.v1alpha1.GetSchemaRequest
+	(*GetSchemaResponse)(nil),   // 5: forge.v1alpha1.GetSchemaResponse
+	(*ListRequest)(nil),         // 6: forge.v1alpha1.ListRequest
+	(*ListResponse)(nil),        // 7: forge.v1alpha1.ListResponse
+	(*GetRequest)(nil),          // 8: forge.v1alpha1.GetRequest
+	(*GetResponse)(nil),         // 9: forge.v1alpha1.GetResponse
+	(*WatchRequest)(nil),        // 10: forge.v1alpha1.WatchRequest
+	(*WatchResponse)(nil),       // 11: forge.v1alpha1.WatchResponse
+	(*CreateRequest)(nil),       // 12: forge.v1alpha1.CreateRequest
+	(*UpdateRequest)(nil),       // 13: forge.v1alpha1.UpdateRequest
+	(*DeleteRequest)(nil),       // 14: forge.v1alpha1.DeleteRequest
+	(*PatchOperation)(nil),      // 15: forge.v1alpha1.PatchOperation
+	(*MutationResult)(nil),      // 16: forge.v1alpha1.MutationResult
+	(*ListEventsRequest)(nil),   // 17: forge.v1alpha1.ListEventsRequest
+	(*ListEventsResponse)(nil),  // 18: forge.v1alpha1.ListEventsResponse
+	(*AccessCheck)(nil),         // 19: forge.v1alpha1.AccessCheck
+	(*AccessResult)(nil),        // 20: forge.v1alpha1.AccessResult
+	(*CheckAccessRequest)(nil),  // 21: forge.v1alpha1.CheckAccessRequest
+	(*CheckAccessResponse)(nil), // 22: forge.v1alpha1.CheckAccessResponse
+	(*CreateResponse)(nil),      // 23: forge.v1alpha1.CreateResponse
+	(*UpdateResponse)(nil),      // 24: forge.v1alpha1.UpdateResponse
+	(*DeleteResponse)(nil),      // 25: forge.v1alpha1.DeleteResponse
+	(*KindRef)(nil),             // 26: forge.v1alpha1.KindRef
+	(*ClusterRef)(nil),          // 27: forge.v1alpha1.ClusterRef
+	(*Object)(nil),              // 28: forge.v1alpha1.Object
+	(*ObjectRef)(nil),           // 29: forge.v1alpha1.ObjectRef
 }
 var file_forge_v1alpha1_resource_proto_depIdxs = []int32{
-	28, // 0: forge.v1alpha1.KindInfo.kind:type_name -> forge.v1alpha1.KindRef
-	29, // 1: forge.v1alpha1.ListKindsRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	26, // 0: forge.v1alpha1.KindInfo.kind:type_name -> forge.v1alpha1.KindRef
+	27, // 1: forge.v1alpha1.ListKindsRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
 	1,  // 2: forge.v1alpha1.ListKindsResponse.kinds:type_name -> forge.v1alpha1.KindInfo
-	28, // 3: forge.v1alpha1.ListKindsResponse.unavailable:type_name -> forge.v1alpha1.KindRef
-	29, // 4: forge.v1alpha1.GetSchemaRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
-	28, // 5: forge.v1alpha1.GetSchemaRequest.kind:type_name -> forge.v1alpha1.KindRef
-	28, // 6: forge.v1alpha1.GetSchemaResponse.kind:type_name -> forge.v1alpha1.KindRef
-	29, // 7: forge.v1alpha1.ListRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
-	28, // 8: forge.v1alpha1.ListRequest.kind:type_name -> forge.v1alpha1.KindRef
-	30, // 9: forge.v1alpha1.ListResponse.items:type_name -> forge.v1alpha1.Object
-	29, // 10: forge.v1alpha1.GetRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
-	31, // 11: forge.v1alpha1.GetRequest.ref:type_name -> forge.v1alpha1.ObjectRef
-	30, // 12: forge.v1alpha1.GetResponse.object:type_name -> forge.v1alpha1.Object
-	29, // 13: forge.v1alpha1.WatchRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
-	28, // 14: forge.v1alpha1.WatchRequest.kind:type_name -> forge.v1alpha1.KindRef
+	26, // 3: forge.v1alpha1.ListKindsResponse.unavailable:type_name -> forge.v1alpha1.KindRef
+	27, // 4: forge.v1alpha1.GetSchemaRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	26, // 5: forge.v1alpha1.GetSchemaRequest.kind:type_name -> forge.v1alpha1.KindRef
+	26, // 6: forge.v1alpha1.GetSchemaResponse.kind:type_name -> forge.v1alpha1.KindRef
+	27, // 7: forge.v1alpha1.ListRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	26, // 8: forge.v1alpha1.ListRequest.kind:type_name -> forge.v1alpha1.KindRef
+	28, // 9: forge.v1alpha1.ListResponse.items:type_name -> forge.v1alpha1.Object
+	27, // 10: forge.v1alpha1.GetRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	29, // 11: forge.v1alpha1.GetRequest.ref:type_name -> forge.v1alpha1.ObjectRef
+	28, // 12: forge.v1alpha1.GetResponse.object:type_name -> forge.v1alpha1.Object
+	27, // 13: forge.v1alpha1.WatchRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	26, // 14: forge.v1alpha1.WatchRequest.kind:type_name -> forge.v1alpha1.KindRef
 	0,  // 15: forge.v1alpha1.WatchResponse.type:type_name -> forge.v1alpha1.WatchResponse.Type
-	30, // 16: forge.v1alpha1.WatchResponse.object:type_name -> forge.v1alpha1.Object
-	29, // 17: forge.v1alpha1.CreateRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
-	30, // 18: forge.v1alpha1.CreateRequest.object:type_name -> forge.v1alpha1.Object
-	29, // 19: forge.v1alpha1.UpdateRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
-	30, // 20: forge.v1alpha1.UpdateRequest.object:type_name -> forge.v1alpha1.Object
-	29, // 21: forge.v1alpha1.DeleteRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
-	31, // 22: forge.v1alpha1.DeleteRequest.ref:type_name -> forge.v1alpha1.ObjectRef
-	29, // 23: forge.v1alpha1.ForceReleaseRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
-	31, // 24: forge.v1alpha1.ForceReleaseRequest.ref:type_name -> forge.v1alpha1.ObjectRef
-	30, // 25: forge.v1alpha1.MutationResult.object:type_name -> forge.v1alpha1.Object
-	17, // 26: forge.v1alpha1.MutationResult.operations:type_name -> forge.v1alpha1.PatchOperation
-	29, // 27: forge.v1alpha1.ListEventsRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
-	31, // 28: forge.v1alpha1.ListEventsRequest.involved_object:type_name -> forge.v1alpha1.ObjectRef
-	30, // 29: forge.v1alpha1.ListEventsResponse.items:type_name -> forge.v1alpha1.Object
-	28, // 30: forge.v1alpha1.AccessCheck.kind:type_name -> forge.v1alpha1.KindRef
-	21, // 31: forge.v1alpha1.AccessResult.check:type_name -> forge.v1alpha1.AccessCheck
-	29, // 32: forge.v1alpha1.CheckAccessRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
-	21, // 33: forge.v1alpha1.CheckAccessRequest.checks:type_name -> forge.v1alpha1.AccessCheck
-	22, // 34: forge.v1alpha1.CheckAccessResponse.results:type_name -> forge.v1alpha1.AccessResult
-	18, // 35: forge.v1alpha1.CreateResponse.result:type_name -> forge.v1alpha1.MutationResult
-	18, // 36: forge.v1alpha1.UpdateResponse.result:type_name -> forge.v1alpha1.MutationResult
-	18, // 37: forge.v1alpha1.DeleteResponse.result:type_name -> forge.v1alpha1.MutationResult
-	2,  // 38: forge.v1alpha1.ResourceService.ListKinds:input_type -> forge.v1alpha1.ListKindsRequest
-	4,  // 39: forge.v1alpha1.ResourceService.GetSchema:input_type -> forge.v1alpha1.GetSchemaRequest
-	6,  // 40: forge.v1alpha1.ResourceService.List:input_type -> forge.v1alpha1.ListRequest
-	8,  // 41: forge.v1alpha1.ResourceService.Get:input_type -> forge.v1alpha1.GetRequest
-	10, // 42: forge.v1alpha1.ResourceService.Watch:input_type -> forge.v1alpha1.WatchRequest
-	12, // 43: forge.v1alpha1.ResourceService.Create:input_type -> forge.v1alpha1.CreateRequest
-	13, // 44: forge.v1alpha1.ResourceService.Update:input_type -> forge.v1alpha1.UpdateRequest
-	14, // 45: forge.v1alpha1.ResourceService.Delete:input_type -> forge.v1alpha1.DeleteRequest
-	15, // 46: forge.v1alpha1.ResourceService.ForceRelease:input_type -> forge.v1alpha1.ForceReleaseRequest
-	19, // 47: forge.v1alpha1.ResourceService.ListEvents:input_type -> forge.v1alpha1.ListEventsRequest
-	23, // 48: forge.v1alpha1.ResourceService.CheckAccess:input_type -> forge.v1alpha1.CheckAccessRequest
-	3,  // 49: forge.v1alpha1.ResourceService.ListKinds:output_type -> forge.v1alpha1.ListKindsResponse
-	5,  // 50: forge.v1alpha1.ResourceService.GetSchema:output_type -> forge.v1alpha1.GetSchemaResponse
-	7,  // 51: forge.v1alpha1.ResourceService.List:output_type -> forge.v1alpha1.ListResponse
-	9,  // 52: forge.v1alpha1.ResourceService.Get:output_type -> forge.v1alpha1.GetResponse
-	11, // 53: forge.v1alpha1.ResourceService.Watch:output_type -> forge.v1alpha1.WatchResponse
-	25, // 54: forge.v1alpha1.ResourceService.Create:output_type -> forge.v1alpha1.CreateResponse
-	26, // 55: forge.v1alpha1.ResourceService.Update:output_type -> forge.v1alpha1.UpdateResponse
-	27, // 56: forge.v1alpha1.ResourceService.Delete:output_type -> forge.v1alpha1.DeleteResponse
-	16, // 57: forge.v1alpha1.ResourceService.ForceRelease:output_type -> forge.v1alpha1.ForceReleaseResponse
-	20, // 58: forge.v1alpha1.ResourceService.ListEvents:output_type -> forge.v1alpha1.ListEventsResponse
-	24, // 59: forge.v1alpha1.ResourceService.CheckAccess:output_type -> forge.v1alpha1.CheckAccessResponse
-	49, // [49:60] is the sub-list for method output_type
-	38, // [38:49] is the sub-list for method input_type
-	38, // [38:38] is the sub-list for extension type_name
-	38, // [38:38] is the sub-list for extension extendee
-	0,  // [0:38] is the sub-list for field type_name
+	28, // 16: forge.v1alpha1.WatchResponse.object:type_name -> forge.v1alpha1.Object
+	27, // 17: forge.v1alpha1.CreateRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	28, // 18: forge.v1alpha1.CreateRequest.object:type_name -> forge.v1alpha1.Object
+	27, // 19: forge.v1alpha1.UpdateRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	28, // 20: forge.v1alpha1.UpdateRequest.object:type_name -> forge.v1alpha1.Object
+	27, // 21: forge.v1alpha1.DeleteRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	29, // 22: forge.v1alpha1.DeleteRequest.ref:type_name -> forge.v1alpha1.ObjectRef
+	28, // 23: forge.v1alpha1.MutationResult.object:type_name -> forge.v1alpha1.Object
+	15, // 24: forge.v1alpha1.MutationResult.operations:type_name -> forge.v1alpha1.PatchOperation
+	27, // 25: forge.v1alpha1.ListEventsRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	29, // 26: forge.v1alpha1.ListEventsRequest.involved_object:type_name -> forge.v1alpha1.ObjectRef
+	28, // 27: forge.v1alpha1.ListEventsResponse.items:type_name -> forge.v1alpha1.Object
+	26, // 28: forge.v1alpha1.AccessCheck.kind:type_name -> forge.v1alpha1.KindRef
+	19, // 29: forge.v1alpha1.AccessResult.check:type_name -> forge.v1alpha1.AccessCheck
+	27, // 30: forge.v1alpha1.CheckAccessRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	19, // 31: forge.v1alpha1.CheckAccessRequest.checks:type_name -> forge.v1alpha1.AccessCheck
+	20, // 32: forge.v1alpha1.CheckAccessResponse.results:type_name -> forge.v1alpha1.AccessResult
+	16, // 33: forge.v1alpha1.CreateResponse.result:type_name -> forge.v1alpha1.MutationResult
+	16, // 34: forge.v1alpha1.UpdateResponse.result:type_name -> forge.v1alpha1.MutationResult
+	16, // 35: forge.v1alpha1.DeleteResponse.result:type_name -> forge.v1alpha1.MutationResult
+	2,  // 36: forge.v1alpha1.ResourceService.ListKinds:input_type -> forge.v1alpha1.ListKindsRequest
+	4,  // 37: forge.v1alpha1.ResourceService.GetSchema:input_type -> forge.v1alpha1.GetSchemaRequest
+	6,  // 38: forge.v1alpha1.ResourceService.List:input_type -> forge.v1alpha1.ListRequest
+	8,  // 39: forge.v1alpha1.ResourceService.Get:input_type -> forge.v1alpha1.GetRequest
+	10, // 40: forge.v1alpha1.ResourceService.Watch:input_type -> forge.v1alpha1.WatchRequest
+	12, // 41: forge.v1alpha1.ResourceService.Create:input_type -> forge.v1alpha1.CreateRequest
+	13, // 42: forge.v1alpha1.ResourceService.Update:input_type -> forge.v1alpha1.UpdateRequest
+	14, // 43: forge.v1alpha1.ResourceService.Delete:input_type -> forge.v1alpha1.DeleteRequest
+	17, // 44: forge.v1alpha1.ResourceService.ListEvents:input_type -> forge.v1alpha1.ListEventsRequest
+	21, // 45: forge.v1alpha1.ResourceService.CheckAccess:input_type -> forge.v1alpha1.CheckAccessRequest
+	3,  // 46: forge.v1alpha1.ResourceService.ListKinds:output_type -> forge.v1alpha1.ListKindsResponse
+	5,  // 47: forge.v1alpha1.ResourceService.GetSchema:output_type -> forge.v1alpha1.GetSchemaResponse
+	7,  // 48: forge.v1alpha1.ResourceService.List:output_type -> forge.v1alpha1.ListResponse
+	9,  // 49: forge.v1alpha1.ResourceService.Get:output_type -> forge.v1alpha1.GetResponse
+	11, // 50: forge.v1alpha1.ResourceService.Watch:output_type -> forge.v1alpha1.WatchResponse
+	23, // 51: forge.v1alpha1.ResourceService.Create:output_type -> forge.v1alpha1.CreateResponse
+	24, // 52: forge.v1alpha1.ResourceService.Update:output_type -> forge.v1alpha1.UpdateResponse
+	25, // 53: forge.v1alpha1.ResourceService.Delete:output_type -> forge.v1alpha1.DeleteResponse
+	18, // 54: forge.v1alpha1.ResourceService.ListEvents:output_type -> forge.v1alpha1.ListEventsResponse
+	22, // 55: forge.v1alpha1.ResourceService.CheckAccess:output_type -> forge.v1alpha1.CheckAccessResponse
+	46, // [46:56] is the sub-list for method output_type
+	36, // [36:46] is the sub-list for method input_type
+	36, // [36:36] is the sub-list for extension type_name
+	36, // [36:36] is the sub-list for extension extendee
+	0,  // [0:36] is the sub-list for field type_name
 }
 
 func init() { file_forge_v1alpha1_resource_proto_init() }
@@ -1961,7 +1836,7 @@ func file_forge_v1alpha1_resource_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_forge_v1alpha1_resource_proto_rawDesc), len(file_forge_v1alpha1_resource_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   27,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -34,10 +34,6 @@ No version has been released yet. Everything below is on `main` and will make up
 - The frontend runs on Angular 22, because Angular 20 left long-term support on 2026-11-28 ([#41](https://github.com/beskar7/forge/pull/41)).
 - Forge is licensed Apache-2.0 ([ADR-0010](docs/adr/0010-license.md), [#43](https://github.com/beskar7/forge/pull/43)).
 
-### Deprecated
-
-- `ResourceService.ForceRelease` and `DeleteRequest.allow_claimed`. Use `HostOperationsService.ForceReleaseHost` and `DeleteClaimedHost`. Both are still served, and the next package version of the API leaves them out.
-
 ### Fixed
 
 - Deep links work on first load, and the BMC TLS state is shown accurately ([#9](https://github.com/beskar7/forge/pull/9)).
