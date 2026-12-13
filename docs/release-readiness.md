@@ -36,6 +36,7 @@ The security review confirmed the main controls in the code: all tenant access i
 | Performance | 1,000 hosts, 1,000 machines, 100 pools, 100 clusters, 15 users | [performance.md](performance.md) |
 | Install | Install, upgrade, failed upgrade, rollback and uninstall on kind without internet access; real OIDC with Keycloak | `make e2e-install`, `make e2e-oidc`; [validation.md](validation.md) |
 | Lab | Registration, guided provisioning to a Ready node, configuration, and the whole host lifecycle through the console, on VMs with emulated BMCs | [validation.md](validation.md) |
+| Dependency licenses | Every Go module in the gateway binary and every production npm package has a license ADR-0010 allows; no copyleft | `make gateway-licenses` (CI job `gateway`), Trivy (CI job `trivy-fs`) |
 | Reproducible build | See below | `make reproducible-check`, CI job `reproducible-build` |
 | Screenshots | Every page, light and dark, from seeded example data | [screenshots](screenshots/README.md) |
 
@@ -64,7 +65,6 @@ Product limits:
 - The audit `client` field can be trusted only at its end ([install guide](operations/install.md#audit-records)).
 - There is no reference table of every chart value and gateway flag; `values.yaml` and `forge-gateway --help` are the reference.
 - There is no changelog and no stated versioning policy for the `forge.v1alpha1` API. Both are needed before the first release.
-- CI does not check the licenses of Go modules; ADR-0010 says how to check them by hand.
 
 Optional items of the mandate that were not built: controller logs in the console, and a diagnostic export with secret redaction.
 

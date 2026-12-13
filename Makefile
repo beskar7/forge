@@ -6,6 +6,9 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 GOLANGCI_LINT_VERSION := v2.14.0
 GOVULNCHECK_VERSION := v1.11.0
+GO_LICENSES_VERSION := v2.0.1
+# Licenses the gateway binary may contain (ADR-0010).
+GO_ALLOWED_LICENSES := Apache-2.0,BSD-2-Clause,BSD-3-Clause,MIT,ISC
 SETUP_ENVTEST_VERSION := v0.25.3
 ENVTEST_K8S_VERSION := 1.35.0
 LDFLAGS := -s -w -X github.com/beskar7/forge/gateway/internal/version.Version=$(VERSION) -X github.com/beskar7/forge/gateway/internal/version.Commit=$(COMMIT)
@@ -24,6 +27,10 @@ $(BIN)/protoc-gen-go: gateway/go.mod
 
 $(BIN)/protoc-gen-connect-go: gateway/go.mod
 	cd gateway && go build -o $(BIN)/protoc-gen-connect-go connectrpc.com/connect/cmd/protoc-gen-connect-go
+
+$(BIN)/go-licenses-$(GO_LICENSES_VERSION):
+	GOTOOLCHAIN=go1.27.5 GOBIN=$(BIN) go install github.com/google/go-licenses/v2@$(GO_LICENSES_VERSION)
+	mv $(BIN)/go-licenses $@
 
 $(BIN)/golangci-lint:
 	GOTOOLCHAIN=go1.27.5 GOBIN=$(BIN) go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
@@ -110,6 +117,11 @@ gateway-lint: $(BIN)/golangci-lint ## Lint the gateway
 	cd gateway && go vet ./... && $(BIN)/golangci-lint run --timeout=5m
 	cd gateway/test/integration && go vet -tags integration ./... && $(BIN)/golangci-lint run --timeout=5m --config ../../.golangci.yml
 	cd gateway && go vet -tags e2e ./test/e2e/...
+
+.PHONY: gateway-licenses
+gateway-licenses: $(BIN)/go-licenses-$(GO_LICENSES_VERSION) ## Check the licenses of the Go modules in the gateway binary
+	cd gateway && $(BIN)/go-licenses-$(GO_LICENSES_VERSION) check ./cmd/... --ignore github.com/beskar7/forge \
+		--allowed_licenses=$(GO_ALLOWED_LICENSES) 2> >(grep -v -e 'contains non-Go code' -e '\.s$$' >&2)
 
 .PHONY: gateway-vuln
 gateway-vuln: ## Scan gateway dependencies for known vulnerabilities

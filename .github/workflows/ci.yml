@@ -60,6 +60,7 @@ jobs:
       - run: make gateway-test
       - run: make promql-test
       - run: make gateway-vuln
+      - run: make gateway-licenses
       - run: make gateway-build
 
   e2e-oidc:
