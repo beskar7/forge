@@ -246,7 +246,9 @@ export class AccessComponent {
     if (!me || !name) {
       return false;
     }
-    return g.subject?.kind === AccessSubject_Kind.USER ? name === me.username : me.groups.includes(name);
+    return g.subject?.kind === AccessSubject_Kind.USER
+      ? name === me.username
+      : me.groups.includes(name);
   }
 
   protected startRevoke(g: AccessGrant): void {
