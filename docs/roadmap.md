@@ -21,7 +21,8 @@ Status as of 2026-12-13. The [release readiness assessment](release-readiness.md
 | M9 | Release candidate readiness review (no tag or release), in two parts | Done |
 | M9a | Final architecture, security and code reviews, and the fixes they led to | Done (PR #39) |
 | M9b | Documentation, compatibility and coverage, build evidence, screenshots, readiness assessment | Done (PR #40) |
-| M10 | Move the frontend to Angular 22 (Angular 20 left support on 2026-11-28; maintainer decision of 2026-12-13) | In review |
+| M10 | Move the frontend to Angular 22 (Angular 20 left support on 2026-11-28; maintainer decision of 2026-12-13) | Done (PR #41) |
+| M11 | Releases: changelog and versioning (ADR-0022), API cleanup before the first release, a release workflow that publishes images and the chart to GHCR, with manifests, a kustomize base and a bundle without internet access (ADR-0023) | Done (PR #47 to PR #53); 0.1.0-rc.1 tagged without artifacts, 0.1.0-rc.2 published and installed in the lab |
 
 ## Discovery baseline
 
