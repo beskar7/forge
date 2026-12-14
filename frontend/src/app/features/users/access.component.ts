@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 
 import { USER_MANAGEMENT_CLIENT, describeError } from '../../core/api';
+import { SessionService } from '../../core/session.service';
 import {
   type AccessGrant,
   type AccessProfile,
@@ -51,6 +52,7 @@ export function managedByLabel(m: string): string {
 })
 export class AccessComponent {
   private readonly client = inject(USER_MANAGEMENT_CLIENT);
+  private readonly session = inject(SessionService);
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
@@ -232,6 +234,19 @@ export class AccessComponent {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /**
+   * Whether a grant applies to the signed-in user, directly or through one of
+   * their groups. Both sides are Kubernetes names, prefixes included.
+   */
+  protected appliesToMe(g: AccessGrant): boolean {
+    const me = this.session.user();
+    const name = g.subject?.kubernetesName;
+    if (!me || !name) {
+      return false;
+    }
+    return g.subject?.kind === AccessSubject_Kind.USER ? name === me.username : me.groups.includes(name);
   }
 
   protected startRevoke(g: AccessGrant): void {

@@ -2,6 +2,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { Code, ConnectError } from '@connectrpc/connect';
 
 import { USER_MANAGEMENT_CLIENT } from '../../core/api';
+import { SessionService } from '../../core/session.service';
 import { AccessSubject_Kind } from '../../gen/forge/v1alpha1/users_pb';
 import { FakeUserManagementClient, grant } from '../../../testing/user-management-client';
 import { AccessComponent, managedByLabel } from './access.component';
@@ -177,6 +178,41 @@ describe('AccessComponent', () => {
     await press('Revoke');
     expect(fake.of('revokeAccess')).toEqual([{ id: 'g1', dryRun: false }]);
     expect(el.textContent).toContain('No one has a Forge profile yet.');
+  });
+
+  it('warns when a revoke applies to the signed-in user', async () => {
+    const mine = (id: string, kind: AccessSubject_Kind, k8s: string) =>
+      grant({
+        id,
+        profile: 'access',
+        subject: { kind, name: k8s.replace('forge:', ''), kubernetesName: k8s },
+        managedBy: 'forge',
+        bindings: [{ name: id }],
+      });
+    await open((f) => {
+      f.grants = [
+        mine('g1', AccessSubject_Kind.GROUP, 'forge:admins'),
+        mine('g2', AccessSubject_Kind.USER, 'forge:admin'),
+        mine('g3', AccessSubject_Kind.GROUP, 'forge:others'),
+      ];
+    });
+    TestBed.inject(SessionService).user.set({
+      username: 'forge:admin',
+      groups: ['forge:admins'],
+      displayName: 'Admin',
+      email: '',
+      expiresAt: 0,
+    });
+    await settle();
+    for (const [subject, warned] of [
+      ['forge:admins', true],
+      ['forge:admin', true],
+      ['forge:others', false],
+    ] as const) {
+      await press(`Revoke access from ${subject}`);
+      expect(!!el.querySelector('#revoke-self')).toBe(warned);
+      await press('Cancel');
+    }
   });
 
   it('shows a refused grant', async () => {

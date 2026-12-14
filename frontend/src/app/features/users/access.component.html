@@ -215,6 +215,11 @@
         {{ g.bindings.length === 1 ? 'one binding' : g.bindings.length + ' bindings' }}.
       </span>
     </p>
+    @if (appliesToMe(g)) {
+      <p id="revoke-self" class="b7-alert b7-tone-warning">
+        This grant applies to you. If it is what lets you manage access, you lose this page.
+      </p>
+    }
     @if (revokeError(); as e) {
       <div id="revoke-error" class="b7-alert b7-tone-error" role="alert" tabindex="-1">
         <div class="b7-alert__body">{{ e }}</div>
