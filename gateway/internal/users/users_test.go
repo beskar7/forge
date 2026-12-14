@@ -78,21 +78,43 @@ func TestMatch(t *testing.T) {
 	}
 }
 
-func TestManagedBy(t *testing.T) {
-	for _, c := range []struct {
-		labels map[string]string
-		by, id string
+func TestGrantOf(t *testing.T) {
+	s := testService(true)
+	user := rbacv1.Subject{Kind: rbacv1.UserKind, Name: "forge:alice"}
+	viewer := rbacv1.RoleRef{Kind: "ClusterRole", Name: "forge-viewer"}
+	id := grantID("viewer", rbacv1.UserKind, "forge:alice", "team-a")
+	meta := func(name, ns, label string) metav1.ObjectMeta {
+		return metav1.ObjectMeta{Name: name, Namespace: ns, Labels: map[string]string{GrantLabel: label}}
+	}
+	if got, ok := s.grantOf(meta("forge-viewer-"+id, "team-a", id), viewer, []rbacv1.Subject{user}); !ok || got != id {
+		t.Fatalf("a real grant: %q %v", got, ok)
+	}
+	cfgID := grantID("components", rbacv1.UserKind, "forge:alice", "")
+	if _, ok := s.grantOf(meta("forge-components-"+cfgID, "capi-system", cfgID), rbacv1.RoleRef{Kind: "ClusterRole", Name: "forge-components"}, []rbacv1.Subject{user}); !ok {
+		t.Fatal("a grant in a fixed namespace")
+	}
+	for name, c := range map[string]struct {
+		m    metav1.ObjectMeta
+		ref  rbacv1.RoleRef
+		subs []rbacv1.Subject
 	}{
-		{map[string]string{GrantLabel: "0123456789ab"}, "forge", "0123456789ab"},
-		// A label that is not one of ours is not trusted as a grant ID.
-		{map[string]string{GrantLabel: "../x"}, "other", ""},
-		{map[string]string{"app.kubernetes.io/managed-by": "Helm"}, "helm", ""},
-		{nil, "other", ""},
+		// A label copied onto another binding.
+		"other subject":    {meta("forge-viewer-"+id, "team-a", id), viewer, []rbacv1.Subject{{Kind: rbacv1.UserKind, Name: "forge:mallory"}}},
+		"other role":       {meta("forge-viewer-"+id, "team-a", id), rbacv1.RoleRef{Kind: "ClusterRole", Name: "forge-operator"}, []rbacv1.Subject{user}},
+		"other namespace":  {meta("forge-viewer-"+id, "team-b", id), viewer, []rbacv1.Subject{user}},
+		"other name":       {meta("x", "team-a", id), viewer, []rbacv1.Subject{user}},
+		"two subjects":     {meta("forge-viewer-"+id, "team-a", id), viewer, []rbacv1.Subject{user, {Kind: rbacv1.GroupKind, Name: "forge:ops"}}},
+		"not an ID":        {meta("forge-viewer-../x", "team-a", "../x"), viewer, []rbacv1.Subject{user}},
+		"service account":  {meta("forge-viewer-"+id, "team-a", id), viewer, []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: "forge:alice"}}},
+		"not a Forge role": {meta("forge-viewer-"+id, "team-a", id), rbacv1.RoleRef{Kind: "ClusterRole", Name: "admin"}, []rbacv1.Subject{user}},
 	} {
-		by, id := managedBy(metav1.ObjectMeta{Labels: c.labels})
-		if by != c.by || id != c.id {
-			t.Errorf("%v: got %s %s", c.labels, by, id)
+		if _, ok := s.grantOf(c.m, c.ref, c.subs); ok {
+			t.Errorf("%s: taken for a Forge grant", name)
 		}
+	}
+	if managedBy(metav1.ObjectMeta{Labels: map[string]string{"app.kubernetes.io/managed-by": "Helm"}}, false) != "helm" ||
+		managedBy(metav1.ObjectMeta{}, false) != "other" || managedBy(metav1.ObjectMeta{}, true) != "forge" {
+		t.Fatal("managedBy")
 	}
 }
 

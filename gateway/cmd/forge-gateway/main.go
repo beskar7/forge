@@ -285,6 +285,12 @@ func run(o options, log *slog.Logger) error {
 		if accounts, err = localaccounts.Open(o.accountsFile); err != nil {
 			return fmt.Errorf("local accounts: %w", err)
 		}
+		if o.accountsSecret != "" {
+			ns, name, ok := strings.Cut(o.accountsSecret, "/")
+			if !ok || ns == "" || name == "" || strings.Contains(name, "/") || o.accountsKey == "" {
+				return errors.New("--local-accounts-secret must be namespace/name, with --local-accounts-key set")
+			}
+		}
 	} else if o.accountsFile != "" {
 		return errors.New("--local-accounts-file is only used in local auth mode")
 	}

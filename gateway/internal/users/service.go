@@ -281,7 +281,13 @@ func uniqueGroups(groups []string) []string {
 // change applies edit to the account file read at resourceVersion rv and
 // writes it back, as the user, with one audit record.
 func (s *Service) change(ctx context.Context, username, rv string, edit func(*accountFile) error) (string, error) {
-	audit.Target(ctx, audit.Record{Kind: "LocalAccount", Namespace: s.cfg.AccountsNamespace, Name: audit.Name(username)})
+	// Account names are not DNS names (they may hold _ and @), but checked
+	// ones are safe to record as they are.
+	name := "(invalid)"
+	if localaccounts.ValidName(username) {
+		name = username
+	}
+	audit.Target(ctx, audit.Record{Kind: "LocalAccount", Namespace: s.cfg.AccountsNamespace, Name: name})
 	if rv == "" {
 		return "", invalid("resource_version is required")
 	}

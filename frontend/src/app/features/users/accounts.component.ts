@@ -146,6 +146,19 @@ export class AccountsComponent {
     }
   }
 
+  /**
+   * Groups the signed-in admin is about to take away from their own account.
+   * One of them may be what lets them manage users, so the form warns.
+   */
+  protected readonly ownGroupsRemoved = computed(() => {
+    if (this.panel() !== 'edit' || this.target() !== this.self()) {
+      return [];
+    }
+    const before = this.accounts()?.find((a) => a.username === this.target())?.groups ?? [];
+    const after = new Set(parseGroups(this.form().groups));
+    return before.filter((g) => !after.has(g));
+  });
+
   protected isSelf(a: LocalAccount): boolean {
     return a.username === this.self();
   }
@@ -250,7 +263,7 @@ export class AccountsComponent {
       }
       this.panel.set(null);
       this.form.set({ ...empty });
-      this.notice.set(`${done} Sign-in picks up the change within about a minute.`);
+      this.notice.set(`${done} Sign-in picks up the change within about two minutes.`);
       await this.load();
       this.focus('#accounts-notice');
     } catch (err) {

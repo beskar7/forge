@@ -37,8 +37,10 @@ var usersConfig = users.Config{
 	AccountsKey:       "accounts.yaml",
 	ProfilePrefix:     profilePrefix,
 	Beskar7Namespace:  nsB,
-	UsernamePrefix:    "forge:",
-	GroupsPrefix:      "forge:",
+	// components is bound in both.
+	ComponentNamespaces: []string{nsA},
+	UsernamePrefix:      "forge:",
+	GroupsPrefix:        "forge:",
 }
 
 var (
@@ -74,7 +76,7 @@ func usersFixtures(t *testing.T) {
 	}
 	_, err = cs.CoreV1().Secrets(nsA).Create(ctx, &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{Name: accountsSecret},
-		Data:       map[string][]byte{"accounts.yaml": []byte(file)},
+		Data:       map[string][]byte{"accounts.yaml": []byte(file), "other": []byte("kept")},
 	}, metav1.CreateOptions{})
 	must(err)
 	read := []rbacv1.PolicyRule{{APIGroups: []string{"infrastructure.cluster.x-k8s.io"}, Resources: []string{"physicalhosts"}, Verbs: []string{"get", "list"}}}
@@ -82,6 +84,9 @@ func usersFixtures(t *testing.T) {
 		_, err = cs.RbacV1().ClusterRoles().Create(ctx, &rbacv1.ClusterRole{ObjectMeta: metav1.ObjectMeta{Name: profilePrefix + "-" + name}, Rules: read}, metav1.CreateOptions{})
 		must(err)
 	}
+	_, err = cs.RbacV1().ClusterRoles().Create(ctx, &rbacv1.ClusterRole{ObjectMeta: metav1.ObjectMeta{Name: profilePrefix + "-components"},
+		Rules: []rbacv1.PolicyRule{{APIGroups: []string{"apps"}, Resources: []string{"deployments"}, Verbs: []string{"list"}}}}, metav1.CreateOptions{})
+	must(err)
 	_, err = cs.RbacV1().Roles(nsB).Create(ctx, &rbacv1.Role{ObjectMeta: metav1.ObjectMeta{Name: profilePrefix + "-configuration"},
 		Rules: []rbacv1.PolicyRule{{APIGroups: []string{"apps"}, Resources: []string{"deployments"}, Verbs: []string{"list"}}}}, metav1.CreateOptions{})
 	must(err)
@@ -96,7 +101,7 @@ func usersFixtures(t *testing.T) {
 		Rules: []rbacv1.PolicyRule{
 			{APIGroups: []string{rbacv1.GroupName}, Resources: []string{"clusterrolebindings", "rolebindings"}, Verbs: []string{"get", "list", "watch", "create", "delete"}},
 			{APIGroups: []string{rbacv1.GroupName}, Resources: []string{"clusterroles", "roles"}, Verbs: []string{"bind"},
-				ResourceNames: []string{profilePrefix + "-viewer", profilePrefix + "-configuration"}},
+				ResourceNames: []string{profilePrefix + "-viewer", profilePrefix + "-configuration", profilePrefix + "-components"}},
 		}}, metav1.CreateOptions{})
 	must(err)
 	_, err = cs.RbacV1().ClusterRoleBindings().Create(ctx, &rbacv1.ClusterRoleBinding{ObjectMeta: metav1.ObjectMeta{Name: "forge-um-user-admins-access"},
@@ -222,6 +227,9 @@ func TestUserManagement(t *testing.T) {
 		if accts["alice"].PasswordHash != fixtureHash || accts["bob"].PasswordHash != fixtureHash {
 			t.Fatal("an unchanged password hash was rewritten")
 		}
+		if string(sec.Data["other"]) != "kept" {
+			t.Fatal("another key of the Secret was lost")
+		}
 	})
 
 	t.Run("access", func(t *testing.T) {
@@ -259,6 +267,13 @@ func TestUserManagement(t *testing.T) {
 		if _, err := grant("configuration", nsA, false); code(err) != connect.CodeInvalidArgument {
 			t.Fatalf("configuration in a namespace: %v", err)
 		}
+		comp, err := grant("components", "", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(comp.Bindings) != 2 {
+			t.Fatalf("components: %v", comp.Bindings)
+		}
 
 		// The group can now read hosts in nsA, and only there.
 		cs, err := kubernetes.NewForConfig(admin)
@@ -279,6 +294,16 @@ func TestUserManagement(t *testing.T) {
 			t.Fatalf("grant effect: nsA %v nsB %v", can(nsA), can(nsB))
 		}
 
+		// A binding with a copied grant label is not taken for the grant.
+		spoof, err := cs.RbacV1().ClusterRoleBindings().Create(ctx, &rbacv1.ClusterRoleBinding{
+			ObjectMeta: metav1.ObjectMeta{Name: "forge-um-spoof", Labels: map[string]string{users.GrantLabel: g.Id}},
+			RoleRef:    rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: profilePrefix + "-operator"},
+			Subjects:   []rbacv1.Subject{{APIGroup: rbacv1.GroupName, Kind: rbacv1.UserKind, Name: "forge:mallory"}},
+		}, metav1.CreateOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+
 		res, err := um.ListAccess(ctx, as(alice, userAdmin, &forgev1.ListAccessRequest{}))
 		if err != nil {
 			t.Fatal(err)
@@ -288,11 +313,21 @@ func TestUserManagement(t *testing.T) {
 			switch {
 			case x.ManagedBy == "forge" && x.Subject.Name == "auditors":
 				forge++
+				if x.Profile == "components" && len(x.Bindings) != 2 {
+					t.Errorf("components grant: %v", x.Bindings)
+				}
+				if x.Id == g.Id && len(x.Bindings) != 1 {
+					t.Errorf("the copied label joined the grant: %v", x.Bindings)
+				}
+			case x.Subject.Name == "mallory":
+				if x.ManagedBy != "other" || x.Id != "" {
+					t.Errorf("copied label: %v", x)
+				}
 			case x.Profile == "accounts" || x.Profile == "access":
 				other++
 			}
 		}
-		if forge != 2 || other != 2 {
+		if forge != 3 || other != 2 {
 			t.Fatalf("list: forge %d, others %d: %v", forge, other, res.Msg.Grants)
 		}
 
@@ -318,8 +353,20 @@ func TestUserManagement(t *testing.T) {
 		if _, err := um.RevokeAccess(ctx, as(alice, userAdmin, &forgev1.RevokeAccessRequest{Id: g.Id})); code(err) != connect.CodeNotFound {
 			t.Fatalf("second revoke: %v", err)
 		}
-		if _, err := um.RevokeAccess(ctx, as(alice, userAdmin, &forgev1.RevokeAccessRequest{Id: cfg.Id})); err != nil {
+		if _, err := cs.RbacV1().ClusterRoleBindings().Get(ctx, spoof.Name, metav1.GetOptions{}); err != nil {
+			t.Fatalf("the revoke deleted a binding that only carried the label: %v", err)
+		}
+		for _, id := range []string{cfg.Id, comp.Id} {
+			if _, err := um.RevokeAccess(ctx, as(alice, userAdmin, &forgev1.RevokeAccessRequest{Id: id})); err != nil {
+				t.Fatal(err)
+			}
+		}
+		left, err := cs.RbacV1().RoleBindings("").List(ctx, metav1.ListOptions{LabelSelector: users.GrantLabel})
+		if err != nil {
 			t.Fatal(err)
+		}
+		if len(left.Items) != 0 {
+			t.Fatalf("bindings left after revoking: %d", len(left.Items))
 		}
 	})
 }

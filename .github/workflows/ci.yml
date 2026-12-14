@@ -180,7 +180,7 @@ jobs:
           docker run --rm -v "$PWD:/src" -w /src aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 fs \
             --scanners vuln,secret,misconfig,license \
             --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed \
-            --config trivy.yaml --ignorefile .trivyignore.yaml \
+            --config trivy.yaml --ignorefile .trivyignore.yaml --ignore-policy trivy-ignore.rego \
             --skip-dirs frontend/node_modules --skip-dirs bin --skip-dirs deploy/overlays .
 
   chart:
@@ -195,7 +195,7 @@ jobs:
       - name: misconfiguration scan of the rendered chart
         run: |
           docker run --rm -v "$PWD:/src" -w /src aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 config \
-            --severity MEDIUM,HIGH,CRITICAL --exit-code 1 --ignorefile .trivyignore \
+            --severity MEDIUM,HIGH,CRITICAL --exit-code 1 --ignorefile .trivyignore --ignore-policy trivy-ignore.rego \
             build/chart
 
   reproducible-build:

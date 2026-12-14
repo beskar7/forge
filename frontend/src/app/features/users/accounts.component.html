@@ -4,7 +4,7 @@
     @if (secret(); as s) {
       in Secret <span class="mono">{{ s }}</span>
     }
-    . Changes reach sign-in within about a minute.
+    . Changes reach sign-in within about two minutes.
   </p>
   <div class="head-side">
     <button
@@ -152,6 +152,12 @@
         </span>
         @if (showErrors() && errors().groups; as e) {
           <span class="err" id="err-acc-groups">{{ e }}</span>
+        }
+        @if (ownGroupsRemoved().length) {
+          <span class="b7-alert b7-tone-warning" id="acc-own-groups" role="status">
+            You are removing {{ ownGroupsRemoved().join(', ') }} from your own account. If that
+            group lets you manage users, you lose access to this page at your next sign-in.
+          </span>
         }
       </label>
     }

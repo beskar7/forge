@@ -146,6 +146,20 @@ describe('AccountsComponent', () => {
     expect(el.textContent).toContain('Enabled');
   });
 
+  it('warns when the signed-in admin removes their own group', async () => {
+    await open();
+    await press('Edit admin');
+    expect(el.querySelector('#acc-own-groups')).toBeNull();
+    await enter('acc-groups', 'viewers');
+    expect(el.querySelector('#acc-own-groups')?.textContent).toContain('removing admins');
+    await enter('acc-groups', 'admins, viewers');
+    expect(el.querySelector('#acc-own-groups')).toBeNull();
+    await press('Cancel');
+    await press('Edit viewer');
+    await enter('acc-groups', '');
+    expect(el.querySelector('#acc-own-groups')).toBeNull();
+  });
+
   it('resets a password', async () => {
     await open();
     await press('Reset the password of viewer');

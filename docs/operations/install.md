@@ -317,7 +317,10 @@ rbacProfiles:
   viewer, operator and provisioner can be granted in one namespace or in all;
   configuration and components are bound in their fixed namespaces. Kubernetes
   allows a holder to bind only Forge's profile roles, `access` itself
-  included, and to read and delete bindings anywhere in the cluster.
+  included, but not only where the page binds them: with kubectl a holder can
+  bind `components` cluster-wide. A holder can also read and delete any
+  binding in the cluster, cluster-admin ones included. Treat `access` as a
+  cluster administrator's profile.
 - Grants made on the page are labelled `forge.beskar7.io/grant` and only those
   can be revoked there. Bindings from `rbacProfiles.bindings` are shown as
   managed by Helm: change them with a Helm upgrade. A Helm upgrade does not

@@ -13,10 +13,12 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"connectrpc.com/connect"
 	rbacv1 "k8s.io/api/rbac/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation"
@@ -99,14 +101,45 @@ func (s *Service) match(ref rbacv1.RoleRef, namespace string) (profile, bool) {
 	return profile{}, false
 }
 
-func managedBy(m metav1.ObjectMeta) (string, string) {
-	if id := m.Labels[GrantLabel]; grantIDRE.MatchString(id) {
-		return "forge", id
+// grantID derives a grant's ID from what it grants. ns is "" for a grant in
+// all namespaces or in the profile's fixed namespaces.
+func grantID(profile, kind, name, ns string) string {
+	sum := sha256.Sum256([]byte(strings.Join([]string{profile, kind, name, ns}, "\x00")))
+	return hex.EncodeToString(sum[:6])
+}
+
+// grantOf returns the ID of the Forge grant a binding belongs to. The label
+// alone is not trusted: the binding must have the one subject, the name and
+// the ID that Forge derives for it, so that a binding labelled by hand can
+// neither hide in a grant's row nor be revoked with it.
+func (s *Service) grantOf(m metav1.ObjectMeta, ref rbacv1.RoleRef, subjects []rbacv1.Subject) (string, bool) {
+	p, ok := s.match(ref, m.Namespace)
+	id := m.Labels[GrantLabel]
+	if !ok || !grantIDRE.MatchString(id) || len(subjects) != 1 {
+		return "", false
 	}
-	if m.Labels["app.kubernetes.io/managed-by"] == "Helm" {
-		return "helm", ""
+	sub := subjects[0]
+	if sub.Kind != rbacv1.UserKind && sub.Kind != rbacv1.GroupKind {
+		return "", false
 	}
-	return "other", ""
+	ns := m.Namespace
+	if p.fixed != nil {
+		ns = ""
+	}
+	if id != grantID(p.name, sub.Kind, sub.Name, ns) || m.Name != s.roleName(p)+"-"+id {
+		return "", false
+	}
+	return id, true
+}
+
+func managedBy(m metav1.ObjectMeta, forge bool) string {
+	switch {
+	case forge:
+		return "forge"
+	case m.Labels["app.kubernetes.io/managed-by"] == "Helm":
+		return "helm"
+	}
+	return "other"
 }
 
 func (s *Service) subject(sub rbacv1.Subject) (*forgev1.AccessSubject, bool) {
@@ -146,7 +179,8 @@ func (s *Service) ListAccess(ctx context.Context, _ *connect.Request[forgev1.Lis
 		if !ok {
 			return
 		}
-		by, id := managedBy(m)
+		id, forge := s.grantOf(m, ref, subjects)
+		by := managedBy(m, forge)
 		obj := &forgev1.ObjectRef{Kind: &forgev1.KindRef{Group: rbacv1.GroupName, Kind: kind}, Namespace: m.Namespace, Name: m.Name, Uid: string(m.UID)}
 		ns := ""
 		if p.fixed == nil {
@@ -231,8 +265,7 @@ func (s *Service) GrantAccess(ctx context.Context, req *connect.Request[forgev1.
 			return nil, invalid("namespace is not valid")
 		}
 	}
-	sum := sha256.Sum256([]byte(strings.Join([]string{p.name, sub.Kind, sub.Name, m.Namespace}, "\x00")))
-	id := hex.EncodeToString(sum[:6])
+	id := grantID(p.name, sub.Kind, sub.Name, m.Namespace)
 	name := s.roleName(p) + "-" + id
 	meta := func(ns string) metav1.ObjectMeta {
 		return metav1.ObjectMeta{Name: name, Namespace: ns, Labels: map[string]string{GrantLabel: id, profileLabel: p.name, partOfLabel: partOf}}
@@ -261,8 +294,13 @@ func (s *Service) GrantAccess(ctx context.Context, req *connect.Request[forgev1.
 			}
 			made = append(made, b)
 		}
-		if werr != nil && !m.DryRun {
-			s.undo(ctx, cs, made)
+		if werr != nil && !m.DryRun && len(made) > 0 {
+			if !s.undo(ctx, cs, made) {
+				mapped := resources.ToConnect(werr)
+				s.audit.Write(ctx, audit.Record{Outcome: audit.Unknown, Code: connect.CodeOf(mapped).String(),
+					Detail: "the grant failed part way and could not be undone; revoke grant " + id})
+				return nil, connect.NewError(connect.CodeUnknown, fmt.Errorf("the grant failed part way and could not be undone: revoke grant %s", id))
+			}
 		}
 		for _, b := range made {
 			grant.Bindings = append(grant.Bindings, &forgev1.ObjectRef{Kind: &forgev1.KindRef{Group: rbacv1.GroupName, Kind: "RoleBinding"}, Namespace: b.Namespace, Name: b.Name, Uid: string(b.UID)})
@@ -289,12 +327,20 @@ func (s *Service) GrantAccess(ctx context.Context, req *connect.Request[forgev1.
 	return connect.NewResponse(&forgev1.GrantAccessResponse{Grant: grant}), nil
 }
 
-// undo deletes the bindings of a grant that failed half way.
-func (s *Service) undo(ctx context.Context, cs kubernetes.Interface, made []*rbacv1.RoleBinding) {
+// undo deletes the bindings of a grant that failed part way, even when the
+// request was cancelled. It reports whether all of them are gone.
+func (s *Service) undo(ctx context.Context, cs kubernetes.Interface, made []*rbacv1.RoleBinding) bool {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	ok := true
 	for _, b := range made {
 		uid := b.UID
-		_ = cs.RbacV1().RoleBindings(b.Namespace).Delete(ctx, b.Name, metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid}})
+		err := cs.RbacV1().RoleBindings(b.Namespace).Delete(ctx, b.Name, metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid}})
+		if err != nil && !apierrors.IsNotFound(err) {
+			ok = false
+		}
 	}
+	return ok
 }
 
 // RevokeAccess deletes the bindings of a grant Forge made, as the user.
@@ -330,23 +376,33 @@ func (s *Service) RevokeAccess(ctx context.Context, req *connect.Request[forgev1
 		}
 		return u
 	}
-	var werr error
+	// Only bindings that really are this grant's: a label is easy to copy.
+	var crbNames []*rbacv1.ClusterRoleBinding
 	for i := range crbs.Items {
 		b := &crbs.Items[i]
-		if _, ok := s.match(b.RoleRef, ""); !ok {
-			continue
+		if id, ok := s.grantOf(b.ObjectMeta, b.RoleRef, b.Subjects); ok && id == m.Id {
+			crbNames = append(crbNames, b)
 		}
+	}
+	var rbNames []*rbacv1.RoleBinding
+	for i := range rbs.Items {
+		b := &rbs.Items[i]
+		if id, ok := s.grantOf(b.ObjectMeta, b.RoleRef, b.Subjects); ok && id == m.Id {
+			rbNames = append(rbNames, b)
+		}
+	}
+	if len(crbNames)+len(rbNames) == 0 {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("no binding of this grant refers to a Forge profile; remove the labelled bindings with kubectl"))
+	}
+	var werr error
+	for _, b := range crbNames {
 		if werr = cs.RbacV1().ClusterRoleBindings().Delete(ctx, b.Name, opts(b.UID)); werr != nil {
 			break
 		}
 	}
-	for i := range rbs.Items {
+	for _, b := range rbNames {
 		if werr != nil {
 			break
-		}
-		b := &rbs.Items[i]
-		if _, ok := s.match(b.RoleRef, b.Namespace); !ok {
-			continue
 		}
 		werr = cs.RbacV1().RoleBindings(b.Namespace).Delete(ctx, b.Name, opts(b.UID))
 	}

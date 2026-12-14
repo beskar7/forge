@@ -1,7 +1,8 @@
 {{- if .Values.rbacProfiles.create }}
 {{- $prefix := .Values.gateway.oidc.groupsPrefix -}}
 {{- $full := include "forge.fullname" . -}}
-# Example profiles. Secrets are never granted: Forge does not read them.
+# Example profiles. Secrets are never granted, except the account Secret to
+# the accounts profile below (ADR-0024).
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -140,8 +141,11 @@ rules:
 # Users page, Access (ADR-0024): see who has which profile, grant and revoke
 # them. The gateway writes the bindings as the signed-in user, and Kubernetes
 # allows a binding only of a role the user may bind: the profiles here,
-# this one included. Read and delete reach every binding in the cluster, so
-# give it only to those who administer Forge.
+# this one included. Kubernetes cannot hold bind to a scope: with kubectl a
+# holder can also bind components cluster-wide (Pods and Deployments in every
+# namespace), and bind any Role named like configuration or accounts in any
+# namespace. Read and delete reach every binding in the cluster, the cluster
+# administrators' own included. Give it only to cluster administrators.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
