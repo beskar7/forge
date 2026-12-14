@@ -197,3 +197,11 @@ rbacProfiles:
     # also opens the metrics of the API server and of every component that
     # asks Kubernetes who may read them.
     metrics: []
+    # Guided provisioning in every namespace. Prefer granting it per
+    # namespace from the Users page.
+    provisioner: []
+    # Users page (ADR-0024). access grants and revokes the profiles above,
+    # itself included; accounts (local auth mode) edits the account Secret.
+    # Both administer Forge: keep them to a small group.
+    access: []
+    accounts: []

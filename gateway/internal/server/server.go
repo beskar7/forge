@@ -22,6 +22,7 @@ import (
 	"github.com/beskar7/forge/gateway/internal/provisioning"
 	"github.com/beskar7/forge/gateway/internal/resources"
 	"github.com/beskar7/forge/gateway/internal/system"
+	"github.com/beskar7/forge/gateway/internal/users"
 )
 
 // MaxRequestBytes bounds every request body, compressed or not. Connect
@@ -67,7 +68,9 @@ type Options struct {
 	Credentials *credentials.Service
 	// Provisioning runs guided provisioning flows (ADR-0013); optional.
 	Provisioning *provisioning.Service
-	Log          *slog.Logger
+	// Users manages local accounts and access (ADR-0024); optional.
+	Users *users.Service
+	Log   *slog.Logger
 	// Audit records every call that can change something (ADR-0021).
 	Audit *audit.Logger
 	// AllowedHosts lists acceptable Host header values (host[:port]).
@@ -104,6 +107,11 @@ func Handler(o Options) http.Handler {
 	}
 	if o.Provisioning != nil {
 		path, h = forgev1alpha1connect.NewProvisioningServiceHandler(o.Provisioning, quietOpts...)
+		mux.Handle(path, o.Auth.Middleware(calls.wrap(h)))
+	}
+
+	if o.Users != nil {
+		path, h = forgev1alpha1connect.NewUserManagementServiceHandler(o.Users, quietOpts...)
 		mux.Handle(path, o.Auth.Middleware(calls.wrap(h)))
 	}
 

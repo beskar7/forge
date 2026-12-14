@@ -1,0 +1,360 @@
+// Copyright 2026 The Beskar7 Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+package users
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode"
+
+	"connectrpc.com/connect"
+	rbacv1 "k8s.io/api/rbac/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/client-go/kubernetes"
+
+	forgev1 "github.com/beskar7/forge/gateway/gen/forge/v1alpha1"
+	"github.com/beskar7/forge/gateway/internal/audit"
+	"github.com/beskar7/forge/gateway/internal/resources"
+)
+
+const (
+	// GrantLabel marks the bindings of a grant Forge made; its value is the
+	// grant ID. Only bindings with it are revoked.
+	GrantLabel   = "forge.beskar7.io/grant"
+	profileLabel = "forge.beskar7.io/profile"
+	partOfLabel  = "app.kubernetes.io/part-of"
+	partOf       = "beskar7-forge"
+	maxSubject   = 253
+)
+
+var grantIDRE = regexp.MustCompile(`^[0-9a-f]{12}$`)
+
+// profile is a Forge RBAC profile and how it is bound.
+type profile struct {
+	name, description string
+	// role is "ClusterRole" or "Role".
+	role string
+	// namespaced: may be granted in one namespace too.
+	namespaced bool
+	// fixed: always bound in these namespaces with RoleBindings.
+	fixed []string
+}
+
+func (s *Service) profiles() []profile {
+	out := []profile{
+		{name: "viewer", description: "Read Beskar7 and Cluster API objects and events", role: "ClusterRole", namespaced: true},
+		{name: "operator", description: "Viewer, plus change machines, templates and clusters", role: "ClusterRole", namespaced: true},
+		{name: "provisioner", description: "Guided provisioning: claim hosts and create clusters and machines", role: "ClusterRole", namespaced: true},
+		{name: "metrics", description: "Metrics tab: read /metrics", role: "ClusterRole"},
+		{name: "configuration", description: "Configuration page: read the Beskar7 manager Deployment", role: "Role", fixed: []string{s.cfg.Beskar7Namespace}},
+		{name: "components", description: "Component health: read controller Deployments and Pods", role: "ClusterRole",
+			fixed: uniqueGroups(append([]string{s.cfg.Beskar7Namespace}, s.cfg.ComponentNamespaces...))},
+		{name: "access", description: "Users page, Access: grant and revoke Forge profiles", role: "ClusterRole"},
+	}
+	if s.accountsConfigured() {
+		out = append(out, profile{name: "accounts", description: "Users page, Accounts: manage local accounts", role: "Role", fixed: []string{s.cfg.AccountsNamespace}})
+	}
+	return out
+}
+
+func (s *Service) roleName(p profile) string { return s.cfg.ProfilePrefix + "-" + p.name }
+
+func (s *Service) accessConfigured() error {
+	if s.cfg.ProfilePrefix == "" {
+		return connect.NewError(connect.CodeFailedPrecondition, errors.New("the chart's RBAC profiles are not installed (rbacProfiles.create); manage RBAC with kubectl"))
+	}
+	return nil
+}
+
+func (s *Service) protoProfile(p profile) *forgev1.AccessProfile {
+	return &forgev1.AccessProfile{Name: p.name, Description: p.description, Namespaced: p.namespaced, FixedNamespaces: slices.Clone(p.fixed)}
+}
+
+// match finds the profile a binding refers to. namespace is "" for a
+// ClusterRoleBinding.
+func (s *Service) match(ref rbacv1.RoleRef, namespace string) (profile, bool) {
+	for _, p := range s.profiles() {
+		if ref.Name != s.roleName(p) || ref.Kind != p.role {
+			continue
+		}
+		switch {
+		case namespace == "":
+			return p, p.role == "ClusterRole" && p.fixed == nil
+		case p.fixed != nil:
+			return p, slices.Contains(p.fixed, namespace)
+		default:
+			return p, p.namespaced
+		}
+	}
+	return profile{}, false
+}
+
+func managedBy(m metav1.ObjectMeta) (string, string) {
+	if id := m.Labels[GrantLabel]; grantIDRE.MatchString(id) {
+		return "forge", id
+	}
+	if m.Labels["app.kubernetes.io/managed-by"] == "Helm" {
+		return "helm", ""
+	}
+	return "other", ""
+}
+
+func (s *Service) subject(sub rbacv1.Subject) (*forgev1.AccessSubject, bool) {
+	switch sub.Kind {
+	case rbacv1.UserKind:
+		return &forgev1.AccessSubject{Kind: forgev1.AccessSubject_KIND_USER, Name: strings.TrimPrefix(sub.Name, s.cfg.UsernamePrefix), KubernetesName: sub.Name}, true
+	case rbacv1.GroupKind:
+		return &forgev1.AccessSubject{Kind: forgev1.AccessSubject_KIND_GROUP, Name: strings.TrimPrefix(sub.Name, s.cfg.GroupsPrefix), KubernetesName: sub.Name}, true
+	}
+	return nil, false
+}
+
+// ListAccess lists the profiles and who has them, read as the user.
+func (s *Service) ListAccess(ctx context.Context, _ *connect.Request[forgev1.ListAccessRequest]) (*connect.Response[forgev1.ListAccessResponse], error) {
+	if err := s.accessConfigured(); err != nil {
+		return nil, err
+	}
+	cs, err := s.client(ctx)
+	if err != nil {
+		return nil, resources.ToConnect(err)
+	}
+	crbs, err := cs.RbacV1().ClusterRoleBindings().List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, resources.ToConnect(err)
+	}
+	rbs, err := cs.RbacV1().RoleBindings(metav1.NamespaceAll).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, resources.ToConnect(err)
+	}
+	out := &forgev1.ListAccessResponse{UsernamePrefix: s.cfg.UsernamePrefix, GroupsPrefix: s.cfg.GroupsPrefix}
+	for _, p := range s.profiles() {
+		out.Profiles = append(out.Profiles, s.protoProfile(p))
+	}
+	byID := map[string]*forgev1.AccessGrant{}
+	add := func(m metav1.ObjectMeta, kind string, ref rbacv1.RoleRef, subjects []rbacv1.Subject) {
+		p, ok := s.match(ref, m.Namespace)
+		if !ok {
+			return
+		}
+		by, id := managedBy(m)
+		obj := &forgev1.ObjectRef{Kind: &forgev1.KindRef{Group: rbacv1.GroupName, Kind: kind}, Namespace: m.Namespace, Name: m.Name, Uid: string(m.UID)}
+		ns := ""
+		if p.fixed == nil {
+			ns = m.Namespace
+		}
+		for _, sub := range subjects {
+			subj, ok := s.subject(sub)
+			if !ok {
+				continue
+			}
+			if id != "" {
+				if g := byID[id]; g != nil {
+					g.Bindings = append(g.Bindings, obj)
+					continue
+				}
+			}
+			g := &forgev1.AccessGrant{Id: id, Profile: p.name, Subject: subj, Namespace: ns, ManagedBy: by, Bindings: []*forgev1.ObjectRef{obj}}
+			if id != "" {
+				byID[id] = g
+			}
+			out.Grants = append(out.Grants, g)
+		}
+	}
+	for i := range crbs.Items {
+		b := &crbs.Items[i]
+		add(b.ObjectMeta, "ClusterRoleBinding", b.RoleRef, b.Subjects)
+	}
+	for i := range rbs.Items {
+		b := &rbs.Items[i]
+		add(b.ObjectMeta, "RoleBinding", b.RoleRef, b.Subjects)
+	}
+	slices.SortStableFunc(out.Grants, func(a, b *forgev1.AccessGrant) int {
+		return cmp.Or(cmp.Compare(a.Profile, b.Profile), cmp.Compare(a.Subject.KubernetesName, b.Subject.KubernetesName), cmp.Compare(a.Namespace, b.Namespace))
+	})
+	return connect.NewResponse(out), nil
+}
+
+func validSubjectName(n string) error {
+	if n == "" || len(n) > maxSubject {
+		return invalid("name must be 1 to %d characters", maxSubject)
+	}
+	for _, r := range n {
+		if unicode.IsSpace(r) || !unicode.IsPrint(r) {
+			return invalid("name must not contain spaces or control characters")
+		}
+	}
+	return nil
+}
+
+// GrantAccess binds a profile to a user or group, as the user. The API
+// server refuses it unless the user may bind that role.
+func (s *Service) GrantAccess(ctx context.Context, req *connect.Request[forgev1.GrantAccessRequest]) (*connect.Response[forgev1.GrantAccessResponse], error) {
+	m := req.Msg
+	if err := s.accessConfigured(); err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(s.profiles(), func(p profile) bool { return p.name == m.Profile })
+	if i < 0 {
+		return nil, invalid("unknown profile %q", m.Profile)
+	}
+	p := s.profiles()[i]
+	if m.Subject == nil {
+		return nil, invalid("subject is required")
+	}
+	if err := validSubjectName(m.Subject.Name); err != nil {
+		return nil, err
+	}
+	var sub rbacv1.Subject
+	switch m.Subject.Kind {
+	case forgev1.AccessSubject_KIND_USER:
+		sub = rbacv1.Subject{APIGroup: rbacv1.GroupName, Kind: rbacv1.UserKind, Name: s.cfg.UsernamePrefix + m.Subject.Name}
+	case forgev1.AccessSubject_KIND_GROUP:
+		sub = rbacv1.Subject{APIGroup: rbacv1.GroupName, Kind: rbacv1.GroupKind, Name: s.cfg.GroupsPrefix + m.Subject.Name}
+	default:
+		return nil, invalid("subject kind must be user or group")
+	}
+	if m.Namespace != "" {
+		if !p.namespaced {
+			return nil, invalid("profile %q is not granted per namespace", p.name)
+		}
+		if errs := validation.IsDNS1123Label(m.Namespace); len(errs) > 0 {
+			return nil, invalid("namespace is not valid")
+		}
+	}
+	sum := sha256.Sum256([]byte(strings.Join([]string{p.name, sub.Kind, sub.Name, m.Namespace}, "\x00")))
+	id := hex.EncodeToString(sum[:6])
+	name := s.roleName(p) + "-" + id
+	meta := func(ns string) metav1.ObjectMeta {
+		return metav1.ObjectMeta{Name: name, Namespace: ns, Labels: map[string]string{GrantLabel: id, profileLabel: p.name, partOfLabel: partOf}}
+	}
+	ref := rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: p.role, Name: s.roleName(p)}
+	audit.Target(ctx, audit.Record{Group: rbacv1.GroupName, Kind: "ForgeGrant", Namespace: m.Namespace, Name: name, DryRun: m.DryRun,
+		Detail: fmt.Sprintf("profile %s to %s %s", p.name, strings.ToLower(sub.Kind), sub.Name)})
+	cs, err := s.client(ctx)
+	if err != nil {
+		return nil, resources.ToConnect(err)
+	}
+	opts := metav1.CreateOptions{FieldManager: "beskar7-forge"}
+	if m.DryRun {
+		opts.DryRun = []string{metav1.DryRunAll}
+	}
+	grant := &forgev1.AccessGrant{Id: id, Profile: p.name, Subject: &forgev1.AccessSubject{Kind: m.Subject.Kind, Name: m.Subject.Name, KubernetesName: sub.Name}, Namespace: m.Namespace, ManagedBy: "forge"}
+	var werr error
+	switch {
+	case p.fixed != nil:
+		var made []*rbacv1.RoleBinding
+		for _, ns := range p.fixed {
+			b, err := cs.RbacV1().RoleBindings(ns).Create(ctx, &rbacv1.RoleBinding{ObjectMeta: meta(ns), RoleRef: ref, Subjects: []rbacv1.Subject{sub}}, opts)
+			if err != nil {
+				werr = err
+				break
+			}
+			made = append(made, b)
+		}
+		if werr != nil && !m.DryRun {
+			s.undo(ctx, cs, made)
+		}
+		for _, b := range made {
+			grant.Bindings = append(grant.Bindings, &forgev1.ObjectRef{Kind: &forgev1.KindRef{Group: rbacv1.GroupName, Kind: "RoleBinding"}, Namespace: b.Namespace, Name: b.Name, Uid: string(b.UID)})
+		}
+	case m.Namespace != "":
+		b, err := cs.RbacV1().RoleBindings(m.Namespace).Create(ctx, &rbacv1.RoleBinding{ObjectMeta: meta(m.Namespace), RoleRef: ref, Subjects: []rbacv1.Subject{sub}}, opts)
+		werr = err
+		if err == nil {
+			grant.Bindings = []*forgev1.ObjectRef{{Kind: &forgev1.KindRef{Group: rbacv1.GroupName, Kind: "RoleBinding"}, Namespace: b.Namespace, Name: b.Name, Uid: string(b.UID)}}
+		}
+	default:
+		b, err := cs.RbacV1().ClusterRoleBindings().Create(ctx, &rbacv1.ClusterRoleBinding{ObjectMeta: meta(""), RoleRef: ref, Subjects: []rbacv1.Subject{sub}}, opts)
+		werr = err
+		if err == nil {
+			grant.Bindings = []*forgev1.ObjectRef{{Kind: &forgev1.KindRef{Group: rbacv1.GroupName, Kind: "ClusterRoleBinding"}, Name: b.Name, Uid: string(b.UID)}}
+		}
+	}
+	mapped := resources.ToConnect(werr)
+	o, code := audit.Result(werr, mapped, m.DryRun)
+	s.audit.Write(ctx, audit.Record{Outcome: o, Code: code})
+	if werr != nil {
+		return nil, mapped
+	}
+	return connect.NewResponse(&forgev1.GrantAccessResponse{Grant: grant}), nil
+}
+
+// undo deletes the bindings of a grant that failed half way.
+func (s *Service) undo(ctx context.Context, cs kubernetes.Interface, made []*rbacv1.RoleBinding) {
+	for _, b := range made {
+		uid := b.UID
+		_ = cs.RbacV1().RoleBindings(b.Namespace).Delete(ctx, b.Name, metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid}})
+	}
+}
+
+// RevokeAccess deletes the bindings of a grant Forge made, as the user.
+func (s *Service) RevokeAccess(ctx context.Context, req *connect.Request[forgev1.RevokeAccessRequest]) (*connect.Response[forgev1.RevokeAccessResponse], error) {
+	m := req.Msg
+	if err := s.accessConfigured(); err != nil {
+		return nil, err
+	}
+	if !grantIDRE.MatchString(m.Id) {
+		return nil, invalid("grant ID is not valid")
+	}
+	audit.Target(ctx, audit.Record{Group: rbacv1.GroupName, Kind: "ForgeGrant", Name: m.Id, DryRun: m.DryRun})
+	cs, err := s.client(ctx)
+	if err != nil {
+		return nil, resources.ToConnect(err)
+	}
+	sel := metav1.ListOptions{LabelSelector: GrantLabel + "=" + m.Id}
+	crbs, err := cs.RbacV1().ClusterRoleBindings().List(ctx, sel)
+	if err != nil {
+		return nil, resources.ToConnect(err)
+	}
+	rbs, err := cs.RbacV1().RoleBindings(metav1.NamespaceAll).List(ctx, sel)
+	if err != nil {
+		return nil, resources.ToConnect(err)
+	}
+	if len(crbs.Items)+len(rbs.Items) == 0 {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("no grant with this ID; it may have been revoked already"))
+	}
+	opts := func(uid types.UID) metav1.DeleteOptions {
+		u := metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid}}
+		if m.DryRun {
+			u.DryRun = []string{metav1.DryRunAll}
+		}
+		return u
+	}
+	var werr error
+	for i := range crbs.Items {
+		b := &crbs.Items[i]
+		if _, ok := s.match(b.RoleRef, ""); !ok {
+			continue
+		}
+		if werr = cs.RbacV1().ClusterRoleBindings().Delete(ctx, b.Name, opts(b.UID)); werr != nil {
+			break
+		}
+	}
+	for i := range rbs.Items {
+		if werr != nil {
+			break
+		}
+		b := &rbs.Items[i]
+		if _, ok := s.match(b.RoleRef, b.Namespace); !ok {
+			continue
+		}
+		werr = cs.RbacV1().RoleBindings(b.Namespace).Delete(ctx, b.Name, opts(b.UID))
+	}
+	mapped := resources.ToConnect(werr)
+	o, code := audit.Result(werr, mapped, m.DryRun)
+	s.audit.Write(ctx, audit.Record{Outcome: o, Code: code})
+	if werr != nil {
+		return nil, mapped
+	}
+	return connect.NewResponse(&forgev1.RevokeAccessResponse{}), nil
+}

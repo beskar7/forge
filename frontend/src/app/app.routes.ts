@@ -75,6 +75,11 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'users',
+        data: { breadcrumb: 'Users' },
+        loadChildren: () => import('./features/users/users.routes').then((m) => m.userRoutes),
+      },
+      {
         path: '**',
         title: 'Not found · Beskar7 Forge',
         loadComponent: () => import('./shell/not-found.component').then((m) => m.NotFoundComponent),

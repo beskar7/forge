@@ -4,6 +4,10 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- A Users page under Administration manages local accounts and who has which Forge profile, as the signed-in user, with new chart profiles `access` and `accounts` ([ADR-0024](docs/adr/0024-user-management.md)). `rbacProfiles.bindings` also takes `provisioner`.
+
 ## [0.1.0-rc.2] - 2026-12-13
 
 The second release candidate of 0.1.0, and the first published: images and the chart on GHCR, with manifests, a kustomize base and a bundle for installs without internet access.

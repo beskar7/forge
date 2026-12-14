@@ -31,6 +31,7 @@ import (
 	"github.com/beskar7/forge/gateway/internal/provisioning"
 	"github.com/beskar7/forge/gateway/internal/resources"
 	"github.com/beskar7/forge/gateway/internal/system"
+	"github.com/beskar7/forge/gateway/internal/users"
 )
 
 const origin = "https://forge.example"
@@ -56,6 +57,7 @@ func testGateway(t *testing.T) (http.Handler, *auth.Session) {
 		System:       system.New(reg, "dev", "beskar7-system"),
 		Credentials:  credentials.NewService(reg, al),
 		Provisioning: provisioning.NewService(reg, al),
+		Users:        users.NewService(reg, al, users.Config{}),
 	})
 	sess, err := a.Store().Create(auth.Identity{Username: "forge:dev"}, nil, time.Now().Add(time.Hour))
 	if err != nil {

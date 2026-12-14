@@ -14,6 +14,7 @@ import { HostOperationsService } from '../gen/forge/v1alpha1/host_pb';
 import { ProvisioningService } from '../gen/forge/v1alpha1/provisioning_pb';
 import { ResourceService } from '../gen/forge/v1alpha1/resource_pb';
 import { SystemService } from '../gen/forge/v1alpha1/system_pb';
+import { UserManagementService } from '../gen/forge/v1alpha1/users_pb';
 import { SessionService } from './session.service';
 
 /** Attaches the session's CSRF token and reports session loss. */
@@ -79,6 +80,15 @@ export const PROVISIONING_CLIENT = new InjectionToken<Client<typeof Provisioning
   {
     providedIn: 'root',
     factory: () => createClient(ProvisioningService, inject(TRANSPORT)),
+  },
+);
+
+/** Local accounts and access to Forge profiles, as the signed-in user (ADR-0024). */
+export const USER_MANAGEMENT_CLIENT = new InjectionToken<Client<typeof UserManagementService>>(
+  'user management client',
+  {
+    providedIn: 'root',
+    factory: () => createClient(UserManagementService, inject(TRANSPORT)),
   },
 );
 

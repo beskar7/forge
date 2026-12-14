@@ -20,6 +20,7 @@ import (
 	"github.com/beskar7/forge/gateway/internal/credentials"
 	"github.com/beskar7/forge/gateway/internal/provisioning"
 	"github.com/beskar7/forge/gateway/internal/resources"
+	"github.com/beskar7/forge/gateway/internal/users"
 )
 
 func TestHostAllowlist(t *testing.T) {
@@ -117,6 +118,7 @@ func TestChangesAreAudited(t *testing.T) {
 		Resources:    resources.NewService(reg, resources.DefaultPolicies(), al, 1),
 		Credentials:  credentials.NewService(reg, al),
 		Provisioning: provisioning.NewService(reg, al),
+		Users:        users.NewService(reg, al, users.Config{}),
 	})
 	sess, err := a.Store().Create(auth.Identity{Username: "forge:dev"}, nil, time.Now().Add(time.Hour))
 	if err != nil {

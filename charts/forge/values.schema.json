@@ -282,6 +282,24 @@
               "items": {
                 "type": "string"
               }
+            },
+            "provisioner": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "access": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "accounts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           }
         }

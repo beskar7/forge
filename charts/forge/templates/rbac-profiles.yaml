@@ -136,6 +136,55 @@ metadata:
 rules:
   - nonResourceURLs: [/metrics]
     verbs: [get]
+---
+# Users page, Access (ADR-0024): see who has which profile, grant and revoke
+# them. The gateway writes the bindings as the signed-in user, and Kubernetes
+# allows a binding only of a role the user may bind: the profiles here,
+# this one included. Read and delete reach every binding in the cluster, so
+# give it only to those who administer Forge.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $full }}-access
+  labels:
+    {{- include "forge.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [clusterrolebindings, rolebindings]
+    verbs: [get, list, watch, create, delete]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [clusterroles]
+    verbs: [bind]
+    resourceNames:
+      {{- range list "viewer" "operator" "provisioner" "components" "metrics" "access" }}
+      - {{ printf "%s-%s" $full . }}
+      {{- end }}
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [roles]
+    verbs: [bind]
+    resourceNames:
+      - {{ $full }}-configuration
+      {{- if eq .Values.gateway.auth.mode "local" }}
+      - {{ $full }}-accounts
+      {{- end }}
+{{- if eq .Values.gateway.auth.mode "local" }}
+---
+# Users page, Local accounts (ADR-0024): read and replace the account file.
+# A holder can read every password hash and give any account any group, so
+# this is as strong as the strongest group in use.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $full }}-accounts
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "forge.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [{{ .Values.gateway.localAccounts.existingSecret | quote }}]
+    verbs: [get, update]
+{{- end }}
 {{- $bindings := .Values.rbacProfiles.bindings | default dict }}
 {{- with $bindings.configuration }}
 ---
@@ -180,7 +229,30 @@ subjects:
   {{- end }}
 {{- end }}
 {{- end }}
-{{- range $role, $groups := omit $bindings "configuration" "components" }}
+{{- with $bindings.accounts }}
+{{- if ne $.Values.gateway.auth.mode "local" }}
+{{- fail "rbacProfiles.bindings.accounts needs gateway.auth.mode local" }}
+{{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $full }}-accounts
+  namespace: {{ $.Release.Namespace | quote }}
+  labels:
+    {{- include "forge.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $full }}-accounts
+subjects:
+  {{- range . }}
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: {{ printf "%s%s" $prefix . | quote }}
+  {{- end }}
+{{- end }}
+{{- range $role, $groups := omit $bindings "configuration" "components" "accounts" }}
 {{- if $groups }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1

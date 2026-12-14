@@ -270,3 +270,29 @@ func TestLimiterFlood(t *testing.T) {
 		t.Fatal("real account not locked while the table is full")
 	}
 }
+
+func TestParseListAndMarshal(t *testing.T) {
+	hash, err := HashPassword("correct horse battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := []Account{{Username: "zed", PasswordHash: hash}, {Username: "amy", PasswordHash: hash, Groups: []string{"ops"}, Disabled: true}}
+	data, err := Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := ParseList(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out) != 2 || out[0].Username != "zed" || !out[1].Disabled || out[1].Groups[0] != "ops" {
+		t.Fatalf("round trip: %+v", out)
+	}
+	// Marshal refuses what Parse would: no enabled account, or duplicates.
+	if _, err := Marshal([]Account{{Username: "amy", PasswordHash: hash, Disabled: true}}); err == nil {
+		t.Fatal("no enabled account accepted")
+	}
+	if _, err := Marshal([]Account{{Username: "amy", PasswordHash: hash}, {Username: "amy", PasswordHash: hash}}); err == nil {
+		t.Fatal("duplicate accepted")
+	}
+}

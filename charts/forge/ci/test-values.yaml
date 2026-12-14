@@ -32,3 +32,4 @@ rbacProfiles:
     configuration: [platform-operators]
     components: [platform-operators]
     metrics: [platform-operators]
+    access: [platform-admins]

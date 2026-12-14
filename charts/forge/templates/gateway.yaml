@@ -72,6 +72,11 @@ spec:
             {{- if eq $mode "local" }}
             - name: FORGE_LOCAL_ACCOUNTS_FILE
               value: /etc/forge/local-accounts/accounts.yaml
+            # The Users page edits this Secret as the signed-in user (ADR-0024).
+            - name: FORGE_LOCAL_ACCOUNTS_SECRET
+              value: {{ printf "%s/%s" .Release.Namespace $local.existingSecret | quote }}
+            - name: FORGE_LOCAL_ACCOUNTS_KEY
+              value: {{ $local.key | quote }}
             {{- else }}
             - name: FORGE_OIDC_ISSUER_URL
               value: {{ required "gateway.oidc.issuerUrl is required (or set gateway.auth.mode=local)" $oidc.issuerUrl | quote }}
@@ -123,6 +128,11 @@ spec:
               value: {{ .Values.gateway.beskar7Namespace | quote }}
             - name: FORGE_COMPONENT_NAMESPACES
               value: {{ join "," .Values.gateway.componentNamespaces | quote }}
+            {{- if .Values.rbacProfiles.create }}
+            # The Users page grants these profiles as the signed-in user (ADR-0024).
+            - name: FORGE_RBAC_PROFILE_PREFIX
+              value: {{ include "forge.fullname" . | quote }}
+            {{- end }}
             {{- if $prom.url }}
             {{- with $prom }}
             - name: FORGE_PROMETHEUS_URL
