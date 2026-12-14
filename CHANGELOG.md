@@ -10,7 +10,7 @@ The third release candidate of 0.1.0: user management in the console.
 
 ### Added
 
-- A Users page under Administration manages local accounts and who has which Forge profile, as the signed-in user, with new chart profiles `access` and `accounts` ([ADR-0024](docs/adr/0024-user-management.md)). `rbacProfiles.bindings` also takes `provisioner`.
+- A Users page under Administration manages local accounts and who has which Forge profile, as the signed-in user, with new chart profiles `access` and `accounts` ([ADR-0024](docs/adr/0024-user-management.md), [#55](https://github.com/beskar7/forge/pull/55)). `rbacProfiles.bindings` also takes `provisioner`.
 
 ## [0.1.0-rc.2] - 2026-12-13
 
