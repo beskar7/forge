@@ -4,9 +4,13 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.1.0-rc.3] - 2026-12-14
+
+The third release candidate of 0.1.0: user management in the console.
+
 ### Added
 
-- A Users page under Administration manages local accounts and who has which Forge profile, as the signed-in user, with new chart profiles `access` and `accounts` ([ADR-0024](docs/adr/0024-user-management.md)). `rbacProfiles.bindings` also takes `provisioner`.
+- A Users page under Administration manages local accounts and who has which Forge profile, as the signed-in user, with new chart profiles `access` and `accounts` ([ADR-0024](docs/adr/0024-user-management.md), [#55](https://github.com/beskar7/forge/pull/55)). `rbacProfiles.bindings` also takes `provisioner`.
 
 ## [0.1.0-rc.2] - 2026-12-13
 
@@ -75,6 +79,7 @@ The first release candidate of 0.1.0.
 - The gateway refuses empty identity prefixes and plain-HTTP OIDC issuers ([#39](https://github.com/beskar7/forge/pull/39)).
 - CI checks the licenses of the Go modules in the gateway ([#44](https://github.com/beskar7/forge/pull/44)). It already checked dependency licenses with Trivy, and scanned for vulnerabilities and secrets.
 
-[Unreleased]: https://github.com/beskar7/forge/compare/v0.1.0-rc.2...HEAD
+[Unreleased]: https://github.com/beskar7/forge/compare/v0.1.0-rc.3...HEAD
+[0.1.0-rc.3]: https://github.com/beskar7/forge/compare/v0.1.0-rc.2...v0.1.0-rc.3
 [0.1.0-rc.2]: https://github.com/beskar7/forge/compare/v0.1.0-rc.1...v0.1.0-rc.2
 [0.1.0-rc.1]: https://github.com/beskar7/forge/releases/tag/v0.1.0-rc.1
