@@ -25,5 +25,6 @@
 | [0021](0021-audit.md) | Audit: one record per change, matched to the API server's log | Accepted |
 | [0022](0022-versioning.md) | Versioning of Forge releases and of the forge API | Accepted |
 | [0023](0023-release-distribution.md) | Release workflow: images and chart on GHCR, manifests, kustomize and a bundle without internet access | Accepted |
+| [0024](0024-user-management.md) | User management in the console: local accounts and access to Forge's profiles, as the signed-in user | Accepted |
 
 New ADRs use the next number and the template in [template.md](template.md).

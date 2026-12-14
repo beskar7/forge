@@ -1,0 +1,188 @@
+// Copyright 2026 The Beskar7 Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package forge.v1alpha1;
+
+import "forge/v1alpha1/common.proto";
+
+option go_package = "github.com/beskar7/forge/gateway/gen/forge/v1alpha1;forgev1alpha1";
+
+// UserManagementService manages local accounts and who has which Forge
+// profile (ADR-0024). Every call runs as the signed-in user: the account
+// Secret and the RBAC bindings are read and written with the user's own
+// Kubernetes permissions, so the gateway needs no rights of its own for it.
+// It always works on the cluster the gateway runs in.
+service UserManagementService {
+  // GetUserManagementStatus says which parts the signed-in user can use.
+  rpc GetUserManagementStatus(GetUserManagementStatusRequest) returns (GetUserManagementStatusResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // ListLocalAccounts lists the local accounts. Password hashes are never
+  // returned. FailedPrecondition when the gateway does not use local accounts.
+  rpc ListLocalAccounts(ListLocalAccountsRequest) returns (ListLocalAccountsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc CreateLocalAccount(CreateLocalAccountRequest) returns (CreateLocalAccountResponse);
+  // UpdateLocalAccount changes groups, display name, email and disabled.
+  rpc UpdateLocalAccount(UpdateLocalAccountRequest) returns (UpdateLocalAccountResponse);
+  rpc SetLocalAccountPassword(SetLocalAccountPasswordRequest) returns (SetLocalAccountPasswordResponse);
+  rpc DeleteLocalAccount(DeleteLocalAccountRequest) returns (DeleteLocalAccountResponse);
+
+  // ListAccess lists the Forge profiles and who has them.
+  // FailedPrecondition when the chart's RBAC profiles are not installed.
+  rpc ListAccess(ListAccessRequest) returns (ListAccessResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // GrantAccess gives a profile to a user or group.
+  rpc GrantAccess(GrantAccessRequest) returns (GrantAccessResponse);
+  // RevokeAccess removes a grant that Forge created.
+  rpc RevokeAccess(RevokeAccessRequest) returns (RevokeAccessResponse);
+}
+
+// UserManagementPart describes one part of user management for this user.
+message UserManagementPart {
+  // The gateway is configured for it (local accounts; RBAC profiles).
+  bool available = 1;
+  // The signed-in user's RBAC allows using it.
+  bool allowed = 2;
+  // Why it is not available or not allowed, for the console to show.
+  string reason = 3;
+}
+
+message GetUserManagementStatusRequest {}
+
+message GetUserManagementStatusResponse {
+  UserManagementPart accounts = 1;
+  UserManagementPart access = 2;
+}
+
+message LocalAccount {
+  string username = 1;
+  string display_name = 2;
+  string email = 3;
+  // Group names without the groups prefix, as in the account file.
+  repeated string groups = 4;
+  bool disabled = 5;
+}
+
+message ListLocalAccountsRequest {}
+
+message ListLocalAccountsResponse {
+  repeated LocalAccount accounts = 1;
+  // resourceVersion of the account Secret; send it back with every change.
+  string resource_version = 2;
+  // Where the accounts are kept.
+  ObjectRef secret = 3;
+  // Prefixes the gateway adds for Kubernetes, e.g. "forge:".
+  string username_prefix = 4;
+  string groups_prefix = 5;
+}
+
+message CreateLocalAccountRequest {
+  LocalAccount account = 1;
+  // At least 12 characters. Never stored or logged in clear text.
+  string password = 2;
+  string resource_version = 3;
+}
+
+message CreateLocalAccountResponse {
+  string resource_version = 1;
+}
+
+message UpdateLocalAccountRequest {
+  // username selects the account; the other fields replace its values.
+  LocalAccount account = 1;
+  string resource_version = 2;
+}
+
+message UpdateLocalAccountResponse {
+  string resource_version = 1;
+}
+
+message SetLocalAccountPasswordRequest {
+  string username = 1;
+  string password = 2;
+  string resource_version = 3;
+}
+
+message SetLocalAccountPasswordResponse {
+  string resource_version = 1;
+}
+
+message DeleteLocalAccountRequest {
+  string username = 1;
+  string resource_version = 2;
+}
+
+message DeleteLocalAccountResponse {
+  string resource_version = 1;
+}
+
+// AccessProfile is a Forge RBAC profile that can be granted.
+message AccessProfile {
+  // viewer, operator, provisioner, metrics, configuration, components,
+  // accounts or access.
+  string name = 1;
+  string description = 2;
+  // It can be granted in a single namespace as well as everywhere.
+  bool namespaced = 3;
+  // Namespaces it always applies to, for profiles bound in fixed namespaces.
+  repeated string fixed_namespaces = 4;
+}
+
+message AccessSubject {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_USER = 1;
+    KIND_GROUP = 2;
+  }
+  Kind kind = 1;
+  // Name without the prefix, as the identity provider or account file has it.
+  string name = 2;
+  // Name as Kubernetes sees it, with the prefix. Output only.
+  string kubernetes_name = 3;
+}
+
+message AccessGrant {
+  // Set when Forge created the grant; RevokeAccess takes it.
+  string id = 1;
+  string profile = 2;
+  AccessSubject subject = 3;
+  // Empty for all namespaces.
+  string namespace = 4;
+  // Who manages the bindings: "forge", "helm" or "other".
+  string managed_by = 5;
+  // The ClusterRoleBindings and RoleBindings behind the grant.
+  repeated ObjectRef bindings = 6;
+}
+
+message ListAccessRequest {}
+
+message ListAccessResponse {
+  repeated AccessProfile profiles = 1;
+  repeated AccessGrant grants = 2;
+  string username_prefix = 3;
+  string groups_prefix = 4;
+}
+
+message GrantAccessRequest {
+  string profile = 1;
+  AccessSubject subject = 2;
+  // A namespace for a namespaced profile, or empty for all namespaces.
+  string namespace = 3;
+  bool dry_run = 4;
+}
+
+message GrantAccessResponse {
+  AccessGrant grant = 1;
+}
+
+message RevokeAccessRequest {
+  string id = 1;
+  bool dry_run = 2;
+}
+
+message RevokeAccessResponse {}

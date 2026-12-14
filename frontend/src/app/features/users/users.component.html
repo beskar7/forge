@@ -1,0 +1,91 @@
+<section class="page">
+  <header class="page-head">
+    <div>
+      <h1>Users</h1>
+      <p>
+        Local accounts and who has which Forge profile. Forge makes every change with your own
+        Kubernetes permissions.
+      </p>
+    </div>
+  </header>
+
+  @if (status.error(); as e) {
+    <div class="b7-alert b7-tone-error" role="alert">
+      <div class="b7-alert__body">
+        {{ e }}
+        <button type="button" class="b7-btn b7-btn--ghost b7-btn--sm" (click)="reload()">
+          Try again
+        </button>
+      </div>
+    </div>
+  }
+
+  <div
+    class="b7-tabs"
+    role="tablist"
+    aria-label="User management"
+    tabindex="-1"
+    (keydown)="onTabKey($event)"
+  >
+    @for (t of tabs; track t.id) {
+      <button
+        type="button"
+        role="tab"
+        class="b7-tab"
+        [id]="'tab-' + t.id"
+        [attr.aria-selected]="tab() === t.id"
+        [attr.aria-controls]="tab() === t.id ? 'panel-' + t.id : null"
+        [tabindex]="tab() === t.id ? 0 : -1"
+        (click)="selectTab(t.id)"
+      >
+        {{ t.label }}
+      </button>
+    }
+  </div>
+
+  <div role="tabpanel" tabindex="0" [id]="'panel-' + tab()" [attr.aria-labelledby]="'tab-' + tab()">
+    @if (usable(part())) {
+      @switch (tab()) {
+        @case ('accounts') {
+          <app-accounts />
+        }
+        @case ('access') {
+          <app-access />
+        }
+      }
+    } @else if (status.loaded() && !status.error()) {
+      <div class="b7-alert b7-tone-unknown unavailable" role="status">
+        <div class="b7-alert__title">
+          {{ part().available ? 'Not permitted' : 'Not set up' }}
+        </div>
+        <div class="b7-alert__body">
+          @if (part().reason) {
+            <p>{{ part().reason }}</p>
+          }
+          @if (tab() === 'accounts') {
+            @if (part().available) {
+              <p>
+                Managing local accounts needs the accounts role of the Forge chart, which lets you
+                read and change the account Secret.
+              </p>
+            } @else {
+              <p>
+                The gateway does not use local accounts, or does not know their Secret. Local
+                accounts are set up in the Helm values of the Forge chart.
+              </p>
+            }
+          } @else {
+            @if (part().available) {
+              <p>
+                Granting access needs the access role of the Forge chart, which lets you bind the
+                Forge profiles.
+              </p>
+            } @else {
+              <p>The gateway was installed without Forge RBAC profiles.</p>
+            }
+          }
+        </div>
+      </div>
+    }
+  </div>
+</section>

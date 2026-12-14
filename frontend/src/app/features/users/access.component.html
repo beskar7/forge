@@ -1,0 +1,298 @@
+<div class="toolbar between">
+  <p class="dim intro">
+    Forge profiles are Kubernetes roles. Granting one binds it to a user or group of the identity
+    provider or the local accounts.
+  </p>
+  <div class="head-side">
+    <button
+      type="button"
+      class="b7-btn b7-btn--secondary b7-btn--sm"
+      [disabled]="loading()"
+      (click)="load()"
+    >
+      {{ loading() ? 'Reading…' : 'Read again' }}
+    </button>
+    <button
+      id="grant-start"
+      type="button"
+      class="b7-btn b7-btn--primary b7-btn--sm"
+      [disabled]="grants() === null || profiles().length === 0"
+      (click)="startGrant()"
+    >
+      Grant access
+    </button>
+  </div>
+</div>
+
+@if (loadError(); as e) {
+  <div class="b7-alert b7-tone-error" role="alert">
+    <div class="b7-alert__body">{{ e }}</div>
+  </div>
+}
+<div role="status">
+  @if (notice(); as n) {
+    <div id="access-notice" class="b7-alert b7-tone-ready" tabindex="-1">
+      <div class="b7-alert__body">{{ n }}</div>
+    </div>
+  }
+</div>
+
+@if (granting()) {
+  <form
+    class="b7-card block panel"
+    aria-labelledby="grant-title"
+    novalidate
+    (submit)="$event.preventDefault(); submitGrant()"
+    (keydown)="onGrantKey($event)"
+  >
+    <h2 id="grant-title" class="b7-h3" tabindex="-1">Grant access</h2>
+    <label class="b7-field" for="grant-profile">
+      <span class="b7-label">Profile</span>
+      <select
+        id="grant-profile"
+        class="b7-select"
+        (change)="onInput('profile', $event)"
+        [attr.aria-invalid]="showErrors() && errors().profile ? true : null"
+        [attr.aria-describedby]="
+          (profile() ? 'grant-profile-hint' : '') +
+          (showErrors() && errors().profile ? ' err-grant-profile' : '')
+        "
+      >
+        <option value="" [selected]="form().profile === ''">Choose a profile</option>
+        @for (p of profiles(); track p.name) {
+          <option [value]="p.name" [selected]="p.name === form().profile">{{ p.name }}</option>
+        }
+      </select>
+      @if (profile(); as p) {
+        <span class="dim" id="grant-profile-hint">{{ p.description }}</span>
+      }
+      @if (showErrors() && errors().profile; as e) {
+        <span class="err" id="err-grant-profile">{{ e }}</span>
+      }
+    </label>
+
+    <fieldset class="kinds">
+      <legend class="b7-label">Grant to</legend>
+      <label class="choice">
+        <input
+          type="radio"
+          name="grant-kind"
+          [value]="Kind.GROUP"
+          [checked]="form().kind === Kind.GROUP"
+          (change)="onInput('kind', $event)"
+        />
+        A group
+      </label>
+      <label class="choice">
+        <input
+          type="radio"
+          name="grant-kind"
+          [value]="Kind.USER"
+          [checked]="form().kind === Kind.USER"
+          (change)="onInput('kind', $event)"
+        />
+        A user
+      </label>
+    </fieldset>
+
+    <label class="b7-field" for="grant-name">
+      <span class="b7-label">{{ form().kind === Kind.GROUP ? 'Group' : 'Username' }}</span>
+      <input
+        id="grant-name"
+        class="b7-input b7-input--mono"
+        [value]="form().name"
+        (input)="onInput('name', $event)"
+        autocomplete="off"
+        spellcheck="false"
+        [attr.aria-invalid]="showErrors() && errors().name ? true : null"
+        [attr.aria-describedby]="
+          showErrors() && errors().name ? 'grant-name-hint err-grant-name' : 'grant-name-hint'
+        "
+      />
+      <span class="dim" id="grant-name-hint">
+        As the identity provider or the account file has it.
+        @if (prefix()) {
+          Kubernetes sees it as
+          <span class="mono">{{ prefix() }}{{ form().name.trim() || '…' }}</span
+          >.
+        }
+      </span>
+      @if (showErrors() && errors().name; as e) {
+        <span class="err" id="err-grant-name">{{ e }}</span>
+      }
+    </label>
+
+    @if (profile(); as p) {
+      @if (canChooseNamespace(p.name)) {
+        <label class="b7-field" for="grant-namespace">
+          <span class="b7-label">Namespace</span>
+          <input
+            id="grant-namespace"
+            class="b7-input b7-input--mono"
+            [value]="form().namespace"
+            (input)="onInput('namespace', $event)"
+            placeholder="All namespaces"
+            autocomplete="off"
+            spellcheck="false"
+            [attr.aria-invalid]="showErrors() && errors().namespace ? true : null"
+            [attr.aria-describedby]="
+              showErrors() && errors().namespace
+                ? 'grant-ns-hint err-grant-namespace'
+                : 'grant-ns-hint'
+            "
+          />
+          <span class="dim" id="grant-ns-hint">Leave empty to grant it in all namespaces.</span>
+          @if (showErrors() && errors().namespace; as e) {
+            <span class="err" id="err-grant-namespace">{{ e }}</span>
+          }
+        </label>
+      } @else if (p.fixedNamespaces.length) {
+        <p class="dim">
+          Applies in <span class="mono">{{ p.fixedNamespaces.join(', ') }}</span>.
+        </p>
+      } @else {
+        <p class="dim">Applies in all namespaces.</p>
+      }
+    }
+
+    @if (preview(); as g) {
+      <div id="grant-preview" class="b7-alert b7-tone-warning" tabindex="-1" role="status">
+        <div class="b7-alert__body">
+          <p>
+            <span class="mono">{{ g.subject?.kubernetesName }}</span> gets {{ g.profile }} in
+            {{ where(g) }}. Forge creates:
+          </p>
+          <ul class="bindings">
+            @for (b of g.bindings; track $index) {
+              <li class="mono">
+                {{ b.namespace ? 'RoleBinding ' + b.namespace + '/' : 'ClusterRoleBinding '
+                }}{{ b.name }}
+              </li>
+            }
+          </ul>
+        </div>
+      </div>
+    }
+
+    @if (grantError(); as e) {
+      <div id="grant-error" class="b7-alert b7-tone-error" role="alert" tabindex="-1">
+        <div class="b7-alert__body">{{ e }}</div>
+      </div>
+    }
+
+    <div class="actions">
+      <button type="submit" class="b7-btn b7-btn--primary b7-btn--sm" [disabled]="busy()">
+        @if (preview()) {
+          {{ busy() ? 'Granting…' : 'Grant' }}
+        } @else {
+          {{ busy() ? 'Checking…' : 'Review' }}
+        }
+      </button>
+      <button
+        type="button"
+        class="b7-btn b7-btn--ghost b7-btn--sm"
+        [disabled]="busy()"
+        (click)="cancelGrant()"
+      >
+        Cancel
+      </button>
+    </div>
+  </form>
+}
+
+@if (revoking(); as g) {
+  <form
+    class="b7-card block panel"
+    aria-labelledby="revoke-title"
+    (submit)="$event.preventDefault(); revoke()"
+    (keydown)="onRevokeKey($event)"
+  >
+    <h2 id="revoke-title" class="b7-h3" tabindex="-1">Revoke access</h2>
+    <p class="b7-alert b7-tone-error">
+      <span>
+        <span class="mono">{{ g.subject?.kubernetesName }}</span> loses {{ g.profile }} in
+        {{ where(g) }}, unless another binding grants it. Forge deletes
+        {{ g.bindings.length === 1 ? 'one binding' : g.bindings.length + ' bindings' }}.
+      </span>
+    </p>
+    @if (appliesToMe(g)) {
+      <p id="revoke-self" class="b7-alert b7-tone-warning">
+        This grant applies to you. If it is what lets you manage access, you lose this page.
+      </p>
+    }
+    @if (revokeError(); as e) {
+      <div id="revoke-error" class="b7-alert b7-tone-error" role="alert" tabindex="-1">
+        <div class="b7-alert__body">{{ e }}</div>
+      </div>
+    }
+    <div class="actions">
+      <button type="submit" class="b7-btn b7-btn--danger b7-btn--sm" [disabled]="busy()">
+        {{ busy() ? 'Revoking…' : 'Revoke' }}
+      </button>
+      <button
+        type="button"
+        class="b7-btn b7-btn--ghost b7-btn--sm"
+        [disabled]="busy()"
+        (click)="cancelRevoke()"
+      >
+        Cancel
+      </button>
+    </div>
+  </form>
+}
+
+@if (grants(); as list) {
+  @if (list.length === 0) {
+    <p class="dim">No one has a Forge profile yet.</p>
+  } @else {
+    <div class="b7-table-wrap">
+      <table class="b7-table">
+        <caption class="visually-hidden">
+          Access grants
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Profile</th>
+            <th scope="col">Granted to</th>
+            <th scope="col">Where</th>
+            <th scope="col">Managed by</th>
+            <th scope="col"><span class="visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (g of list; track $index) {
+            <tr>
+              <td class="b7-mono">{{ g.profile }}</td>
+              <td>
+                <span class="dim">{{ kindLabel(g.subject?.kind) }}</span>
+                <span class="b7-mono"> {{ g.subject?.kubernetesName || g.subject?.name }}</span>
+              </td>
+              <td class="b7-mono">{{ where(g) }}</td>
+              <td>{{ managedByLabel(g.managedBy) }}</td>
+              <td class="row-actions">
+                @if (g.id && g.managedBy === 'forge') {
+                  <button
+                    type="button"
+                    class="b7-btn b7-btn--ghost b7-btn--sm"
+                    [attr.data-grant]="g.id"
+                    [attr.aria-label]="
+                      'Revoke ' +
+                      g.profile +
+                      ' from ' +
+                      (g.subject?.kubernetesName || g.subject?.name)
+                    "
+                    (click)="startRevoke(g)"
+                  >
+                    Revoke
+                  </button>
+                } @else if (g.managedBy === 'helm') {
+                  <span class="dim">Change with a Helm upgrade</span>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+}

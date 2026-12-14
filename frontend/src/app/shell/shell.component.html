@@ -141,6 +141,19 @@
         <svg [lucideIcon]="icons.SlidersHorizontal" [size]="20" aria-hidden="true"></svg>
         <span class="label">Configuration</span>
       </a>
+      @if (users.anyUsable()) {
+        <p class="group">Administration</p>
+        <a
+          routerLink="/users"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          [matTooltip]="collapsed ? 'Users' : ''"
+          matTooltipPosition="right"
+        >
+          <svg [lucideIcon]="icons.UsersRound" [size]="20" aria-hidden="true"></svg>
+          <span class="label">Users</span>
+        </a>
+      }
     </nav>
 
     <div class="ctx">

@@ -1,0 +1,341 @@
+<div class="toolbar between">
+  <p class="dim intro">
+    Local accounts sign in with a username and password held by Forge
+    @if (secret(); as s) {
+      in Secret <span class="mono">{{ s }}</span>
+    }
+    . Changes reach sign-in within about two minutes.
+  </p>
+  <div class="head-side">
+    <button
+      type="button"
+      class="b7-btn b7-btn--secondary b7-btn--sm"
+      [disabled]="loading()"
+      (click)="load()"
+    >
+      {{ loading() ? 'Reading…' : 'Read again' }}
+    </button>
+    <button
+      id="account-add"
+      type="button"
+      class="b7-btn b7-btn--primary b7-btn--sm"
+      [disabled]="accounts() === null"
+      (click)="open('add')"
+    >
+      Add account
+    </button>
+  </div>
+</div>
+
+@if (loadError(); as e) {
+  <div class="b7-alert b7-tone-error" role="alert">
+    <div class="b7-alert__body">{{ e }}</div>
+  </div>
+}
+<div role="status">
+  @if (notice(); as n) {
+    <div id="accounts-notice" class="b7-alert b7-tone-ready" tabindex="-1">
+      <div class="b7-alert__body">{{ n }}</div>
+    </div>
+  }
+  @if (conflict()) {
+    <div id="accounts-conflict" class="b7-alert b7-tone-warning" tabindex="-1">
+      <div class="b7-alert__body">
+        The accounts changed while you were editing, so nothing was saved. The list is read again:
+        check it and make your change once more.
+        <button type="button" class="b7-btn b7-btn--ghost b7-btn--sm" (click)="dismissConflict()">
+          Dismiss
+        </button>
+      </div>
+    </div>
+  }
+</div>
+
+@if (panel(); as p) {
+  <form
+    class="b7-card block panel"
+    aria-labelledby="account-panel-title"
+    novalidate
+    (submit)="$event.preventDefault(); submit()"
+    (keydown)="onKey($event)"
+  >
+    <h2 id="account-panel-title" class="b7-h3" tabindex="-1">
+      @switch (p) {
+        @case ('add') {
+          Add account
+        }
+        @case ('edit') {
+          Edit account <span class="mono">{{ target() }}</span>
+        }
+        @case ('password') {
+          Reset the password of <span class="mono">{{ target() }}</span>
+        }
+        @case ('delete') {
+          Delete account <span class="mono">{{ target() }}</span>
+        }
+      }
+    </h2>
+
+    @if (p === 'delete') {
+      <p class="b7-alert b7-tone-error">
+        <span>
+          <span class="mono">{{ target() }}</span> can no longer sign in once the gateway reloads
+          the accounts, and its open sessions end. Kubernetes bindings that name it stay in place.
+        </span>
+      </p>
+    }
+
+    @if (p === 'add') {
+      <label class="b7-field" for="acc-username">
+        <span class="b7-label">Username</span>
+        <input
+          id="acc-username"
+          class="b7-input b7-input--mono"
+          [value]="form().username"
+          (input)="onInput('username', $event)"
+          autocomplete="off"
+          spellcheck="false"
+          [attr.aria-invalid]="showErrors() && errors().username ? true : null"
+          [attr.aria-describedby]="showErrors() && errors().username ? 'err-acc-username' : null"
+        />
+        @if (showErrors() && errors().username; as e) {
+          <span class="err" id="err-acc-username">{{ e }}</span>
+        }
+      </label>
+    }
+
+    @if (p === 'add' || p === 'edit') {
+      <label class="b7-field" for="acc-display">
+        <span class="b7-label">Display name</span>
+        <input
+          id="acc-display"
+          class="b7-input"
+          [value]="form().displayName"
+          (input)="onInput('displayName', $event)"
+          autocomplete="off"
+        />
+      </label>
+      <label class="b7-field" for="acc-email">
+        <span class="b7-label">Email</span>
+        <input
+          id="acc-email"
+          class="b7-input"
+          type="email"
+          [value]="form().email"
+          (input)="onInput('email', $event)"
+          autocomplete="off"
+          [attr.aria-invalid]="showErrors() && errors().email ? true : null"
+          [attr.aria-describedby]="showErrors() && errors().email ? 'err-acc-email' : null"
+        />
+        @if (showErrors() && errors().email; as e) {
+          <span class="err" id="err-acc-email">{{ e }}</span>
+        }
+      </label>
+      <label class="b7-field" for="acc-groups">
+        <span class="b7-label">Groups</span>
+        <input
+          id="acc-groups"
+          class="b7-input b7-input--mono"
+          [value]="form().groups"
+          (input)="onInput('groups', $event)"
+          autocomplete="off"
+          spellcheck="false"
+          [attr.aria-invalid]="showErrors() && errors().groups ? true : null"
+          [attr.aria-describedby]="
+            'acc-groups-hint' +
+            (showErrors() && errors().groups ? ' err-acc-groups' : '') +
+            (ownGroupsRemoved().length ? ' acc-own-groups' : '')
+          "
+        />
+        <span class="dim" id="acc-groups-hint">
+          Separated by commas or spaces. Kubernetes sees them with the prefix
+          <span class="mono">{{ groupsPrefix() || '(none)' }}</span>; grant access to those groups
+          on the Access tab.
+        </span>
+        @if (showErrors() && errors().groups; as e) {
+          <span class="err" id="err-acc-groups">{{ e }}</span>
+        }
+      </label>
+      @if (ownGroupsRemoved().length) {
+        <p class="b7-alert b7-tone-warning" id="acc-own-groups" role="status">
+          You are removing {{ ownGroupsRemoved().join(', ') }} from your own account. If that group
+          lets you manage users, you lose access to this page at your next sign-in.
+        </p>
+      }
+    }
+
+    @if (p === 'edit') {
+      <label class="choice">
+        <input
+          id="acc-disabled"
+          type="checkbox"
+          [checked]="form().disabled"
+          [disabled]="target() === self()"
+          (change)="onInput('disabled', $event)"
+          [attr.aria-describedby]="target() === self() ? 'acc-self-hint' : null"
+        />
+        Disabled: the account cannot sign in
+      </label>
+      @if (target() === self()) {
+        <span class="dim" id="acc-self-hint"
+          >You are signed in with this account, so you cannot disable it.</span
+        >
+      }
+    }
+
+    @if (p === 'add' || p === 'password') {
+      <label class="b7-field" for="acc-password">
+        <span class="b7-label">{{ p === 'add' ? 'Password' : 'New password' }}</span>
+        <input
+          id="acc-password"
+          class="b7-input"
+          type="password"
+          [value]="form().password"
+          (input)="onInput('password', $event)"
+          autocomplete="new-password"
+          [attr.aria-invalid]="showErrors() && errors().password ? true : null"
+          [attr.aria-describedby]="
+            showErrors() && errors().password
+              ? 'acc-password-hint err-acc-password'
+              : 'acc-password-hint'
+          "
+        />
+        <span class="dim" id="acc-password-hint">At least {{ minPassword }} characters.</span>
+      </label>
+      <label class="b7-field" for="acc-confirm">
+        <span class="b7-label">Repeat the password</span>
+        <input
+          id="acc-confirm"
+          class="b7-input"
+          type="password"
+          [value]="form().confirm"
+          (input)="onInput('confirm', $event)"
+          autocomplete="new-password"
+        />
+        @if (showErrors() && errors().password; as e) {
+          <span class="err" id="err-acc-password">{{ e }}</span>
+        }
+      </label>
+    }
+
+    @if (submitError(); as e) {
+      <div id="account-error" class="b7-alert b7-tone-error" role="alert" tabindex="-1">
+        <div class="b7-alert__body">{{ e }}</div>
+      </div>
+    }
+
+    <div class="actions">
+      <button
+        type="submit"
+        class="b7-btn b7-btn--sm"
+        [class.b7-btn--danger]="p === 'delete'"
+        [class.b7-btn--primary]="p !== 'delete'"
+        [disabled]="busy()"
+      >
+        @switch (p) {
+          @case ('add') {
+            {{ busy() ? 'Adding…' : 'Add account' }}
+          }
+          @case ('edit') {
+            {{ busy() ? 'Saving…' : 'Save' }}
+          }
+          @case ('password') {
+            {{ busy() ? 'Changing…' : 'Change password' }}
+          }
+          @case ('delete') {
+            {{ busy() ? 'Deleting…' : 'Delete ' + target() }}
+          }
+        }
+      </button>
+      <button
+        type="button"
+        class="b7-btn b7-btn--ghost b7-btn--sm"
+        [disabled]="busy()"
+        (click)="close()"
+      >
+        Cancel
+      </button>
+    </div>
+  </form>
+}
+
+@if (accounts(); as list) {
+  @if (list.length === 0) {
+    <p class="dim">No accounts.</p>
+  } @else {
+    <div class="b7-table-wrap">
+      <table class="b7-table">
+        <caption class="visually-hidden">
+          Local accounts
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Username</th>
+            <th scope="col">Display name</th>
+            <th scope="col">Email</th>
+            <th scope="col">Groups</th>
+            <th scope="col">State</th>
+            <th scope="col"><span class="visually-hidden">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (a of list; track a.username) {
+            <tr>
+              <td class="b7-mono">
+                {{ a.username }}
+                @if (isSelf(a)) {
+                  <span class="b7-badge b7-badge--outline">you</span>
+                }
+              </td>
+              <td>{{ a.displayName }}</td>
+              <td>{{ a.email }}</td>
+              <td class="b7-mono">{{ a.groups.join(', ') }}</td>
+              <td>
+                @if (a.disabled) {
+                  <span class="b7-status b7-tone-warning">Disabled</span>
+                } @else {
+                  <span class="b7-status b7-tone-ready">Enabled</span>
+                }
+              </td>
+              <td class="row-actions">
+                <button
+                  type="button"
+                  class="b7-btn b7-btn--ghost b7-btn--sm"
+                  [attr.data-account]="a.username"
+                  [attr.aria-label]="'Edit ' + a.username"
+                  (click)="open('edit', a)"
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  class="b7-btn b7-btn--ghost b7-btn--sm"
+                  [attr.aria-label]="'Reset the password of ' + a.username"
+                  (click)="open('password', a)"
+                >
+                  Reset password
+                </button>
+                <button
+                  type="button"
+                  class="b7-btn b7-btn--ghost b7-btn--sm"
+                  [attr.aria-label]="'Delete ' + a.username"
+                  [disabled]="isSelf(a)"
+                  [attr.title]="isSelf(a) ? 'You are signed in with this account' : null"
+                  (click)="open('delete', a)"
+                >
+                  Delete
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (selfListed()) {
+      <p class="dim">
+        You are signed in as <span class="mono">{{ self() }}</span>: you cannot delete or disable
+        that account.
+      </p>
+    }
+  }
+}

@@ -248,6 +248,10 @@ gateway:
   client address, never the password.
 - Sign-out ends the Forge session only; there is no identity provider to
   sign out of.
+- Holders of the `accounts` profile can also add, change and remove accounts
+  on the Users page ([Managing users in the console](#managing-users-in-the-console)).
+  It writes this Secret: if a GitOps tool owns the Secret, it undoes those
+  changes, so manage accounts in one place only.
 
 ## 4. Grant access
 
@@ -289,6 +293,46 @@ API providers you run.
 on the URL `/metrics`. Kubernetes cannot limit it to Beskar7: holders can also
 read the metrics of the API server and of other components that ask Kubernetes
 who may read them.
+
+`provisioner` runs guided provisioning. Bound here it applies in every
+namespace; prefer granting it per namespace on the Users page.
+
+### Managing users in the console
+
+The Users page (Administration in the navigation, ADR-0024) shows who has
+which profile and, in local mode, the accounts. It acts as the signed-in user,
+like the rest of Forge: the gateway gains no rights from it. It needs
+`rbacProfiles.create: true`, and appears only to holders of these profiles:
+
+```yaml
+rbacProfiles:
+  create: true
+  bindings:
+    access: [forge-admins]
+    accounts: [forge-admins]   # local mode only
+```
+
+- `access` lists the bindings of Forge's profiles and grants and revokes
+  them, for users or groups (names without the prefix; the gateway adds it).
+  viewer, operator and provisioner can be granted in one namespace or in all;
+  configuration and components are bound in their fixed namespaces. Kubernetes
+  allows a holder to bind only Forge's profile roles, `access` itself
+  included, but not only where the page binds them: with kubectl a holder can
+  bind `components` cluster-wide. A holder can also read and delete any
+  binding in the cluster, cluster-admin ones included. Treat `access` as a
+  cluster administrator's profile.
+- Grants made on the page are labelled `forge.beskar7.io/grant` and only those
+  can be revoked there. Bindings from `rbacProfiles.bindings` are shown as
+  managed by Helm: change them with a Helm upgrade. A Helm upgrade does not
+  touch grants made on the page, and `helm uninstall` leaves them behind
+  (`kubectl delete clusterrolebindings,rolebindings -A -l forge.beskar7.io/grant`).
+- `accounts` (local mode) reads and replaces the account file in
+  `gateway.localAccounts.existingSecret`. Holders can read every password hash
+  and put any account in any group, so it is as strong as the strongest group
+  in use. The page refuses to delete or disable the signed-in account, and
+  refuses a change if the file changed since it was loaded. Changes take
+  effect as described above, within about two minutes.
+- Both are audited like other changes; passwords never appear in records.
 
 ## Metrics (optional)
 
@@ -498,6 +542,9 @@ before, which may be another failed upgrade. The images of that version must
 still be in your registry.
 
 ## Uninstalling
+
+Grants made on the Users page are not part of the release: remove them with
+`kubectl delete clusterrolebindings,rolebindings -A -l forge.beskar7.io/grant`.
 
 ```bash
 helm uninstall forge -n forge --wait

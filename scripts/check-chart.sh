@@ -30,6 +30,7 @@ refuse "the OIDC client ID is missing" -f "$ci" --set gateway.oidc.clientId=
 refuse "the username prefix is system:" -f "$ci" --set gateway.oidc.usernamePrefix=system:
 refuse "the ingress has no TLS secret" -f "$ci" --set ingress.tls.secretName=
 refuse "an unknown RBAC profile is bound" -f "$ci" --set 'rbacProfiles.bindings.admin[0]=x'
+refuse "the accounts profile is bound without local accounts" -f "$ci" --set 'rbacProfiles.bindings.accounts[0]=x'
 
 # Invariants of the rendered manifests.
 r=build/chart/forge.yaml
@@ -49,6 +50,11 @@ mustnot 'privileged: true'
 mustnot '^kind: Secret$'
 mustnot 'cluster-admin'
 mustnot 'hostNetwork: true'
+# The Users page (ADR-0024) grants only Forge's own roles, as the user.
+must 'name: FORGE_RBAC_PROFILE_PREFIX'
+binds=$(grep -c 'verbs: \[bind\]' "$r")
+[ "$binds" = 2 ] && [ "$(grep -A1 'verbs: \[bind\]' "$r" | grep -c 'resourceNames:')" = "$binds" ] ||
+  { echo "FAIL: the access profile may bind roles that are not Forge's" >&2; exit 1; }
 refuse "the gateway has more than one replica" -f "$ci" --set gateway.replicas=2
 refuse "the Beskar7 namespace is empty" -f "$ci" --set gateway.beskar7Namespace=
 refuse "the Prometheus token would go over http" -f "$ci" --set gateway.prometheus.url=http://prometheus.example.com
@@ -67,6 +73,7 @@ helm template forge "$chart" -n forge -f "$ci" --set gateway.auth.mode=local \
 grep -q 'value: "local"' "$l" || { echo "FAIL: local mode not set" >&2; exit 1; }
 grep -q 'secretName: "forge-accounts"' "$l" || { echo "FAIL: account Secret not mounted" >&2; exit 1; }
 grep -q 'fsGroup: 65532' "$l" || { echo "FAIL: account file not readable by the gateway" >&2; exit 1; }
+grep -A1 'name: FORGE_LOCAL_ACCOUNTS_SECRET' "$l" | grep -q '"forge/forge-accounts"' || { echo "FAIL: the Users page does not know the account Secret" >&2; exit 1; }
 if grep -q 'FORGE_OIDC_ISSUER_URL\|subPath' "$l"; then echo "FAIL: local render has OIDC issuer or subPath" >&2; exit 1; fi
 echo "ok: local mode renders without OIDC values"
 

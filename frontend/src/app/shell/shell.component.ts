@@ -36,6 +36,7 @@ import {
   LucidePanelLeftClose,
   LucidePanelLeftOpen,
   LucideUserRound,
+  LucideUsersRound,
 } from '@lucide/angular';
 
 import { ActivityService } from '../core/activity.service';
@@ -44,6 +45,7 @@ import { InventoryStore } from '../core/inventory.store';
 import { NamespaceService } from '../core/namespace.service';
 import { SessionService } from '../core/session.service';
 import { ThemeService } from '../core/theme.service';
+import { UserManagementService } from '../core/user-management.service';
 import { SessionBannerComponent } from './session-banner.component';
 
 interface Crumb {
@@ -72,6 +74,7 @@ export class ShellComponent {
   protected readonly ns = inject(NamespaceService);
   protected readonly caps = inject(CapabilitiesService);
   protected readonly inventory = inject(InventoryStore);
+  protected readonly users = inject(UserManagementService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
@@ -92,6 +95,7 @@ export class ShellComponent {
     PanelLeftClose: LucidePanelLeftClose,
     PanelLeftOpen: LucidePanelLeftOpen,
     UserRound: LucideUserRound,
+    UsersRound: LucideUsersRound,
   };
   protected collapsed = false;
 
@@ -117,6 +121,7 @@ export class ShellComponent {
   constructor() {
     void this.caps.load();
     void this.ns.refresh();
+    void this.users.load();
     inject(DestroyRef).onDestroy(inject(ActivityService).start());
   }
 

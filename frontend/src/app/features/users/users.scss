@@ -1,0 +1,71 @@
+:host {
+  display: grid;
+  gap: var(--space-16);
+  min-width: 0;
+}
+
+.between {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.intro {
+  margin: 0;
+  max-width: 48rem;
+}
+
+.block {
+  display: grid;
+  gap: var(--space-16);
+  padding: var(--space-24);
+  max-width: 44rem;
+}
+
+.block p {
+  margin: 0;
+}
+
+.err {
+  color: var(--danger);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-16);
+  border: 0;
+  margin: 0;
+  padding: 0;
+
+  legend {
+    padding: 0;
+    margin-bottom: var(--space-4);
+  }
+}
+
+.bindings {
+  margin: var(--space-8) 0 0;
+  padding-left: var(--space-16);
+}
+
+.row-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.unavailable p {
+  margin: 0 0 var(--space-8);
+}

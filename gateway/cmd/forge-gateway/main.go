@@ -36,6 +36,7 @@ import (
 	"github.com/beskar7/forge/gateway/internal/resources"
 	"github.com/beskar7/forge/gateway/internal/server"
 	"github.com/beskar7/forge/gateway/internal/system"
+	"github.com/beskar7/forge/gateway/internal/users"
 	"github.com/beskar7/forge/gateway/internal/version"
 )
 
@@ -55,6 +56,9 @@ type options struct {
 	oidcCAFile     string
 	oidcTokenAuth  string
 	accountsFile   string
+	accountsSecret string
+	accountsKey    string
+	profilePrefix  string
 	clientID       string
 	redirectURL    string
 	scopes         string
@@ -133,6 +137,9 @@ func main() {
 	flag.StringVar(&o.allowedGroups, "oidc-allowed-groups", env("FORGE_OIDC_ALLOWED_GROUPS", ""), "comma-separated IdP groups passed through; empty passes all")
 
 	flag.StringVar(&o.accountsFile, "local-accounts-file", env("FORGE_LOCAL_ACCOUNTS_FILE", ""), "account file for local auth mode (ADR-0011)")
+	flag.StringVar(&o.accountsSecret, "local-accounts-secret", env("FORGE_LOCAL_ACCOUNTS_SECRET", ""), "namespace/name of the Secret holding the account file, so the Users page can manage accounts as the signed-in user (ADR-0024); empty turns that off")
+	flag.StringVar(&o.accountsKey, "local-accounts-key", env("FORGE_LOCAL_ACCOUNTS_KEY", "accounts.yaml"), "key of the account file in that Secret")
+	flag.StringVar(&o.profilePrefix, "rbac-profile-prefix", env("FORGE_RBAC_PROFILE_PREFIX", ""), "name prefix of the chart's RBAC profiles, so the Users page can grant them (ADR-0024); empty turns that off")
 	flag.StringVar(&o.devUser, "dev-user", env("FORGE_DEV_USER", ""), "dev mode username (before prefix)")
 	flag.StringVar(&o.devGroups, "dev-groups", env("FORGE_DEV_GROUPS", ""), "dev mode groups (before prefix)")
 
@@ -278,6 +285,12 @@ func run(o options, log *slog.Logger) error {
 		if accounts, err = localaccounts.Open(o.accountsFile); err != nil {
 			return fmt.Errorf("local accounts: %w", err)
 		}
+		if o.accountsSecret != "" {
+			ns, name, ok := strings.Cut(o.accountsSecret, "/")
+			if !ok || ns == "" || name == "" || strings.Contains(name, "/") || o.accountsKey == "" {
+				return errors.New("--local-accounts-secret must be namespace/name, with --local-accounts-key set")
+			}
+		}
 	} else if o.accountsFile != "" {
 		return errors.New("--local-accounts-file is only used in local auth mode")
 	}
@@ -343,6 +356,7 @@ func run(o options, log *slog.Logger) error {
 		System:       system.New(reg, string(mode), o.beskar7NS, splitList(o.componentNS)...).WithMetrics(prom, log),
 		Credentials:  credentials.NewService(reg, al),
 		Provisioning: provisioning.NewService(reg, al),
+		Users:        users.NewService(reg, al, usersConfig(o, mode)),
 		Log:          log,
 		Audit:        al,
 		AllowedHosts: hosts,
@@ -484,4 +498,21 @@ func localAccounts(s *localaccounts.Store) auth.LocalAccounts {
 		return nil
 	}
 	return s
+}
+
+// usersConfig is the user management configuration (ADR-0024).
+func usersConfig(o options, mode auth.Mode) users.Config {
+	c := users.Config{
+		LocalAccounts:       mode == auth.ModeLocal,
+		AccountsKey:         o.accountsKey,
+		ProfilePrefix:       o.profilePrefix,
+		Beskar7Namespace:    o.beskar7NS,
+		ComponentNamespaces: splitList(o.componentNS),
+		UsernamePrefix:      o.usernamePrefix,
+		GroupsPrefix:        o.groupsPrefix,
+	}
+	if ns, name, ok := strings.Cut(o.accountsSecret, "/"); ok {
+		c.AccountsNamespace, c.AccountsSecret = ns, name
+	}
+	return c
 }

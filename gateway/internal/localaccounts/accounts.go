@@ -74,6 +74,35 @@ func Parse(data []byte) (map[string]*Account, error) {
 	if err := yaml.UnmarshalStrict(data, &f); err != nil {
 		return nil, fmt.Errorf("account file: %w", err)
 	}
+	return validate(f)
+}
+
+// ParseList validates an account file like Parse and returns the accounts in
+// file order, for editing.
+func ParseList(data []byte) ([]Account, error) {
+	var f file
+	if err := yaml.UnmarshalStrict(data, &f); err != nil {
+		return nil, fmt.Errorf("account file: %w", err)
+	}
+	if _, err := validate(f); err != nil {
+		return nil, err
+	}
+	return f.Accounts, nil
+}
+
+// Marshal writes accounts as an account file and checks that it parses.
+func Marshal(accounts []Account) ([]byte, error) {
+	out, err := yaml.Marshal(file{Accounts: accounts})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := Parse(out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func validate(f file) (map[string]*Account, error) {
 	if len(f.Accounts) == 0 {
 		return nil, errors.New("account file: no accounts")
 	}

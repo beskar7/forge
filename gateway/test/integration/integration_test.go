@@ -48,6 +48,7 @@ import (
 	"github.com/beskar7/forge/gateway/internal/provisioning"
 	"github.com/beskar7/forge/gateway/internal/resources"
 	"github.com/beskar7/forge/gateway/internal/system"
+	"github.com/beskar7/forge/gateway/internal/users"
 )
 
 const (
@@ -71,6 +72,7 @@ var (
 	creds    forgev1alpha1connect.CredentialsServiceClient
 	prov     forgev1alpha1connect.ProvisioningServiceClient
 	sys      forgev1alpha1connect.SystemServiceClient
+	um       forgev1alpha1connect.UserManagementServiceClient
 
 	apiAuditLog string
 )
@@ -168,6 +170,9 @@ rules:
 	}
 	path, h = forgev1alpha1connect.NewSystemServiceHandler(system.New(clusters.NewRegistry(cluster), "oidc", nsB, nsA).WithMetrics(prom, slog.Default()))
 	mux.Handle(path, identityFromHeaders(h))
+	path, h = forgev1alpha1connect.NewUserManagementServiceHandler(users.NewService(clusters.NewRegistry(cluster),
+		audit.New(io.Discard, slog.New(slog.DiscardHandler)), usersConfig))
+	mux.Handle(path, identityFromHeaders(h))
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	client = forgev1alpha1connect.NewResourceServiceClient(srv.Client(), srv.URL)
@@ -175,6 +180,7 @@ rules:
 	creds = forgev1alpha1connect.NewCredentialsServiceClient(srv.Client(), srv.URL)
 	prov = forgev1alpha1connect.NewProvisioningServiceClient(srv.Client(), srv.URL)
 	sys = forgev1alpha1connect.NewSystemServiceClient(srv.Client(), srv.URL)
+	um = forgev1alpha1connect.NewUserManagementServiceClient(srv.Client(), srv.URL)
 
 	return m.Run()
 }

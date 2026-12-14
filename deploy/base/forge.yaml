@@ -128,7 +128,8 @@ rules:
     verbs: [impersonate]
 ---
 # Source: forge/templates/rbac-profiles.yaml
-# Example profiles. Secrets are never granted: Forge does not read them.
+# Example profiles. Secrets are never granted, except the account Secret to
+# the accounts profile below (ADR-0024).
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -277,6 +278,46 @@ metadata:
 rules:
   - nonResourceURLs: [/metrics]
     verbs: [get]
+---
+# Source: forge/templates/rbac-profiles.yaml
+# Users page, Access (ADR-0024): see who has which profile, grant and revoke
+# them. The gateway writes the bindings as the signed-in user, and Kubernetes
+# allows a binding only of a role the user may bind: the profiles here,
+# this one included. Kubernetes cannot hold bind to a scope: with kubectl a
+# holder can also bind components cluster-wide (Pods and Deployments in every
+# namespace), and bind any Role named like configuration or accounts in any
+# namespace. Read and delete reach every binding in the cluster, the cluster
+# administrators' own included. Give it only to cluster administrators.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: forge-access
+  labels:
+    helm.sh/chart: forge-0.1.0-rc.2
+    app.kubernetes.io/name: forge
+    app.kubernetes.io/instance: forge
+    app.kubernetes.io/version: "0.1.0-rc.2"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: beskar7-forge
+rules:
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [clusterrolebindings, rolebindings]
+    verbs: [get, list, watch, create, delete]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [clusterroles]
+    verbs: [bind]
+    resourceNames:
+      - forge-viewer
+      - forge-operator
+      - forge-provisioner
+      - forge-components
+      - forge-metrics
+      - forge-access
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [roles]
+    verbs: [bind]
+    resourceNames:
+      - forge-configuration
 ---
 # Source: forge/templates/gateway-rbac.yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -596,6 +637,9 @@ spec:
               value: "capb7-system"
             - name: FORGE_COMPONENT_NAMESPACES
               value: "capi-system,capi-kubeadm-bootstrap-system,capi-kubeadm-control-plane-system"
+            # The Users page grants these profiles as the signed-in user (ADR-0024).
+            - name: FORGE_RBAC_PROFILE_PREFIX
+              value: "forge"
             - name: FORGE_LOG_LEVEL
               value: "info"
             - name: FORGE_MEMORY_LIMIT
