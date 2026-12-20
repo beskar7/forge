@@ -6,7 +6,7 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ### Fixed
 
-- Diagnostics no longer suggests checking the password first when Beskar7 refused the BMC's certificate, and says to rotate the credentials when the BMC answers 401.
+- Diagnostics no longer suggests checking the password when Beskar7 refused the BMC's certificate, and says to rotate the credentials when the BMC answers 401.
 
 ## [0.1.0-rc.3] - 2026-12-14
 

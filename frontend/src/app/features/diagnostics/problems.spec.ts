@@ -67,6 +67,7 @@ describe('hostProblems', () => {
         NOW,
       )[0].advice;
     expect(advice('RedfishConnectionFailed')).toContain('sent no credentials');
+    expect(advice('RedfishConnectionFailed')).not.toContain('password');
     expect(advice('RedfishQueryFailed')).toContain('Rotate credentials');
   });
 
