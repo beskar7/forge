@@ -22,7 +22,7 @@ const PAGES: { path: string; shows: string; signedOut?: true }[] = [
   { path: '/clusters/metal/prod', shows: 'prod-workers-a1' },
   { path: '/workspace', shows: 'YAML workspace' },
   { path: '/diagnostics', shows: 'BMCUnreachable' },
-  { path: '/configuration', shows: 'v0.15.1' },
+  { path: '/configuration', shows: 'v0.16.0' },
 ];
 
 const SIZES = [

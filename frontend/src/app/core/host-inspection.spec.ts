@@ -101,6 +101,9 @@ describe('inspectionStarted, during a run', () => {
     const run = { inspection: { startedAt: '2026-01-01T00:00:00Z' } };
     const w = inspectionStarted(host('Onboarding', 'r1', run), host('Onboarding', '', run));
     expect(w).toContain('ends the inspection');
+    // Also when the same edit resumes the host: nothing is booted then.
+    const unbooted = inspectionStarted(paused(host('Onboarding', 'r1')), host('Onboarding'));
+    expect(unbooted).toBe('This ends the inspection that is running.');
     expect(w).toContain('off');
   });
 });

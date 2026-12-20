@@ -185,8 +185,11 @@
               <h2 id="h-steps" class="section-title">{{ stepsTitle() }}</h2>
               <app-lifecycle [steps]="steps()" [label]="stepsTitle() + ' of this host'" />
               <p class="dim">
-                What this host recorded itself. Timeouts are enforced by the claiming Beskar7
-                machine: its page has the run's outcome.
+                What this host recorded itself.
+                @if (claimed()) {
+                  Timeouts are enforced by the claiming Beskar7 machine: its page has the run's
+                  outcome.
+                }
               </p>
             </section>
           }

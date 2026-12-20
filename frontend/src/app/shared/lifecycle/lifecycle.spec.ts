@@ -320,6 +320,21 @@ describe('machineLifecycle', () => {
   });
 });
 
+describe('final failures of Generic machines', () => {
+  it('fail the step they belong to', () => {
+    for (const [reason, step] of [
+      ['InvalidMachineHostname', 'claim'],
+      ['BootstrapFormatUnsupported', 'bootstrap'],
+      ['InspectorContractUnsupported', 'inspect'],
+    ]) {
+      const s = machineLifecycle(
+        machine('Failed', [cond('InfrastructureReady', 'False', T(1), reason, 'why')]),
+      );
+      expect(states(s)[step], reason).toBe('failed');
+    }
+  });
+});
+
 describe('hostLifecycle', () => {
   it('is empty for an Available host with no run', () => {
     expect(hostLifecycle(host({ state: 'Available' }, false))).toEqual([]);
@@ -338,6 +353,38 @@ describe('hostLifecycle', () => {
     expect(states(s)).toEqual({ claim: 'done', inspect: 'done', deploy: 'current' });
     expect(at(s, 'inspect')).toBe(T(8));
     expect(at(s, 'deploy')).toBe(T(8));
+  });
+
+  it('follows an inspection before a claim', () => {
+    const run = (
+      state: string,
+      inspection: NonNullable<PhysicalHost['status']>['inspection'],
+      conditions: Condition[] = [],
+    ) => hostLifecycle(host({ state, inspection, conditions }, false))[0];
+    expect(run('Onboarding', { phase: 'Pending' })).toMatchObject({
+      id: 'onboard',
+      state: 'current',
+    });
+    expect(run('Onboarding', { phase: 'Booting', startedAt: T(1) })).toMatchObject({
+      state: 'current',
+      at: T(1),
+      atKind: 'started',
+    });
+    const done = { phase: 'Complete', startedAt: T(1), completedAt: T(4), message: 'Applied' };
+    expect(run('Available', done)).toMatchObject({ state: 'done', at: T(4), atKind: 'finished' });
+    expect(run('Available', done).note).toBeUndefined();
+    expect(
+      run('Available', done, [cond('HardwareInventoried', 'False', T(9), 'ReportCleared')]).detail,
+    ).toContain('cleared');
+    expect(
+      run('Available', { phase: 'Timeout', completedAt: T(9), message: 'no report' }),
+    ).toMatchObject({ state: 'failed', detail: 'The run timed out.', note: 'no report' });
+    // A request that was only ignored is no run.
+    expect(run('Available', { observedRequest: 'r', message: 'Ignored' })).toBeUndefined();
+    // A claimed host shows its claim's run.
+    expect(hostLifecycle(host({ state: 'InUse', inspection: done })).map((x) => x.id)).toEqual([
+      'claim',
+    ]);
   });
 
   it('reports a failed run and a cleaning run', () => {

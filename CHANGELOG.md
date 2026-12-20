@@ -6,6 +6,7 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ### Added
 
+- Inspect now on the host page: inspects a free host before any machine claims it, with Beskar7 v0.16 or later ([ADR-0025](docs/adr/0025-inspect-before-a-claim.md)).
 - Support for Beskar7 v0.16: advice for its new failure reasons, the onboarding timeout on the configuration page, and a warning before an edit of `spec.inspection` makes Beskar7 boot a server.
 
 ### Fixed

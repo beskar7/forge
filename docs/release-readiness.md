@@ -60,7 +60,7 @@ Not validated:
 
 Product limits:
 - One gateway replica. A restart signs everybody out (R-02, ADR-0005).
-- Inspecting a host before a claim (Beskar7 v0.16) is possible only by editing `spec.inspection` as YAML, with a warning.
+- Inspecting a host before a claim (Beskar7 v0.16) is offered for one host at a time, and Forge cannot cancel a run ([ADR-0025](adr/0025-inspect-before-a-claim.md)).
 - Groups are read again only when the identity provider returns a new ID token on refresh (T-20).
 - The audit `client` field can be trusted only at its end ([install guide](operations/install.md#audit-records)).
 - There is no reference table of every chart value and gateway flag; `values.yaml` and `forge-gateway --help` are the reference.

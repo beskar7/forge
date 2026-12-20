@@ -42,15 +42,18 @@ function runGoesOn(h: PhysicalHost): boolean {
 export function inspectionStarted(before: PhysicalHost | null, after: PhysicalHost): string | null {
   const booted = !!after.status?.inspection?.startedAt;
   if (runGoesOn(after)) {
+    if (before?.spec?.inspection && !after.spec?.inspection) {
+      return (
+        'This ends the inspection that is running' +
+        (booted ? ', and Beskar7 forces the server off.' : '.')
+      );
+    }
     if (before && isPaused(before)) {
       return booted
         ? 'An inspection was running when the host was paused. Beskar7 forces the server off when the run ends, at once if its time is up.'
         : 'An inspection was started before the host was paused. Beskar7 boots the server into the inspector, restarting it if it is on, and then forces it off.';
     }
-    return before?.spec?.inspection && !after.spec?.inspection
-      ? 'This ends the inspection that is running' +
-          (booted ? ', and Beskar7 forces the server off.' : '.')
-      : null;
+    return null;
   }
   if (!inspectionAhead(after) || (before && inspectionAhead(before))) {
     return null;

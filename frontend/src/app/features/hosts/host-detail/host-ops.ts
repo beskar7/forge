@@ -1,10 +1,10 @@
 import { cleaningHeld, isClaimed, isPaused, wipeAhead } from '../../../core/host-cleaning';
-import { inspectionStarted } from '../../../core/host-inspection';
+import { inspectionAhead, inspectionStarted } from '../../../core/host-inspection';
 import { PAUSED_ANNOTATION, type PhysicalHost, condition } from '../../../core/k8s';
 import { hostPoolNames } from '../../pools/pool-view';
 
 /** What an operator can do to a host beyond editing its spec (ADR-0019). */
-export type HostOp = 'retry-clean' | 'skip-clean' | 'pause' | 'resume' | 'delete';
+export type HostOp = 'inspect' | 'retry-clean' | 'skip-clean' | 'pause' | 'resume' | 'delete';
 
 function wipes(h: PhysicalHost): boolean {
   return h.spec?.cleaning?.mode === 'Metadata';
@@ -19,8 +19,13 @@ function cleaningNow(h: PhysicalHost): boolean {
   );
 }
 
-/** The operations that do something for the host as it is now. */
-export function availableOps(h: PhysicalHost): HostOp[] {
+/** An inspection before a claim is running. */
+function inspectingNow(h: PhysicalHost): boolean {
+  return h.status?.state === 'Onboarding' && !isClaimed(h);
+}
+
+/** The operations that do something for the host as it is now. canInspect: Beskar7 may be one that inspects before a claim. */
+export function availableOps(h: PhysicalHost, canInspect = false): HostOp[] {
   if (h.metadata.deletionTimestamp) {
     return [];
   }
@@ -29,6 +34,15 @@ export function availableOps(h: PhysicalHost): HostOp[] {
     return ['resume'];
   }
   const ops: HostOp[] = [];
+  // Otherwise Beskar7 ignores the request, or keeps it and acts on it later.
+  if (
+    canInspect &&
+    h.status?.state === 'Available' &&
+    !inspectionAhead(h) &&
+    inspectionAhead(withOp(h, 'inspect', 'a new one', 'http://any'))
+  ) {
+    ops.push('inspect');
+  }
   if (wipes(h) && cleaningHeld(h)) {
     ops.push('retry-clean');
   }
@@ -48,6 +62,9 @@ export function opsNote(h: PhysicalHost): string | null {
   if (!h.metadata.deletionTimestamp && !wipes(h) && (cleaningHeld(h) || cleaningNow(h))) {
     return 'Cleaning is turned off. Beskar7 makes the host Available without a wipe as soon as its BMC answers.';
   }
+  if (inspectionAhead(h)) {
+    return 'An inspection was requested and has not started. Beskar7 v0.16 or later starts it once the host is Available. To withdraw the request, remove spec.inspection on the YAML tab.';
+  }
   return null;
 }
 
@@ -63,6 +80,7 @@ export function opFacts(h: PhysicalHost): string {
     h.spec?.consumerRef ?? null,
     h.spec?.cleaning?.mode ?? '',
     h.spec?.cleaning?.request ?? '',
+    h.spec?.inspection?.imageURL ?? '',
     h.spec?.inspection?.request ?? '',
     h.status?.inspection?.observedRequest ?? '',
     !!h.status?.inspection?.startedAt,
@@ -73,14 +91,18 @@ export function opFacts(h: PhysicalHost): string {
   ]);
 }
 
-/** The edited host for an operation that is an update. */
+/** The edited host for an operation that is an update. imageURL is the inspector to boot, for inspect. */
 export function withOp(
   h: PhysicalHost,
   op: Exclude<HostOp, 'delete'>,
   request: string,
+  imageURL = '',
 ): PhysicalHost {
   const next = structuredClone(h);
   switch (op) {
+    case 'inspect':
+      next.spec = { ...next.spec, inspection: { ...next.spec?.inspection, imageURL, request } };
+      break;
     case 'retry-clean':
       next.spec = { ...next.spec, cleaning: { ...next.spec?.cleaning, request } };
       break;
@@ -97,6 +119,30 @@ export function withOp(
   return next;
 }
 
+/** What is wrong with an inspector URL, or null. */
+export function imageUrlProblem(v: string): string | null {
+  // Beskar7 finds these out only once the server has been restarted.
+  if (
+    !/^https?:\/\/[^\s/?#]+[^\s]*$/.test(v) ||
+    /\p{Cc}|%(?![0-9A-Fa-f]{2})/u.test(v) ||
+    !URL.canParse(v)
+  ) {
+    return 'Enter an http:// or https:// URL with a host and without spaces.';
+  }
+  if (/[?#]/.test(v)) {
+    return 'Leave out ? and #: Beskar7 adds the names of the boot files to the end of this URL.';
+  }
+  const u = new URL(v);
+  return u.username || u.password
+    ? 'Leave out the user name and password: the URL is stored readable on the host.'
+    : null;
+}
+
+/** Whether the server may be running something that an inspection cuts off. */
+export function maybeOn(h: PhysicalHost): boolean {
+  return h.status?.observedPowerState !== 'Off';
+}
+
 export function consumerName(h: PhysicalHost): string {
   const ref = h.spec?.consumerRef;
   return ref ? `${ref.namespace || h.metadata.namespace}/${ref.name}` : '';
@@ -110,6 +156,24 @@ export function consequences(h: PhysicalHost, op: HostOp, consumerGone = false):
   const state = h.status?.state ?? '';
   const midRun = state === 'Inspecting' || state === 'Deploying' || state === 'InUse';
   switch (op) {
+    case 'inspect': {
+      const power = h.status?.observedPowerState;
+      return [
+        (power === 'Off'
+          ? 'Beskar7 turns the server on and boots it over the network into the inspector.'
+          : power === 'On'
+            ? 'The server is on. Beskar7 restarts it without a shutdown and boots it over the network into the inspector, which cuts off whatever runs on it.'
+            : 'Beskar7 boots the server over the network into the inspector. If it is on, it is restarted without a shutdown, which cuts off whatever runs on it.') +
+          ' Nothing is written to its disks.',
+        'When the inspector has reported, Beskar7 forces the server off, also if it was on before, and makes the host Available again.',
+        'No machine can claim the host meanwhile. If no report comes within the onboarding timeout, 10 minutes unless it was configured, the run ends the same way and an earlier report is kept.',
+        ...(wipeAhead(h) === 'maybe'
+          ? [
+              'Cleaning is on and no wipe is recorded for this host. If Beskar7 wipes it first, because host pools are on, it ignores this request.',
+            ]
+          : []),
+      ];
+    }
     case 'retry-clean':
       return [
         'Beskar7 boots the server into one new cleaning run, which wipes the first and last 8 MiB of every disk and partition. If it fails again, the host is held in Error again.',
@@ -145,6 +209,13 @@ export function consequences(h: PhysicalHost, op: HostOp, consumerGone = false):
         ...(cleaningNow(h)
           ? [
               'A wipe that has started continues on the server, and its timeout keeps running. If it has not reported by the time you resume, it can count as timed out.',
+            ]
+          : []),
+        ...(inspectingNow(h)
+          ? [
+              h.status?.inspection?.startedAt
+                ? 'The inspection that is running continues on the server, and its timeout keeps running. The server stays on until you resume.'
+                : 'An inspection was started, but the server is not booted yet. Beskar7 boots it when you resume.',
             ]
           : []),
       ];
@@ -184,6 +255,9 @@ export function consequences(h: PhysicalHost, op: HostOp, consumerGone = false):
             ]),
         ...(cleaningNow(h)
           ? ['A wipe is waiting or running. Its result is lost, and the server may stay on.']
+          : []),
+        ...(inspectingNow(h)
+          ? ['An inspection was started. Its result is lost, and the server may stay on.']
           : []),
         ...(cleaningHeld(h) ? ['The last wipe failed, so the disks may still hold old data.'] : []),
         ...(secret ? [`The credentials Secret ${secret} stays in the namespace.`] : []),

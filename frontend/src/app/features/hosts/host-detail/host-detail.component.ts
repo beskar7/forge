@@ -75,9 +75,14 @@ export class HostDetailComponent {
     const h = this.host();
     return h ? hostLifecycle(h) : [];
   });
-  protected readonly stepsTitle = computed(() =>
-    this.steps().some((s) => s.id === 'claim') ? 'Current run' : 'Cleaning',
-  );
+  protected readonly claimed = computed(() => this.steps().some((s) => s.id === 'claim'));
+  protected readonly stepsTitle = computed(() => {
+    if (this.claimed()) {
+      return 'Current run';
+    }
+    const has = (id: string) => this.steps().some((s) => s.id === id);
+    return has('onboard') ? (has('clean') ? 'Inspection and cleaning' : 'Inspection') : 'Cleaning';
+  });
   protected readonly row = computed(() => {
     const h = this.host();
     return h ? hostRow(h) : undefined;

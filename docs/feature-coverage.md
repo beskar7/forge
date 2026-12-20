@@ -60,7 +60,7 @@ Writable spec fields, counted as one row per field in the field tables below. `m
 | Host inventory (Redfish summary) | Read-only | `status.hardwareDetails`, `status.observedPowerState`, `status.addresses` | Host detail view |
 | Host inventory (inspector report) | Read-only | `status.inspectionReport`, written after a claim, or from v0.16.0 by an inspection before one; dropped when a wipe starts | Host hardware tab |
 | Inspection during a claim | Supported and available | Automatic on every claim (signed `inspection-request` annotation) | Display phase and timestamps only |
-| Inspection of an unclaimed host (onboarding) | Supported and available from v0.16.0 | A new `spec.inspection.request` on an `Available`, unclaimed PhysicalHost | Planned as a host operation (M13). Until then capability `beskar7.reinspect` is reported unavailable, and an edit that starts a run is warned about |
+| Inspection of an unclaimed host (onboarding) | Supported and available from v0.16.0 | A new `spec.inspection.request` on an `Available`, unclaimed PhysicalHost | Implemented: Inspect now on the host page (ADR-0025), offered when capability `beskar7.reinspect` is available or unknown. An edit that starts a run is warned about |
 | Host pools (`PhysicalHostPool`) | Supported behind a feature gate | Manager flag `--enable-host-pools` (Helm `hostPools.enabled`) plus pool ClusterRole; v0.14.0+ | CRUD when the kind is served; capability `beskar7.hostpools` |
 | Pool membership | Supported behind a feature gate | Label `pool.beskar7.infrastructure.cluster.x-k8s.io/<pool>` on PhysicalHost | Label editor on host; warns when the label makes Beskar7 wipe the host, as do the Form tab, the YAML tab and the workspace for any edit that does |
 | Disk cleaning on release | Dependent on external infrastructure | `spec.cleaning.mode: Metadata` plus manager `--cleaning-image-url` (inspector image) | Form field; warn when not configured (`HostCleaned=False/CleaningNotConfigured`) |
@@ -117,8 +117,8 @@ Common to all Beskar7 kinds: group `infrastructure.cluster.x-k8s.io`, version `v
 | `spec.networkDataSecretRef` | string | maxLength 253, DNS-1123 subdomain pattern. Secret key `networkData` (64 KiB max), annotated `network-data-host: <host>` | v0.11.0 | Schema form (host Form tab, M6b) | Supported (host YAML tab) | editable |
 | `spec.cleaning.mode` | enum `Disabled` \| `Metadata` | Default `Disabled`. Applies at the next release. `Metadata` needs manager `--cleaning-image-url` | v0.12.0 | Schema form (host Form tab, M6b) | Supported (host YAML tab) | editable; the Form tab warns before `Disabled` while Cleaning or in Error |
 | `spec.cleaning.request` | string | maxLength 253. Opaque retry token, acted on only while held in Error after a failed cleaning run | v0.12.0 | Schema form (host Form tab, M6b); retry on the Summary tab (Operations) | Supported (host YAML tab) | editable in YAML (not protected); Operations sets a new value for a retry |
-| `spec.inspection.imageURL` | string | Required inside `spec.inspection`. Pattern `^https?://[^\s]+$` | v0.15.0 | Not in the form yet | Supported (host YAML tab) | editable; acted upon from v0.16.0 |
-| `spec.inspection.request` | string | maxLength 253 | v0.15.0 | Not in the form yet | Supported (host YAML tab) | editable; from v0.16.0 a new value boots an unclaimed host, so the YAML tab and the workspace warn |
+| `spec.inspection.imageURL` | string | Required inside `spec.inspection`. Pattern `^https?://[^\s]+$` | v0.15.0 | Not in the Form tab; set by the Inspect now operation | Supported (host YAML tab) | editable; acted upon from v0.16.0 |
+| `spec.inspection.request` | string | maxLength 253 | v0.15.0 | Not in the Form tab; set by the Inspect now operation | Supported (host YAML tab) | editable; from v0.16.0 a new value boots an unclaimed host, so the YAML tab and the workspace warn |
 | `spec.inspector.console[]` | []string, listType atomic | maxItems 4; items maxLength 32, pattern `^[A-Za-z][A-Za-z0-9]{0,15}(,[0-9]{1,7}([noe][5-8]?r?)?)?$`. Kernel consoles of the inspector's boot, in order | v0.15.0 | Schema form (host Form tab) | Supported (host YAML tab) | editable |
 | `spec.consumerPool` | string | maxLength 63, DNS subdomain pattern. Set and cleared together with `consumerRef` | v0.14.0 | Shown read-only in the Form tab (controller-owned) | Visible in YAML; edits refused by the gateway | protected-controller-owned |
 
@@ -146,7 +146,7 @@ There are no CEL rules and no immutable fields on PhysicalHost. `spec` itself is
 | `status.inspectionTimestamp` | Claim inspection start | Provisioning timeline |
 | `status.deployingTimestamp` | Inspecting to Deploying edge | Provisioning timeline |
 | `status.cleaning.{observedRequest,startedAt}` | Cleaning run state | Cleaning panel |
-| `status.inspection.{phase,observedRequest,startedAt,completedAt,message,runID}` | Onboarding run state (written from v0.16.0) | Not displayed yet |
+| `status.inspection.{phase,observedRequest,startedAt,completedAt,message,runID}` | Onboarding run state (written from v0.16.0) | Inspection step on the host page; `runID` in YAML only |
 | `status.bootstrap.{url,issuedAt,expiresAt,bootNonceExpiresAt,bootNonceConsumedAt}` | Bootstrap endpoint and token lifetime | Provisioning panel |
 | `status.bootstrap.{tokenHash,bootNonceHash,bootNonceConsumedHash,bootNonceConsumedClientHash}` | Hash mirrors, informational | Advanced section only |
 | `status.conditions[]` | `RedfishConnectionReady`, `HostAvailable`, `HostInspected`, `NetworkDataReady`, `HostCleaned`, `HardwareInventoried` (set from v0.16.0); maxItems 32 | Conditions table (messages sanitized) |
@@ -415,7 +415,7 @@ Signed annotations carry a sibling `-binding` holding an HMAC-SHA256 keyed by th
 | Pause / resume reconciliation | `cluster.x-k8s.io/paused` annotation, or `Cluster.spec.paused` | PhysicalHost: host page, Operations, with the claim caveat (implemented, ADR-0019). Cluster: cluster page, Operations, through `spec.paused` (implemented, ADR-0020). Machine: not offered |
 | Scale MachineDeployment | Patch `spec.replicas` | Cluster page, for deployments with a Beskar7 template: says what happens to servers; typed name to scale down (implemented, ADR-0020) |
 | Retry terminally failed machine | Delete the Beskar7Machine/Machine; CAPI replaces it | Machine page: deletes the Cluster API Machine after its name is typed; refused for machines a control plane manages (implemented, ADR-0020) |
-| Inspect an unclaimed host | New `spec.inspection.request` (v0.16.0) | Planned (M13) |
+| Inspect an unclaimed host | New `spec.inspection.request` (v0.16.0) | Host page, Operations: confirmation that says the server is restarted and then forced off; typed name unless the server is known to be off (implemented, ADR-0025) |
 | Power on / off / reset / cycle | None (#388 proposed) | Unavailable; upstream dependency #388 |
 | Secure erase | None | Unavailable; upstream dependency (no issue) |
 | Maintenance mode | None; pause does not prevent claims | Unavailable; upstream dependency (no issue). Workaround documented: label plus `hostSelector`, or pool membership |

@@ -60,7 +60,7 @@ Object pages of kinds Forge updates in place have a Form tab next to YAML. The f
 
 ### Host operations
 
-The host page offers delete, retry cleaning, skip cleaning, pause and resume, each only in the states where it works. The gateway's generic delete refuses a claimed PhysicalHost; deleting one all the same is `HostOperationsService.DeleteClaimedHost`. Either delete is pinned to the checked uid and resourceVersion. Retry, skip, pause and resume are ordinary updates. On the machine page, force release calls `HostOperationsService.ForceReleaseHost`, which sets the `force-release` annotation only on a Beskar7Machine that is being deleted. See [ADR-0019](../adr/0019-host-operations.md).
+The host page offers delete, inspect (Beskar7 v0.16, [ADR-0025](../adr/0025-inspect-before-a-claim.md)), retry cleaning, skip cleaning, pause and resume, each only in the states where it works. The gateway's generic delete refuses a claimed PhysicalHost; deleting one all the same is `HostOperationsService.DeleteClaimedHost`. Either delete is pinned to the checked uid and resourceVersion. Inspect, retry, skip, pause and resume are ordinary updates. On the machine page, force release calls `HostOperationsService.ForceReleaseHost`, which sets the `force-release` annotation only on a Beskar7Machine that is being deleted. See [ADR-0019](../adr/0019-host-operations.md).
 
 ### Cluster operations
 
