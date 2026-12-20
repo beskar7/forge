@@ -1,17 +1,32 @@
-# Release candidate readiness
+# Release readiness
 
-Date: 2026-12-13, at the end of milestone M9. Revision: see the commit that last changed this file. This assessment does not tag, publish or release anything; the decision is the maintainer's.
+Date: 2026-12-20, after 0.1.0-rc.4 and the security review before 0.1.0. First written on 2026-12-13, at the end of milestone M9. Revision: see the commit that last changed this file. This assessment does not tag, publish or release anything; the decision is the maintainer's.
 
 ## Verdict
 
-**No finding blocks a release candidate any more.** Two items blocked one at the end of M9; both are resolved. The first release candidate is 0.1.0-rc.1, tagged `v0.1.0-rc.1` on 2026-12-13, without published images. 0.1.0-rc.2 is the first release published to GHCR ([ADR-0023](adr/0023-release-distribution.md)); 0.1.0-rc.3 adds user management ([ADR-0024](adr/0024-user-management.md)), and 0.1.0-rc.4 support for Beskar7 v0.16. The [known limitations](#known-limitations) below still apply. The [changelog](../CHANGELOG.md) and the [versioning policy](adr/0022-versioning.md) are in place.
+**No known finding blocks 0.1.0.** The fixes of the [security review before 0.1.0](#security-review-before-010) are on `main` but in no release candidate yet. They change how accounts are managed and how releases are published, and the release workflow runs only on a tag. So one more release candidate should come first, installed and tried, with 0.1.0 made from the same code.
 
-1. **Angular 20 left long-term support on 2026-11-28** and receives no security fixes (risk R-09, [Angular releases](https://angular.dev/reference/releases)). The implementation mandate asked for Angular 20; on 2026-12-13 the maintainer decided to move to Angular 22 (supported until 2028-06) once M9 is merged. **Resolved in M10:** the frontend now runs on Angular 22.3 (ADR-0002 amended, risk R-09 mitigated), with every unit, browser and accessibility test rerun.
-2. **The license was not decided.** ADR-0010 (Apache-2.0) was still "Proposed", although the repository was public and the root `LICENSE` file and the headers of most Go sources already said Apache-2.0. **Resolved on 2026-12-13:** the maintainer accepted ADR-0010. The licenses of the Go modules in the gateway and of the npm packages in the frontend bundle were checked at the same time: all permissive.
+Four release candidates exist: 0.1.0-rc.1 (a tag without published images), 0.1.0-rc.2, the first published to GHCR ([ADR-0023](adr/0023-release-distribution.md)), 0.1.0-rc.3 with user management ([ADR-0024](adr/0024-user-management.md)), and 0.1.0-rc.4 with support for Beskar7 v0.16. The [known limitations](#known-limitations) apply.
 
-Everything else needed for a release candidate is in place, or is a documented limitation that does not block one. No finding rated high is open.
+Two items blocked the first release candidate, and both were resolved on 2026-12-13: Angular 20 was out of support (the frontend moved to Angular 22.3, supported until 2028-06; ADR-0002, risk R-09), and the license was not decided (Apache-2.0, ADR-0010; the licenses of all Go modules and npm packages in the product were checked).
+
+### Before the tag
+
+For the maintainer; these are repository or product decisions that Forge's code cannot make:
+
+- A ruleset that lets only the maintainer create `v*` tags. Whoever can push a tag can publish a release ([ADR-0023](adr/0023-release-distribution.md)).
+- The two [open decisions](#open-decisions-for-the-maintainer).
 
 Decided on 2026-12-13: `ForceRelease` and `DeleteRequest.allow_claimed` moved out of the generic `ResourceService` into `HostOperationsService` ([ADR-0019](adr/0019-host-operations.md)). The old parts were removed before the first release, as a one-off exception recorded in [ADR-0022](adr/0022-versioning.md).
+
+## Security review before 0.1.0
+
+Two independent reviews read what changed since 0.1.0-rc.1, at 0.1.0-rc.4 (c2eb126): one the gateway and user management, the other the frontend, the release workflow and the deployment files. Neither found anything critical or high.
+
+| Review | Medium | Low | Outcome |
+|---|---|---|---|
+| Gateway and user management | 3: an admin who had just been disabled could undo that from an open session; audit records did not say which groups an account gained; a grant in a namespace that had left the settings could be neither seen nor revoked | 9 | Fixed, with a test for each medium finding. Account changes now apply at once. Documented rather than changed: in local mode `access` leads to `accounts`, and grants outlive a deleted account |
+| Frontend, release and deployment | 3: whoever can push a tag can publish a release; a package that already existed was attested as if the release had built it; a stale account form could overwrite a change | 6 | Fixed in the console: the stale form, a grant that could differ from its preview, Inspect suggesting images of other namespaces, and resuming a host without asking for its name. Fixed in the release: only what the workflow itself built is attested or reused, published images are scanned, and the guide checks attestations by workflow and tag. Left to a repository setting: who may push `v*` tags |
 
 ## Final reviews
 
@@ -29,14 +44,15 @@ The security review confirmed the main controls in the code: all tenant access i
 
 | Area | Evidence | Where |
 |---|---|---|
-| Unit tests | 557 frontend tests (before M10 the runner counted 17 of them twice, as 574); Go unit tests for every gateway package | `make verify`, CI |
+| Unit tests | 627 frontend tests; Go unit tests for every gateway package | `make verify`, CI |
 | Integration | Gateway against a real API server (envtest 1.35, Beskar7 v0.16.0 CRDs): impersonation, RBAC, every write path, watches, audit, provisioning undo | `make gateway-integration`, CI |
-| Browser | 213 tests in Chromium, Firefox and WebKit: every page and tab in both themes at three widths, with no WCAG 2.2 A or AA violations found by axe | `make browser-test`, CI |
+| Browser | 234 tests in Chromium, Firefox and WebKit: every page and tab in both themes at three widths, with no WCAG 2.2 A or AA violations found by axe | `make browser-test`, CI |
 | Security | Adversarial tests of every RPC (no session, no CSRF, foreign origin and host, forged tokens, oversized and slow bodies, protected fields) | [threat model](security/threat-model.md) |
 | Performance | 1,000 hosts, 1,000 machines, 100 pools, 100 clusters, 15 users | [performance.md](performance.md) |
 | Install | Install, upgrade, failed upgrade, rollback and uninstall on kind without internet access; real OIDC with Keycloak | `make e2e-install`, `make e2e-oidc`; [validation.md](validation.md) |
 | Lab | Registration, guided provisioning to a Ready node, configuration, and the whole host lifecycle through the console, on VMs with emulated BMCs | [validation.md](validation.md) |
 | Dependency licenses | Every Go module in the gateway binary and every production npm package has a license ADR-0010 allows; no copyleft | `make gateway-licenses` (CI job `gateway`), Trivy (CI job `trivy-fs`) |
+| Published release | 0.1.0-rc.4: checksums, attestations of both images, the chart and the files, and pulls without credentials checked after publishing; installed in the lab with Helm as an upgrade of rc.3 | [releases](https://github.com/beskar7/forge/releases) |
 | Reproducible build | See below | `make reproducible-check`, CI job `reproducible-build` |
 | Screenshots | Every page, light and dark, from seeded example data | [screenshots](screenshots/README.md) |
 
@@ -44,7 +60,7 @@ The security review confirmed the main controls in the code: all tenant access i
 
 `scripts/check-reproducible.sh` exports the committed tree twice into different directories. It builds the gateway binary and the frontend bundle in each with build caches of their own (the Go module and npm download caches are shared), and fails unless the two builds are byte-identical. With `--images` it also builds both container images and checks that the binary and the bundle inside them are those same bytes. CI runs it on every change.
 
-Result after M9a (899df3b, Go 1.27.5; locally with Node 24.24, in CI with Node 24.22): both builds identical; the gateway image held the same binary, and the frontend image the same bundle (90 files). The same held at the end of M8 (0e14613).
+Result at 0.1.0-rc.4 (c2eb126, Go 1.27.5, Node 24.24): both builds identical; the gateway image held the same binary, and the frontend image the same bundle (88 files).
 
 The images themselves are not byte-reproducible. Layer timestamps differ, and the frontend image applies the Alpine security updates available on the day it is built. Their base images are pinned by digest.
 
@@ -75,8 +91,7 @@ Optional items of the mandate that were not built: controller logs in the consol
 
 ## Open decisions for the maintainer
 
-- Angular upgrade: done in M10 (Angular 22).
-- License: done, ADR-0010 accepted (Apache-2.0).
-- API shape of host and machine operations, before the API is called stable.
+- API shape. The operations on hosts moved to their own service before the first release (ADR-0019), and [ADR-0022](adr/0022-versioning.md) puts later breaking changes into a new API version. What is left is to confirm that 0.1.0 ships it as it is.
 - Product name "Beskar7 Forge", not yet in the design system's naming guidelines.
-- Required checks on `main`: done on 2026-12-13. Every CI job is required: `browser-tests`, `e2e-install` and `reproducible-build` joined the nine checks that already were.
+
+Done since the first version of this document: the Angular upgrade, the license, and the required checks on `main` (all 12 CI jobs).
