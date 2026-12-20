@@ -58,7 +58,7 @@ Writable spec fields, counted as one row per field in the field tables below. `m
 |---|---|---|---|
 | Host enrolment (BMC Secret plus PhysicalHost) | Supported and available | `PhysicalHost.spec.redfishConnection`, Secret with `username`/`password` and `bmc-addresses` annotation | Implemented: registration wizard (`/hosts/register`) with the write-only credentials service (ADR-0012) |
 | Host inventory (Redfish summary) | Read-only | `status.hardwareDetails`, `status.observedPowerState`, `status.addresses` | Host detail view |
-| Host inventory (inspector report) | Read-only | `status.inspectionReport`, written only after a claim; dropped when a wipe starts | Host hardware tab |
+| Host inventory (inspector report) | Read-only | `status.inspectionReport`, written after a claim, or from v0.16.0 by an inspection before one; dropped when a wipe starts | Host hardware tab |
 | Inspection during a claim | Supported and available | Automatic on every claim (signed `inspection-request` annotation) | Display phase and timestamps only |
 | Inspection of an unclaimed host (onboarding) | Supported and available from v0.16.0 | A new `spec.inspection.request` on an `Available`, unclaimed PhysicalHost | Planned as a host operation (M13). Until then capability `beskar7.reinspect` is reported unavailable, and an edit that starts a run is warned about |
 | Host pools (`PhysicalHostPool`) | Supported behind a feature gate | Manager flag `--enable-host-pools` (Helm `hostPools.enabled`) plus pool ClusterRole; v0.14.0+ | CRUD when the kind is served; capability `beskar7.hostpools` |
@@ -75,12 +75,12 @@ Writable spec fields, counted as one row per field in the field tables below. `m
 | Node providerID patching | Supported behind a feature gate | `Beskar7Cluster.spec.setNodeProviderID` plus manager `--enable-node-provider-id` | Form field with gate warning |
 | Image digest from URL | Supported and available | `spec.targetImageDigestURL` (HTTPS), pinned in status | Form field (exactly one of digest or digest URL) |
 | Failure domains | Read-only | `topology.kubernetes.io/zone` label on hosts, published in `Beskar7Cluster.status.failureDomains` | Display; label editable on host |
-| GPU / accelerator inventory | Unsupported | Not reported by the inspector (contract v4.6) | Not displayed |
+| GPU / accelerator inventory | Unsupported | Not reported by the inspector (contract v5) | Not displayed |
 | PCI, RAID controller, TPM, sensor, PSU, SMART, BMC firmware inventory | Unsupported | Not reported by the inspector or Redfish client | Not displayed |
 | Firmware / BIOS settings, RAID, boot mode | Unsupported | None (boot mode proposed in #389) | Unavailable |
 | PXE boot service (MAC to host mapping) | Dependent on external infrastructure | Operator-supplied boot service; PhysicalHost has no MAC field | Out of scope |
 | Remote console from Forge directly to BMCs | Unsupported | Would bypass Beskar7 credential model (ADR 0008) | Deliberately omitted |
-| ClusterClass with Beskar7 templates | Experimental | `Beskar7ClusterTemplate` plus `Beskar7MachineTemplate`; blocked with CAPK KairosControlPlane (kairos#6293); no shipped ClusterClass (#397) | Read-only ClusterClass view |
+| ClusterClass with Beskar7 templates | Experimental | `Beskar7ClusterTemplate` plus `Beskar7MachineTemplate`. v0.16.0 ships ClusterClasses for Kairos with k0s and k3s, which need cluster-api-provider-kairos v0.3.2 or later; Forge has not been checked with them | Read-only ClusterClass view |
 | Admission validation beyond CRD/CEL | Unsupported (except Beskar7Cluster webhook) | Webhooks proposed in #394 | Server-side dry run before apply |
 | Component health | Supported and available | Deployments and Pods of the Beskar7 and Cluster API controllers | Components tab of Diagnostics, read as the user; a notice for every user when no Beskar7 manager is available (ADR-0017) |
 | Metrics | Supported and available (no Service shipped) | `beskar7_controller_*` on :8443 | Metrics tab of Diagnostics, from an existing Prometheus (ADR-0018). Without one Forge says so and shows no numbers |
@@ -103,7 +103,7 @@ Common to all Beskar7 kinds: group `infrastructure.cluster.x-k8s.io`, version `v
 | Gateway status | Implemented (unit-tested): generic CRUD; protected paths `/spec/consumerRef`, `/spec/consumerPool` plus signed annotations |
 | Automated tests | Gateway unit tests (`TestKindProtectedPaths`, `TestProtectedChanges`, `TestRedact`). Frontend unit tests for the host pages, registration, rotation and membership. |
 | Lab validation | Registration and credential rotation emulator-validated (scenario A), over plain HTTP and over TLS with a CA bundle or without verification |
-| Known limitations | A CA bundle added after registration needs the `bmc-ca-secret` annotation set on the credentials Secret with kubectl. No MAC or boot NIC field. Exactly one ComputerSystem per BMC. No IPv6 literal in `address`. `status.addresses` often empty on real BMCs and sushy. No `status.observedGeneration`; only `conditions[].observedGeneration`. Inspector report exists only after a claim and is dropped by a wipe. |
+| Known limitations | A CA bundle added after registration needs the `bmc-ca-secret` annotation set on the credentials Secret with kubectl. No MAC or boot NIC field. Exactly one ComputerSystem per BMC. No IPv6 literal in `address`. `status.addresses` often empty on real BMCs and sushy. No `status.observedGeneration`; only `conditions[].observedGeneration`. Inspector report exists only after a claim or, from v0.16.0, an inspection before one, and is dropped by a wipe. |
 
 #### PhysicalHost writable spec fields
 
@@ -328,7 +328,7 @@ No status fields.
 | Gateway status | Tested: generic CRUD; protected annotations and labels also refused in `spec.template.metadata` |
 | Automated tests | Gateway unit tests (allowlist, template metadata). The workspace's update refusal is unit-tested with a Beskar7MachineTemplate; this kind goes through the same policy table without a test of its own. |
 | Lab validation | Not validated |
-| Known limitations | ClusterClass with CAPK KairosControlPlane is blocked (kairos#6293). No status. |
+| Known limitations | A ClusterClass with KairosControlPlane needs cluster-api-provider-kairos v0.3.2 or later. No status. |
 
 #### Beskar7ClusterTemplate writable spec fields
 

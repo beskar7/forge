@@ -43,6 +43,7 @@ func TestParseFlags(t *testing.T) {
 		"none":                           {nil, "", true},
 		"bool forms":                     {[]string{"--leader-elect", "-enable-webhook=1", "--enable-host-pools=F"}, "leader-elect=true; enable-webhook=true; enable-host-pools=false", true},
 		"invalid bool":                   {[]string{"--leader-elect=hunter2"}, "leader-elect= redacted", true},
+		"duration":                       {[]string{"--onboarding-timeout=15m"}, "onboarding-timeout=15m", true},
 		"separate value":                 {[]string{"--watch-namespaces", "a,b", "--leader-elect"}, "watch-namespaces=a,b; leader-elect=true", true},
 		"separate value with dash":       {[]string{"--watch-namespaces", "--leader-elect"}, "watch-namespaces= redacted", true},
 		"last wins, first position":      {[]string{"--namespace=a", "--leader-elect", "--namespace=b"}, "namespace=b; leader-elect=true", true},

@@ -90,6 +90,12 @@ describe('hostProblems', () => {
     }
     expect(run('OnboardingInProgress')).toEqual([]);
     expect(run('ReportCleared')).toEqual([]);
+    const claimed = host({
+      state: 'Ready',
+      conditions: [falseCondition('HardwareInventoried', 'OnboardingTimedOut')],
+    });
+    claimed.spec = { ...claimed.spec, consumerRef: { name: 'm0' } };
+    expect(hostProblems(claimed, NOW)).toEqual([]);
   });
 
   it('does not blame the password for an untrusted certificate, and does for a 401', () => {

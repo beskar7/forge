@@ -219,7 +219,9 @@ export function hostProblems(h: PhysicalHost, now: number): Problem[] {
     );
   }
   const inventoried = condition(h, 'HardwareInventoried');
+  // It stays on a host that is claimed later, where it no longer matters.
   if (
+    !h.spec?.consumerRef &&
     inventoried?.status === 'False' &&
     (inventoried.reason === 'OnboardingTimedOut' || inventoried.reason === 'OnboardingFailed')
   ) {

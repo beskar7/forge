@@ -21,7 +21,7 @@ function host(
 describe('inspectionStarted', () => {
   it('warns that a new request boots an available host and turns it off', () => {
     const w = inspectionStarted(host('Available'), host('Available', 'r1'));
-    expect(w).toContain('as soon as this is applied');
+    expect(w).toContain('at once');
     expect(w).toContain('restarting it if it is on');
     expect(w).toContain('forces it off');
   });
@@ -60,15 +60,63 @@ describe('inspectionStarted', () => {
   });
 });
 
+describe('inspectionStarted, with cleaning on', () => {
+  it('promises no inspection to a released host that is wiped first', () => {
+    const released = host('InUse', 'r1');
+    released.spec!.cleaning = { mode: 'Metadata' };
+    const paused = structuredClone(released);
+    paused.metadata.annotations = { [PAUSED_ANNOTATION]: 'true' };
+    expect(inspectionStarted(paused, released)).toBeNull();
+  });
+
+  it('says that a wipe of a pool member would come first', () => {
+    const pooled = host('Available', 'r1');
+    pooled.spec!.cleaning = { mode: 'Metadata' };
+    pooled.metadata.labels = { 'pool.beskar7.infrastructure.cluster.x-k8s.io/rack-a': '' };
+    expect(inspectionStarted(host('Available'), pooled)).toContain('the request is ignored');
+    expect(inspectionStarted(host('Available'), host('Available', 'r1'))).not.toContain('ignored');
+  });
+});
+
+describe('inspectionStarted, during a run', () => {
+  const paused = (h: PhysicalHost) => {
+    const p = structuredClone(h);
+    p.metadata.annotations = { [PAUSED_ANNOTATION]: 'true' };
+    return p;
+  };
+
+  it('says what resuming the host does to its power', () => {
+    const pending = host('Onboarding', 'r1', { inspection: { observedRequest: 'r1' } });
+    expect(inspectionStarted(paused(pending), pending)).toContain('boots the server');
+    const booted = host('Onboarding', 'r1', { inspection: { startedAt: '2026-01-01T00:00:00Z' } });
+    const w = inspectionStarted(paused(booted), booted);
+    expect(w).toContain('forces the server off');
+    expect(w).not.toContain('boots');
+    const claimed = structuredClone(booted);
+    claimed.spec!.consumerRef = { name: 'm0' };
+    expect(inspectionStarted(paused(claimed), claimed)).toBeNull();
+  });
+
+  it('says that removing spec.inspection ends it', () => {
+    const run = { inspection: { startedAt: '2026-01-01T00:00:00Z' } };
+    const w = inspectionStarted(host('Onboarding', 'r1', run), host('Onboarding', '', run));
+    expect(w).toContain('ends the inspection');
+    expect(w).toContain('off');
+  });
+});
+
 describe('bootWarnings', () => {
   it('judges by the live status and covers wipes as well', () => {
     const live = host('Available', '', { inspection: { observedRequest: 'r1' } });
     // The applied text has no status, as a pasted manifest does.
     expect(bootWarnings(live, { ...host('Available', 'r1'), status: undefined })).toEqual([]);
     expect(bootWarnings(live, host('Available', 'r2'))).toHaveLength(1);
+    // A new host with cleaning on is wiped first, and Beskar7 then ignores the request.
     const wipe = host('', 'r1');
     wipe.spec!.cleaning = { mode: 'Metadata' };
-    expect(bootWarnings(null, wipe)).toHaveLength(2);
+    const only = bootWarnings(null, wipe);
+    expect(only).toHaveLength(1);
+    expect(only[0]).toContain('What is on its disks is lost');
   });
 
   it('warns only for Beskar7 PhysicalHosts', () => {
