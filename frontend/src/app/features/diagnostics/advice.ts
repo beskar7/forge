@@ -24,9 +24,9 @@ export const ADVICE: Readonly<Record<string, string>> = {
   MissingCredentials:
     'The credentials Secret is missing or lacks a username or password. Create it or correct the reference.',
   RedfishConnectionFailed:
-    'The BMC answered but refused the connection. Check the username and password, the BMC’s certificate, and that Redfish is enabled on the BMC.',
+    'Beskar7 could not open a Redfish connection to the BMC. If the message says that the certificate could not be verified, Beskar7 refused it and sent no credentials: check that the address is this host’s BMC, then use the CA that signed its certificate, or give the BMC a certificate for this address. Otherwise check that Redfish is enabled on the BMC, and the username and password.',
   RedfishQueryFailed:
-    'The BMC accepted the connection but a Redfish request failed. Check the BMC user’s permissions and the BMC’s own health.',
+    'The BMC answered but a Redfish request failed. If the message contains 401, the BMC did not accept the username or password: replace them with Rotate credentials on the host page. Otherwise check the BMC user’s permissions and the BMC’s own health.',
   InsecureCABundleConflict:
     'insecureSkipVerify and caBundleSecretRef are both set. Remove one of them.',
   CABundleFetchFailed:

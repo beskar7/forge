@@ -103,8 +103,8 @@ Common to all Beskar7 kinds: group `infrastructure.cluster.x-k8s.io`, version `v
 | Forge frontend status | Implemented: list, detail (summary with the current run's steps for a claimed host and any cleaning run, from the host's own timestamps and conditions, hardware, conditions, events), registration with write-only BMC credentials, credential rotation, pool membership labels, YAML view and edit with server-side dry-run diff (M3, M4), operations: delete, retry or skip cleaning, pause and resume (M7c, ADR-0019) |
 | Gateway status | Implemented (unit-tested): generic CRUD; protected paths `/spec/consumerRef`, `/spec/consumerPool` plus signed annotations |
 | Automated tests | Gateway unit tests (`TestKindProtectedPaths`, `TestProtectedChanges`, `TestRedact`). Frontend unit tests for the host pages, registration, rotation and membership. |
-| Lab validation | Registration and credential rotation emulator-validated (scenario A, plain HTTP). TLS BMCs and the CA bundle path not validated |
-| Known limitations | No MAC or boot NIC field. Exactly one ComputerSystem per BMC. No IPv6 literal in `address`. `status.addresses` often empty on real BMCs and sushy. No `status.observedGeneration`; only `conditions[].observedGeneration`. Inspector report exists only after a claim and is dropped by a wipe. |
+| Lab validation | Registration and credential rotation emulator-validated (scenario A), over plain HTTP and over TLS with a CA bundle or without verification |
+| Known limitations | A CA bundle added after registration needs the `bmc-ca-secret` annotation set on the credentials Secret with kubectl. No MAC or boot NIC field. Exactly one ComputerSystem per BMC. No IPv6 literal in `address`. `status.addresses` often empty on real BMCs and sushy. No `status.observedGeneration`; only `conditions[].observedGeneration`. Inspector report exists only after a claim and is dropped by a wipe. |
 
 #### PhysicalHost writable spec fields
 
