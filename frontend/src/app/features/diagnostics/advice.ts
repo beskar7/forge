@@ -48,9 +48,9 @@ export const ADVICE: Readonly<Record<string, string>> = {
     'The host waits to be cleaned, but the Beskar7 manager has no cleaning image URL. Set it in the manager’s configuration.',
   // PhysicalHost: onboarding (inspection before a claim)
   OnboardingTimedOut:
-    'The inspection before a claim brought no report. The host can still be claimed. Check that it boots the inspector over the network and reaches the Beskar7 callback URL, and that the inspector implements contract v4.5 or later. Beskar7 does not try again by itself: a new value in spec.inspection.request starts another run.',
+    'The inspection before a claim brought no report. The host can still be claimed, but without a report not by a machine that checks the hardware at claim time (matchAt: Claim). Check that it boots the inspector over the network and reaches the Beskar7 callback URL, and that the inspector implements contract v4.5 or later. Beskar7 does not try again by itself: a new value in spec.inspection.request starts another run.',
   OnboardingFailed:
-    'Beskar7 could not run the inspection before a claim. The host can still be claimed. Correct what the message names; a new value in spec.inspection.request then starts another run.',
+    'Beskar7 could not run the inspection before a claim. The host can still be claimed, but without a report not by a machine that checks the hardware at claim time (matchAt: Claim). Correct what the message names; a new value in spec.inspection.request then starts another run.',
   // Beskar7Machine: waiting for a host
   WaitingForPhysicalHost:
     'No host can be claimed now. If the message says that available hosts were skipped, correct what it names. Otherwise register a host or free one; the machine then carries on by itself.',
@@ -80,7 +80,7 @@ export const ADVICE: Readonly<Record<string, string>> = {
     'The node registered with another provider ID, which cannot be changed. Cluster API cannot link it to the machine until the node is recreated with the right one.',
   // Beskar7Machine: terminal
   BootstrapDataUnavailable: `The bootstrap data Secret was not found. This failure is final: ${REPLACE}`,
-  BootstrapFormatUnsupported: `A machine with targetImageLayout Generic needs bootstrap data in cloud-config format, and this Secret names another one. This failure is final. Correct the bootstrap config template the machine was made from, then ${REPLACE}`,
+  BootstrapFormatUnsupported: `A machine with targetImageLayout Generic needs bootstrap data in cloud-config format, and this Secret names another one. This failure is final. Correct the format where the machine’s bootstrap config comes from, its template or control plane, then ${REPLACE}`,
   InspectorContractUnsupported: `A machine with targetImageLayout Generic needs an inspector at contract v5 (v0.8.0) or later. Nothing was written to the host’s disk. This failure is final. If inspectionImageURL names the version, ${ROLLOUT} If it is a fixed address, put the new inspector there, then ${REPLACE}`,
   InvalidMachineHostname:
     'A machine with targetImageLayout Generic uses its Machine’s name as host name, so that name must have at most 63 characters and no dots. No host was claimed. This failure is final, and a replacement with a name as long fails too: use a shorter cluster or MachineDeployment name.',

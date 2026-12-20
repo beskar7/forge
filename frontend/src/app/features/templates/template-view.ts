@@ -227,7 +227,7 @@ export interface TemplateForm {
   carried: {
     metadata?: NonNullable<Beskar7MachineTemplate['spec']>['template']['metadata'];
     matchExpressions?: NonNullable<Beskar7MachineSpec['hostSelector']>['matchExpressions'];
-    /** Dropping one could change what is written to the hosts, so none is dropped silently. */
+    /** Top-level fields. Dropping one could change what is written to the hosts. */
     spec?: Record<string, unknown>;
   };
 }

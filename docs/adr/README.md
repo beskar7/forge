@@ -26,5 +26,6 @@
 | [0022](0022-versioning.md) | Versioning of Forge releases and of the forge API | Accepted |
 | [0023](0023-release-distribution.md) | Release workflow: images and chart on GHCR, manifests, kustomize and a bundle without internet access | Accepted |
 | [0024](0024-user-management.md) | User management in the console: local accounts and access to Forge's profiles, as the signed-in user | Accepted |
+| [0025](0025-inspect-before-a-claim.md) | Inspect a host before a claim, as a confirmed host operation | Accepted |
 
 New ADRs use the next number and the template in [template.md](template.md).

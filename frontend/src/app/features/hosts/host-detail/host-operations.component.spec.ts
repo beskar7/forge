@@ -6,7 +6,7 @@ import { KindResourceClient } from '../../../../testing/kind-resource-client';
 import { HOST_OPERATIONS_CLIENT, RESOURCE_CLIENT } from '../../../core/api';
 import { CapabilitiesService } from '../../../core/capabilities.service';
 import type { KubeObject, PhysicalHost } from '../../../core/k8s';
-import { PAUSED_ANNOTATION, decodeObject } from '../../../core/k8s';
+import { PAUSED_ANNOTATION } from '../../../core/k8s';
 import {
   Capability_State,
   type GetCapabilitiesResponse,
@@ -102,9 +102,7 @@ describe('HostOperationsComponent', () => {
     expect(el.textContent).not.toContain('Forge cannot tell');
     await click('Inspect host');
     expect(client.writes).toHaveLength(1);
-    const sent = decodeObject<PhysicalHost>(
-      (client.writes[0].body as { object: { json: Uint8Array } }).object.json,
-    );
+    const sent = client.writes[0].body as PhysicalHost;
     expect(sent.metadata.resourceVersion).toBe('42');
     expect(sent.spec?.inspection?.imageURL).toBe('http://img/i');
     expect(sent.spec?.inspection?.request).toMatch(/^forge-/);

@@ -1,5 +1,5 @@
 import { cleaningHeld, isClaimed, isPaused, wipeAhead } from '../../../core/host-cleaning';
-import { inspectionAhead } from '../../../core/host-inspection';
+import { inspectionAhead, inspectionStarted } from '../../../core/host-inspection';
 import { PAUSED_ANNOTATION, type PhysicalHost, condition } from '../../../core/k8s';
 import { hostPoolNames } from '../../pools/pool-view';
 
@@ -34,8 +34,13 @@ export function availableOps(h: PhysicalHost, canInspect = false): HostOp[] {
     return ['resume'];
   }
   const ops: HostOp[] = [];
-  // In any other state Beskar7 ignores the request, or keeps it and acts on it later.
-  if (canInspect && h.status?.state === 'Available' && !isClaimed(h) && !inspectionAhead(h)) {
+  // Otherwise Beskar7 ignores the request, or keeps it and acts on it later.
+  if (
+    canInspect &&
+    h.status?.state === 'Available' &&
+    !inspectionAhead(h) &&
+    inspectionAhead(withOp(h, 'inspect', 'a new one', 'http://any'))
+  ) {
     ops.push('inspect');
   }
   if (wipes(h) && cleaningHeld(h)) {
@@ -78,6 +83,7 @@ export function opFacts(h: PhysicalHost): string {
     h.spec?.inspection?.imageURL ?? '',
     h.spec?.inspection?.request ?? '',
     h.status?.inspection?.observedRequest ?? '',
+    !!h.status?.inspection?.startedAt,
     h.status?.state ?? '',
     condition(h, 'HostCleaned')?.reason ?? '',
     !!h.status?.cleaning?.startedAt,
@@ -153,6 +159,11 @@ export function consequences(h: PhysicalHost, op: HostOp, consumerGone = false):
           ' Nothing is written to its disks.',
         'When the inspector has reported, Beskar7 forces the server off, also if it was on before, and makes the host Available again.',
         'No machine can claim the host meanwhile. If no report comes within the onboarding timeout, 10 minutes unless it was configured, the run ends the same way and an earlier report is kept.',
+        ...(wipeAhead(h) === 'maybe'
+          ? [
+              'Cleaning is on and no wipe is recorded for this host. If Beskar7 wipes it first, because host pools are on, it ignores this request.',
+            ]
+          : []),
       ];
     }
     case 'retry-clean':
@@ -200,7 +211,7 @@ export function consequences(h: PhysicalHost, op: HostOp, consumerGone = false):
       ];
     case 'resume': {
       const wipe = wipeAhead(h);
-      const inspect = inspectionAhead(withOp(h, 'resume', ''));
+      const inspect = inspectionStarted(h, withOp(h, 'resume', ''));
       return [
         'Beskar7 works on this host again from the state it is in now.',
         ...(wipe === 'yes'
@@ -213,11 +224,7 @@ export function consequences(h: PhysicalHost, op: HostOp, consumerGone = false):
               'The host is in a pool and was not wiped yet. If host pools are on in Beskar7, it boots the server and wipes its disk metadata.',
             ]
           : []),
-        ...(inspect
-          ? [
-              'An inspection was requested and has not started. Beskar7 v0.16 or later boots the server into the inspector, restarting it if it is on, and then forces it off.',
-            ]
-          : []),
+        ...(inspect ? [inspect] : []),
       ];
     }
     case 'delete': {

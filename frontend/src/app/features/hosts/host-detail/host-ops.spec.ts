@@ -78,6 +78,17 @@ describe('inspecting a free host', () => {
   });
 });
 
+describe('resuming a host with an inspection', () => {
+  it('says that the server is booted, and withdraws the confirmation when that changes', () => {
+    const h = host({ paused: true });
+    expect(consequences(h, 'resume')).toHaveLength(1);
+    const facts = opFacts(h);
+    h.spec!.inspection = { imageURL: 'http://images/inspector', request: 'r1' };
+    expect(consequences(h, 'resume').join(' ')).toContain('boots the server into the inspector');
+    expect(opFacts(h)).not.toBe(facts);
+  });
+});
+
 describe('host operations', () => {
   it('offers only what does something in the current state', () => {
     expect(availableOps(host({}))).toEqual(['pause', 'delete']);

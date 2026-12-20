@@ -1,0 +1,26 @@
+# 0025: Inspect a host before a claim, as a confirmed host operation
+
+- Status: Accepted
+- Date: 2026-12-20
+
+## Context
+
+From v0.16, Beskar7 inspects an `Available`, unclaimed host when `spec.inspection.request` gets a new value. The report makes the host eligible for machines that check hardware at claim time (`matchAt: Claim`), and shows what a server is before anything is installed on it.
+
+The field looks harmless and is not. Beskar7 boots the server, restarts it without a shutdown if it is on, and forces it off at the end, also if it was on before. In some states the request is only recorded and never acted on, in others it waits and fires later. Beskar7 v0.15 serves the same field and ignores it.
+
+## Decision
+
+- **A host operation, not a form field.** "Inspect now" on the host page joins the operations of [ADR-0019](0019-host-operations.md): a confirmation for the host as it is now, withdrawn when that changes, sent as one ordinary update as the signed-in user. `spec.inspection` stays out of the Form tab.
+- **Offered only where it starts at once:** the host is `Available`, not claimed, paused or deleted, has no request waiting, and is not about to be wiped. Forge never leaves a request behind that fires later. One that somebody else left is named on the page, with how to withdraw it.
+- **The power is stated.** The confirmation says that the server is restarted, and that it is off afterwards. Unless the last power reading is Off, the host name must be typed, because something may be running on the server.
+- **The operator chooses the inspector.** Beskar7 has no default for it. The form starts with the URL the host used last, and offers the ones machine templates use. Those are read as the signed-in user; without that right there is no suggestion. A URL with credentials is refused.
+- **The capability follows the manager's version.** The schema does not tell v0.15 from v0.16, so the gateway reads the version from the manager's image tag and reports `beskar7.reinspect` as available or unavailable. If the tag names no release, or several versions run, the capability is unknown. The operation is then offered with a warning that an older Beskar7 only stores the request.
+- **The result is shown as Beskar7 records it:** a step with its start, end and failure message, and the report on the Hardware tab. Forge starts no second run by itself.
+
+## Consequences
+
+- Nothing new is needed in RBAC: `patch` on `physicalhosts` already allows it.
+- The gateway does not refuse `spec.inspection` in other updates. The YAML tab and the workspace warn about them.
+- There is no operation to cancel a run. It ends by itself at the onboarding timeout; removing `spec.inspection` on the YAML tab ends it earlier, and the server is forced off.
+- Inspecting several hosts at once, and inspecting right after registration, are not offered.
