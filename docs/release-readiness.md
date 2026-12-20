@@ -25,8 +25,8 @@ Two independent reviews read what changed since 0.1.0-rc.1, at 0.1.0-rc.4 (c2eb1
 
 | Review | Medium | Low | Outcome |
 |---|---|---|---|
-| Gateway and user management | 3: an admin who had just been disabled could undo that from an open session; audit records did not say which groups an account gained; a grant in a namespace that had left the settings could be neither seen nor revoked | 9 | Fixed, with a test for each medium finding. Account changes now apply at once. Documented rather than changed: in local mode `access` leads to `accounts`, and grants outlive a deleted account |
-| Frontend, release and deployment | 3: whoever can push a tag can publish a release; a package that already existed was attested as if the release had built it; a stale account form could overwrite a change | 6 | Fixed in the console: the stale form, a grant that could differ from its preview, Inspect suggesting images of other namespaces, and resuming a host without asking for its name. Fixed in the release: only what the workflow itself built is attested or reused, published images are scanned, and the guide checks attestations by workflow and tag. Left to a repository setting: who may push `v*` tags |
+| Gateway and user management | 3: an admin who had just been disabled could undo that from an open session; audit records did not say which groups an account gained; a grant in a namespace that had left the settings could be neither seen nor revoked | 9 | The medium findings and seven of the low ones fixed, with a test for each medium one. Changes made on the Users page now apply at once. Documented rather than changed: in local mode `access` leads to `accounts`, and grants outlive a deleted account. What remains while the mounted account file lags is under [known limitations](#known-limitations) |
+| Frontend, release and deployment | 3: whoever can push a tag can publish a release; a package that already existed was attested as if the release had built it; a stale account form could overwrite a change | 6 | Fixed in the console: the stale form, a grant that could differ from its preview, Inspect suggesting images of other namespaces, and resuming a host without asking for its name. Fixed in the release: only what the workflow itself built is attested or reused, published images are scanned, and the guide checks attestations by workflow and tag. Every finding is fixed or documented except one, left to a repository setting: who may push `v*` tags |
 
 ## Final reviews
 
@@ -52,9 +52,9 @@ The security review confirmed the main controls in the code: all tenant access i
 | Install | Install, upgrade, failed upgrade, rollback and uninstall on kind without internet access; real OIDC with Keycloak | `make e2e-install`, `make e2e-oidc`; [validation.md](validation.md) |
 | Lab | Registration, guided provisioning to a Ready node, configuration, and the whole host lifecycle through the console, on VMs with emulated BMCs | [validation.md](validation.md) |
 | Dependency licenses | Every Go module in the gateway binary and every production npm package has a license ADR-0010 allows; no copyleft | `make gateway-licenses` (CI job `gateway`), Trivy (CI job `trivy-fs`) |
-| Published release | 0.1.0-rc.4: checksums, attestations of both images, the chart and the files, and pulls without credentials checked after publishing; installed in the lab with Helm as an upgrade of rc.3 | [releases](https://github.com/beskar7/forge/releases) |
+| Published release | 0.1.0-rc.4: checksums, attestations of both images, the chart, the manifests and the bundle, and pulls without credentials checked after publishing; installed in the lab with Helm as an upgrade of rc.3 | [releases](https://github.com/beskar7/forge/releases), [validation.md](validation.md) (scenario J) |
 | Reproducible build | See below | `make reproducible-check`, CI job `reproducible-build` |
-| Screenshots | Every page, light and dark, from seeded example data | [screenshots](screenshots/README.md) |
+| Screenshots | A selection of pages from seeded example data | [screenshots](screenshots/README.md) |
 
 ### Reproducible build
 
@@ -77,6 +77,8 @@ Not validated:
 
 Product limits:
 - One gateway replica. A restart signs everybody out (R-02, ADR-0005).
+- Local accounts: a change made with kubectl or GitOps takes one to two minutes to reach the gateway. Until then, someone it disabled who holds `access` but not `accounts` can still grant access. A gateway restart within that time after a change on the Users page puts the previous accounts in force until the file arrives, and putting the Secret back to exactly its previous content takes up to three minutes (T-24 in the [threat model](security/threat-model.md)).
+- Dependencies and images are scanned on every change and, from the next release on, when a release is built, but not on a schedule: a vulnerability found after a release shows up with the next change.
 - Inspecting a host before a claim (Beskar7 v0.16) is offered for one host at a time, and Forge cannot cancel a run ([ADR-0025](adr/0025-inspect-before-a-claim.md)).
 - Groups are read again only when the identity provider returns a new ID token on refresh (T-20).
 - The audit `client` field can be trusted only at its end ([install guide](operations/install.md#audit-records)).
