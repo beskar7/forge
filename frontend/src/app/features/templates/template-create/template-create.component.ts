@@ -34,7 +34,10 @@ import {
 } from '../template-view';
 
 type Step = 'form' | 'review';
-type TextKey = Exclude<keyof TemplateForm, 'digestMode' | 'matchAt' | 'carried'>;
+type TextKey = Exclude<
+  keyof TemplateForm,
+  'digestMode' | 'targetImageLayout' | 'matchAt' | 'carried'
+>;
 
 /**
  * Creates a Beskar7MachineTemplate after a server-side dry run, from scratch
@@ -81,6 +84,10 @@ export class TemplateCreateComponent {
   private readonly namespace = computed(() => this.form().namespace);
   protected readonly yaml = computed(() =>
     stringify(templateObject(this.form()), { lineWidth: 0, version: '1.1' }),
+  );
+  /** The cloned template has a layout this form does not know. */
+  protected readonly otherLayout = computed(
+    () => 'targetImageLayout' in (this.form().carried.spec ?? {}),
   );
   protected readonly carriedNote = computed(() => {
     const c = this.form().carried;
@@ -199,6 +206,15 @@ export class TemplateCreateComponent {
 
   protected setDigestMode(mode: TemplateForm['digestMode']): void {
     this.form.update((f) => ({ ...f, digestMode: mode }));
+  }
+
+  protected setLayout(layout: TemplateForm['targetImageLayout']): void {
+    this.form.update((f) => {
+      const spec = { ...f.carried.spec };
+      delete spec['targetImageLayout'];
+      const carried = { ...f.carried, spec: Object.keys(spec).length ? spec : undefined };
+      return { ...f, targetImageLayout: layout, carried };
+    });
   }
 
   protected onMatchAt(e: Event): void {

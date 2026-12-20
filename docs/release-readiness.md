@@ -55,6 +55,7 @@ Not supported, because Beskar7 does not offer it: power actions, remote console,
 Not validated:
 - Physical hardware. All lab runs used VMs behind emulated BMCs.
 - Draining a node, BMC outages, inspection timeouts and hardware that does not meet the requirements (validation scenarios F and I).
+- An inspection before a claim of a server that is on, or one that times out, and a `Generic` image whose node joins a cluster (scenario L).
 - Cluster API v1.13 (the lab runs v1.12, same contract), multi-node provisioning, and a real cluster's undo of guided provisioning.
 - An identity provider other than Keycloak, and `helm upgrade` of a Beskar7 release with the exported values.
 

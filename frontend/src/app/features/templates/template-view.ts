@@ -206,6 +206,8 @@ export interface TemplateForm {
   name: string;
   namespace: string;
   targetImageURL: string;
+  /** How per-host data gets into the image; '' is Kairos, which older releases only know unset. */
+  targetImageLayout: '' | 'Kairos' | 'Generic';
   digestMode: 'digest' | 'url';
   targetImageDigest: string;
   targetImageDigestURL: string;
@@ -237,6 +239,7 @@ export function emptyTemplateForm(namespace = ''): TemplateForm {
     name: '',
     namespace,
     targetImageURL: '',
+    targetImageLayout: '',
     digestMode: 'digest',
     targetImageDigest: '',
     targetImageDigestURL: '',
@@ -273,11 +276,16 @@ export function formFromTemplate(t: Beskar7MachineTemplate): TemplateForm {
   const hw = s.hardwareRequirements;
   const meta = t.spec?.template?.metadata;
   const exprs = s.hostSelector?.matchExpressions;
-  const others = Object.entries(s).filter(([k]) => !FORM_FIELDS.has(k));
+  const layout = s.targetImageLayout;
+  const knownLayout = layout === 'Kairos' || layout === 'Generic';
+  const others = Object.entries(s).filter(
+    ([k]) => !FORM_FIELDS.has(k) && !(k === 'targetImageLayout' && knownLayout),
+  );
   return {
     name: nextName(t.metadata.name),
     namespace: t.metadata.namespace ?? '',
     targetImageURL: s.targetImageURL ?? '',
+    targetImageLayout: knownLayout ? layout : '',
     digestMode: s.targetImageDigestURL && !s.targetImageDigest ? 'url' : 'digest',
     targetImageDigest: s.targetImageDigest ?? '',
     targetImageDigestURL: s.targetImageDigestURL ?? '',
@@ -403,6 +411,9 @@ export function templateObject(f: TemplateForm): Beskar7MachineTemplate {
     targetImageURL: f.targetImageURL.trim(),
     inspectionImageURL: f.inspectionImageURL.trim(),
   };
+  if (f.targetImageLayout) {
+    spec.targetImageLayout = f.targetImageLayout;
+  }
   if (f.digestMode === 'digest') {
     spec.targetImageDigest = f.targetImageDigest.trim();
   } else {

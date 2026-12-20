@@ -203,13 +203,29 @@ describe('template view', () => {
   });
 
   it('keeps spec fields the form does not know, but not a provider ID', () => {
-    const t = template({}, { targetImageLayout: 'Generic' });
-    expect(formFromTemplate(t).carried.spec).toEqual({ targetImageLayout: 'Generic' });
+    const t = template({}, { later: { a: 1 } } as object);
+    expect(formFromTemplate(t).carried.spec).toEqual({ later: { a: 1 } });
     expect(templateObject(formFromTemplate(t)).spec).toEqual(t.spec);
     const bound = template({}, { providerID: 'b7://ns/h' });
     expect(templateObject(formFromTemplate(bound)).spec!.template.spec).not.toHaveProperty(
       'providerID',
     );
+  });
+
+  it('keeps, sets and leaves out the image layout', () => {
+    const spec = (f: ReturnType<typeof formFromTemplate>) => templateObject(f).spec!.template.spec;
+    for (const layout of ['Generic', 'Kairos']) {
+      const f = formFromTemplate(template({}, { targetImageLayout: layout }));
+      expect(f.carried.spec).toBeUndefined();
+      expect(spec(f).targetImageLayout).toBe(layout);
+    }
+    // Beskar7 before v0.16 refuses the field, so the default is not written.
+    expect(spec(formFromTemplate(template()))).not.toHaveProperty('targetImageLayout');
+    // A layout this form does not know is kept and named.
+    const later = formFromTemplate(template({}, { targetImageLayout: 'Later' }));
+    expect(later.carried.spec).toEqual({ targetImageLayout: 'Later' });
+    expect(spec(later).targetImageLayout).toBe('Later');
+    expect(spec({ ...later, targetImageLayout: 'Generic' }).targetImageLayout).toBe('Generic');
   });
 
   it('round-trips a digest URL template with static IP and disk', () => {

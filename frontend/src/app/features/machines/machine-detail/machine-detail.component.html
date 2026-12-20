@@ -170,6 +170,8 @@
               <dl class="b7-kv">
                 <dt>Target image</dt>
                 <dd class="wrap">{{ m.spec?.targetImageURL || '-' }}</dd>
+                <dt>Image layout</dt>
+                <dd>{{ m.spec?.targetImageLayout || 'Kairos (default)' }}</dd>
                 <dt>Digest</dt>
                 <dd class="wrap">
                   {{ m.spec?.targetImageDigest || m.status?.targetImageDigest || 'Not resolved' }}

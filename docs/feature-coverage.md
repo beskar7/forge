@@ -43,10 +43,10 @@ Writable spec fields, counted as one row per field in the field tables below. `m
 | PhysicalHost | 12 | 8 (host Form tab, M6b) | 12 (host YAML tab) | 2 | 2 | 0 |
 | PhysicalHostPool | 3 | 3 (pool Form tab, M6b; create form covers 2) | 3 (pool YAML tab) | 0 | 0 | 0 |
 | Beskar7Machine | 15 | 0 | 0 editable; 15 visible read-only (machine YAML tab, by Forge policy) | 1 | 14 (created by Cluster API from templates) | 0 |
-| Beskar7MachineTemplate | 17 | 12 (create and clone form) | 0 editable; 17 visible read-only (template YAML tab, by Forge policy: clone to edit) | 1 (providerID, gateway path) | 0 | 4 (`targetImageLayout`, template labels, annotations and set-based selector rules: copied unchanged on clone, not editable) |
+| Beskar7MachineTemplate | 17 | 13 (create and clone form) | 0 editable; 17 visible read-only (template YAML tab, by Forge policy: clone to edit) | 1 (providerID, gateway path) | 0 | 3 (template labels, annotations and set-based selector rules: copied unchanged on clone, not editable) |
 | Beskar7Cluster | 3 | 2 (guided provisioning sets the endpoint on create) | 3 (YAML workspace: create and update with dry-run diff) | 0 | 1 (`setNodeProviderID`: YAML only) | 0 |
 | Beskar7ClusterTemplate | 5 | 0 | 5 (YAML workspace: create only; not updated in place, by Forge policy) | 0 | 5 (no page: used only through ClusterClass) | 0 |
-| **Total** | **55** | **25** | **18 editable; 5 create-only (Beskar7ClusterTemplate); Beskar7Machine 15 and Beskar7MachineTemplate 17 read-only** | **4** | **22** | **4** |
+| **Total** | **55** | **26** | **18 editable; 5 create-only (Beskar7ClusterTemplate); Beskar7Machine 15 and Beskar7MachineTemplate 17 read-only** | **4** | **22** | **3** |
 
 "Form-covered" means editable in a form: the schema-derived Form tab (ADR-0015) on hosts and pools, or a dedicated create form. Controller-owned fields appear in the Form tab read-only and count as protected, not form-covered.
 
@@ -265,7 +265,7 @@ Forge policy for template spec fields: immutable after create, edited by cloning
 | `spec.template.spec.providerID` | string | minLength 1, maxLength 512 | v0.4 or earlier | Deliberately omitted (controller-written per machine; must not be templated; never copied on clone) | Read-only (template YAML tab) | protected-gateway-path |
 | `spec.template.spec.inspectionImageURL` | string | Required. `^https?://[^\s]+$` | v0.4 or earlier | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
 | `spec.template.spec.targetImageURL` | string | Required. `^https?://[^\s]+$` | v0.4 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
-| `spec.template.spec.targetImageLayout` | string | Enum `Kairos` (default when unset), `Generic`; mutable on the template | v0.16.0 | Not in the form yet; copied unchanged on clone | Read-only (template YAML tab) | immutable after create (clone to edit) |
+| `spec.template.spec.targetImageLayout` | string | Enum `Kairos` (default when unset), `Generic`; mutable on the template | v0.16.0 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
 | `spec.template.spec.targetImageDigest` | string | `^sha256:[a-f0-9]{64}$`; exactly one of digest or digest URL | v0.4 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
 | `spec.template.spec.targetImageDigestURL` | string | `^https://[^\s]+$`, maxLength 2048 | v0.10.1 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
 | `spec.template.spec.targetDisk` | string | `^[A-Za-z0-9._:/+-]+$` | v0.4.x | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
