@@ -135,12 +135,22 @@ export class AccessComponent {
     if (g.namespace) {
       return g.namespace;
     }
+    if (g.outsideProfile) {
+      return 'All namespaces';
+    }
     const fixed = this.profileOf(g.profile)?.fixedNamespaces ?? [];
     return fixed.length ? fixed.join(', ') : 'All namespaces';
   }
 
   protected kindLabel(k: AccessSubject_Kind | undefined): string {
-    return k === AccessSubject_Kind.GROUP ? 'Group' : 'User';
+    switch (k) {
+      case AccessSubject_Kind.GROUP:
+        return 'Group';
+      case AccessSubject_Kind.SERVICE_ACCOUNT:
+        return 'ServiceAccount';
+      default:
+        return 'User';
+    }
   }
 
   protected startGrant(): void {

@@ -331,6 +331,16 @@ func run(o options, log *slog.Logger) error {
 			log.Error("local account file rejected; previous accounts stay in force", "error", err)
 		})
 	}
+	userMgmt := usersConfig(o, mode)
+	if accounts != nil {
+		userMgmt.AccountMatches = a.AccountMatches
+		userMgmt.Apply = func(before, after []byte) {
+			if err := accounts.Apply(before, after); err != nil {
+				log.Error("changed accounts not applied; they take effect once the account file is updated", "error", err)
+			}
+		}
+		userMgmt.Applied = a.AccountsChanged
+	}
 	if mode == auth.ModeDev {
 		log.Warn("DEV AUTH MODE: every login is the fixed development identity; never use this outside local development", "user", o.devUser)
 	}
@@ -356,7 +366,7 @@ func run(o options, log *slog.Logger) error {
 		System:       system.New(reg, string(mode), o.beskar7NS, splitList(o.componentNS)...).WithMetrics(prom, log),
 		Credentials:  credentials.NewService(reg, al),
 		Provisioning: provisioning.NewService(reg, al),
-		Users:        users.NewService(reg, al, usersConfig(o, mode)),
+		Users:        users.NewService(reg, al, userMgmt),
 		Log:          log,
 		Audit:        al,
 		AllowedHosts: hosts,

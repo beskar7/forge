@@ -259,7 +259,7 @@ export class AccountsComponent {
             password: f.password,
             resourceVersion,
           });
-          done = `Password of ${username} changed. Its open sessions end once the gateway reloads the accounts.`;
+          done = `Password of ${username} changed. Its open sessions have ended.`;
           break;
         case 'delete':
           await this.client.deleteLocalAccount({ username, resourceVersion });
@@ -268,7 +268,7 @@ export class AccountsComponent {
       }
       this.panel.set(null);
       this.form.set({ ...empty });
-      this.notice.set(`${done} Sign-in picks up the change within about two minutes.`);
+      this.notice.set(`${done} It applies at once.`);
       await this.load();
       this.focus('#accounts-notice');
     } catch (err) {

@@ -95,6 +95,28 @@ describe('AccessComponent', () => {
     ]);
   });
 
+  it('shows bindings in scopes Forge does not grant', async () => {
+    await open((f) => {
+      f.grants = [
+        grant({
+          profile: 'components',
+          subject: {
+            kind: AccessSubject_Kind.SERVICE_ACCOUNT,
+            name: 'system:serviceaccount:x:y',
+            kubernetesName: 'system:serviceaccount:x:y',
+          },
+          managedBy: 'other',
+          outsideProfile: true,
+          bindings: [{ name: 'by-hand' }],
+        }),
+      ];
+    });
+    const row = rows()[0].join(' | ');
+    expect(row).toContain('All namespaces');
+    expect(row).toContain('ServiceAccount');
+    expect(row).toContain('remove with kubectl');
+  });
+
   it('previews a grant with a dry run, then makes it', async () => {
     await open();
     await press('Grant access');

@@ -162,9 +162,17 @@ func Redact(obj map[string]any) {
 				}
 			}
 		}
-		for _, k := range []string{"failureMessage", "errorMessage", "message"} {
-			if s, ok := st[k].(string); ok {
-				st[k] = SanitizeText(s)
+		texts := []map[string]any{st}
+		for _, k := range []string{"inspection", "cleaning"} { // Runs of a PhysicalHost.
+			if m, ok := st[k].(map[string]any); ok {
+				texts = append(texts, m)
+			}
+		}
+		for _, m := range texts {
+			for _, k := range []string{"failureMessage", "errorMessage", "message"} {
+				if s, ok := m[k].(string); ok {
+					m[k] = SanitizeText(s)
+				}
 			}
 		}
 	}

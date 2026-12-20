@@ -225,3 +225,16 @@ func TestDecodeKeepsIntegerPrecision(t *testing.T) {
 		t.Fatalf("decoded %v (%T)", v, v)
 	}
 }
+
+func TestRedactRunMessages(t *testing.T) {
+	const msg = "get http://u:secretpw@img/x failed"
+	o := map[string]any{"kind": "PhysicalHost", "status": map[string]any{
+		"errorMessage": msg,
+		"inspection":   map[string]any{"message": msg, "phase": "Failed"},
+		"cleaning":     map[string]any{"message": msg},
+	}}
+	Redact(o)
+	if s := fmt.Sprint(o); strings.Contains(s, "secretpw") || !strings.Contains(s, "phase:Failed") {
+		t.Fatal(s)
+	}
+}

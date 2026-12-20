@@ -30,6 +30,8 @@ const (
 	AccessSubject_KIND_UNSPECIFIED AccessSubject_Kind = 0
 	AccessSubject_KIND_USER        AccessSubject_Kind = 1
 	AccessSubject_KIND_GROUP       AccessSubject_Kind = 2
+	// Only in lists: Forge grants nothing to ServiceAccounts.
+	AccessSubject_KIND_SERVICE_ACCOUNT AccessSubject_Kind = 3
 )
 
 // Enum value maps for AccessSubject_Kind.
@@ -38,11 +40,13 @@ var (
 		0: "KIND_UNSPECIFIED",
 		1: "KIND_USER",
 		2: "KIND_GROUP",
+		3: "KIND_SERVICE_ACCOUNT",
 	}
 	AccessSubject_Kind_value = map[string]int32{
-		"KIND_UNSPECIFIED": 0,
-		"KIND_USER":        1,
-		"KIND_GROUP":       2,
+		"KIND_UNSPECIFIED":     0,
+		"KIND_USER":            1,
+		"KIND_GROUP":           2,
+		"KIND_SERVICE_ACCOUNT": 3,
 	}
 )
 
@@ -965,9 +969,12 @@ type AccessGrant struct {
 	// Who manages the bindings: "forge", "helm" or "other".
 	ManagedBy string `protobuf:"bytes,5,opt,name=managed_by,json=managedBy,proto3" json:"managed_by,omitempty"`
 	// The ClusterRoleBindings and RoleBindings behind the grant.
-	Bindings      []*ObjectRef `protobuf:"bytes,6,rep,name=bindings,proto3" json:"bindings,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Bindings []*ObjectRef `protobuf:"bytes,6,rep,name=bindings,proto3" json:"bindings,omitempty"`
+	// The binding gives the profile's role in a scope Forge does not grant it
+	// in, namespace says where. Only kubectl changes it.
+	OutsideProfile bool `protobuf:"varint,7,opt,name=outside_profile,json=outsideProfile,proto3" json:"outside_profile,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *AccessGrant) Reset() {
@@ -1040,6 +1047,13 @@ func (x *AccessGrant) GetBindings() []*ObjectRef {
 		return x.Bindings
 	}
 	return nil
+}
+
+func (x *AccessGrant) GetOutsideProfile() bool {
+	if x != nil {
+		return x.OutsideProfile
+	}
+	return false
 }
 
 type ListAccessRequest struct {
@@ -1401,16 +1415,17 @@ const file_forge_v1alpha1_users_proto_rawDesc = "" +
 	"\n" +
 	"namespaced\x18\x03 \x01(\bR\n" +
 	"namespaced\x12)\n" +
-	"\x10fixed_namespaces\x18\x04 \x03(\tR\x0ffixedNamespaces\"\xc1\x01\n" +
+	"\x10fixed_namespaces\x18\x04 \x03(\tR\x0ffixedNamespaces\"\xdb\x01\n" +
 	"\rAccessSubject\x126\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\".forge.v1alpha1.AccessSubject.KindR\x04kind\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12'\n" +
-	"\x0fkubernetes_name\x18\x03 \x01(\tR\x0ekubernetesName\";\n" +
+	"\x0fkubernetes_name\x18\x03 \x01(\tR\x0ekubernetesName\"U\n" +
 	"\x04Kind\x12\x14\n" +
 	"\x10KIND_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tKIND_USER\x10\x01\x12\x0e\n" +
 	"\n" +
-	"KIND_GROUP\x10\x02\"\xe4\x01\n" +
+	"KIND_GROUP\x10\x02\x12\x18\n" +
+	"\x14KIND_SERVICE_ACCOUNT\x10\x03\"\x8d\x02\n" +
 	"\vAccessGrant\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\aprofile\x18\x02 \x01(\tR\aprofile\x127\n" +
@@ -1418,7 +1433,8 @@ const file_forge_v1alpha1_users_proto_rawDesc = "" +
 	"\tnamespace\x18\x04 \x01(\tR\tnamespace\x12\x1d\n" +
 	"\n" +
 	"managed_by\x18\x05 \x01(\tR\tmanagedBy\x125\n" +
-	"\bbindings\x18\x06 \x03(\v2\x19.forge.v1alpha1.ObjectRefR\bbindings\"\x13\n" +
+	"\bbindings\x18\x06 \x03(\v2\x19.forge.v1alpha1.ObjectRefR\bbindings\x12'\n" +
+	"\x0foutside_profile\x18\a \x01(\bR\x0eoutsideProfile\"\x13\n" +
 	"\x11ListAccessRequest\"\xd2\x01\n" +
 	"\x12ListAccessResponse\x129\n" +
 	"\bprofiles\x18\x01 \x03(\v2\x1d.forge.v1alpha1.AccessProfileR\bprofiles\x123\n" +

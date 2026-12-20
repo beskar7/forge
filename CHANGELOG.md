@@ -9,11 +9,22 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 - Saving an account form no longer undoes a change that another administrator made while the form was open, if the list had been read again in between.
 - A grant is made only as it was reviewed. Before, a field edited while the check was running could change it after the preview.
 - The Users page names its password buttons as they read, and no longer scrolls sideways on narrow screens.
+- Revoking a grant also removes its bindings in namespaces that are no longer in `gateway.componentNamespaces`, and goes on when one of them cannot be deleted.
+- The minimum password length counts characters, not bytes.
+
+### Changed
+
+- Account changes made on the Users page apply to sign-in and open sessions at once, not only after Kubernetes has updated the mounted file.
+- The Access tab also lists ServiceAccounts, and bindings of Forge's roles in scopes Forge does not grant them in.
 
 ### Security
 
 - Inspect now suggests only inspectors from machine templates in the host's own namespace.
 - Resuming a paused host asks for its name when Beskar7 then wipes it, or boots a server that may be on.
+- Account changes are refused when the caller's own account was disabled, removed, regrouped or given another password in the meantime. Before, an admin who had just been disabled could enable the account again from an open session.
+- Audit records of account changes name the groups added and removed and whether the account is disabled; those of a revoke name the profile, the subject and the namespace.
+- Errors about the account file no longer repeat any of its text, also in the gateway's log.
+- Credentials in a URL are hidden in a host's inspection message too.
 
 ## [0.1.0-rc.4] - 2026-12-20
 

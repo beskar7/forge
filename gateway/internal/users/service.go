@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
 	authorizationv1 "k8s.io/api/authorization/v1"
@@ -31,6 +33,8 @@ import (
 const (
 	maxPassword = 1024
 	maxText     = 256
+	// callTimeout bounds one call, its API requests included.
+	callTimeout = 30 * time.Second
 )
 
 // Clusters resolves the cluster the gateway runs in (a nil reference).
@@ -47,6 +51,14 @@ type Config struct {
 	AccountsNamespace string
 	AccountsSecret    string
 	AccountsKey       string
+	// AccountMatches reports whether an account still is what an identity
+	// signed in with. Required with local accounts.
+	AccountMatches func(*auth.Identity, *localaccounts.Account) bool
+	// Apply is told the account file before and after each change, so that it
+	// need not wait for the mounted file. Applied is called after that, to end
+	// the sessions the change concerns.
+	Apply   func(before, after []byte)
+	Applied func()
 	// ProfilePrefix is the name prefix of the chart's RBAC profiles, such as
 	// "forge"; empty when the chart does not install them.
 	ProfilePrefix       string
@@ -61,11 +73,14 @@ type Service struct {
 	clusters Clusters
 	audit    *audit.Logger
 	cfg      Config
+	// changing holds one account change at a time: they share one file, and
+	// each may hash a password, which takes 64 MiB.
+	changing chan struct{}
 }
 
 // NewService returns the user management service.
 func NewService(c Clusters, a *audit.Logger, cfg Config) *Service {
-	return &Service{clusters: c, audit: a, cfg: cfg}
+	return &Service{clusters: c, audit: a, cfg: cfg, changing: make(chan struct{}, 1)}
 }
 
 func (s *Service) client(ctx context.Context) (kubernetes.Interface, error) {
@@ -83,6 +98,8 @@ func (s *Service) accountsConfigured() bool {
 // GetUserManagementStatus reports which parts the gateway supports and the
 // user may use, by access reviews as the user.
 func (s *Service) GetUserManagementStatus(ctx context.Context, _ *connect.Request[forgev1.GetUserManagementStatusRequest]) (*connect.Response[forgev1.GetUserManagementStatusResponse], error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
 	cs, err := s.client(ctx)
 	if err != nil {
 		return nil, resources.ToConnect(err)
@@ -154,14 +171,14 @@ func (s *Service) readAccounts(ctx context.Context, cs kubernetes.Interface) (*a
 	}
 	list, err := localaccounts.ParseList(data)
 	if err != nil {
-		// The parser's message names accounts and fields, never hashes.
+		// The parser's message holds positions and valid names, never hashes.
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("the account file is not valid: %w", err))
 	}
 	return &accountFile{secret: sec, accounts: list}, nil
 }
 
 // secretError maps an API error about the account Secret. Messages of the
-// API server are not passed on for writes: they could repeat the file.
+// API server are never passed on: they could repeat the file.
 func secretError(err error) error {
 	switch {
 	case apierrors.IsForbidden(err):
@@ -177,7 +194,12 @@ func secretError(err error) error {
 	if errors.As(err, &ce) {
 		return err
 	}
-	return resources.ToConnect(err)
+	mapped := resources.ToConnect(err)
+	var status apierrors.APIStatus
+	if errors.As(err, &status) {
+		return connect.NewError(connect.CodeOf(mapped), errors.New("the API server did not answer the request for the account Secret as expected"))
+	}
+	return mapped
 }
 
 func (s *Service) self(ctx context.Context) string {
@@ -200,6 +222,8 @@ func toProto(a *localaccounts.Account) *forgev1.LocalAccount {
 
 // ListLocalAccounts lists the accounts without their hashes.
 func (s *Service) ListLocalAccounts(ctx context.Context, _ *connect.Request[forgev1.ListLocalAccountsRequest]) (*connect.Response[forgev1.ListLocalAccountsResponse], error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
 	cs, err := s.client(ctx)
 	if err != nil {
 		return nil, resources.ToConnect(err)
@@ -263,11 +287,11 @@ func validAccount(a *forgev1.LocalAccount) error {
 }
 
 func validPassword(p string) error {
-	if len(p) < localaccounts.MinPasswordLen {
+	if utf8.RuneCountInString(p) < localaccounts.MinPasswordLen {
 		return invalid("password must be at least %d characters", localaccounts.MinPasswordLen)
 	}
 	if len(p) > maxPassword {
-		return invalid("password is longer than %d characters", maxPassword)
+		return invalid("password is longer than %d bytes", maxPassword)
 	}
 	return nil
 }
@@ -278,9 +302,8 @@ func uniqueGroups(groups []string) []string {
 	return slices.Compact(out)
 }
 
-// change applies edit to the account file read at resourceVersion rv and
-// writes it back, as the user, with one audit record.
-func (s *Service) change(ctx context.Context, username, rv string, edit func(*accountFile) error) (string, error) {
+// target names the account in the audit record, also of a refused request.
+func (s *Service) target(ctx context.Context, username string) {
 	// Account names are not DNS names (they may hold _ and @), but checked
 	// ones are safe to record as they are.
 	name := "(invalid)"
@@ -288,8 +311,69 @@ func (s *Service) change(ctx context.Context, username, rv string, edit func(*ac
 		name = username
 	}
 	audit.Target(ctx, audit.Record{Kind: "LocalAccount", Namespace: s.cfg.AccountsNamespace, Name: name})
+}
+
+// groupsDetail lists valid group names for an audit record, the number first:
+// a long list is cut.
+func groupsDetail(sign string, groups []string) string {
+	return fmt.Sprintf("%s%d (%s)", sign, len(groups), strings.Join(groups, " "))
+}
+
+// updateDetail says what an update changes. Display name and email are named,
+// not repeated.
+func updateDetail(before, after *localaccounts.Account) string {
+	var out []string
+	if before.Disabled != after.Disabled {
+		out = append(out, fmt.Sprintf("disabled %t to %t", before.Disabled, after.Disabled))
+	}
+	without := func(a, b []string) []string {
+		return slices.DeleteFunc(uniqueGroups(a), func(g string) bool { return slices.Contains(b, g) })
+	}
+	if g := without(after.Groups, before.Groups); len(g) > 0 {
+		out = append(out, "groups "+groupsDetail("+", g))
+	}
+	if g := without(before.Groups, after.Groups); len(g) > 0 {
+		out = append(out, "groups "+groupsDetail("-", g))
+	}
+	if before.DisplayName != after.DisplayName {
+		out = append(out, "display name")
+	}
+	if before.Email != after.Email {
+		out = append(out, "email")
+	}
+	if len(out) == 0 {
+		return "nothing changed"
+	}
+	return strings.Join(out, "; ")
+}
+
+// callerValid refuses a caller whose own account was disabled, removed or
+// changed in the Secret. The session may not know yet when the change was
+// made with kubectl, and must not be able to undo it.
+func (s *Service) callerValid(ctx context.Context, f *accountFile) error {
+	id, name := auth.IdentityFrom(ctx), s.self(ctx)
+	i := slices.IndexFunc(f.accounts, func(a localaccounts.Account) bool { return name != "" && a.Username == name })
+	if i < 0 || s.cfg.AccountMatches == nil || !s.cfg.AccountMatches(id, &f.accounts[i]) {
+		return connect.NewError(connect.CodePermissionDenied, errors.New("your own account was changed, disabled or removed since you signed in; sign in again"))
+	}
+	return nil
+}
+
+// change applies edit to the account file read at resourceVersion rv and
+// writes it back, as the user, with one audit record that holds the detail
+// edit returns. The change is in force when it returns.
+func (s *Service) change(ctx context.Context, username, rv string, edit func(*accountFile) (string, error)) (string, error) {
 	if rv == "" {
 		return "", invalid("resource_version is required")
+	}
+	request := ctx
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	select {
+	case s.changing <- struct{}{}:
+		defer func() { <-s.changing }()
+	case <-ctx.Done():
+		return "", resources.ToConnect(ctx.Err())
 	}
 	cs, err := s.client(ctx)
 	if err != nil {
@@ -302,7 +386,11 @@ func (s *Service) change(ctx context.Context, username, rv string, edit func(*ac
 	if f.secret.ResourceVersion != rv {
 		return "", connect.NewError(connect.CodeAborted, errors.New("the accounts changed meanwhile; load them again"))
 	}
-	if err := edit(f); err != nil {
+	if err := s.callerValid(ctx, f); err != nil {
+		return "", err
+	}
+	detail, err := edit(f)
+	if err != nil {
 		return "", err
 	}
 	data, err := localaccounts.Marshal(f.accounts)
@@ -317,9 +405,21 @@ func (s *Service) change(ctx context.Context, username, rv string, edit func(*ac
 		mapped = nil
 	}
 	o, code := audit.Result(werr, mapped, false)
-	s.audit.Write(ctx, audit.Record{Outcome: o, Code: code})
+	s.audit.Write(ctx, audit.Record{Outcome: o, Code: code, Detail: detail})
 	if werr != nil {
 		return "", mapped
+	}
+	if s.cfg.Apply != nil {
+		s.cfg.Apply(f.secret.Data[s.cfg.AccountsKey], data)
+	}
+	if s.cfg.Applied != nil {
+		if username == s.self(ctx) {
+			// This ends the caller's own session, with the requests it has
+			// open: not before this one is answered.
+			context.AfterFunc(request, s.cfg.Applied)
+		} else {
+			s.cfg.Applied()
+		}
 	}
 	return out.ResourceVersion, nil
 }
@@ -335,19 +435,20 @@ func find(f *accountFile, username string) (int, error) {
 // CreateLocalAccount adds an account.
 func (s *Service) CreateLocalAccount(ctx context.Context, req *connect.Request[forgev1.CreateLocalAccountRequest]) (*connect.Response[forgev1.CreateLocalAccountResponse], error) {
 	m := req.Msg
+	s.target(ctx, m.GetAccount().GetUsername())
 	if err := validAccount(m.Account); err != nil {
 		return nil, err
 	}
 	if err := validPassword(m.Password); err != nil {
 		return nil, err
 	}
-	rv, err := s.change(ctx, m.Account.Username, m.ResourceVersion, func(f *accountFile) error {
+	rv, err := s.change(ctx, m.Account.Username, m.ResourceVersion, func(f *accountFile) (string, error) {
 		if slices.ContainsFunc(f.accounts, func(a localaccounts.Account) bool { return a.Username == m.Account.Username }) {
-			return connect.NewError(connect.CodeAlreadyExists, fmt.Errorf("an account %q exists", m.Account.Username))
+			return "", connect.NewError(connect.CodeAlreadyExists, fmt.Errorf("an account %q exists", m.Account.Username))
 		}
 		hash, err := localaccounts.HashPassword(m.Password)
 		if err != nil {
-			return connect.NewError(connect.CodeInternal, errors.New("the password could not be hashed"))
+			return "", connect.NewError(connect.CodeInternal, errors.New("the password could not be hashed"))
 		}
 		f.accounts = append(f.accounts, localaccounts.Account{
 			Username:     m.Account.Username,
@@ -357,7 +458,7 @@ func (s *Service) CreateLocalAccount(ctx context.Context, req *connect.Request[f
 			Email:        m.Account.Email,
 			Disabled:     m.Account.Disabled,
 		})
-		return nil
+		return fmt.Sprintf("disabled %t; groups ", m.Account.Disabled) + groupsDetail("", uniqueGroups(m.Account.Groups)), nil
 	})
 	if err != nil {
 		return nil, err
@@ -368,23 +469,25 @@ func (s *Service) CreateLocalAccount(ctx context.Context, req *connect.Request[f
 // UpdateLocalAccount replaces groups, display name, email and disabled.
 func (s *Service) UpdateLocalAccount(ctx context.Context, req *connect.Request[forgev1.UpdateLocalAccountRequest]) (*connect.Response[forgev1.UpdateLocalAccountResponse], error) {
 	m := req.Msg
+	s.target(ctx, m.GetAccount().GetUsername())
 	if err := validAccount(m.Account); err != nil {
 		return nil, err
 	}
-	rv, err := s.change(ctx, m.Account.Username, m.ResourceVersion, func(f *accountFile) error {
+	rv, err := s.change(ctx, m.Account.Username, m.ResourceVersion, func(f *accountFile) (string, error) {
 		i, err := find(f, m.Account.Username)
 		if err != nil {
-			return err
+			return "", err
 		}
 		if m.Account.Disabled && !f.accounts[i].Disabled && m.Account.Username == s.self(ctx) {
-			return connect.NewError(connect.CodeFailedPrecondition, errors.New("you cannot disable the account you are signed in with"))
+			return "", connect.NewError(connect.CodeFailedPrecondition, errors.New("you cannot disable the account you are signed in with"))
 		}
 		a := &f.accounts[i]
+		before := *a
 		a.Groups = uniqueGroups(m.Account.Groups)
 		a.DisplayName = m.Account.DisplayName
 		a.Email = m.Account.Email
 		a.Disabled = m.Account.Disabled
-		return nil
+		return updateDetail(&before, a), nil
 	})
 	if err != nil {
 		return nil, err
@@ -395,23 +498,24 @@ func (s *Service) UpdateLocalAccount(ctx context.Context, req *connect.Request[f
 // SetLocalAccountPassword replaces an account's password.
 func (s *Service) SetLocalAccountPassword(ctx context.Context, req *connect.Request[forgev1.SetLocalAccountPasswordRequest]) (*connect.Response[forgev1.SetLocalAccountPasswordResponse], error) {
 	m := req.Msg
+	s.target(ctx, m.Username)
 	if !localaccounts.ValidName(m.Username) {
 		return nil, invalid("username is not valid")
 	}
 	if err := validPassword(m.Password); err != nil {
 		return nil, err
 	}
-	rv, err := s.change(ctx, m.Username, m.ResourceVersion, func(f *accountFile) error {
+	rv, err := s.change(ctx, m.Username, m.ResourceVersion, func(f *accountFile) (string, error) {
 		i, err := find(f, m.Username)
 		if err != nil {
-			return err
+			return "", err
 		}
 		hash, err := localaccounts.HashPassword(m.Password)
 		if err != nil {
-			return connect.NewError(connect.CodeInternal, errors.New("the password could not be hashed"))
+			return "", connect.NewError(connect.CodeInternal, errors.New("the password could not be hashed"))
 		}
 		f.accounts[i].PasswordHash = hash
-		return nil
+		return "password", nil
 	})
 	if err != nil {
 		return nil, err
@@ -422,19 +526,21 @@ func (s *Service) SetLocalAccountPassword(ctx context.Context, req *connect.Requ
 // DeleteLocalAccount removes an account.
 func (s *Service) DeleteLocalAccount(ctx context.Context, req *connect.Request[forgev1.DeleteLocalAccountRequest]) (*connect.Response[forgev1.DeleteLocalAccountResponse], error) {
 	m := req.Msg
+	s.target(ctx, m.Username)
 	if !localaccounts.ValidName(m.Username) {
 		return nil, invalid("username is not valid")
 	}
-	rv, err := s.change(ctx, m.Username, m.ResourceVersion, func(f *accountFile) error {
+	rv, err := s.change(ctx, m.Username, m.ResourceVersion, func(f *accountFile) (string, error) {
 		i, err := find(f, m.Username)
 		if err != nil {
-			return err
+			return "", err
 		}
 		if m.Username == s.self(ctx) {
-			return connect.NewError(connect.CodeFailedPrecondition, errors.New("you cannot delete the account you are signed in with"))
+			return "", connect.NewError(connect.CodeFailedPrecondition, errors.New("you cannot delete the account you are signed in with"))
 		}
+		had := groupsDetail("", uniqueGroups(f.accounts[i].Groups))
 		f.accounts = slices.Delete(f.accounts, i, i+1)
-		return nil
+		return "it had groups " + had, nil
 	})
 	if err != nil {
 		return nil, err
