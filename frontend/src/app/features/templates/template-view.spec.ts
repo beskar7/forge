@@ -202,6 +202,16 @@ describe('template view', () => {
     expect(out.spec).toEqual(t.spec);
   });
 
+  it('keeps spec fields the form does not know, but not a provider ID', () => {
+    const t = template({}, { targetImageLayout: 'Generic' });
+    expect(formFromTemplate(t).carried.spec).toEqual({ targetImageLayout: 'Generic' });
+    expect(templateObject(formFromTemplate(t)).spec).toEqual(t.spec);
+    const bound = template({}, { providerID: 'b7://ns/h' });
+    expect(templateObject(formFromTemplate(bound)).spec!.template.spec).not.toHaveProperty(
+      'providerID',
+    );
+  });
+
   it('round-trips a digest URL template with static IP and disk', () => {
     const t = template(
       {},

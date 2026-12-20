@@ -242,6 +242,6 @@ var staticUnavailable = []*forgev1.Capability{
 	{Id: "console.serial", State: forgev1.Capability_STATE_UNAVAILABLE, Reason: "Beskar7 provides no serial-over-LAN or Redfish console API"},
 	{Id: "console.graphical", State: forgev1.Capability_STATE_UNAVAILABLE, Reason: "Beskar7 provides no graphical console integration"},
 	{Id: "beskar7.power", State: forgev1.Capability_STATE_UNAVAILABLE, Reason: "Beskar7 exposes no operator power action; power is controller-owned"},
-	{Id: "beskar7.reinspect", State: forgev1.Capability_STATE_UNAVAILABLE, Reason: "Beskar7 inspects only when a machine claims a host"},
+	{Id: "beskar7.reinspect", State: forgev1.Capability_STATE_UNAVAILABLE, Reason: "Forge offers no inspection of an unclaimed host yet; Beskar7 runs one from v0.16, through spec.inspection"},
 	{Id: "beskar7.secure-erase", State: forgev1.Capability_STATE_UNAVAILABLE, Reason: "Beskar7 cleaning mode Metadata wipes disk metadata only; no secure erase"},
 }

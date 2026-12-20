@@ -164,6 +164,9 @@ describe('WorkspaceComponent', () => {
     expect(await warnings(hostDoc('free', cleaning))).toBe('');
     // A new host has no state yet, and is wiped before it is Available.
     expect(await warnings(hostDoc('new', cleaning))).toContain('What is on its disks is lost');
+    const inspect = 'spec:\n  inspection:\n    imageURL: http://images/i\n    request: r1\n';
+    expect(await warnings(hostDoc('free', inspect))).toContain('into the inspector');
+    expect(await warnings(hostDoc('new', inspect))).toContain('into the inspector');
   });
 
   it('stops at the first failure and says what stays applied', async () => {

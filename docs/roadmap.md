@@ -24,10 +24,11 @@ Status as of 2026-12-20. The [release readiness assessment](release-readiness.md
 | M10 | Move the frontend to Angular 22 (Angular 20 left support on 2026-11-28; maintainer decision of 2026-12-13) | Done (PR #41) |
 | M12 | User management: local accounts and access to Forge's profiles from the console, as the signed-in user (ADR-0024) | Done (PR #55); released in 0.1.0-rc.3 (PR #56) and [lab-checked](validation.md#scenario-status) (scenario K) |
 | M11 | Releases: changelog and versioning (ADR-0022), API cleanup before the first release, a release workflow that publishes images and the chart to GHCR, with manifests, a kustomize base and a bundle without internet access (ADR-0023) | Done (PR #47 to PR #53); 0.1.0-rc.1 tagged without artifacts, 0.1.0-rc.2 published and installed in the lab |
+| M13 | Beskar7 v0.16: safety and compatibility, inspection of an unclaimed host, `Generic` image layout in the template form, lab check | In progress: safety and compatibility done |
 
 ## Discovery baseline
 
-- Beskar7 target: release v0.15.1 (`7bb9144`, 2026-12-12). Milestones up to M7 were built against `c3156a8` and v0.14.0. Beskar7 sources are read-only for this project.
+- Beskar7 target: release v0.16.0 (`e1b37f4`, 2026-12-16), before that v0.15.1. Milestones up to M7 were built against `c3156a8` and v0.14.0. Beskar7 sources are read-only for this project.
 - Lab management cluster runs Beskar7 v0.16.0 as of 2026-12-20 (v0.15.1 from 2026-12-12, v0.14.0 before that). Since 2026-12-11 the controller runs with `--enable-host-pools` and the upstream `config/host-pools` ClusterRole (installed by clusterctl, changed in place); before that no controller acted on pools.
 - Design system: `beskar7/design` `b7af127`.
 
@@ -37,7 +38,6 @@ Status as of 2026-12-20. The [release readiness assessment](release-readiness.md
 |---|---|---|
 | Interactive console (SOL, Redfish, KVM) | Not implemented | Reported unavailable (ADR-0008) |
 | Operator power actions | Proposed (beskar7#388) | Reported unavailable |
-| Standalone inspection / re-inspection | Onboarding API in v0.15, controller does not act on it (beskar7#289) | Not offered; the fields appear only in YAML |
 | Maintenance mode | Pause does not prevent claims | Not presented as maintenance |
 | Secure erase | Only `cleaning.mode: Metadata` | Wipe workflow labelled as metadata wipe |
 | Accelerator inventory | Inspector does not report GPUs or PCI devices | Shown as not reported |

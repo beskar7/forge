@@ -218,6 +218,22 @@ export function hostProblems(h: PhysicalHost, now: number): Problem[] {
       }),
     );
   }
+  const inventoried = condition(h, 'HardwareInventoried');
+  // It stays on a host that is claimed later, where it no longer matters.
+  if (
+    !h.spec?.consumerRef &&
+    inventoried?.status === 'False' &&
+    (inventoried.reason === 'OnboardingTimedOut' || inventoried.reason === 'OnboardingFailed')
+  ) {
+    out.push(
+      problem(h, link, {
+        severity: 'info',
+        reason: inventoried.reason,
+        message: inventoried.message ?? '',
+        since: inventoried.lastTransitionTime,
+      }),
+    );
+  }
   if (network?.status === 'False') {
     out.push(
       problem(h, link, {

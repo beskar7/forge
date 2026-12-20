@@ -129,8 +129,8 @@ describe('ConfigurationComponent', () => {
   });
 
   it('warns about another version and a running rollout', async () => {
-    await open([chartManager({}, { version: 'v0.16.0', rolledOut: false })]);
-    expect(el.textContent).toContain('Version v0.16.0 may have other');
+    await open([chartManager({}, { version: 'v0.17.0', rolledOut: false })]);
+    expect(el.textContent).toContain('Version v0.17.0 may have other');
     expect(el.textContent).toContain('not fully rolled out');
   });
 

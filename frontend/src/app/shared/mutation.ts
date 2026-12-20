@@ -1,7 +1,7 @@
 import type { Client } from '@connectrpc/connect';
 
 import type { ResourceService } from '../gen/forge/v1alpha1/resource_pb';
-import { wipeWarnings } from '../core/host-cleaning';
+import { bootWarnings } from '../core/host-inspection';
 import { type KubeObject, decodeObject, encodeObject } from '../core/k8s';
 import { type DiffItem, hasChanges, lineDiff, withContext } from './line-diff';
 import { forDiff, toYaml } from './yaml';
@@ -32,7 +32,7 @@ export async function previewUpdate(
     diff: withContext(lines),
     changed: hasChanges(lines),
     paths: (res.result?.operations ?? []).map((op) => `${op.op} ${op.path}`),
-    warnings: [...(res.result?.warnings ?? []), ...wipeWarnings(base, result)],
+    warnings: [...(res.result?.warnings ?? []), ...bootWarnings(base, result)],
     desired,
   };
 }

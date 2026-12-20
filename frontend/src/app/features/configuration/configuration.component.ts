@@ -20,6 +20,7 @@ import {
   observe,
   otherFlags,
   problem,
+  settingsFor,
   splitList,
 } from './settings';
 
@@ -71,7 +72,7 @@ export class ConfigurationComponent {
     if (!m) {
       return [];
     }
-    return SETTINGS.map((s) => {
+    return settingsFor(m).map((s) => {
       const observed = observe(s, m, this.namespace());
       const draft = this.drafts()[s.id];
       const changed = isChanged(draft, observed);

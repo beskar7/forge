@@ -9,9 +9,10 @@ import {
 /**
  * What the Beskar7 manager's flags mean and which Helm value sets each one
  * (ADR-0016). The flags and the chart defaults mapped here are the same in
- * these releases; review it for every new one.
+ * these releases, except where a setting says since when it exists; review it
+ * for every new one.
  */
-export const MAPPED_VERSIONS = ['0.14', '0.15'];
+export const MAPPED_VERSIONS = ['0.14', '0.15', '0.16'];
 
 export type Value = boolean | string | string[];
 
@@ -27,6 +28,8 @@ export interface Setting {
   managerDefault: Value;
   /** What the chart's values default to. */
   chartDefault: Value;
+  /** The minor release that added it, when it is not in every mapped one. */
+  since?: number;
 }
 
 export const SETTINGS: readonly Setting[] = [
@@ -120,7 +123,26 @@ export const SETTINGS: readonly Setting[] = [
     managerDefault: '',
     chartDefault: '',
   },
+  {
+    id: 'onboardingTimeout',
+    helm: 'onboarding.timeout',
+    flag: 'onboarding-timeout',
+    kind: 'text',
+    label: 'Onboarding timeout',
+    hint: 'How long an inspection before a claim may take from its boot to its report, for example 15m. Empty uses the default, 10m.',
+    managerDefault: '',
+    chartDefault: '',
+    since: 16,
+  },
 ];
+
+/** The settings this manager has. One whose version is not readable is shown all of them. */
+export function settingsFor(m: ManagerConfiguration): readonly Setting[] {
+  const minor = /^v?0\.(\d+)\.\d+/.exec(m.version)?.[1];
+  return minor === undefined
+    ? SETTINGS
+    : SETTINGS.filter((s) => s.since === undefined || Number(minor) >= s.since);
+}
 
 /** Flags no chart value sets, with what the chart's manager runs with. */
 const CHART_FIXED: Readonly<Record<string, string>> = {
@@ -310,6 +332,10 @@ export function problem(s: Setting, v: Value): string | null {
       ? 'Enter a duration above zero and below 30m, for example 25m.'
       : null;
   }
+  if (s.id === 'onboardingTimeout') {
+    const ms = durationMs(v);
+    return ms === null || ms <= 0 ? 'Enter a duration above zero, for example 15m.' : null;
+  }
   const u = plainUrl(v, s.id === 'urlBase' ? ['https'] : ['http', 'https']);
   if (typeof u === 'string') {
     return u;
@@ -474,7 +500,7 @@ export function exportValues(m: ManagerConfiguration, namespace: string, drafts:
   const values: Record<string, unknown> = {};
   const included: string[] = [];
   const omitted: Export['omitted'] = [];
-  for (const s of SETTINGS) {
+  for (const s of settingsFor(m)) {
     const o = observe(s, m, namespace);
     const draft = drafts[s.id];
     if (draft === undefined && !o.known) {
@@ -495,7 +521,7 @@ export function exportValues(m: ManagerConfiguration, namespace: string, drafts:
   }
   const lost = otherFlags(m).filter((f) => f.lost);
   const head = [
-    `Values for the Beskar7 chart, as of ${MAPPED_VERSIONS.join(' and ')}, from Deployment ${namespace}/${m.deployment}.`,
+    `Values for the Beskar7 chart, as of ${MAPPED_VERSIONS.join(', ')}, from Deployment ${namespace}/${m.deployment}.`,
     'Holds only settings of the manager that differ from the chart defaults or were changed in Forge.',
     'Settings equal to the chart defaults are left out. If the release sets them to something else, compare with: helm get values',
     'Not included: replicas, image, resources, environment variables, certificates, callback Service and network policy.',
@@ -525,7 +551,7 @@ export function flagChanges(
 ): { remove: string[]; set: string[] } {
   const remove: string[] = [];
   const set: string[] = [];
-  for (const s of SETTINGS) {
+  for (const s of settingsFor(m)) {
     const draft = drafts[s.id];
     if (draft === undefined || !isChanged(draft, observe(s, m, namespace))) {
       continue;

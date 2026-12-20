@@ -123,6 +123,21 @@ describe('ResourceYamlComponent', () => {
     );
   });
 
+  it('warns in the review when the edit makes Beskar7 boot the host to inspect it', async () => {
+    const { el, button, settle } = await setup(new StubClient());
+    button('Edit')!.click();
+    await settle();
+    const ta = el.querySelector('textarea')!;
+    ta.value = ta.value.replace(
+      'spec:',
+      'spec:\n  inspection:\n    imageURL: http://images/i\n    request: r1',
+    );
+    ta.dispatchEvent(new Event('input'));
+    button('Review changes')!.click();
+    await settle();
+    expect(el.querySelector('.b7-tone-warning')?.textContent).toContain('into the inspector');
+  });
+
   it('edits through a dry-run review, then applies', async () => {
     const client = new StubClient();
     const { el, button, settle } = await setup(client);

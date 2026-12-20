@@ -263,6 +263,7 @@ spec:
                     type: string
                   runID:
                     maxLength: 64
+                    pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
                     type: string
                   startedAt:
                     format: date-time
@@ -277,6 +278,8 @@ spec:
                   bootModeDetected:
                     type: string
                   contractVersion:
+                    maxLength: 16
+                    pattern: ^v[0-9]{1,4}(\.[0-9]{1,4}){0,2}$
                     type: string
                   cpus:
                     items:

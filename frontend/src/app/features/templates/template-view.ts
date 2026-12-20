@@ -221,11 +221,14 @@ export interface TemplateForm {
   matchAt: '' | 'Inspection' | 'Claim';
   /**
    * Parts of a cloned template the form does not edit (template metadata,
-   * set-based selector rules), carried over unchanged.
+   * set-based selector rules, spec fields this form does not know), carried
+   * over unchanged.
    */
   carried: {
     metadata?: NonNullable<Beskar7MachineTemplate['spec']>['template']['metadata'];
     matchExpressions?: NonNullable<Beskar7MachineSpec['hostSelector']>['matchExpressions'];
+    /** Top-level fields. Dropping one could change what is written to the hosts. */
+    spec?: Record<string, unknown>;
   };
 }
 
@@ -250,12 +253,27 @@ export function emptyTemplateForm(namespace = ''): TemplateForm {
   };
 }
 
+/** The spec fields the form edits, and providerID, which belongs to one machine and is not copied. */
+const FORM_FIELDS: ReadonlySet<string> = new Set<keyof Beskar7MachineSpec>([
+  'providerID',
+  'targetImageURL',
+  'targetImageDigest',
+  'targetImageDigestURL',
+  'inspectionImageURL',
+  'targetDisk',
+  'staticIP',
+  'poolRef',
+  'hostSelector',
+  'hardwareRequirements',
+]);
+
 /** A form prefilled from an existing template, for "clone to edit". */
 export function formFromTemplate(t: Beskar7MachineTemplate): TemplateForm {
   const s = t.spec?.template?.spec ?? ({} as Beskar7MachineSpec);
   const hw = s.hardwareRequirements;
   const meta = t.spec?.template?.metadata;
   const exprs = s.hostSelector?.matchExpressions;
+  const others = Object.entries(s).filter(([k]) => !FORM_FIELDS.has(k));
   return {
     name: nextName(t.metadata.name),
     namespace: t.metadata.namespace ?? '',
@@ -277,6 +295,7 @@ export function formFromTemplate(t: Beskar7MachineTemplate): TemplateForm {
     carried: {
       ...(meta && (meta.labels || meta.annotations) ? { metadata: structuredClone(meta) } : {}),
       ...(exprs?.length ? { matchExpressions: structuredClone(exprs) } : {}),
+      ...(others.length ? { spec: structuredClone(Object.fromEntries(others)) } : {}),
     },
   };
 }
@@ -380,6 +399,7 @@ export function validateTemplate(f: TemplateForm): TemplateFormErrors {
 
 export function templateObject(f: TemplateForm): Beskar7MachineTemplate {
   const spec: Beskar7MachineSpec = {
+    ...f.carried.spec,
     targetImageURL: f.targetImageURL.trim(),
     inspectionImageURL: f.inspectionImageURL.trim(),
   };

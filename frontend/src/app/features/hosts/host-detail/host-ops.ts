@@ -1,4 +1,5 @@
 import { cleaningHeld, isClaimed, isPaused, wipeAhead } from '../../../core/host-cleaning';
+import { inspectionStarted } from '../../../core/host-inspection';
 import { PAUSED_ANNOTATION, type PhysicalHost, condition } from '../../../core/k8s';
 import { hostPoolNames } from '../../pools/pool-view';
 
@@ -62,6 +63,9 @@ export function opFacts(h: PhysicalHost): string {
     h.spec?.consumerRef ?? null,
     h.spec?.cleaning?.mode ?? '',
     h.spec?.cleaning?.request ?? '',
+    h.spec?.inspection?.request ?? '',
+    h.status?.inspection?.observedRequest ?? '',
+    !!h.status?.inspection?.startedAt,
     h.status?.state ?? '',
     condition(h, 'HostCleaned')?.reason ?? '',
     !!h.status?.cleaning?.startedAt,
@@ -146,6 +150,7 @@ export function consequences(h: PhysicalHost, op: HostOp, consumerGone = false):
       ];
     case 'resume': {
       const wipe = wipeAhead(h);
+      const inspect = inspectionStarted(h, withOp(h, 'resume', ''));
       return [
         'Beskar7 works on this host again from the state it is in now.',
         ...(wipe === 'yes'
@@ -158,6 +163,7 @@ export function consequences(h: PhysicalHost, op: HostOp, consumerGone = false):
               'The host is in a pool and was not wiped yet. If host pools are on in Beskar7, it boots the server and wipes its disk metadata.',
             ]
           : []),
+        ...(inspect ? [inspect] : []),
       ];
     }
     case 'delete': {

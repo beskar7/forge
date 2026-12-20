@@ -11,7 +11,7 @@ const ROLLOUT =
   'clone the machine template, correct the clone and point the MachineDeployment or control plane at it. That replaces every machine made from the old template and wipes their hosts, healthy ones included. A control plane can hold the rollout until its failed Machine is deleted, so delete that one then.';
 
 /**
- * What a Beskar7 condition reason means for an operator, from the v0.15 API
+ * What a Beskar7 condition reason means for an operator, from the v0.16 API
  * documentation and troubleshooting guide. Reasons that are not listed are
  * shown with Beskar7's own message only; Forge does not guess.
  */
@@ -46,6 +46,11 @@ export const ADVICE: Readonly<Record<string, string>> = {
     'The cleaning run has not been booted. If the message names a Secret, check what that Secret is for, then delete it. Otherwise the manager’s log has the cause: check that the BMC user may change the boot device and the power state.',
   CleaningNotConfigured:
     'The host waits to be cleaned, but the Beskar7 manager has no cleaning image URL. Set it in the manager’s configuration.',
+  // PhysicalHost: onboarding (inspection before a claim)
+  OnboardingTimedOut:
+    'The inspection before a claim brought no report. The host can still be claimed, but without a report not by a machine that checks the hardware at claim time (matchAt: Claim). Check that it boots the inspector over the network and reaches the Beskar7 callback URL, and that the inspector implements contract v4.5 or later. Beskar7 does not try again by itself: a new value in spec.inspection.request starts another run.',
+  OnboardingFailed:
+    'Beskar7 could not run the inspection before a claim. The host can still be claimed, but without a report not by a machine that checks the hardware at claim time (matchAt: Claim). Correct what the message names; a new value in spec.inspection.request then starts another run.',
   // Beskar7Machine: waiting for a host
   WaitingForPhysicalHost:
     'No host can be claimed now. If the message says that available hosts were skipped, correct what it names. Otherwise register a host or free one; the machine then carries on by itself.',
@@ -75,6 +80,10 @@ export const ADVICE: Readonly<Record<string, string>> = {
     'The node registered with another provider ID, which cannot be changed. Cluster API cannot link it to the machine until the node is recreated with the right one.',
   // Beskar7Machine: terminal
   BootstrapDataUnavailable: `The bootstrap data Secret was not found. This failure is final: ${REPLACE}`,
+  BootstrapFormatUnsupported: `A machine with targetImageLayout Generic needs bootstrap data in cloud-config format, and this Secret names another one. This failure is final. Correct the format where the machine’s bootstrap config comes from, its template or control plane, then ${REPLACE}`,
+  InspectorContractUnsupported: `A machine with targetImageLayout Generic needs an inspector at contract v5 (v0.8.0) or later. Nothing was written to the host’s disk. This failure is final. If inspectionImageURL names the version, ${ROLLOUT} If it is a fixed address, put the new inspector there, then ${REPLACE}`,
+  InvalidMachineHostname:
+    'A machine with targetImageLayout Generic uses its Machine’s name as host name, so that name must have at most 63 characters and no dots. No host was claimed. This failure is final, and a replacement with a name as long fails too: use a shorter cluster or MachineDeployment name.',
   PhysicalHostError: `The claimed host is in an error that needs a change, such as wrong credentials or a rejected certificate. Correct the host, then ${REPLACE}`,
   InvalidHostSelector: `The host selector cannot be evaluated. This failure is final, and a replacement from the same template fails too. To correct it, ${ROLLOUT}`,
   HardwareRequirementsNotMet: `The host has less CPU, memory or disk than the machine asks for. This failure is final. To keep the requirements, first make sure this host is not chosen again, for example by changing the labels the host selector matches, then ${REPLACE} To change the requirements instead, ${ROLLOUT}`,
