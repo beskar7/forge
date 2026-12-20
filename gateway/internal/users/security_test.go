@@ -449,3 +449,29 @@ func TestListShowsEveryHolder(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// Access changes need no right to read the accounts, but a read that failed
+// for another reason does not count as a pass.
+func TestAccessChangeWhenAccountsAreUnreadable(t *testing.T) {
+	for code, want := range map[int]connect.Code{
+		http.StatusForbidden:           0,
+		http.StatusNotFound:            0,
+		http.StatusServiceUnavailable:  connect.CodeUnavailable,
+		http.StatusInternalServerError: connect.CodeUnavailable,
+	} {
+		api := &rbacAPI{}
+		reason := map[int]string{403: "Forbidden", 404: "NotFound", 503: "ServiceUnavailable", 500: "InternalError"}[code]
+		c, _ := stack(t, func(w http.ResponseWriter, r *http.Request) {
+			if strings.Contains(r.URL.Path, "/secrets/") {
+				js(w, code, status(code, reason, "no"))
+				return
+			}
+			api.ServeHTTP(w, r)
+		}, nil)
+		_, err := c.GrantAccess(context.Background(), connect.NewRequest(&forgev1.GrantAccessRequest{Profile: "components",
+			Subject: &forgev1.AccessSubject{Kind: forgev1.AccessSubject_KIND_USER, Name: "bob"}}))
+		if want == 0 && err != nil || want != 0 && (connect.CodeOf(err) != want || len(api.rb) != 0) {
+			t.Errorf("%d: %v, %d bindings", code, err, len(api.rb))
+		}
+	}
+}

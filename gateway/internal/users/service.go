@@ -313,8 +313,9 @@ func (s *Service) target(ctx context.Context, username string) {
 	audit.Target(ctx, audit.Record{Kind: "LocalAccount", Namespace: s.cfg.AccountsNamespace, Name: name})
 }
 
-// groupsDetail lists valid group names for an audit record. The limits on
-// groups bound it to about 4 kB; it is recorded whole (audit.Record.Full).
+// groupsDetail lists valid group names for an audit record. It is
+// recorded whole (audit.Record.Full): with 64 groups added and 64 removed, the
+// most the page allows, it takes about 8 kB.
 func groupsDetail(sign string, groups []string) string {
 	return fmt.Sprintf("%s%d (%s)", sign, len(groups), strings.Join(groups, " "))
 }
@@ -366,8 +367,13 @@ func (s *Service) callerStillValid(ctx context.Context, cs kubernetes.Interface)
 		return nil
 	}
 	f, err := s.readAccounts(ctx, cs)
+	switch connect.CodeOf(err) {
+	case connect.CodePermissionDenied, connect.CodeFailedPrecondition:
+		// Nor may a missing or broken account file prevent a revoke.
+		return nil
+	}
 	if err != nil {
-		return nil //nolint:nilerr // see above
+		return err
 	}
 	return s.callerValid(ctx, f)
 }

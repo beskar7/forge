@@ -276,6 +276,9 @@ func (s *Store) Apply(before, after []byte) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if bytes.Equal(before, after) && bytes.Equal(after, s.raw) {
+		return nil // Nothing was replaced.
+	}
 	if time.Now().After(s.until) {
 		s.superseded, s.returned = nil, false
 	}
