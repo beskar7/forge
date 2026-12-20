@@ -64,15 +64,35 @@ describe('inspecting a free host', () => {
     expect(at('Off')).toContain('forces the server off');
   });
 
+  it('says that a wipe of a pool member would come first', () => {
+    const h = host({ mode: 'Metadata' });
+    expect(consequences(h, 'inspect').join(' ')).not.toContain('ignores this request');
+    h.metadata.labels = { [poolLabel('rack-a')]: '' };
+    expect(consequences(h, 'inspect').join(' ')).toContain('ignores this request');
+  });
+
   it('says what pausing or deleting does to a run', () => {
     const running = host({ state: 'Onboarding' });
+    expect(consequences(running, 'pause').join(' ')).toContain('not booted yet');
+    running.status!.inspection = { startedAt: '2026-01-01T00:00:00Z' };
     expect(consequences(running, 'pause').join(' ')).toContain('stays on until you resume');
     expect(consequences(running, 'delete').join(' ')).toContain('may stay on');
   });
 
   it('refuses URLs Beskar7 refuses, and credentials in them', () => {
     expect(imageUrlProblem('http://192.0.2.1:8090/x')).toBeNull();
-    for (const v of ['', 'ftp://x', 'http://a b', 'x', 'http://u:p@host/x']) {
+    for (const v of [
+      '',
+      'ftp://x',
+      'http://a b',
+      'x',
+      'http://u:p@host/x',
+      'http:///x',
+      'http://a/%zz',
+      'http://a/\u0007',
+      'http://a/x?y=1',
+      'http://a/x#y',
+    ]) {
       expect(imageUrlProblem(v), v).not.toBeNull();
     }
   });

@@ -179,35 +179,40 @@ func inspectionUnknown(reason string) *forgev1.Capability {
 	return &forgev1.Capability{Id: inspectionCapabilityID, State: forgev1.Capability_STATE_UNSPECIFIED, Reason: reason}
 }
 
-// inspectionCapability reads the manager versions. It claims an answer only
-// when every manager gives the same one.
+// inspectionCapability reads the versions of the Beskar7 managers. One that
+// runs the controllers and is too old decides; an answer of "available" needs
+// every manager to be new enough, because one that only serves callbacks
+// (--controllers=none) answers the booting host.
 func inspectionCapability(deps []appsv1.Deployment) *forgev1.Capability {
-	acts, ignores := 0, 0
-	for _, d := range deps {
-		for _, ct := range d.Spec.Template.Spec.Containers {
-			if ct.Name != managerContainer {
-				continue
-			}
-			major, minor, ok := release(imageTag(ct.Image))
-			switch {
-			case !ok:
-				return inspectionUnknown("the image of the Beskar7 manager does not name a release")
-			case major > 0 || minor >= 16:
-				acts++
-			default:
-				ignores++
-			}
+	found, unnamed, old := false, false, false
+	for i := range deps {
+		m := managerConfiguration(&deps[i])
+		if m == nil {
+			continue
+		}
+		reconciles, known := runsControllers(m)
+		image, _, _ := strings.Cut(m.Image, "@")
+		major, minor, ok := release(imageTag(image))
+		switch {
+		case !ok:
+			unnamed = true
+		case major > 0 || minor >= 16:
+			found = found || reconciles
+		case reconciles && known:
+			return &forgev1.Capability{Id: inspectionCapabilityID, State: forgev1.Capability_STATE_UNAVAILABLE, Reason: "Beskar7 inspects hosts before a claim from v0.16"}
+		default:
+			old = true
 		}
 	}
 	switch {
-	case acts > 0 && ignores > 0:
-		return inspectionUnknown("several versions of the Beskar7 manager are installed")
-	case acts > 0:
-		return &forgev1.Capability{Id: inspectionCapabilityID, State: forgev1.Capability_STATE_AVAILABLE}
-	case ignores > 0:
-		return &forgev1.Capability{Id: inspectionCapabilityID, State: forgev1.Capability_STATE_UNAVAILABLE, Reason: "Beskar7 inspects hosts before a claim from v0.16"}
+	case unnamed:
+		return inspectionUnknown("the image of a Beskar7 manager does not name a release")
+	case old:
+		return inspectionUnknown("a Beskar7 manager older than v0.16 runs beside the controllers")
+	case !found:
+		return inspectionUnknown("no Beskar7 manager that runs controllers was found")
 	}
-	return inspectionUnknown("no Beskar7 manager Deployment was found")
+	return &forgev1.Capability{Id: inspectionCapabilityID, State: forgev1.Capability_STATE_AVAILABLE}
 }
 
 var releaseTag = regexp.MustCompile(`^v?(\d{1,4})\.(\d{1,4})\.\d{1,4}(?:[-+][0-9A-Za-z.+-]+)?$`)
