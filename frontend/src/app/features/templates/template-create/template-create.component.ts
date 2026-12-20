@@ -34,7 +34,10 @@ import {
 } from '../template-view';
 
 type Step = 'form' | 'review';
-type TextKey = Exclude<keyof TemplateForm, 'digestMode' | 'matchAt' | 'carried'>;
+type TextKey = Exclude<
+  keyof TemplateForm,
+  'digestMode' | 'targetImageLayout' | 'matchAt' | 'carried'
+>;
 
 /**
  * Creates a Beskar7MachineTemplate after a server-side dry run, from scratch
@@ -199,6 +202,10 @@ export class TemplateCreateComponent {
 
   protected setDigestMode(mode: TemplateForm['digestMode']): void {
     this.form.update((f) => ({ ...f, digestMode: mode }));
+  }
+
+  protected setLayout(layout: TemplateForm['targetImageLayout']): void {
+    this.form.update((f) => ({ ...f, targetImageLayout: layout }));
   }
 
   protected onMatchAt(e: Event): void {

@@ -85,6 +85,8 @@
               <dl class="b7-kv">
                 <dt>Target image</dt>
                 <dd class="b7-mono wrap">{{ s?.targetImageURL || '-' }}</dd>
+                <dt>Image layout</dt>
+                <dd>{{ s?.targetImageLayout || 'Kairos (default)' }}</dd>
                 @if (s?.targetImageDigest) {
                   <dt>Digest</dt>
                   <dd class="b7-mono wrap">{{ s?.targetImageDigest }}</dd>

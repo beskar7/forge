@@ -24,7 +24,7 @@ Status as of 2026-12-20. The [release readiness assessment](release-readiness.md
 | M10 | Move the frontend to Angular 22 (Angular 20 left support on 2026-11-28; maintainer decision of 2026-12-13) | Done (PR #41) |
 | M12 | User management: local accounts and access to Forge's profiles from the console, as the signed-in user (ADR-0024) | Done (PR #55); released in 0.1.0-rc.3 (PR #56) and [lab-checked](validation.md#scenario-status) (scenario K) |
 | M11 | Releases: changelog and versioning (ADR-0022), API cleanup before the first release, a release workflow that publishes images and the chart to GHCR, with manifests, a kustomize base and a bundle without internet access (ADR-0023) | Done (PR #47 to PR #53); 0.1.0-rc.1 tagged without artifacts, 0.1.0-rc.2 published and installed in the lab |
-| M13 | Beskar7 v0.16: safety and compatibility, inspection of an unclaimed host, `Generic` image layout in the template form, lab check | In progress: safety and compatibility, and inspection of an unclaimed host (ADR-0025), done |
+| M13 | Beskar7 v0.16: safety and compatibility, inspection of an unclaimed host, `Generic` image layout in the template form, lab check | In progress: all but the lab check done (ADR-0025 for the inspection) |
 
 ## Discovery baseline
 

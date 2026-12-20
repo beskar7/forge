@@ -7,6 +7,7 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 ### Added
 
 - Inspect now on the host page: inspects a free host before any machine claims it, with Beskar7 v0.16 or later ([ADR-0025](docs/adr/0025-inspect-before-a-claim.md)).
+- The template form can set the `Generic` image layout of Beskar7 v0.16, for cloud images other than Kairos, and lists what it needs. Template and machine pages show the layout.
 - Support for Beskar7 v0.16: advice for its new failure reasons, the onboarding timeout on the configuration page, and a warning before an edit of `spec.inspection` makes Beskar7 boot a server.
 
 ### Fixed

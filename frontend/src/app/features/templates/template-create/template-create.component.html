@@ -114,6 +114,54 @@
             <span class="err" id="err-targetImageURL">{{ e }}</span>
           }
         </label>
+        <div class="b7-field" role="radiogroup" aria-labelledby="layout-label">
+          <span class="b7-label" id="layout-label">Kind of image</span>
+          <label class="choice">
+            <input
+              type="radio"
+              name="layout"
+              [checked]="form().targetImageLayout !== 'Generic'"
+              (change)="setLayout('')"
+            />
+            A Kairos image
+          </label>
+          <label class="choice">
+            <input
+              type="radio"
+              name="layout"
+              id="layout-generic"
+              aria-describedby="layout-needs"
+              [checked]="form().targetImageLayout === 'Generic'"
+              (change)="setLayout('Generic')"
+            />
+            Another cloud image, such as Ubuntu or Debian (Generic, Beskar7 v0.16 or later)
+          </label>
+        </div>
+        <div id="layout-needs" role="status">
+          @if (form().targetImageLayout === 'Generic') {
+            <div class="b7-alert b7-tone-info">
+              <div class="b7-alert__title">A Generic image needs</div>
+              <div class="b7-alert__body">
+                <ul>
+                  <li>
+                    a raw whole-disk image with cloud-init, whose kernel has drivers for the
+                    servers' network cards and disk controllers. Images made for virtual machines
+                    often lack them: for Debian use “generic”, not “genericcloud”. Beskar7 does not
+                    notice: the machine is reported as provisioned and then cannot be reached.
+                  </li>
+                  <li>inspector v0.8.0 (contract v5) or later at the inspection image URL.</li>
+                  <li>bootstrap data in cloud-config format, not Ignition.</li>
+                  <li>
+                    machine names without dots and of at most 63 characters. Cluster API builds them
+                    from the names of the cluster and the machine deployment or control plane, so
+                    keep those short.
+                  </li>
+                </ul>
+                Otherwise the machines fail for good, and have to be replaced.
+              </div>
+            </div>
+          }
+        </div>
         <div class="b7-field" role="radiogroup" aria-labelledby="digest-label">
           <span class="b7-label" id="digest-label">Verify the image with</span>
           <label class="choice">

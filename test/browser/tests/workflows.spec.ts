@@ -256,17 +256,22 @@ test('creates a machine template and clones it', async ({ page, unique }) => {
   await page.locator('#targetImageURL').fill('https://images.example.test/node.raw.zst');
   await page.locator('#targetImageDigest').fill(`sha256:${'b'.repeat(64)}`);
   await page.locator('#inspectionImageURL').fill('http://boot.example.test/inspect.ipxe');
+  await page.locator('#layout-generic').check();
+  await expect(page.getByText('A Generic image needs')).toBeVisible();
+  await expectAccessible(page);
   await page.getByRole('button', { name: 'Review' }).click();
   await page.getByRole('button', { name: 'Create template' }).click();
   await expect(page).toHaveURL(new RegExp(`/templates/scratch/${unique}$`));
   expect((await kube.get(templates('scratch'), unique)).spec.template.spec).toMatchObject({
     targetImageURL: 'https://images.example.test/node.raw.zst',
+    targetImageLayout: 'Generic',
   });
   await page.getByRole('link', { name: /clone/i }).first().click();
   await expect(page.getByRole('heading', { name: 'Clone a machine template' })).toBeVisible();
   await expect(page.locator('#targetImageURL')).toHaveValue(
     'https://images.example.test/node.raw.zst',
   );
+  await expect(page.locator('#layout-generic')).toBeChecked();
   await kube.delete(templates('scratch'), unique);
 });
 
