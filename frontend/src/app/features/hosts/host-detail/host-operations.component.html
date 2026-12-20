@@ -34,7 +34,44 @@
       @for (e of effects(); track e) {
         <p>{{ e }}</p>
       }
+      @if (o === 'inspect' && versionUnknown()) {
+        <p>
+          Forge cannot tell which version of Beskar7 runs. Before v0.16 it only stores the request,
+          and an upgrade would then act on it.
+        </p>
+      }
     </div>
+    @if (o === 'inspect') {
+      <label class="b7-field" for="op-image">
+        <span class="b7-label">Inspector image URL</span>
+        <input
+          id="op-image"
+          class="b7-input b7-input--mono"
+          list="op-images"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="http://images.example.com/inspector"
+          aria-describedby="op-image-hint"
+          [attr.aria-invalid]="!!imageUrlError()"
+          [value]="imageUrl()"
+          [disabled]="busy()"
+          (input)="onImageUrl($event)"
+        />
+        <datalist id="op-images">
+          @for (u of imageUrls(); track u) {
+            <option [value]="u"></option>
+          }
+        </datalist>
+        <span id="op-image-hint" class="dim">
+          @if (imageUrlError(); as err) {
+            {{ err }}
+          } @else {
+            The base URL machine templates use as inspection image. It needs inspector contract v4.5
+            (inspector v0.6.0) or later; an older one never reports.
+          }
+        </span>
+      </label>
+    }
     @if (blocked()) {
       <label class="check">
         <input
@@ -50,7 +87,7 @@
         >
       </label>
     }
-    @if (t.typed && (!blocked() || override())) {
+    @if (typed() && (!blocked() || override())) {
       <label class="b7-field" for="op-confirm">
         <span class="b7-label"
           >Type <span class="mono">{{ host().metadata.name }}</span> to confirm</span

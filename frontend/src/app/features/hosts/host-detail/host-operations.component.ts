@@ -16,7 +16,13 @@ import { Router, RouterLink } from '@angular/router';
 import { Code, ConnectError } from '@connectrpc/connect';
 
 import { HOST_OPERATIONS_CLIENT, RESOURCE_CLIENT, describeError } from '../../../core/api';
-import { type PhysicalHost, encodeUpdate } from '../../../core/k8s';
+import { CapabilitiesService } from '../../../core/capabilities.service';
+import {
+  type Beskar7MachineTemplate,
+  type PhysicalHost,
+  decodeObject,
+  encodeUpdate,
+} from '../../../core/k8s';
 import { isClaimed } from '../../../core/host-cleaning';
 import { Kinds } from '../../../core/kinds';
 import {
@@ -24,6 +30,8 @@ import {
   availableOps,
   consequences,
   consumerName,
+  imageUrlProblem,
+  maybeOn,
   opFacts,
   opsNote,
   withOp,
@@ -41,6 +49,15 @@ interface OpText {
 }
 
 const TEXT: Record<HostOp, OpText> = {
+  inspect: {
+    start: 'Inspect now',
+    title: 'Inspect this host?',
+    confirm: 'Inspect host',
+    done: 'Inspection requested. Beskar7 starts it when it next works on the host.',
+    danger: false,
+    // Only for a server that may be on: see typed() in the component.
+    typed: false,
+  },
   'retry-clean': {
     start: 'Retry cleaning',
     title: 'Retry the failed cleaning run?',
@@ -83,6 +100,9 @@ const TEXT: Record<HostOp, OpText> = {
   },
 };
 
+/** The capability of a Beskar7 that inspects hosts before a claim (v0.16). */
+const INSPECT = 'beskar7.reinspect';
+
 /** Whether the machine that claims the host still exists. */
 type Consumer = 'checking' | 'exists' | 'gone' | 'unknown';
 
@@ -103,13 +123,18 @@ export class HostOperationsComponent {
 
   private readonly client = inject(RESOURCE_CLIENT);
   private readonly hostOps = inject(HOST_OPERATIONS_CLIENT);
+  private readonly caps = inject(CapabilitiesService);
   private readonly router = inject(Router);
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly text = TEXT;
-  protected readonly ops = computed(() => availableOps(this.host()));
+  protected readonly ops = computed(() =>
+    availableOps(this.host(), this.caps.available(INSPECT) || this.versionUnknown()),
+  );
+  /** Whether Beskar7 inspects before a claim could not be found out. */
+  protected readonly versionUnknown = computed(() => this.caps.unknown(INSPECT));
   protected readonly note = computed(() => opsNote(this.host()));
   protected readonly op = signal<HostOp | null>(null);
   protected readonly effects = computed(() => {
@@ -128,13 +153,26 @@ export class HostOperationsComponent {
   protected readonly consumerState = signal<Consumer>('unknown');
   protected readonly override = signal(false);
   protected readonly confirmText = signal('');
+  /** The inspector to boot, for an inspection. */
+  protected readonly imageUrl = signal('');
+  protected readonly imageUrlError = computed(() =>
+    this.imageUrl() ? imageUrlProblem(this.imageUrl()) : null,
+  );
+  /** Inspector URLs that machine templates use. */
+  protected readonly imageUrls = signal<readonly string[]>([]);
+  /** The host name must be typed: data or a server that may be running is at stake. */
+  protected readonly typed = computed(() => {
+    const op = this.op();
+    return !!op && (TEXT[op].typed || (op === 'inspect' && maybeOn(this.host())));
+  });
   protected readonly ready = computed(() => {
     const op = this.op();
     return (
       !!op &&
       !this.busy() &&
       (!this.blocked() || this.override()) &&
-      (!TEXT[op].typed || this.confirmText() === this.host().metadata.name)
+      (op !== 'inspect' || imageUrlProblem(this.imageUrl()) === null) &&
+      (!this.typed() || this.confirmText() === this.host().metadata.name)
     );
   });
 
@@ -210,6 +248,10 @@ export class HostOperationsComponent {
     if (this.blocked()) {
       void this.checkConsumer();
     }
+    if (op === 'inspect') {
+      this.imageUrl.set(this.host().spec?.inspection?.imageURL ?? '');
+      void this.suggestImages();
+    }
     this.focus('#op-title');
   }
 
@@ -228,6 +270,10 @@ export class HostOperationsComponent {
 
   protected onConfirmInput(e: Event): void {
     this.confirmText.set((e.target as HTMLInputElement).value);
+  }
+
+  protected onImageUrl(e: Event): void {
+    this.imageUrl.set((e.target as HTMLInputElement).value.trim());
   }
 
   protected onOverride(e: Event): void {
@@ -261,7 +307,7 @@ export class HostOperationsComponent {
         }
         return;
       }
-      const desired = withOp(h, op, `forge-${new Date().toISOString()}`);
+      const desired = withOp(h, op, `forge-${new Date().toISOString()}`, this.imageUrl());
       await this.client.update({ object: { json: encodeUpdate(desired) } });
       if (gen === this.generation) {
         this.close();
@@ -312,6 +358,29 @@ export class HostOperationsComponent {
     }
   }
 
+  /** Offers the inspectors that machine templates boot; without the right to list them, none. */
+  private async suggestImages(): Promise<void> {
+    const facts = this.facts;
+    this.imageUrls.set([]);
+    try {
+      const { items } = await this.client.list({ kind: Kinds.Beskar7MachineTemplate, limit: 200n });
+      const urls = items.map(
+        (o) =>
+          decodeObject<Beskar7MachineTemplate>(o.json).spec?.template?.spec?.inspectionImageURL,
+      );
+      const known = [...new Set(urls.filter((u) => !!u && !imageUrlProblem(u)))].sort() as string[];
+      if (facts !== this.facts || this.op() !== 'inspect') {
+        return;
+      }
+      this.imageUrls.set(known);
+      if (!this.imageUrl() && known.length === 1) {
+        this.imageUrl.set(known[0]);
+      }
+    } catch {
+      // Only a suggestion.
+    }
+  }
+
   private async checkConsumer(): Promise<void> {
     const link = this.consumerLink();
     if (!link) {
@@ -338,6 +407,7 @@ export class HostOperationsComponent {
     this.consumerState.set('unknown');
     this.override.set(false);
     this.confirmText.set('');
+    this.imageUrl.set('');
     this.error.set(null);
   }
 

@@ -65,7 +65,7 @@ const physicalHost: FormPolicy = {
     item: 'Console',
     help: 'Where the inspector shows its progress, for example tty0 or ttyS0,115200n8; up to 4. Used from the next inspection or cleaning boot. With inspector v0.6.0 or older, put the one you watch last.',
   },
-  // Served from Beskar7 v0.15, but its controller does not act on it yet.
+  // Boots the server: the Inspect now operation on the host page sets it, with a confirmation.
   'spec.inspection': { mode: 'hidden' },
 };
 

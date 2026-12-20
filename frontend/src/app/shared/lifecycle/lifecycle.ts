@@ -26,10 +26,13 @@ export interface LifecycleStep {
 const FAILURE_STEP: Record<string, string> = {
   InvalidHostSelector: 'claim',
   PhysicalHostAssociationFailed: 'claim',
+  InvalidMachineHostname: 'claim',
   BootstrapDataUnavailable: 'bootstrap',
+  BootstrapFormatUnsupported: 'bootstrap',
   PhysicalHostError: 'inspect',
   InspectionTimedOut: 'inspect',
   InspectionFailed: 'inspect',
+  InspectorContractUnsupported: 'inspect',
   HardwareRequirementsNotMet: 'hardware',
   DeploymentTimedOut: 'deploy',
   DeploymentFailed: 'deploy',
@@ -317,6 +320,35 @@ export function hostLifecycle(h: PhysicalHost): LifecycleStep[] {
     if (cur) {
       cur.note = errorNote;
     }
+  }
+
+  const run = s?.inspection;
+  if (!claimed && (st === 'Onboarding' || run?.phase)) {
+    const inventoried = condition(h, 'HardwareInventoried');
+    const phase = run?.phase ?? '';
+    const running = st === 'Onboarding';
+    const ended: StepState = phase === 'Complete' ? 'done' : 'failed';
+    steps.push({
+      id: 'onboard',
+      title: running ? 'Inspection before a claim' : 'Last inspection before a claim',
+      state: running ? 'current' : ended,
+      ...(running ? time(run?.startedAt, 'started') : time(run?.completedAt, 'finished')),
+      detail: running
+        ? phase === 'Complete'
+          ? 'Hardware reported. Beskar7 forces the server off.'
+          : run?.startedAt
+            ? 'The server was booted into the inspector, which has not reported yet.'
+            : 'Beskar7 boots the server into the inspector.'
+        : phase === 'Complete'
+          ? inventoried?.reason === 'ReportCleared'
+            ? 'Hardware reported. A later cleaning cleared the report.'
+            : 'Hardware reported.'
+          : `The run ${phase === 'Timeout' ? 'timed out' : 'failed'}.`,
+      // After a run the message says why it failed, or why a later request was ignored.
+      ...(!running && run?.message && (ended === 'failed' || run.message.startsWith('Ignored'))
+        ? { note: run.message }
+        : {}),
+    });
   }
 
   const cleaned = condition(h, 'HostCleaned');

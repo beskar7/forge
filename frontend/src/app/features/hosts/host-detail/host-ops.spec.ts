@@ -2,7 +2,7 @@ import type { PhysicalHost } from '../../../core/k8s';
 import { PAUSED_ANNOTATION } from '../../../core/k8s';
 import { poolLabel } from '../../pools/pool-view';
 import { wipeAhead } from '../../../core/host-cleaning';
-import { availableOps, consequences, opFacts, opsNote, withOp } from './host-ops';
+import { availableOps, consequences, imageUrlProblem, opFacts, opsNote, withOp } from './host-ops';
 
 function host(over: {
   state?: string;
@@ -39,9 +39,60 @@ function host(over: {
 const failed = { state: 'Error', mode: 'Metadata', cleaned: ['False', 'CleaningFailed'] as const };
 const held = () => host({ ...failed, cleaned: [...failed.cleaned] });
 
+describe('inspecting a free host', () => {
+  it('asks for one run with the chosen inspector and nothing else', () => {
+    const next = withOp(host({}), 'inspect', 'r1', 'http://images/inspector');
+    expect(next.spec?.inspection).toEqual({ imageURL: 'http://images/inspector', request: 'r1' });
+    expect({ ...next.spec, inspection: undefined }).toEqual({
+      ...host({}).spec,
+      inspection: undefined,
+    });
+    expect(opFacts(next)).not.toBe(opFacts(host({})));
+    expect(opsNote(next)).toContain('has not started');
+  });
+
+  it('says what happens to the power', () => {
+    const at = (observedPowerState?: string) => {
+      const h = host({});
+      h.status = { ...h.status, observedPowerState };
+      return consequences(h, 'inspect').join(' ');
+    };
+    expect(at('On')).toContain('restarts it without a shutdown');
+    expect(at('Off')).toContain('turns the server on');
+    expect(at('Off')).not.toContain('cuts off');
+    expect(at()).toContain('If it is on');
+    expect(at('Off')).toContain('forces the server off');
+  });
+
+  it('says what pausing or deleting does to a run', () => {
+    const running = host({ state: 'Onboarding' });
+    expect(consequences(running, 'pause').join(' ')).toContain('stays on until you resume');
+    expect(consequences(running, 'delete').join(' ')).toContain('may stay on');
+  });
+
+  it('refuses URLs Beskar7 refuses, and credentials in them', () => {
+    expect(imageUrlProblem('http://192.0.2.1:8090/x')).toBeNull();
+    for (const v of ['', 'ftp://x', 'http://a b', 'x', 'http://u:p@host/x']) {
+      expect(imageUrlProblem(v), v).not.toBeNull();
+    }
+  });
+});
+
 describe('host operations', () => {
   it('offers only what does something in the current state', () => {
     expect(availableOps(host({}))).toEqual(['pause', 'delete']);
+    expect(availableOps(host({}), true)).toEqual(['inspect', 'pause', 'delete']);
+    for (const h of [
+      host({ claimed: true }),
+      host({ state: 'Error' }),
+      host({ state: 'Onboarding' }),
+      host({ state: 'Cleaning' }),
+      host({ paused: true }),
+      host({ deleting: true }),
+      withOp(host({}), 'inspect', 'r1', 'http://x'),
+    ]) {
+      expect(availableOps(h, true)).not.toContain('inspect');
+    }
     expect(availableOps(held())).toEqual(['retry-clean', 'skip-clean', 'pause', 'delete']);
     expect(
       availableOps(

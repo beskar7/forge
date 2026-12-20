@@ -14,7 +14,7 @@ spec:
       securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: manager
-          image: registry.example.test/beskar7:v0.15.1
+          image: registry.example.test/beskar7:v0.16.0
           args: [--leader-elect, --enable-host-pools=true]
           securityContext:
             allowPrivilegeEscalation: false

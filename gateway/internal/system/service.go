@@ -7,6 +7,8 @@ package system
 import (
 	"context"
 	"log/slog"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -139,14 +141,16 @@ func (s *Service) GetCapabilities(ctx context.Context, req *connect.Request[forg
 	}
 	resp.Capabilities = append(resp.Capabilities, staticUnavailable...)
 
-	if s.beskar7Namespace != "" {
+	if s.beskar7Namespace == "" {
+		resp.Capabilities = append(resp.Capabilities, inspectionUnknown("the gateway is not told the namespace of Beskar7"))
+	} else {
 		cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 		deps, err := c.GatewayClient().AppsV1().Deployments(s.beskar7Namespace).List(cctx, metav1.ListOptions{
 			LabelSelector: managerSelector,
 		})
 		if err != nil {
-			resp.Capabilities = append(resp.Capabilities, controllerUnknown(readError(err)))
+			resp.Capabilities = append(resp.Capabilities, controllerUnknown(readError(err)), inspectionUnknown(readError(err)))
 		} else {
 			for _, d := range deps.Items {
 				for _, ct := range d.Spec.Template.Spec.Containers {
@@ -157,13 +161,66 @@ func (s *Service) GetCapabilities(ctx context.Context, req *connect.Request[forg
 					}
 				}
 			}
-			resp.Capabilities = append(resp.Capabilities, controllerCapability(s.beskar7Namespace, deps.Items))
+			resp.Capabilities = append(resp.Capabilities, controllerCapability(s.beskar7Namespace, deps.Items), inspectionCapability(deps.Items))
 			if hostPoolsOff(deps.Items) {
 				degradeHostPools(resp.Capabilities)
 			}
 		}
 	}
 	return connect.NewResponse(resp), nil
+}
+
+// inspectionCapabilityID says whether Beskar7 acts on spec.inspection of an
+// unclaimed host, which it does from v0.16. v0.15 serves the field and ignores
+// it, so the CRD does not tell.
+const inspectionCapabilityID = "beskar7.reinspect"
+
+func inspectionUnknown(reason string) *forgev1.Capability {
+	return &forgev1.Capability{Id: inspectionCapabilityID, State: forgev1.Capability_STATE_UNSPECIFIED, Reason: reason}
+}
+
+// inspectionCapability reads the manager versions. It claims an answer only
+// when every manager gives the same one.
+func inspectionCapability(deps []appsv1.Deployment) *forgev1.Capability {
+	acts, ignores := 0, 0
+	for _, d := range deps {
+		for _, ct := range d.Spec.Template.Spec.Containers {
+			if ct.Name != managerContainer {
+				continue
+			}
+			major, minor, ok := release(imageTag(ct.Image))
+			switch {
+			case !ok:
+				return inspectionUnknown("the image of the Beskar7 manager does not name a release")
+			case major > 0 || minor >= 16:
+				acts++
+			default:
+				ignores++
+			}
+		}
+	}
+	switch {
+	case acts > 0 && ignores > 0:
+		return inspectionUnknown("several versions of the Beskar7 manager are installed")
+	case acts > 0:
+		return &forgev1.Capability{Id: inspectionCapabilityID, State: forgev1.Capability_STATE_AVAILABLE}
+	case ignores > 0:
+		return &forgev1.Capability{Id: inspectionCapabilityID, State: forgev1.Capability_STATE_UNAVAILABLE, Reason: "Beskar7 inspects hosts before a claim from v0.16"}
+	}
+	return inspectionUnknown("no Beskar7 manager Deployment was found")
+}
+
+var releaseTag = regexp.MustCompile(`^v?(\d{1,4})\.(\d{1,4})\.\d{1,4}(?:[-+][0-9A-Za-z.+-]+)?$`)
+
+// release reads the major and minor version of an image tag.
+func release(tag string) (major, minor int, ok bool) {
+	m := releaseTag.FindStringSubmatch(tag)
+	if m == nil {
+		return 0, 0, false
+	}
+	major, _ = strconv.Atoi(m[1])
+	minor, _ = strconv.Atoi(m[2])
+	return major, minor, true
 }
 
 // hostPoolsReason explains a served PhysicalHostPool kind that no controller
@@ -242,6 +299,5 @@ var staticUnavailable = []*forgev1.Capability{
 	{Id: "console.serial", State: forgev1.Capability_STATE_UNAVAILABLE, Reason: "Beskar7 provides no serial-over-LAN or Redfish console API"},
 	{Id: "console.graphical", State: forgev1.Capability_STATE_UNAVAILABLE, Reason: "Beskar7 provides no graphical console integration"},
 	{Id: "beskar7.power", State: forgev1.Capability_STATE_UNAVAILABLE, Reason: "Beskar7 exposes no operator power action; power is controller-owned"},
-	{Id: "beskar7.reinspect", State: forgev1.Capability_STATE_UNAVAILABLE, Reason: "Forge offers no inspection of an unclaimed host yet; Beskar7 runs one from v0.16, through spec.inspection"},
 	{Id: "beskar7.secure-erase", State: forgev1.Capability_STATE_UNAVAILABLE, Reason: "Beskar7 cleaning mode Metadata wipes disk metadata only; no secure erase"},
 }

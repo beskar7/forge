@@ -42,7 +42,7 @@ func TestCapabilitiesAreUnknownWhenTheClusterFails(t *testing.T) {
 	}
 	seen := 0
 	for _, c := range res.Msg.Capabilities {
-		if c.Id != controllerCapabilityID && c.Id != "beskar7.hostpools" {
+		if c.Id != controllerCapabilityID && c.Id != "beskar7.hostpools" && c.Id != inspectionCapabilityID {
 			continue
 		}
 		seen++
@@ -50,8 +50,46 @@ func TestCapabilitiesAreUnknownWhenTheClusterFails(t *testing.T) {
 			t.Errorf("%s is %v (%q), want unknown with a reason", c.Id, c.State, c.Reason)
 		}
 	}
-	if seen != 2 {
-		t.Errorf("got %d of the 2 capabilities", seen)
+	if seen != 3 {
+		t.Errorf("got %d of the 3 capabilities", seen)
+	}
+}
+
+func TestInspectionCapability(t *testing.T) {
+	managers := func(images ...string) (out []appsv1.Deployment) {
+		for _, image := range images {
+			var d appsv1.Deployment
+			d.Spec.Template.Spec.Containers = []corev1.Container{
+				{Name: "proxy", Image: "proxy:v0.1.0"},
+				{Name: managerContainer, Image: image},
+			}
+			out = append(out, d)
+		}
+		return out
+	}
+	const (
+		yes     = forgev1.Capability_STATE_AVAILABLE
+		no      = forgev1.Capability_STATE_UNAVAILABLE
+		unknown = forgev1.Capability_STATE_UNSPECIFIED
+	)
+	for _, tc := range []struct {
+		images []string
+		want   forgev1.Capability_State
+	}{
+		{[]string{"ghcr.io/x/manager:v0.16.0"}, yes},
+		{[]string{"ghcr.io/x/manager:0.17.1-rc.1"}, yes},
+		{[]string{"ghcr.io/x/manager:v1.0.0"}, yes},
+		{[]string{"ghcr.io/x/manager:v0.15.1"}, no},
+		{[]string{"ghcr.io/x/manager:v0.15.1", "ghcr.io/x/manager:v0.16.0"}, unknown},
+		{[]string{"ghcr.io/x/manager:main"}, unknown},
+		{[]string{"ghcr.io/x/manager:v0.16.0@sha256:abc"}, unknown},
+		{[]string{"registry:5000/manager"}, unknown},
+		{nil, unknown},
+	} {
+		got := inspectionCapability(managers(tc.images...))
+		if got.State != tc.want || (got.Reason == "") != (tc.want == yes) {
+			t.Errorf("%v: %v (%q), want %v", tc.images, got.State, got.Reason, tc.want)
+		}
 	}
 }
 
