@@ -4,16 +4,20 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.1.0-rc.4] - 2026-12-20
+
+The fourth release candidate of 0.1.0: support for Beskar7 v0.16.
+
 ### Added
 
-- Inspect now on the host page: inspects a free host before any machine claims it, with Beskar7 v0.16 or later ([ADR-0025](docs/adr/0025-inspect-before-a-claim.md)).
-- The template form can set the `Generic` image layout of Beskar7 v0.16, for cloud images other than Kairos, and lists what it needs. Template and machine pages show the layout.
-- Support for Beskar7 v0.16: advice for its new failure reasons, the onboarding timeout on the configuration page, and a warning before an edit of `spec.inspection` makes Beskar7 boot a server.
+- Inspect now on the host page: inspects a free host before any machine claims it, with Beskar7 v0.16 or later ([ADR-0025](docs/adr/0025-inspect-before-a-claim.md), [#61](https://github.com/beskar7/forge/pull/61)).
+- The template form can set the `Generic` image layout of Beskar7 v0.16, for cloud images other than Kairos, and lists what it needs. Template and machine pages show the layout ([#62](https://github.com/beskar7/forge/pull/62)).
+- Support for Beskar7 v0.16: advice for its new failure reasons, the onboarding timeout on the configuration page, and a warning before an edit of `spec.inspection` makes Beskar7 boot a server ([#60](https://github.com/beskar7/forge/pull/60)).
 
 ### Fixed
 
-- Cloning a machine template keeps spec fields the form does not know, and names them. Before, a clone of a Beskar7 v0.16 template with `targetImageLayout: Generic` silently became `Kairos`, so its machines would have been installed the wrong way.
-- Diagnostics no longer suggests checking the password when Beskar7 refused the BMC's certificate, and says to rotate the credentials when the BMC answers 401.
+- Cloning a machine template keeps spec fields the form does not know, and names them. Before, a clone of a Beskar7 v0.16 template with `targetImageLayout: Generic` silently became `Kairos`, so its machines would have been installed the wrong way ([#60](https://github.com/beskar7/forge/pull/60)).
+- Diagnostics no longer suggests checking the password when Beskar7 refused the BMC's certificate, and says to rotate the credentials when the BMC answers 401 ([#58](https://github.com/beskar7/forge/pull/58)).
 
 ## [0.1.0-rc.3] - 2026-12-14
 
@@ -90,7 +94,8 @@ The first release candidate of 0.1.0.
 - The gateway refuses empty identity prefixes and plain-HTTP OIDC issuers ([#39](https://github.com/beskar7/forge/pull/39)).
 - CI checks the licenses of the Go modules in the gateway ([#44](https://github.com/beskar7/forge/pull/44)). It already checked dependency licenses with Trivy, and scanned for vulnerabilities and secrets.
 
-[Unreleased]: https://github.com/beskar7/forge/compare/v0.1.0-rc.3...HEAD
+[Unreleased]: https://github.com/beskar7/forge/compare/v0.1.0-rc.4...HEAD
+[0.1.0-rc.4]: https://github.com/beskar7/forge/compare/v0.1.0-rc.3...v0.1.0-rc.4
 [0.1.0-rc.3]: https://github.com/beskar7/forge/compare/v0.1.0-rc.2...v0.1.0-rc.3
 [0.1.0-rc.2]: https://github.com/beskar7/forge/compare/v0.1.0-rc.1...v0.1.0-rc.2
 [0.1.0-rc.1]: https://github.com/beskar7/forge/releases/tag/v0.1.0-rc.1
