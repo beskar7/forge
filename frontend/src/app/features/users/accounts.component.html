@@ -263,7 +263,7 @@
   @if (list.length === 0) {
     <p class="dim">No accounts.</p>
   } @else {
-    <div class="b7-table-wrap">
+    <div class="b7-table-wrap" role="region" aria-label="Local accounts" tabindex="0">
       <table class="b7-table">
         <caption class="visually-hidden">
           Local accounts
@@ -310,7 +310,7 @@
                 <button
                   type="button"
                   class="b7-btn b7-btn--ghost b7-btn--sm"
-                  [attr.aria-label]="'Reset the password of ' + a.username"
+                  [attr.aria-label]="'Reset password of ' + a.username"
                   (click)="open('password', a)"
                 >
                   Reset password

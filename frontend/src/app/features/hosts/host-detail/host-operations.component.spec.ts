@@ -68,10 +68,10 @@ function inspects(state: Capability_State) {
     capabilities: [{ id: 'beskar7.reinspect', state, reason: '' }],
   } as unknown as GetCapabilitiesResponse);
 }
-const template = (name: string, inspectionImageURL: string) =>
+const template = (name: string, inspectionImageURL: string, namespace = 'hw') =>
   ({
     kind: 'Beskar7MachineTemplate',
-    metadata: { name, namespace: 'x' },
+    metadata: { name, namespace },
     spec: { template: { spec: { inspectionImageURL } } },
   }) as unknown as KubeObject;
 
@@ -83,7 +83,12 @@ describe('HostOperationsComponent', () => {
 
   it('inspects a free host with the inspector the templates use', async () => {
     const client = new KindResourceClient({
-      Beskar7MachineTemplate: [template('a', 'http://img/i'), template('b', 'http://img/i')],
+      Beskar7MachineTemplate: [
+        template('a', 'http://img/i'),
+        template('b', 'http://img/i'),
+        // Whoever may write templates there has no say over this server.
+        template('c', 'http://elsewhere/i', 'other'),
+      ],
     });
     const h = host();
     h.status!.observedPowerState = 'Off';
@@ -97,6 +102,7 @@ describe('HostOperationsComponent', () => {
     await click('Inspect now');
     await settle();
     expect(el.querySelector<HTMLInputElement>('#op-image')!.value).toBe('http://img/i');
+    expect(el.innerHTML).not.toContain('elsewhere');
     // A server that is off needs no typed name.
     expect(el.querySelector('#op-confirm')).toBeNull();
     expect(el.textContent).not.toContain('Forge cannot tell');
@@ -320,5 +326,17 @@ describe('HostOperationsComponent', () => {
     expect(button('Delete host')!.disabled).toBe(true);
     expect(button('Pause')!.disabled).toBe(true);
     expect(el.textContent).toContain('You are not permitted to change or delete this host.');
+  });
+
+  it('wants the name before a resume that wipes the host', async () => {
+    const h = host();
+    h.metadata.annotations = { [PAUSED_ANNOTATION]: 'true' };
+    h.spec = { cleaning: { mode: 'Metadata' } };
+    h.status = { state: 'Ready', observedPowerState: 'Off' };
+    const { click, button, type } = await render(h, new KindResourceClient());
+    await click('Resume');
+    expect(button('Resume host')!.disabled).toBe(true);
+    await type('cp0');
+    expect(button('Resume host')!.disabled).toBe(false);
   });
 });

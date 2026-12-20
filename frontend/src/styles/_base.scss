@@ -49,6 +49,11 @@ kbd {
   color: var(--sub);
 }
 
+// Hidden text in a table must scroll with it, or it widens the page.
+.b7-table-wrap {
+  position: relative;
+}
+
 .visually-hidden {
   position: absolute !important;
   width: 1px;

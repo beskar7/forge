@@ -210,11 +210,18 @@ export class AccessComponent {
       return;
     }
     const confirming = this.preview() !== null;
+    const form = this.form();
     this.busy.set(true);
     this.grantError.set(null);
     try {
       const res = await this.client.grantAccess(this.request(!confirming));
       if (!confirming) {
+        if (form !== this.form()) {
+          // The answer is about what the form held before.
+          this.grantError.set('The form changed while it was checked. Review it again.');
+          this.focus('#grant-error');
+          return;
+        }
         this.preview.set(res.grant ?? null);
         this.focus('#grant-preview');
         return;

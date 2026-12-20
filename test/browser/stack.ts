@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-export type User = 'vera' | 'oscar' | 'tessa';
+export type User = 'vera' | 'oscar' | 'tessa' | 'ada';
 
 const file = process.env['FORGE_STACK'];
 if (!file) {

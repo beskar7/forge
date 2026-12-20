@@ -2,7 +2,15 @@ import type { PhysicalHost } from '../../../core/k8s';
 import { PAUSED_ANNOTATION } from '../../../core/k8s';
 import { poolLabel } from '../../pools/pool-view';
 import { wipeAhead } from '../../../core/host-cleaning';
-import { availableOps, consequences, imageUrlProblem, opFacts, opsNote, withOp } from './host-ops';
+import {
+  availableOps,
+  consequences,
+  imageUrlProblem,
+  opFacts,
+  opsNote,
+  resumeEndangers,
+  withOp,
+} from './host-ops';
 
 function host(over: {
   state?: string;
@@ -106,6 +114,15 @@ describe('resuming a host with an inspection', () => {
     h.spec!.inspection = { imageURL: 'http://images/inspector', request: 'r1' };
     expect(consequences(h, 'resume').join(' ')).toContain('boots the server into the inspector');
     expect(opFacts(h)).not.toBe(facts);
+  });
+
+  it('asks for the name unless nothing is wiped and no running server booted', () => {
+    const h = host({ paused: true });
+    expect(resumeEndangers(h)).toBe(false);
+    h.spec!.inspection = { imageURL: 'http://images/inspector', request: 'r1' };
+    expect(resumeEndangers(h)).toBe(true); // Nobody knows its power.
+    h.status!.observedPowerState = 'Off';
+    expect(resumeEndangers(h)).toBe(false);
   });
 });
 

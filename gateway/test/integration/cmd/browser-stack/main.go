@@ -68,6 +68,7 @@ var accounts = map[string][]string{
 	"vera":  {"viewers"},
 	"oscar": {"operators", "infra-admins"},
 	"tessa": {"team-a"}, // Sees one namespace and may not list namespaces.
+	"ada":   {"admins"}, // Manages local accounts and access (Users page).
 }
 
 type options struct {
@@ -158,6 +159,18 @@ func run(o options) error {
 	if err != nil {
 		return err
 	}
+	// The Users page edits the Secret. No kubelet copies it into the file, so
+	// changes made there do not reach sign-in here.
+	file, err := os.ReadFile(accountsFile) //nolint:gosec // written just above
+	if err != nil {
+		return err
+	}
+	if _, err := s.kube.CoreV1().Secrets("forge").Create(ctx, &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: "accounts"},
+		Data:       map[string][]byte{"accounts.yaml": file},
+	}, metav1.CreateOptions{}); err != nil {
+		return fmt.Errorf("account Secret: %w", err)
+	}
 
 	gwLog, err := os.Create(filepath.Join(o.out, "gateway.log"))
 	if err != nil {
@@ -166,6 +179,7 @@ func run(o options) error {
 	defer func() { _ = gwLog.Close() }()
 	gw := exec.CommandContext(ctx, o.gateway, //nolint:gosec // paths come from the runner script
 		"--listen="+o.gatewayAddr, "--health-listen="+o.healthAddr, "--auth-mode=local", "--local-accounts-file="+accountsFile,
+		"--local-accounts-secret=forge/accounts", "--rbac-profile-prefix=forge",
 		"--allowed-origins=https://"+o.edgeAddr, "--kubeconfig="+kubeconfig, "--log-level=debug",
 		"--cluster-name=browser-tests", "--cluster-display-name=Browser tests",
 		"--component-namespaces=capi-system")

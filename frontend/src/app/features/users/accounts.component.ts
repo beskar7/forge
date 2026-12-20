@@ -50,7 +50,7 @@ const empty: AccountForm = {
 
 /**
  * Local accounts (ADR-0024): list, add, edit, reset password, delete. Every
- * change carries the resourceVersion of the last list, so the gateway refuses
+ * change carries the resourceVersion the form was opened with, so the gateway refuses
  * it if someone else changed the accounts meanwhile. Passwords live only in
  * this form and are cleared once sent.
  */
@@ -73,6 +73,8 @@ export class AccountsComponent {
   protected readonly usernamePrefix = signal('');
   protected readonly groupsPrefix = signal('');
   private resourceVersion = '';
+  /** The version the open form was filled from. */
+  private formVersion = '';
 
   protected readonly loading = signal(false);
   protected readonly loadError = signal<string | null>(null);
@@ -170,6 +172,7 @@ export class AccountsComponent {
     this.showErrors.set(false);
     this.panel.set(panel);
     this.target.set(a?.username ?? '');
+    this.formVersion = this.resourceVersion;
     this.form.set(
       a
         ? {
@@ -230,7 +233,9 @@ export class AccountsComponent {
       groups: parseGroups(f.groups),
       disabled: f.disabled,
     };
-    const resourceVersion = this.resourceVersion;
+    // Not the list's: it may have been read again since, and the form still
+    // holds the account as it was.
+    const resourceVersion = this.formVersion;
     this.busy.set(true);
     this.submitError.set(null);
     try {

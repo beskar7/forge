@@ -230,4 +230,32 @@ describe('AccessComponent', () => {
     expect(managedByLabel('helm')).toBe('Helm chart');
     expect(managedByLabel('other')).toBe('Other');
   });
+
+  it('shows no preview of what the form held before', async () => {
+    await open();
+    await press('Grant access');
+    await enter('grant-profile', 'viewer');
+    await enter('grant-name', 'interns');
+    await enter('grant-namespace', 'lab');
+    const real = fake.grantAccess.bind(fake);
+    let answer!: () => void;
+    const gate = new Promise<void>((r) => (answer = r));
+    fake.grantAccess = async (r) => {
+      await gate;
+      return real(r);
+    };
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+    const ns = el.querySelector<HTMLInputElement>('#grant-namespace')!;
+    ns.value = '';
+    ns.dispatchEvent(new Event('input'));
+    answer();
+    await settle();
+    expect(el.querySelector('#grant-preview')).toBeNull();
+    expect(el.textContent).toContain('Review it again');
+    // The next press checks again instead of granting in every namespace.
+    await press('Review');
+    expect(fake.of('grantAccess').every((r) => (r as { dryRun: boolean }).dryRun)).toBe(true);
+    expect(el.querySelector('#grant-preview')?.textContent).toContain('All namespaces');
+  });
 });

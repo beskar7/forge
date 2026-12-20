@@ -4,6 +4,17 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+
+- Saving an account form no longer undoes a change that another administrator made while the form was open, if the list had been read again in between.
+- A grant is made only as it was reviewed. Before, a field edited while the check was running could change it after the preview.
+- The Users page names its password buttons as they read, and no longer scrolls sideways on narrow screens.
+
+### Security
+
+- Inspect now suggests only inspectors from machine templates in the host's own namespace.
+- Resuming a paused host asks for its name when Beskar7 then wipes it, or boots a server that may be on.
+
 ## [0.1.0-rc.4] - 2026-12-20
 
 The fourth release candidate of 0.1.0: support for Beskar7 v0.16.

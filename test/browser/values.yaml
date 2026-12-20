@@ -11,7 +11,9 @@ ingress: {enabled: false}
 rbacProfiles:
   create: true
   bindings:
-    viewer: [viewers]
+    viewer: [viewers, admins]
     operator: [operators]
     configuration: [operators]
     components: [operators]
+    access: [admins]
+    accounts: [admins]

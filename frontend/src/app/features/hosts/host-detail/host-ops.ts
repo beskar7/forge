@@ -143,6 +143,16 @@ export function maybeOn(h: PhysicalHost): boolean {
   return h.status?.observedPowerState !== 'Off';
 }
 
+/**
+ * Whether resuming this host makes Beskar7 wipe its disks, or boot a server
+ * that may be running something.
+ */
+export function resumeEndangers(h: PhysicalHost): boolean {
+  return (
+    wipeAhead(h) !== 'no' || (maybeOn(h) && inspectionStarted(h, withOp(h, 'resume', '')) !== null)
+  );
+}
+
 export function consumerName(h: PhysicalHost): string {
   const ref = h.spec?.consumerRef;
   return ref ? `${ref.namespace || h.metadata.namespace}/${ref.name}` : '';
