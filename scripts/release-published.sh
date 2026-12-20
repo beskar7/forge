@@ -24,11 +24,19 @@ if ! out=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}'
 fi
 digest=$(jq -r .digest <<< "$out")
 [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "FAIL: no digest for $ref" >&2; exit 1; }
-if ! gh attestation verify "oci://${ref%:*}@$digest" --repo "$repo" \
+name=${ref%:*}
+if ! verified=$(gh attestation verify "oci://$name@$digest" --repo "$repo" \
     --signer-workflow "$repo/.github/workflows/release.yml" \
-    --source-ref "refs/tags/$tag" --source-digest "$commit" --deny-self-hosted-runners >&2; then
-  echo "FAIL: $ref exists, but the release workflow has not attested it for $tag at $commit." >&2
-  echo "Find out where it comes from. If an earlier run of this release failed between the push and the attestation, delete that package version and run the release again." >&2
+    --source-ref "refs/tags/$tag" --source-digest "$commit" --deny-self-hosted-runners --format json); then
+  echo "FAIL: $ref exists, but its attestation by the release workflow for $tag at $commit could not be verified (see above)." >&2
+  echo "If GitHub or the registry did not answer, run the release again. Otherwise find out where the artifact comes from; if an earlier run of this release failed between the push and the attestation, delete that package version and run the release again." >&2
+  exit 1
+fi
+# The check above goes by digest alone: the release's frontend image under the
+# gateway's name would pass it.
+if ! jq -e --arg n "$name" --arg d "${digest#sha256:}" \
+    'any(.[].verificationResult.statement.subject[]; .name == $n and .digest.sha256 == $d)' <<< "$verified" >/dev/null; then
+  echo "FAIL: the release workflow attested $digest, but not as $name. Find out who pushed it under that name." >&2
   exit 1
 fi
 echo "$ref@$digest is already published and attested; reusing it" >&2

@@ -86,6 +86,8 @@ jobs:
           TAG: ${{ github.ref_name }}
           V: ${{ steps.version.outputs.version }}
         run: |
+          state=$(./scripts/release-state.sh "$TAG")
+          echo "release=$state" >> "$GITHUB_OUTPUT"
           for a in gateway=forge-gateway frontend=forge-frontend chart=charts/forge; do
             digest=$(./scripts/release-published.sh "$REGISTRY/${a#*=}:$V" "$TAG" "$GITHUB_SHA")
             echo "${a%%=*}=$digest" >> "$GITHUB_OUTPUT"
@@ -114,12 +116,18 @@ jobs:
           done
 
       # CI scanned images built from this commit, perhaps days ago and with
-      # other Alpine packages. These are the ones that get published.
+      # other Alpine packages. These are the ones that get published. Images
+      # of an earlier run were scanned then, and are published already.
       - name: scan the images
         env:
           V: ${{ steps.version.outputs.version }}
+          GATEWAY: ${{ steps.published.outputs.gateway }}
+          FRONTEND: ${{ steps.published.outputs.frontend }}
         run: |
-          for img in forge-gateway forge-frontend; do
+          images=()
+          if [[ -z $GATEWAY ]]; then images+=(forge-gateway); fi
+          if [[ -z $FRONTEND ]]; then images+=(forge-frontend); fi
+          for img in "${images[@]}"; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image \
               --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed "$REGISTRY/$img:$V"
           done
@@ -213,14 +221,10 @@ jobs:
           TAG: ${{ github.ref_name }}
           V: ${{ steps.version.outputs.version }}
           PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          STATE: ${{ steps.published.outputs.release }}
         run: |
           files=("dist/forge-$V.tgz" "dist/forge-$V.yaml" "dist/forge-airgap-$V.tar.gz" dist/SHA256SUMS)
-          if assets=$(gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null); then
-            if [[ -n $assets ]]; then
-              # People may have checked these already; never replace them.
-              echo "the release $TAG already has files; left as it is" >&2
-              exit 1
-            fi
+          if [[ $STATE == empty ]]; then
             # A release made by hand before the files existed: add them, keep its notes.
             gh release upload "$TAG" "${files[@]}"
             if [[ $PRERELEASE == true ]]; then gh release edit "$TAG" --prerelease --latest=false; fi
