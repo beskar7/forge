@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of 2026-12-20. The [release readiness assessment](release-readiness.md) records the review before a first release; the latest release candidate is 0.1.0-rc.3. Milestones follow the implementation mandate; each lands as one or more reviewed pull requests.
+Status as of 2026-12-20. The [release readiness assessment](release-readiness.md) records the review before a first release; the latest release candidate is 0.1.0-rc.4. Milestones follow the implementation mandate; each lands as one or more reviewed pull requests.
 
 | Milestone | Scope | Status |
 |---|---|---|
