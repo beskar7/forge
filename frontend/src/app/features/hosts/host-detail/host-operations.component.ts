@@ -134,7 +134,10 @@ export class HostOperationsComponent {
     availableOps(this.host(), this.caps.available(INSPECT) || this.versionUnknown()),
   );
   /** Whether Beskar7 inspects before a claim could not be found out. */
-  protected readonly versionUnknown = computed(() => this.caps.unknown(INSPECT));
+  protected readonly versionUnknown = computed(
+    // A last answer of "too old" stands while the gateway cannot be asked again.
+    () => this.caps.unknown(INSPECT) && !this.caps.unavailable(INSPECT),
+  );
   protected readonly note = computed(() => opsNote(this.host()));
   protected readonly op = signal<HostOp | null>(null);
   protected readonly effects = computed(() => {
@@ -229,6 +232,16 @@ export class HostOperationsComponent {
     });
   }
 
+  /** Beskar7 turned out to be too old while the form was open. */
+  private readonly inspectGone = effect(() => {
+    const gone = this.op() === 'inspect' && this.caps.unavailable(INSPECT);
+    untracked(() => {
+      if (gone && !this.busy()) {
+        this.withdraw('This Beskar7 does not inspect hosts before a claim. Nothing was done.');
+      }
+    });
+  });
+
   private withdraw(why: string): void {
     this.close();
     this.notice.set(why);
@@ -311,7 +324,11 @@ export class HostOperationsComponent {
       await this.client.update({ object: { json: encodeUpdate(desired) } });
       if (gen === this.generation) {
         this.close();
-        this.notice.set(TEXT[op].done);
+        this.notice.set(
+          op === 'inspect' && this.versionUnknown()
+            ? 'Inspection requested. Beskar7 acts on it if it is v0.16 or later.'
+            : TEXT[op].done,
+        );
         const now = opFacts(this.host());
         this.noticeFacts = now === this.facts ? null : now;
         this.focus('#op-notice');

@@ -215,8 +215,9 @@ test('deletes a host only after its name is typed', async ({ page, scratchHost }
   await expect.poll(() => kube.exists(hosts('scratch'), scratchHost)).toBe(false);
 });
 
-test('asks for an inspection of a free host', async ({ page }) => {
-  await page.goto('/hosts/metal/spare-02');
+test('asks for an inspection of a free host', async ({ page, scratchHost }) => {
+  await kube.patchStatus(hosts('scratch'), scratchHost, { observedPowerState: 'Off' });
+  await page.goto(`/hosts/scratch/${scratchHost}`);
   await page.locator('[data-op=inspect]').click();
   const confirm = page.locator('form.confirm');
   await expect(confirm).toContainText('turns the server on');
@@ -226,7 +227,7 @@ test('asks for an inspection of a free host', async ({ page }) => {
   await expectAccessible(page);
   await confirm.locator('button[type=submit]').click();
   await expect(page.locator('#op-notice')).toContainText('Inspection requested');
-  const host = await kube.get(hosts('metal'), 'spare-02');
+  const host = await kube.get(hosts('scratch'), scratchHost);
   expect(host.spec.inspection.imageURL).toBe('http://images.example.test/inspector');
   expect(host.spec.inspection.request).toMatch(/^forge-/);
 });

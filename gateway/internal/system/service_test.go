@@ -80,15 +80,42 @@ func TestInspectionCapability(t *testing.T) {
 		{[]string{"ghcr.io/x/manager:0.17.1-rc.1"}, yes},
 		{[]string{"ghcr.io/x/manager:v1.0.0"}, yes},
 		{[]string{"ghcr.io/x/manager:v0.15.1"}, no},
-		{[]string{"ghcr.io/x/manager:v0.15.1", "ghcr.io/x/manager:v0.16.0"}, unknown},
+		{[]string{"ghcr.io/x/manager:v0.16.0", "ghcr.io/x/manager:v0.15.1"}, no},
+		{[]string{"ghcr.io/x/manager:v0.16.0", "ghcr.io/x/manager:main"}, unknown},
 		{[]string{"ghcr.io/x/manager:main"}, unknown},
-		{[]string{"ghcr.io/x/manager:v0.16.0@sha256:abc"}, unknown},
+		{[]string{"ghcr.io/x/manager:v0.16.0@sha256:abc"}, yes},
+		{[]string{"ghcr.io/x/manager:v0.15.1@sha256:abc"}, no},
+		{[]string{"ghcr.io/x/manager@sha256:abc"}, unknown},
 		{[]string{"registry:5000/manager"}, unknown},
 		{nil, unknown},
 	} {
 		got := inspectionCapability(managers(tc.images...))
 		if got.State != tc.want || (got.Reason == "") != (tc.want == yes) {
 			t.Errorf("%v: %v (%q), want %v", tc.images, got.State, got.Reason, tc.want)
+		}
+	}
+}
+
+func TestInspectionCapabilityOfSeveralManagers(t *testing.T) {
+	manager := func(tag string, args ...string) appsv1.Deployment {
+		var d appsv1.Deployment
+		d.Spec.Template.Spec.Containers = []corev1.Container{{Name: managerContainer, Image: "x:" + tag, Args: args}}
+		return d
+	}
+	other := manager("v1.9.0")
+	other.Labels = map[string]string{providerLabel: "control-plane-kubeadm"}
+	for name, tc := range map[string]struct {
+		deps []appsv1.Deployment
+		want forgev1.Capability_State
+	}{
+		"another provider":  {[]appsv1.Deployment{other, manager("v0.15.1")}, forgev1.Capability_STATE_UNAVAILABLE},
+		"only another":      {[]appsv1.Deployment{other}, forgev1.Capability_STATE_UNSPECIFIED},
+		"new callback only": {[]appsv1.Deployment{manager("v0.16.0", "--controllers=none"), manager("v0.15.1")}, forgev1.Capability_STATE_UNAVAILABLE},
+		"old callback only": {[]appsv1.Deployment{manager("v0.15.1", "--controllers=none"), manager("v0.16.0")}, forgev1.Capability_STATE_UNSPECIFIED},
+		"both new":          {[]appsv1.Deployment{manager("v0.16.0", "--controllers=none"), manager("v0.16.0")}, forgev1.Capability_STATE_AVAILABLE},
+	} {
+		if got := inspectionCapability(tc.deps); got.State != tc.want {
+			t.Errorf("%s: %v (%q), want %v", name, got.State, got.Reason, tc.want)
 		}
 	}
 }

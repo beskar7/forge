@@ -119,10 +119,18 @@ export function withOp(
   return next;
 }
 
-/** What is wrong with an inspector URL, or null. The second rule is the CRD's. */
+/** What is wrong with an inspector URL, or null. */
 export function imageUrlProblem(v: string): string | null {
-  if (!/^https?:\/\/[^\s]+$/.test(v) || !URL.canParse(v)) {
-    return 'Enter an http:// or https:// URL without spaces.';
+  // Beskar7 finds these out only once the server has been restarted.
+  if (
+    !/^https?:\/\/[^\s/?#]+[^\s]*$/.test(v) ||
+    /\p{Cc}|%(?![0-9A-Fa-f]{2})/u.test(v) ||
+    !URL.canParse(v)
+  ) {
+    return 'Enter an http:// or https:// URL with a host and without spaces.';
+  }
+  if (/[?#]/.test(v)) {
+    return 'Leave out ? and #: Beskar7 adds the names of the boot files to the end of this URL.';
   }
   const u = new URL(v);
   return u.username || u.password
@@ -205,7 +213,9 @@ export function consequences(h: PhysicalHost, op: HostOp, consumerGone = false):
           : []),
         ...(inspectingNow(h)
           ? [
-              'The inspection that is running continues on the server, and its timeout keeps running. The server stays on until you resume.',
+              h.status?.inspection?.startedAt
+                ? 'The inspection that is running continues on the server, and its timeout keeps running. The server stays on until you resume.'
+                : 'An inspection was started, but the server is not booted yet. Beskar7 boots it when you resume.',
             ]
           : []),
       ];
@@ -247,7 +257,7 @@ export function consequences(h: PhysicalHost, op: HostOp, consumerGone = false):
           ? ['A wipe is waiting or running. Its result is lost, and the server may stay on.']
           : []),
         ...(inspectingNow(h)
-          ? ['An inspection is running. Its result is lost, and the server may stay on.']
+          ? ['An inspection was started. Its result is lost, and the server may stay on.']
           : []),
         ...(cleaningHeld(h) ? ['The last wipe failed, so the disks may still hold old data.'] : []),
         ...(secret ? [`The credentials Secret ${secret} stays in the namespace.`] : []),

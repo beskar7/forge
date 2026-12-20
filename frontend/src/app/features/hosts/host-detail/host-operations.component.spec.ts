@@ -108,6 +108,56 @@ describe('HostOperationsComponent', () => {
     expect(sent.spec?.inspection?.request).toMatch(/^forge-/);
   });
 
+  it('does not offer an inspection to a Beskar7 known to be too old', async () => {
+    const { f, el, settle, click, button } = await render(host(), new KindResourceClient());
+    inspects(Capability_State.UNAVAILABLE);
+    const caps = TestBed.inject(CapabilitiesService);
+    caps.error.set('the gateway did not answer');
+    await settle();
+    expect(button('Inspect now')).toBeUndefined();
+    // Found out while the form is open.
+    inspects(Capability_State.UNSPECIFIED);
+    await settle();
+    await click('Inspect now');
+    expect(button('Inspect host')).toBeDefined();
+    inspects(Capability_State.UNAVAILABLE);
+    await settle();
+    expect(button('Inspect host')).toBeUndefined();
+    expect(el.textContent).toContain('Nothing was done');
+    f.destroy();
+  });
+
+  it('withdraws an inspection when the host is claimed or asked elsewhere meanwhile', async () => {
+    const { f, settle, click, button } = await render(host(), new KindResourceClient());
+    inspects(Capability_State.AVAILABLE);
+    await settle();
+    const asked = host();
+    asked.spec = { inspection: { imageURL: 'http://img/i', request: 'other' } };
+    for (const changed of [host(true), asked]) {
+      f.componentRef.setInput('host', host());
+      await settle();
+      await click('Inspect now');
+      f.componentRef.setInput('host', changed);
+      await settle();
+      expect(button('Inspect host')).toBeUndefined();
+    }
+  });
+
+  it('asks for the name once the server turns out to be on', async () => {
+    const off = host();
+    off.status!.observedPowerState = 'Off';
+    const on = host();
+    on.status!.observedPowerState = 'On';
+    const { f, el, settle, click } = await render(off, new KindResourceClient());
+    inspects(Capability_State.AVAILABLE);
+    await settle();
+    await click('Inspect now');
+    expect(el.querySelector('#op-confirm')).toBeNull();
+    f.componentRef.setInput('host', on);
+    await settle();
+    expect(el.querySelector('#op-confirm')).not.toBeNull();
+  });
+
   it('wants an inspector URL, and the name of a server that may be on', async () => {
     const client = new KindResourceClient({
       Beskar7MachineTemplate: [template('a', 'http://img/1'), template('b', 'http://img/2')],
