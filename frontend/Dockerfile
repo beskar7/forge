@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1.24@sha256:87999aa3d42bdc6bea60565083ee17e86d1f3339802f543c0d03998580f9cb89
 # Forge frontend image: the Angular build served by unprivileged nginx, which
 # also applies the Content-Security-Policy and proxies the gateway paths.
 # Build context: the frontend/ directory.

@@ -28,7 +28,13 @@ cat > "$b/README.md" <<EOF
 
 This bundle holds everything Forge needs from the internet: two images, the
 chart, plain manifests and a kustomize layout. Forge itself makes no calls to
-the internet. Check the files first:
+the internet.
+
+SHA256SUMS finds files that were damaged on the way. It is part of the bundle,
+so it says nothing about who made the bundle. That is what the attestation of
+forge-airgap-$v.tar.gz is for: check it with the GitHub CLI where you
+download the bundle, before you take it across ("Without internet access" in
+INSTALL.md). Then, here:
 
     sha256sum -c SHA256SUMS
 

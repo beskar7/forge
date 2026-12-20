@@ -25,6 +25,8 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 - Audit records of account changes name the groups added and removed and whether the account is disabled; those of a revoke name the profile, the subject and the namespace.
 - Errors about the account file no longer repeat its text, such as a password hash in the wrong place, also in the gateway's log. They name at most a valid username.
 - Credentials in a URL are hidden in a host's inspection message too.
+- The release workflow scans the images it is about to publish, and reuses or attests only artifacts that it made itself for the same tag and commit. The install guide checks attestations by workflow and tag, not only by repository.
+- The install guide asks for a redirect to HTTPS and `Strict-Transport-Security` at the ingress.
 
 ## [0.1.0-rc.4] - 2026-12-20
 

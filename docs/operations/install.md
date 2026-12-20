@@ -31,13 +31,21 @@ read packages, and a pull Secret in Forge's namespace named in
 `global.imagePullSecrets`.
 
 Every image, the chart and the release files carry a build provenance
-attestation from the release workflow, which you can check before installing:
+attestation from the release workflow. Check it before installing, for both
+images and the chart, or for the files you use:
 
 ```bash
-gh attestation verify oci://ghcr.io/beskar7/forge-gateway:0.1.0-rc.4 --repo beskar7/forge
-gh attestation verify oci://ghcr.io/beskar7/charts/forge:0.1.0-rc.4 --repo beskar7/forge
-gh attestation verify forge-airgap-0.1.0-rc.4.tar.gz --repo beskar7/forge
+from=(--repo beskar7/forge --signer-workflow beskar7/forge/.github/workflows/release.yml
+      --source-ref refs/tags/v0.1.0-rc.4)
+gh attestation verify oci://ghcr.io/beskar7/forge-gateway:0.1.0-rc.4 "${from[@]}"
+gh attestation verify oci://ghcr.io/beskar7/forge-frontend:0.1.0-rc.4 "${from[@]}"
+gh attestation verify oci://ghcr.io/beskar7/charts/forge:0.1.0-rc.4 "${from[@]}"
+gh attestation verify forge-airgap-0.1.0-rc.4.tar.gz "${from[@]}"
 ```
+
+With `--repo` alone the check would accept anything that any workflow of the
+repository attested, at any version. The command prints the digest it checked:
+pin that one, since a tag can be moved later.
 
 This guide installs with Helm, which checks the values and refuses unsafe
 ones. The other ways install the same objects:
@@ -76,8 +84,10 @@ the manifests, and an API server, plus an identity provider or [local
 accounts](#without-an-identity-provider-local-accounts). The bundle
 `forge-airgap-<version>.tar.gz` on the release page holds the images (as
 `docker save` archives), the chart package, the plain manifests, the
-kustomize layout, a README and `SHA256SUMS`. Take it across, check it, and
-push the images to the registry there:
+kustomize layout, a README and `SHA256SUMS`. Check its attestation as above
+where you download it; that needs a connection. `SHA256SUMS` is part of the
+bundle and only finds files damaged on the way. Then take the bundle across
+and push the images to the registry there:
 
 ```bash
 tar -xzf forge-airgap-0.1.0-rc.4.tar.gz && cd forge-airgap-0.1.0-rc.4
@@ -168,6 +178,11 @@ offer by default with TLS. Every visible page holds three to five watch
 streams, and over HTTP/1.1 a browser opens at most six connections to a host:
 with two windows side by side, requests wait for a stream to end and pages
 stay empty or stale. Tabs out of sight release their streams after 30 seconds.
+
+Redirect HTTP to HTTPS at the ingress and send `Strict-Transport-Security`
+there. Forge sees only the ingress's plain HTTP requests and does neither.
+ingress-nginx does both by default for a host with TLS; check with
+`curl -sI http://<forge-host>` and `curl -sI https://<forge-host>`.
 
 With another ingress controller or load balancer, raise its idle and read
 timeouts for the console host the same way.

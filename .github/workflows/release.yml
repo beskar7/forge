@@ -20,6 +20,10 @@ concurrency:
 env:
   REGISTRY: ghcr.io/beskar7
 
+defaults:
+  run:
+    shell: bash # with pipefail
+
 jobs:
   release:
     name: release
@@ -72,53 +76,129 @@ jobs:
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           echo "$GH_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
-      - name: build and push the images
-        id: images
+      # A published version is never rebuilt: a re-run after a later step failed
+      # reuses it, so its digest and attestation stay valid. Only what this
+      # workflow attested for this tag and commit is reused.
+      - name: look for artifacts of an earlier run
+        id: published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          V: ${{ steps.version.outputs.version }}
+        run: |
+          state=$(./scripts/release-state.sh "$TAG")
+          echo "release=$state" >> "$GITHUB_OUTPUT"
+          for a in gateway=forge-gateway frontend=forge-frontend chart=charts/forge; do
+            digest=$(./scripts/release-published.sh "$REGISTRY/${a#*=}:$V" "$TAG" "$GITHUB_SHA")
+            echo "${a%%=*}=$digest" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: build the images
         env:
           V: ${{ steps.version.outputs.version }}
+          GATEWAY: ${{ steps.published.outputs.gateway }}
+          FRONTEND: ${{ steps.published.outputs.frontend }}
         run: |
           labels=(--label "org.opencontainers.image.source=https://github.com/beskar7/forge"
                   --label "org.opencontainers.image.version=$V"
                   --label "org.opencontainers.image.revision=$GITHUB_SHA")
           for img in forge-gateway forge-frontend; do
             ref="$REGISTRY/$img:$V"
-            # A published version is never rebuilt: a re-run after a later
-            # step failed reuses it, so its tag and attestations stay valid.
-            if docker buildx imagetools inspect "$ref" >/dev/null 2>&1; then
-              echo "$ref is already published; reusing it"
-              docker pull "$ref"
-            else
-              args=()
-              if [[ $img == forge-gateway ]]; then args=(--build-arg VERSION="$V" --build-arg COMMIT="${GITHUB_SHA::7}"); fi
-              docker build --platform linux/amd64 --provenance=false --sbom=false -t "$ref" "${labels[@]}" "${args[@]}" "${img#forge-}"
-              docker push "$ref"
+            if [[ $img == forge-gateway ]]; then digest=$GATEWAY; else digest=$FRONTEND; fi
+            if [[ -n $digest ]]; then
+              docker pull "$REGISTRY/$img@$digest"
+              docker tag "$REGISTRY/$img@$digest" "$ref"
+              continue
             fi
-            digest=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' | jq -r .digest)
-            [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no digest for $ref" >&2; exit 1; }
-            echo "$ref@$digest"
-            echo "${img#forge-}=$digest" >> "$GITHUB_OUTPUT"
+            args=()
+            if [[ $img == forge-gateway ]]; then args=(--build-arg VERSION="$V" --build-arg COMMIT="${GITHUB_SHA::7}"); fi
+            docker build --platform linux/amd64 --provenance=false --sbom=false -t "$ref" "${labels[@]}" "${args[@]}" "${img#forge-}"
           done
+
+      # CI scanned images built from this commit, perhaps days ago and with
+      # other Alpine packages. These are the ones that get published. Images
+      # of an earlier run were scanned then, and are published already.
+      - name: scan the images
+        env:
+          V: ${{ steps.version.outputs.version }}
+          GATEWAY: ${{ steps.published.outputs.gateway }}
+          FRONTEND: ${{ steps.published.outputs.frontend }}
+        run: |
+          images=()
+          if [[ -z $GATEWAY ]]; then images+=(forge-gateway); fi
+          if [[ -z $FRONTEND ]]; then images+=(forge-frontend); fi
+          for img in "${images[@]}"; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image \
+              --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed "$REGISTRY/$img:$V"
+          done
+
+      - name: push the gateway image
+        id: gateway
+        if: steps.published.outputs.gateway == ''
+        env:
+          REF: ${{ env.REGISTRY }}/forge-gateway:${{ steps.version.outputs.version }}
+        run: |
+          docker push "$REF" | tee push.log
+          # What was pushed, not what the tag points to by now.
+          digest=$(sed -nE 's/^.*digest: (sha256:[0-9a-f]{64}) size: [0-9]+$/\1/p' push.log)
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no digest for $REF" >&2; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: attest the gateway image
+        if: steps.published.outputs.gateway == ''
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/forge-gateway
+          subject-version: ${{ steps.version.outputs.version }}
+          subject-digest: ${{ steps.gateway.outputs.digest }}
+          push-to-registry: true
+
+      - name: push the frontend image
+        id: frontend
+        if: steps.published.outputs.frontend == ''
+        env:
+          REF: ${{ env.REGISTRY }}/forge-frontend:${{ steps.version.outputs.version }}
+        run: |
+          docker push "$REF" | tee push.log
+          # What was pushed, not what the tag points to by now.
+          digest=$(sed -nE 's/^.*digest: (sha256:[0-9a-f]{64}) size: [0-9]+$/\1/p' push.log)
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "no digest for $REF" >&2; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: attest the frontend image
+        if: steps.published.outputs.frontend == ''
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/forge-frontend
+          subject-version: ${{ steps.version.outputs.version }}
+          subject-digest: ${{ steps.frontend.outputs.digest }}
+          push-to-registry: true
 
       - name: package and push the chart
         id: chart
         env:
           V: ${{ steps.version.outputs.version }}
+          PUBLISHED: ${{ steps.published.outputs.chart }}
         run: |
           mkdir -p dist
-          chart="oci://$REGISTRY/charts/forge"
-          # helm package writes timestamps: a published chart is pulled, not
-          # packaged and pushed again, so its digest and attestation stay valid.
-          if helm show chart "$chart" --version "$V" >/dev/null 2>&1; then
-            echo "$chart:$V is already published; reusing it"
-            out=$(helm pull "$chart" --version "$V" -d dist 2>&1)
-          else
-            helm package charts/forge -d dist
-            out=$(helm push "dist/forge-$V.tgz" "oci://$REGISTRY/charts" 2>&1)
+          if [[ -n $PUBLISHED ]]; then
+            helm pull "oci://$REGISTRY/charts/forge@$PUBLISHED" -d dist
+            # Named after the digest when pulled by it.
+            mv dist/forge*.tgz "dist/forge-$V.tgz" 2>/dev/null || [[ -f dist/forge-$V.tgz ]]
+            exit 0
           fi
+          helm package charts/forge -d dist
+          out=$(helm push "dist/forge-$V.tgz" "oci://$REGISTRY/charts" 2>&1)
           echo "$out"
           digest=$(sed -n 's/^Digest: \(sha256:[0-9a-f]\{64\}\)$/\1/p' <<< "$out")
           [[ -n $digest ]] || { echo "no chart digest" >&2; exit 1; }
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: attest the chart
+        if: steps.published.outputs.chart == ''
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/charts/forge
+          subject-version: ${{ steps.version.outputs.version }}
+          subject-digest: ${{ steps.chart.outputs.digest }}
+          push-to-registry: true
 
       - name: build the release files
         env:
@@ -130,27 +210,6 @@ jobs:
           cat dist/SHA256SUMS
           ./scripts/release-notes.sh "$V" > notes.md
 
-      - name: attest the gateway image
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-name: ${{ env.REGISTRY }}/forge-gateway
-          subject-version: ${{ steps.version.outputs.version }}
-          subject-digest: ${{ steps.images.outputs.gateway }}
-          push-to-registry: true
-      - name: attest the frontend image
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-name: ${{ env.REGISTRY }}/forge-frontend
-          subject-version: ${{ steps.version.outputs.version }}
-          subject-digest: ${{ steps.images.outputs.frontend }}
-          push-to-registry: true
-      - name: attest the chart
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-name: ${{ env.REGISTRY }}/charts/forge
-          subject-version: ${{ steps.version.outputs.version }}
-          subject-digest: ${{ steps.chart.outputs.digest }}
-          push-to-registry: true
       - name: attest the release files
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
@@ -162,11 +221,12 @@ jobs:
           TAG: ${{ github.ref_name }}
           V: ${{ steps.version.outputs.version }}
           PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          STATE: ${{ steps.published.outputs.release }}
         run: |
           files=("dist/forge-$V.tgz" "dist/forge-$V.yaml" "dist/forge-airgap-$V.tar.gz" dist/SHA256SUMS)
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          if [[ $STATE == empty ]]; then
             # A release made by hand before the files existed: add them, keep its notes.
-            gh release upload "$TAG" "${files[@]}" --clobber
+            gh release upload "$TAG" "${files[@]}"
             if [[ $PRERELEASE == true ]]; then gh release edit "$TAG" --prerelease --latest=false; fi
           else
             flags=()
