@@ -6,13 +6,13 @@ This document measures how much of Beskar7 functionality Forge covers. It lists 
 
 | Item | Value |
 |---|---|
-| Analysed Beskar7 revision (authoritative) | `v0.15.1`, commit `7bb9144`, 2026-12-12. Fields, manager flags, chart values, metrics and the inspector contract were compared with v0.14.0 |
-| Latest Beskar7 release | `v0.15.1` |
+| Analysed Beskar7 revision (authoritative) | `v0.16.0`, commit `e1b37f4`, 2026-12-16. Fields, condition reasons, manager flags, chart values, metrics and RBAC were compared with v0.15.1, which was compared with v0.14.0 |
+| Latest Beskar7 release | `v0.16.0` |
 | Local Beskar7 checkout | `f1a7e2a`, detached HEAD (about v0.10.2 plus 7 unreleased commits); older than the target, used only for the "Since" column |
-| Lab Beskar7 version | `v0.15.1` since 2026-12-12, before that `v0.14.0` (runs with `--enable-host-pools` since 2026-12-11). Each lab check in [validation.md](validation.md) names its version |
+| Lab Beskar7 version | `v0.16.0` as of 2026-12-20, `v0.15.1` from 2026-12-12, before that `v0.14.0` (runs with `--enable-host-pools` since 2026-12-11). Each lab check in [validation.md](validation.md) names its version |
 | API group / version | `infrastructure.cluster.x-k8s.io/v1beta2`, the only served and storage version |
-| Field source of truth | `config/crd/bases/*.yaml` in the Beskar7 tree at `v0.15.1` |
-| Document date | 2026-12-13 |
+| Field source of truth | `config/crd/bases/*.yaml` in the Beskar7 tree at `v0.16.0` |
+| Document date | 2026-12-20 |
 
 ### Status legend
 
@@ -42,11 +42,11 @@ Writable spec fields, counted as one row per field in the field tables below. `m
 |---|---|---|---|---|---|---|
 | PhysicalHost | 12 | 8 (host Form tab, M6b) | 12 (host YAML tab) | 2 | 2 | 0 |
 | PhysicalHostPool | 3 | 3 (pool Form tab, M6b; create form covers 2) | 3 (pool YAML tab) | 0 | 0 | 0 |
-| Beskar7Machine | 14 | 0 | 0 editable; 14 visible read-only (machine YAML tab, by Forge policy) | 1 | 13 (created by Cluster API from templates) | 0 |
-| Beskar7MachineTemplate | 16 | 12 (create and clone form) | 0 editable; 16 visible read-only (template YAML tab, by Forge policy: clone to edit) | 1 (providerID, gateway path) | 0 | 3 (template labels, annotations and set-based selector rules: copied unchanged on clone, not editable) |
+| Beskar7Machine | 15 | 0 | 0 editable; 15 visible read-only (machine YAML tab, by Forge policy) | 1 | 14 (created by Cluster API from templates) | 0 |
+| Beskar7MachineTemplate | 17 | 12 (create and clone form) | 0 editable; 17 visible read-only (template YAML tab, by Forge policy: clone to edit) | 1 (providerID, gateway path) | 0 | 4 (`targetImageLayout`, template labels, annotations and set-based selector rules: copied unchanged on clone, not editable) |
 | Beskar7Cluster | 3 | 2 (guided provisioning sets the endpoint on create) | 3 (YAML workspace: create and update with dry-run diff) | 0 | 1 (`setNodeProviderID`: YAML only) | 0 |
 | Beskar7ClusterTemplate | 5 | 0 | 5 (YAML workspace: create only; not updated in place, by Forge policy) | 0 | 5 (no page: used only through ClusterClass) | 0 |
-| **Total** | **53** | **25** | **18 editable; 5 create-only (Beskar7ClusterTemplate); Beskar7Machine 14 and Beskar7MachineTemplate 16 read-only** | **4** | **21** | **3** |
+| **Total** | **55** | **25** | **18 editable; 5 create-only (Beskar7ClusterTemplate); Beskar7Machine 15 and Beskar7MachineTemplate 17 read-only** | **4** | **22** | **4** |
 
 "Form-covered" means editable in a form: the schema-derived Form tab (ADR-0015) on hosts and pools, or a dedicated create form. Controller-owned fields appear in the Form tab read-only and count as protected, not form-covered.
 
@@ -60,8 +60,7 @@ Writable spec fields, counted as one row per field in the field tables below. `m
 | Host inventory (Redfish summary) | Read-only | `status.hardwareDetails`, `status.observedPowerState`, `status.addresses` | Host detail view |
 | Host inventory (inspector report) | Read-only | `status.inspectionReport`, written only after a claim; dropped when a wipe starts | Host hardware tab |
 | Inspection during a claim | Supported and available | Automatic on every claim (signed `inspection-request` annotation) | Display phase and timestamps only |
-| Standalone reinspection of an idle host | Unsupported | None at v0.15.1 | Unavailable, capability `beskar7.reinspect` reported unavailable |
-| Onboarding inspection (`spec.inspection`) | Planned but not implemented | API served from v0.15.0; no controller reads it (#289) | Field omitted from forms; visible in YAML |
+| Inspection of an unclaimed host (onboarding) | Supported and available from v0.16.0 | A new `spec.inspection.request` on an `Available`, unclaimed PhysicalHost | Planned as a host operation (M13). Until then capability `beskar7.reinspect` is reported unavailable, and an edit that starts a run is warned about |
 | Host pools (`PhysicalHostPool`) | Supported behind a feature gate | Manager flag `--enable-host-pools` (Helm `hostPools.enabled`) plus pool ClusterRole; v0.14.0+ | CRUD when the kind is served; capability `beskar7.hostpools` |
 | Pool membership | Supported behind a feature gate | Label `pool.beskar7.infrastructure.cluster.x-k8s.io/<pool>` on PhysicalHost | Label editor on host; warns when the label makes Beskar7 wipe the host, as do the Form tab, the YAML tab and the workspace for any edit that does |
 | Disk cleaning on release | Dependent on external infrastructure | `spec.cleaning.mode: Metadata` plus manager `--cleaning-image-url` (inspector image) | Form field; warn when not configured (`HostCleaned=False/CleaningNotConfigured`) |
@@ -103,8 +102,8 @@ Common to all Beskar7 kinds: group `infrastructure.cluster.x-k8s.io`, version `v
 | Forge frontend status | Implemented: list, detail (summary with the current run's steps for a claimed host and any cleaning run, from the host's own timestamps and conditions, hardware, conditions, events), registration with write-only BMC credentials, credential rotation, pool membership labels, YAML view and edit with server-side dry-run diff (M3, M4), operations: delete, retry or skip cleaning, pause and resume (M7c, ADR-0019) |
 | Gateway status | Implemented (unit-tested): generic CRUD; protected paths `/spec/consumerRef`, `/spec/consumerPool` plus signed annotations |
 | Automated tests | Gateway unit tests (`TestKindProtectedPaths`, `TestProtectedChanges`, `TestRedact`). Frontend unit tests for the host pages, registration, rotation and membership. |
-| Lab validation | Registration and credential rotation emulator-validated (scenario A, plain HTTP). TLS BMCs and the CA bundle path not validated |
-| Known limitations | No MAC or boot NIC field. Exactly one ComputerSystem per BMC. No IPv6 literal in `address`. `status.addresses` often empty on real BMCs and sushy. No `status.observedGeneration`; only `conditions[].observedGeneration`. Inspector report exists only after a claim and is dropped by a wipe. |
+| Lab validation | Registration and credential rotation emulator-validated (scenario A), over plain HTTP and over TLS with a CA bundle or without verification |
+| Known limitations | A CA bundle added after registration needs the `bmc-ca-secret` annotation set on the credentials Secret with kubectl. No MAC or boot NIC field. Exactly one ComputerSystem per BMC. No IPv6 literal in `address`. `status.addresses` often empty on real BMCs and sushy. No `status.observedGeneration`; only `conditions[].observedGeneration`. Inspector report exists only after a claim and is dropped by a wipe. |
 
 #### PhysicalHost writable spec fields
 
@@ -118,8 +117,8 @@ Common to all Beskar7 kinds: group `infrastructure.cluster.x-k8s.io`, version `v
 | `spec.networkDataSecretRef` | string | maxLength 253, DNS-1123 subdomain pattern. Secret key `networkData` (64 KiB max), annotated `network-data-host: <host>` | v0.11.0 | Schema form (host Form tab, M6b) | Supported (host YAML tab) | editable |
 | `spec.cleaning.mode` | enum `Disabled` \| `Metadata` | Default `Disabled`. Applies at the next release. `Metadata` needs manager `--cleaning-image-url` | v0.12.0 | Schema form (host Form tab, M6b) | Supported (host YAML tab) | editable; the Form tab warns before `Disabled` while Cleaning or in Error |
 | `spec.cleaning.request` | string | maxLength 253. Opaque retry token, acted on only while held in Error after a failed cleaning run | v0.12.0 | Schema form (host Form tab, M6b); retry on the Summary tab (Operations) | Supported (host YAML tab) | editable in YAML (not protected); Operations sets a new value for a retry |
-| `spec.inspection.imageURL` | string | Required inside `spec.inspection`. Pattern `^https?://[^\s]+$` | v0.15.0 | Deliberately omitted (no controller acts on it) | Visible in YAML; not acted upon | omitted: not acted upon at v0.15.1 |
-| `spec.inspection.request` | string | maxLength 253 | v0.15.0 | Deliberately omitted (no controller acts on it) | Visible in YAML; not acted upon | omitted: not acted upon at v0.15.1 |
+| `spec.inspection.imageURL` | string | Required inside `spec.inspection`. Pattern `^https?://[^\s]+$` | v0.15.0 | Not in the form yet | Supported (host YAML tab) | editable; acted upon from v0.16.0 |
+| `spec.inspection.request` | string | maxLength 253 | v0.15.0 | Not in the form yet | Supported (host YAML tab) | editable; from v0.16.0 a new value boots an unclaimed host, so the YAML tab and the workspace warn |
 | `spec.inspector.console[]` | []string, listType atomic | maxItems 4; items maxLength 32, pattern `^[A-Za-z][A-Za-z0-9]{0,15}(,[0-9]{1,7}([noe][5-8]?r?)?)?$`. Kernel consoles of the inspector's boot, in order | v0.15.0 | Schema form (host Form tab) | Supported (host YAML tab) | editable |
 | `spec.consumerPool` | string | maxLength 63, DNS subdomain pattern. Set and cleared together with `consumerRef` | v0.14.0 | Shown read-only in the Form tab (controller-owned) | Visible in YAML; edits refused by the gateway | protected-controller-owned |
 
@@ -129,7 +128,7 @@ There are no CEL rules and no immutable fields on PhysicalHost. `spec` itself is
 
 | JSON path | Meaning | Forge display |
 |---|---|---|
-| `status.state` | `""`, `Available`, `InUse`, `Inspecting`, `Deploying`, `Ready`, `Error`, `Cleaning`, `Onboarding` (v0.15.0, never entered). `Unknown`, `Enrolling` defined, never written. Free string in the CRD (no enum). | List column, detail header badge |
+| `status.state` | `""`, `Available`, `InUse`, `Inspecting`, `Deploying`, `Ready`, `Error`, `Cleaning`, `Onboarding` (entered from v0.16.0). `Unknown`, `Enrolling` defined, never written. Free string in the CRD (no enum). | List column, detail header badge |
 | `status.ready` | True in Available/InUse | List column |
 | `status.observedPowerState` | Last Redfish power state | List column, detail header |
 | `status.errorMessage` | Last error; prefixes are meaningful (`inspector reported deploy failure:`, `inspector reported clean failure:`, `Inspection timed out`, `BMC unreachable`) | Detail error banner (sanitized) |
@@ -147,10 +146,10 @@ There are no CEL rules and no immutable fields on PhysicalHost. `spec` itself is
 | `status.inspectionTimestamp` | Claim inspection start | Provisioning timeline |
 | `status.deployingTimestamp` | Inspecting to Deploying edge | Provisioning timeline |
 | `status.cleaning.{observedRequest,startedAt}` | Cleaning run state | Cleaning panel |
-| `status.inspection.{phase,observedRequest,startedAt,completedAt,message,runID}` | Onboarding run state (v0.15.0, unused) | Not displayed until onboarding ships |
+| `status.inspection.{phase,observedRequest,startedAt,completedAt,message,runID}` | Onboarding run state (written from v0.16.0) | Not displayed yet |
 | `status.bootstrap.{url,issuedAt,expiresAt,bootNonceExpiresAt,bootNonceConsumedAt}` | Bootstrap endpoint and token lifetime | Provisioning panel |
 | `status.bootstrap.{tokenHash,bootNonceHash,bootNonceConsumedHash,bootNonceConsumedClientHash}` | Hash mirrors, informational | Advanced section only |
-| `status.conditions[]` | `RedfishConnectionReady`, `HostAvailable`, `HostInspected`, `NetworkDataReady`, `HostCleaned`, `HardwareInventoried` (v0.15.0, never set); maxItems 32 | Conditions table (messages sanitized) |
+| `status.conditions[]` | `RedfishConnectionReady`, `HostAvailable`, `HostInspected`, `NetworkDataReady`, `HostCleaned`, `HardwareInventoried` (set from v0.16.0); maxItems 32 | Conditions table (messages sanitized) |
 
 ### PhysicalHostPool
 
@@ -214,6 +213,7 @@ Forge treats a Beskar7Machine spec as immutable after create, following the Clus
 | `spec.providerID` | string | minLength 1, maxLength 512. Written by the controller at Ready: `b7://<host-ns>/<host-name>` | v0.4 or earlier | Deliberately omitted (controller-owned) | Read-only (machine YAML tab) | protected-controller-owned |
 | `spec.inspectionImageURL` | string | Required. Pattern `^https?://[^\s]+$` | v0.4 or earlier | Not planned (machines are created by Cluster API from templates) | Read-only (machine YAML tab) | immutable after create (Forge policy) |
 | `spec.targetImageURL` | string | Required. Pattern `^https?://[^\s]+$`. Kairos whole-disk raw image | v0.4 | Not planned (machines are created by Cluster API from templates) | Read-only (machine YAML tab) | immutable after create (Forge policy) |
+| `spec.targetImageLayout` | string | Enum `Kairos` (default when unset), `Generic`. Immutable (CEL) | v0.16.0 | Not planned (machines are created by Cluster API from templates) | Read-only (machine YAML tab) | immutable after create (Forge policy) |
 | `spec.targetImageDigest` | string | Pattern `^sha256:[a-f0-9]{64}$`. Exactly one of digest or digest URL | v0.4 | Not planned (machines are created by Cluster API from templates) | Read-only (machine YAML tab) | immutable after create (Forge policy) |
 | `spec.targetImageDigestURL` | string | Pattern `^https://[^\s]+$`, maxLength 2048. Resolved once before claim, pinned in status | v0.10.1 | Not planned (machines are created by Cluster API from templates) | Read-only (machine YAML tab) | immutable after create (Forge policy) |
 | `spec.targetDisk` | string | Pattern `^[A-Za-z0-9._:/+-]+$`. Kernel name only; `/dev/disk/by-*` fails | v0.4.x | Not planned (machines are created by Cluster API from templates) | Read-only (machine YAML tab) | immutable after create (Forge policy) |
@@ -265,6 +265,7 @@ Forge policy for template spec fields: immutable after create, edited by cloning
 | `spec.template.spec.providerID` | string | minLength 1, maxLength 512 | v0.4 or earlier | Deliberately omitted (controller-written per machine; must not be templated; never copied on clone) | Read-only (template YAML tab) | protected-gateway-path |
 | `spec.template.spec.inspectionImageURL` | string | Required. `^https?://[^\s]+$` | v0.4 or earlier | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
 | `spec.template.spec.targetImageURL` | string | Required. `^https?://[^\s]+$` | v0.4 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
+| `spec.template.spec.targetImageLayout` | string | Enum `Kairos` (default when unset), `Generic`; mutable on the template | v0.16.0 | Not in the form yet; copied unchanged on clone | Read-only (template YAML tab) | immutable after create (clone to edit) |
 | `spec.template.spec.targetImageDigest` | string | `^sha256:[a-f0-9]{64}$`; exactly one of digest or digest URL | v0.4 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
 | `spec.template.spec.targetImageDigestURL` | string | `^https://[^\s]+$`, maxLength 2048 | v0.10.1 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
 | `spec.template.spec.targetDisk` | string | `^[A-Za-z0-9._:/+-]+$` | v0.4.x | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
@@ -414,7 +415,7 @@ Signed annotations carry a sibling `-binding` holding an HMAC-SHA256 keyed by th
 | Pause / resume reconciliation | `cluster.x-k8s.io/paused` annotation, or `Cluster.spec.paused` | PhysicalHost: host page, Operations, with the claim caveat (implemented, ADR-0019). Cluster: cluster page, Operations, through `spec.paused` (implemented, ADR-0020). Machine: not offered |
 | Scale MachineDeployment | Patch `spec.replicas` | Cluster page, for deployments with a Beskar7 template: says what happens to servers; typed name to scale down (implemented, ADR-0020) |
 | Retry terminally failed machine | Delete the Beskar7Machine/Machine; CAPI replaces it | Machine page: deletes the Cluster API Machine after its name is typed; refused for machines a control plane manages (implemented, ADR-0020) |
-| Reinspect host | None (onboarding API not acted upon, #289) | Unavailable; upstream dependency #289 |
+| Inspect an unclaimed host | New `spec.inspection.request` (v0.16.0) | Planned (M13) |
 | Power on / off / reset / cycle | None (#388 proposed) | Unavailable; upstream dependency #388 |
 | Secure erase | None | Unavailable; upstream dependency (no issue) |
 | Maintenance mode | None; pause does not prevent claims | Unavailable; upstream dependency (no issue). Workaround documented: label plus `hostSelector`, or pool membership |
@@ -425,6 +426,6 @@ Signed annotations carry a sibling `-binding` holding an HMAC-SHA256 keyed by th
 
 | Gap | Effect | Status |
 |---|---|---|
-| `spec.inspection` on PhysicalHost is not blocked | A YAML edit can set a field that no Beskar7 release acts on yet | Open, known limitation: hidden in the Form tab; the YAML tab and the workspace accept it without a warning |
+| `spec.inspection` on PhysicalHost is not blocked | From Beskar7 v0.16.0 a new request boots or restarts an unclaimed server | Accepted: the user may edit the host; the YAML tab and the workspace warn before applying. The gateway does not refuse it |
 
 Closed on 2026-12-11: `Beskar7MachineTemplate.spec.template.spec.providerID` protected; `set-node-provider-id` annotation and `cluster.x-k8s.io/machine-name` label protected; MachineHealthCheck, KubeadmConfig and KubeadmConfigTemplate added to `GetCapabilities`.

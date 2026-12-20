@@ -4,6 +4,15 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- Support for Beskar7 v0.16: advice for its new failure reasons, the onboarding timeout on the configuration page, and a warning before an edit of `spec.inspection` makes Beskar7 boot a server.
+
+### Fixed
+
+- Cloning a machine template keeps spec fields the form does not know, and names them. Before, a clone of a Beskar7 v0.16 template with `targetImageLayout: Generic` silently became `Kairos`, so its machines would have been installed the wrong way.
+- Diagnostics no longer suggests checking the password when Beskar7 refused the BMC's certificate, and says to rotate the credentials when the BMC answers 401.
+
 ## [0.1.0-rc.3] - 2026-12-14
 
 The third release candidate of 0.1.0: user management in the console.

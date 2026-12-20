@@ -1,13 +1,13 @@
 # Roadmap
 
-Status as of 2026-12-14. The [release readiness assessment](release-readiness.md) records the review before a first release; the latest release candidate is 0.1.0-rc.3. Milestones follow the implementation mandate; each lands as one or more reviewed pull requests.
+Status as of 2026-12-20. The [release readiness assessment](release-readiness.md) records the review before a first release; the latest release candidate is 0.1.0-rc.3. Milestones follow the implementation mandate; each lands as one or more reviewed pull requests.
 
 | Milestone | Scope | Status |
 |---|---|---|
 | M0 | Discovery, capability analysis, coverage matrix, ADRs, threat model, CI foundations | Done (PR #1) |
 | M1 | Angular app, design system, shell, theme, gateway, contract, containers, Helm, health | Done (PR #2, PR #3); in-cluster OIDC end to end moves to M2 |
 | M2 | OIDC sessions, impersonation, allowlists, read operations, watches, security tests | Done (PR #4, PR #5, PR #6 local accounts for installs without an IdP, ADR-0011) |
-| M3 | Overview, host inventory and detail, hardware, conditions, events, host registration, YAML editing | Done: overview, host list and detail (PR #2); YAML view and edit with dry-run diff (PR #7); host registration with write-only BMC credentials (PR #8, ADR-0012); lab fixes (PR #9); BMC credential rotation from the host page (PR #10); graceful gateway and frontend rollouts (PR #11). Registration and rotation emulator-validated in the lab (scenario A) over plain HTTP; TLS BMCs and the CA bundle path are not yet lab-validated |
+| M3 | Overview, host inventory and detail, hardware, conditions, events, host registration, YAML editing | Done: overview, host list and detail (PR #2); YAML view and edit with dry-run diff (PR #7); host registration with write-only BMC credentials (PR #8, ADR-0012); lab fixes (PR #9); BMC credential rotation from the host page (PR #10); graceful gateway and frontend rollouts (PR #11). Registration and rotation emulator-validated in the lab (scenario A) over plain HTTP, and on 2026-12-20 over TLS with a CA bundle |
 | M4 | PhysicalHostPool, machines, machine templates, safe mutations, field coverage | Done: host pools and pool membership (PR #13, PR #14), Beskar7Machine pages (PR #15), Beskar7MachineTemplate pages with create and clone to edit (PR #16). Pool reconciliation smoke-checked in the lab on 2026-12-11 (finalizer and `ClaimsValid` on an empty pool); claims through a pool were lab-validated in M8e |
 | M5 | Cluster API inventory, topology, provisioning lifecycle views, guided provisioning | Done: M5a cluster inventory and topology, read-only (PR #17); M5b provisioning steps per machine and host (PR #18); M5c guided single-node provisioning from Beskar7's proven Kairos example, with dry run and undo (ADR-0013, PR #19); M5d guided provisioning VM-lab-validated on a disposable host, to a Ready node (validation scenario D; undo on a real cluster, multi-node and physical hardware not covered) |
 | M6 | Schema-derived forms, YAML workspace, multi-document import, diff, component configuration, Helm values export | Done: M6a YAML workspace (ADR-0014, PR #23); M6b schema-derived Form tab for hosts and pools (ADR-0015, PR #24); M6c component configuration and Helm values export (ADR-0016). All lab-checked; the limits are in validation scenario E |
@@ -24,11 +24,12 @@ Status as of 2026-12-14. The [release readiness assessment](release-readiness.md
 | M10 | Move the frontend to Angular 22 (Angular 20 left support on 2026-11-28; maintainer decision of 2026-12-13) | Done (PR #41) |
 | M12 | User management: local accounts and access to Forge's profiles from the console, as the signed-in user (ADR-0024) | Done (PR #55); released in 0.1.0-rc.3 (PR #56) and [lab-checked](validation.md#scenario-status) (scenario K) |
 | M11 | Releases: changelog and versioning (ADR-0022), API cleanup before the first release, a release workflow that publishes images and the chart to GHCR, with manifests, a kustomize base and a bundle without internet access (ADR-0023) | Done (PR #47 to PR #53); 0.1.0-rc.1 tagged without artifacts, 0.1.0-rc.2 published and installed in the lab |
+| M13 | Beskar7 v0.16: safety and compatibility, inspection of an unclaimed host, `Generic` image layout in the template form, lab check | In progress: safety and compatibility done |
 
 ## Discovery baseline
 
-- Beskar7 target: release v0.15.1 (`7bb9144`, 2026-12-12). Milestones up to M7 were built against `c3156a8` and v0.14.0. Beskar7 sources are read-only for this project.
-- Lab management cluster runs Beskar7 v0.15.1 (v0.14.0 until 2026-12-12). Since 2026-12-11 the controller runs with `--enable-host-pools` and the upstream `config/host-pools` ClusterRole (installed by clusterctl, changed in place); before that no controller acted on pools.
+- Beskar7 target: release v0.16.0 (`e1b37f4`, 2026-12-16), before that v0.15.1. Milestones up to M7 were built against `c3156a8` and v0.14.0. Beskar7 sources are read-only for this project.
+- Lab management cluster runs Beskar7 v0.16.0 as of 2026-12-20 (v0.15.1 from 2026-12-12, v0.14.0 before that). Since 2026-12-11 the controller runs with `--enable-host-pools` and the upstream `config/host-pools` ClusterRole (installed by clusterctl, changed in place); before that no controller acted on pools.
 - Design system: `beskar7/design` `b7af127`.
 
 ## Upstream dependencies (outside Forge)
@@ -37,7 +38,6 @@ Status as of 2026-12-14. The [release readiness assessment](release-readiness.md
 |---|---|---|
 | Interactive console (SOL, Redfish, KVM) | Not implemented | Reported unavailable (ADR-0008) |
 | Operator power actions | Proposed (beskar7#388) | Reported unavailable |
-| Standalone inspection / re-inspection | Onboarding API in v0.15, controller does not act on it (beskar7#289) | Not offered; the fields appear only in YAML |
 | Maintenance mode | Pause does not prevent claims | Not presented as maintenance |
 | Secure erase | Only `cleaning.mode: Metadata` | Wipe workflow labelled as metadata wipe |
 | Accelerator inventory | Inspector does not report GPUs or PCI devices | Shown as not reported |

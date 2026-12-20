@@ -30,7 +30,7 @@ The security review confirmed the main controls in the code: all tenant access i
 | Area | Evidence | Where |
 |---|---|---|
 | Unit tests | 557 frontend tests (before M10 the runner counted 17 of them twice, as 574); Go unit tests for every gateway package | `make verify`, CI |
-| Integration | Gateway against a real API server (envtest 1.35, Beskar7 v0.15.1 CRDs): impersonation, RBAC, every write path, watches, audit, provisioning undo | `make gateway-integration`, CI |
+| Integration | Gateway against a real API server (envtest 1.35, Beskar7 v0.16.0 CRDs): impersonation, RBAC, every write path, watches, audit, provisioning undo | `make gateway-integration`, CI |
 | Browser | 213 tests in Chromium, Firefox and WebKit: every page and tab in both themes at three widths, with no WCAG 2.2 A or AA violations found by axe | `make browser-test`, CI |
 | Security | Adversarial tests of every RPC (no session, no CSRF, foreign origin and host, forged tokens, oversized and slow bodies, protected fields) | [threat model](security/threat-model.md) |
 | Performance | 1,000 hosts, 1,000 machines, 100 pools, 100 clusters, 15 users | [performance.md](performance.md) |
@@ -50,7 +50,7 @@ The images themselves are not byte-reproducible. Layer timestamps differ, and th
 
 ## Known limitations
 
-Not supported, because Beskar7 does not offer it: power actions, remote console, standalone reinspection, secure erase, maintenance mode, firmware and RAID settings, and accelerator inventory ([feature coverage](feature-coverage.md#capability-classification)).
+Not supported, because Beskar7 does not offer it: power actions, remote console, secure erase, maintenance mode, firmware and RAID settings, and accelerator inventory ([feature coverage](feature-coverage.md#capability-classification)).
 
 Not validated:
 - Physical hardware. All lab runs used VMs behind emulated BMCs.
@@ -60,7 +60,7 @@ Not validated:
 
 Product limits:
 - One gateway replica. A restart signs everybody out (R-02, ADR-0005).
-- `spec.inspection` can be set through YAML without a warning, although no Beskar7 release acts on it.
+- Inspecting a host before a claim (Beskar7 v0.16) is possible only by editing `spec.inspection` as YAML, with a warning.
 - Groups are read again only when the identity provider returns a new ID token on refresh (T-20).
 - The audit `client` field can be trusted only at its end ([install guide](operations/install.md#audit-records)).
 - There is no reference table of every chart value and gateway flag; `values.yaml` and `forge-gateway --help` are the reference.
@@ -70,7 +70,7 @@ Optional items of the mandate that were not built: controller logs in the consol
 
 ## Compatibility
 
-[compatibility.md](compatibility.md): Beskar7 v0.15.x (target) and v0.14.x; v0.13 without host pools. Cluster API v1.13 contract `v1beta2`. Kubernetes management clusters supported by that Cluster API release. Current Chromium, Firefox and WebKit.
+[compatibility.md](compatibility.md): Beskar7 v0.16.x (target), v0.15.x and v0.14.x; v0.13 without host pools. Cluster API v1.13 contract `v1beta2`. Kubernetes management clusters supported by that Cluster API release. Current Chromium, Firefox and WebKit.
 
 ## Open decisions for the maintainer
 
