@@ -234,10 +234,14 @@ export class HostOperationsComponent {
 
   /** Beskar7 turned out to be too old while the form was open. */
   private readonly inspectGone = effect(() => {
-    const gone = this.op() === 'inspect' && this.caps.unavailable(INSPECT);
+    const gone = this.op() === 'inspect' && this.caps.unavailable(INSPECT) && !this.busy();
     untracked(() => {
-      if (gone && !this.busy()) {
-        this.withdraw('This Beskar7 does not inspect hosts before a claim. Nothing was done.');
+      if (gone) {
+        this.withdraw(
+          'This Beskar7 does not inspect hosts before a claim. ' +
+            // After a failed request the answer may have been lost.
+            (this.error() ? 'Review the host as it is now.' : 'Nothing was done.'),
+        );
       }
     });
   });
