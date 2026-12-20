@@ -4,7 +4,7 @@
     @if (secret(); as s) {
       in Secret <span class="mono">{{ s }}</span>
     }
-    . Changes reach sign-in within about two minutes.
+    . Changes apply at once.
   </p>
   <div class="head-side">
     <button
@@ -79,8 +79,9 @@
     @if (p === 'delete') {
       <p class="b7-alert b7-tone-error">
         <span>
-          <span class="mono">{{ target() }}</span> can no longer sign in once the gateway reloads
-          the accounts, and its open sessions end. Kubernetes bindings that name it stay in place.
+          <span class="mono">{{ target() }}</span> can no longer sign in, and its open sessions end.
+          Access granted to this name stays: a later account of the same name would have it. Revoke
+          it on the Access tab.
         </span>
       </p>
     }
@@ -178,7 +179,8 @@
       </label>
       @if (target() === self()) {
         <span class="dim" id="acc-self-hint"
-          >You are signed in with this account, so you cannot disable it.</span
+          >You are signed in with this account, so you cannot disable it. Changing its groups signs
+          you out.</span
         >
       }
     }
@@ -216,6 +218,10 @@
           <span class="err" id="err-acc-password">{{ e }}</span>
         }
       </label>
+    }
+
+    @if (p === 'password' && target() === self()) {
+      <p class="dim">You are signed in with this account: the new password signs you out.</p>
     }
 
     @if (submitError(); as e) {
@@ -263,7 +269,7 @@
   @if (list.length === 0) {
     <p class="dim">No accounts.</p>
   } @else {
-    <div class="b7-table-wrap">
+    <div class="b7-table-wrap" role="region" aria-label="Local accounts" tabindex="0">
       <table class="b7-table">
         <caption class="visually-hidden">
           Local accounts
@@ -310,7 +316,7 @@
                 <button
                   type="button"
                   class="b7-btn b7-btn--ghost b7-btn--sm"
-                  [attr.aria-label]="'Reset the password of ' + a.username"
+                  [attr.aria-label]="'Reset password of ' + a.username"
                   (click)="open('password', a)"
                 >
                   Reset password

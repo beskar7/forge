@@ -95,6 +95,45 @@ describe('AccessComponent', () => {
     ]);
   });
 
+  it('shows bindings in scopes Forge does not grant', async () => {
+    await open((f) => {
+      f.grants = [
+        grant({
+          profile: 'components',
+          subject: {
+            kind: AccessSubject_Kind.SERVICE_ACCOUNT,
+            name: 'system:serviceaccount:x:y',
+            kubernetesName: 'system:serviceaccount:x:y',
+          },
+          managedBy: 'other',
+          outsideProfile: true,
+          bindings: [{ name: 'by-hand' }],
+        }),
+      ];
+    });
+    const row = cells()[0].join(' | ');
+    expect(row).toContain('All namespaces');
+    expect(row).toContain('ServiceAccount');
+    expect(row).toContain('remove with kubectl');
+  });
+
+  it('shows where a grant is bound, also outside the namespaces of today', async () => {
+    await open((f) => {
+      f.grants = [
+        grant({
+          id: 'g1',
+          profile: 'configuration',
+          managedBy: 'forge',
+          bindings: [
+            { name: 'x', namespace: 'old-system' },
+            { name: 'x', namespace: 'beskar7-system' },
+          ],
+        }),
+      ];
+    });
+    expect(cells()[0]).toContain('beskar7-system, old-system');
+  });
+
   it('previews a grant with a dry run, then makes it', async () => {
     await open();
     await press('Grant access');
@@ -229,5 +268,33 @@ describe('AccessComponent', () => {
     expect(managedByLabel('forge')).toBe('Forge');
     expect(managedByLabel('helm')).toBe('Helm chart');
     expect(managedByLabel('other')).toBe('Other');
+  });
+
+  it('shows no preview of what the form held before', async () => {
+    await open();
+    await press('Grant access');
+    await enter('grant-profile', 'viewer');
+    await enter('grant-name', 'interns');
+    await enter('grant-namespace', 'lab');
+    const real = fake.grantAccess.bind(fake);
+    let answer!: () => void;
+    const gate = new Promise<void>((r) => (answer = r));
+    fake.grantAccess = async (r) => {
+      await gate;
+      return real(r);
+    };
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+    const ns = el.querySelector<HTMLInputElement>('#grant-namespace')!;
+    ns.value = '';
+    ns.dispatchEvent(new Event('input'));
+    answer();
+    await settle();
+    expect(el.querySelector('#grant-preview')).toBeNull();
+    expect(el.textContent).toContain('Review it again');
+    // The next press checks again instead of granting in every namespace.
+    await press('Review');
+    expect(fake.of('grantAccess').every((r) => (r as { dryRun: boolean }).dryRun)).toBe(true);
+    expect(el.querySelector('#grant-preview')?.textContent).toContain('All namespaces');
   });
 });

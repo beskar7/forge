@@ -1,7 +1,8 @@
 import { expect, expectAccessible, expectNoOverflow, test } from '../fixtures.js';
+import type { User } from '../stack.js';
 
 // Every page, with data, in both themes and three sizes.
-const PAGES: { path: string; shows: string; signedOut?: true }[] = [
+const PAGES: { path: string; shows: string; signedOut?: true; user?: User }[] = [
   { path: '/login', shows: 'Use the Forge account', signedOut: true },
   { path: '/no/such/page', shows: 'Page not found' },
   { path: '/overview', shows: 'connect to the BMC timed out' },
@@ -23,6 +24,7 @@ const PAGES: { path: string; shows: string; signedOut?: true }[] = [
   { path: '/workspace', shows: 'YAML workspace' },
   { path: '/diagnostics', shows: 'BMCUnreachable' },
   { path: '/configuration', shows: 'v0.16.0' },
+  { path: '/users', shows: 'oscar', user: 'ada' },
 ];
 
 const SIZES = [
@@ -31,11 +33,13 @@ const SIZES = [
   { width: 390, height: 844 },
 ];
 
-for (const { path, shows, signedOut } of PAGES) {
+for (const { path, shows, signedOut, user } of PAGES) {
   for (const colorScheme of ['light', 'dark'] as const) {
     test.describe(() => {
       if (signedOut) {
         test.use({ user: null, expectedErrors: [/status of 401/] });
+      } else if (user) {
+        test.use({ user });
       }
       test(`${path} is accessible and fits, ${colorScheme}`, async ({
         page,

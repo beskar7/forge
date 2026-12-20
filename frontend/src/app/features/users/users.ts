@@ -26,7 +26,8 @@ export function invalidGroup(groups: string[]): string | undefined {
 
 /** Why a password cannot be used, or null. */
 export function passwordProblem(password: string, confirm: string): string | null {
-  if (password.length < MIN_PASSWORD) {
+  // Characters, as the gateway counts them, not UTF-16 units.
+  if ([...password].length < MIN_PASSWORD) {
     return `The password needs at least ${MIN_PASSWORD} characters.`;
   }
   if (password.length > MAX_PASSWORD) {

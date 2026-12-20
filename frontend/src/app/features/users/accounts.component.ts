@@ -50,7 +50,7 @@ const empty: AccountForm = {
 
 /**
  * Local accounts (ADR-0024): list, add, edit, reset password, delete. Every
- * change carries the resourceVersion of the last list, so the gateway refuses
+ * change carries the resourceVersion the form was opened with, so the gateway refuses
  * it if someone else changed the accounts meanwhile. Passwords live only in
  * this form and are cleared once sent.
  */
@@ -73,6 +73,8 @@ export class AccountsComponent {
   protected readonly usernamePrefix = signal('');
   protected readonly groupsPrefix = signal('');
   private resourceVersion = '';
+  /** The version the open form was filled from. */
+  private formVersion = '';
 
   protected readonly loading = signal(false);
   protected readonly loadError = signal<string | null>(null);
@@ -170,6 +172,7 @@ export class AccountsComponent {
     this.showErrors.set(false);
     this.panel.set(panel);
     this.target.set(a?.username ?? '');
+    this.formVersion = this.resourceVersion;
     this.form.set(
       a
         ? {
@@ -230,7 +233,9 @@ export class AccountsComponent {
       groups: parseGroups(f.groups),
       disabled: f.disabled,
     };
-    const resourceVersion = this.resourceVersion;
+    // Not the list's: it may have been read again since, and the form still
+    // holds the account as it was.
+    const resourceVersion = this.formVersion;
     this.busy.set(true);
     this.submitError.set(null);
     try {
@@ -254,7 +259,7 @@ export class AccountsComponent {
             password: f.password,
             resourceVersion,
           });
-          done = `Password of ${username} changed. Its open sessions end once the gateway reloads the accounts.`;
+          done = `Password of ${username} changed. Its open sessions have ended.`;
           break;
         case 'delete':
           await this.client.deleteLocalAccount({ username, resourceVersion });
@@ -263,7 +268,7 @@ export class AccountsComponent {
       }
       this.panel.set(null);
       this.form.set({ ...empty });
-      this.notice.set(`${done} Sign-in picks up the change within about two minutes.`);
+      this.notice.set(`${done} It applies at once.`);
       await this.load();
       this.focus('#accounts-notice');
     } catch (err) {

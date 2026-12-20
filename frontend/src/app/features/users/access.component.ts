@@ -135,12 +135,27 @@ export class AccessComponent {
     if (g.namespace) {
       return g.namespace;
     }
+    if (g.outsideProfile) {
+      return 'All namespaces';
+    }
+    // Where it is bound, which may differ from where the profile is bound now.
+    const bound = [...new Set(g.bindings.map((b) => b.namespace).filter(Boolean))].sort();
+    if (bound.length) {
+      return bound.join(', ');
+    }
     const fixed = this.profileOf(g.profile)?.fixedNamespaces ?? [];
     return fixed.length ? fixed.join(', ') : 'All namespaces';
   }
 
   protected kindLabel(k: AccessSubject_Kind | undefined): string {
-    return k === AccessSubject_Kind.GROUP ? 'Group' : 'User';
+    switch (k) {
+      case AccessSubject_Kind.GROUP:
+        return 'Group';
+      case AccessSubject_Kind.SERVICE_ACCOUNT:
+        return 'ServiceAccount';
+      default:
+        return 'User';
+    }
   }
 
   protected startGrant(): void {
@@ -210,11 +225,18 @@ export class AccessComponent {
       return;
     }
     const confirming = this.preview() !== null;
+    const form = this.form();
     this.busy.set(true);
     this.grantError.set(null);
     try {
       const res = await this.client.grantAccess(this.request(!confirming));
       if (!confirming) {
+        if (form !== this.form()) {
+          // The answer is about what the form held before.
+          this.grantError.set('The form changed while it was checked. Review it again.');
+          this.focus('#grant-error');
+          return;
+        }
         this.preview.set(res.grant ?? null);
         this.focus('#grant-preview');
         return;

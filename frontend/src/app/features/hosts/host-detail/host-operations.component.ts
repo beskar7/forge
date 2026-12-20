@@ -34,6 +34,7 @@ import {
   maybeOn,
   opFacts,
   opsNote,
+  resumeEndangers,
   withOp,
 } from './host-ops';
 
@@ -88,6 +89,7 @@ const TEXT: Record<HostOp, OpText> = {
     confirm: 'Resume host',
     done: 'The host is resumed.',
     danger: false,
+    // Only when Beskar7 then wipes or boots the server: see typed() in the component.
     typed: false,
   },
   delete: {
@@ -161,12 +163,17 @@ export class HostOperationsComponent {
   protected readonly imageUrlError = computed(() =>
     this.imageUrl() ? imageUrlProblem(this.imageUrl()) : null,
   );
-  /** Inspector URLs that machine templates use. */
+  /** Inspector URLs that machine templates in the host's namespace use. */
   protected readonly imageUrls = signal<readonly string[]>([]);
   /** The host name must be typed: data or a server that may be running is at stake. */
   protected readonly typed = computed(() => {
     const op = this.op();
-    return !!op && (TEXT[op].typed || (op === 'inspect' && maybeOn(this.host())));
+    return (
+      !!op &&
+      (TEXT[op].typed ||
+        (op === 'inspect' && maybeOn(this.host())) ||
+        (op === 'resume' && resumeEndangers(this.host())))
+    );
   });
   protected readonly ready = computed(() => {
     const op = this.op();
@@ -379,12 +386,20 @@ export class HostOperationsComponent {
     }
   }
 
-  /** Offers the inspectors that machine templates boot; without the right to list them, none. */
+  /**
+   * Offers the inspectors that machine templates boot; without the right to
+   * list them, none. Only templates in the host's namespace: whoever may write
+   * one elsewhere must not get their image suggested for this server.
+   */
   private async suggestImages(): Promise<void> {
     const facts = this.facts;
     this.imageUrls.set([]);
     try {
-      const { items } = await this.client.list({ kind: Kinds.Beskar7MachineTemplate, limit: 200n });
+      const { items } = await this.client.list({
+        kind: Kinds.Beskar7MachineTemplate,
+        namespace: this.host().metadata.namespace,
+        limit: 200n,
+      });
       const urls = items.map(
         (o) =>
           decodeObject<Beskar7MachineTemplate>(o.json).spec?.template?.spec?.inspectionImageURL,

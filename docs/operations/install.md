@@ -246,7 +246,8 @@ gateway:
   (up to 64 characters). They get the same prefixes as OIDC identities, so
   `lena` in group `platform-viewers` is `forge:lena` in group
   `forge:platform-viewers`. `gateway.oidc.allowedGroups` also applies.
-- To change accounts, update the Secret. The kubelet delivers the change to
+- To change accounts, use the Users page (below), where changes apply at once,
+  or update the Secret. The kubelet delivers the change to
   the pod after its sync delay (typically one to two minutes; 87 seconds in
   the end-to-end test) and the gateway reads it within 10 seconds, with no
   restart. To end someone's access at once, also restart the gateway, which
@@ -345,8 +346,18 @@ rbacProfiles:
   `gateway.localAccounts.existingSecret`. Holders can read every password hash
   and put any account in any group, so it is as strong as the strongest group
   in use. The page refuses to delete or disable the signed-in account, and
-  refuses a change if the file changed since it was loaded. Changes take
-  effect as described above, within about two minutes.
+  refuses a change if the file changed since it was loaded, or if the
+  signed-in account itself was changed in the Secret. Changes apply at once and
+  end the sessions they concern. Should the gateway restart in the one to two
+  minutes before the kubelet has delivered the Secret, the previous accounts
+  apply until then. If you put the Secret back to exactly its previous content
+  with kubectl or GitOps right after a change on the page, that takes up to
+  three minutes; restart the gateway to end access at once. After removing an
+  administrator, also check the Access tab for grants they made.
+- In local mode, holders of `access` can grant themselves `accounts`. Either
+  profile is therefore worth the strongest group bound to local accounts.
+- Deleting an account does not revoke what was granted to its name; a later
+  account of that name would have it. Revoke it on the Access tab.
 - Both are audited like other changes; passwords never appear in records.
 
 ## Metrics (optional)

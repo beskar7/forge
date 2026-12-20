@@ -17,10 +17,12 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
 	"sigs.k8s.io/yaml"
@@ -68,11 +70,25 @@ type file struct {
 	Accounts []Account `json:"accounts"`
 }
 
-// Parse validates an account file. It returns the accounts by username.
+var lineRE = regexp.MustCompile(`\bline [0-9]+\b`)
+
+// syntaxError says where an account file is wrong. The parser's own message
+// quotes the file, which can be a password hash in the wrong place.
+func syntaxError(err error) error {
+	where := ""
+	if l := lineRE.FindString(err.Error()); l != "" {
+		where = " near " + l
+	}
+	return errors.New("account file: not valid" + where +
+		": it must hold a list \"accounts\" of entries with only username, passwordHash, groups, displayName, email and disabled")
+}
+
+// Parse validates an account file. Errors never quote its content, except
+// names that are valid account names. It returns the accounts by username.
 func Parse(data []byte) (map[string]*Account, error) {
 	var f file
 	if err := yaml.UnmarshalStrict(data, &f); err != nil {
-		return nil, fmt.Errorf("account file: %w", err)
+		return nil, syntaxError(err)
 	}
 	return validate(f)
 }
@@ -82,7 +98,7 @@ func Parse(data []byte) (map[string]*Account, error) {
 func ParseList(data []byte) ([]Account, error) {
 	var f file
 	if err := yaml.UnmarshalStrict(data, &f); err != nil {
-		return nil, fmt.Errorf("account file: %w", err)
+		return nil, syntaxError(err)
 	}
 	if _, err := validate(f); err != nil {
 		return nil, err
@@ -111,14 +127,14 @@ func validate(f file) (map[string]*Account, error) {
 	for i := range f.Accounts {
 		a := f.Accounts[i]
 		if !nameRE.MatchString(a.Username) {
-			return nil, fmt.Errorf("account %d: invalid username %q", i+1, a.Username)
+			return nil, fmt.Errorf("account %d: invalid username", i+1)
 		}
 		if _, dup := out[a.Username]; dup {
 			return nil, fmt.Errorf("account %q: duplicate username", a.Username)
 		}
-		for _, g := range a.Groups {
+		for j, g := range a.Groups {
 			if !nameRE.MatchString(g) {
-				return nil, fmt.Errorf("account %q: invalid group %q", a.Username, g)
+				return nil, fmt.Errorf("account %q: group %d is not a valid name", a.Username, j+1)
 			}
 		}
 		h, err := parsePHC(a.PasswordHash)
@@ -139,7 +155,7 @@ func validate(f file) (map[string]*Account, error) {
 
 // HashPassword returns an Argon2id PHC string for password.
 func HashPassword(password string) (string, error) {
-	if len(password) < MinPasswordLen {
+	if utf8.RuneCountInString(password) < MinPasswordLen {
 		return "", fmt.Errorf("password must be at least %d characters", MinPasswordLen)
 	}
 	salt := make([]byte, 16)
@@ -236,6 +252,44 @@ type Store struct {
 	mu       sync.RWMutex
 	accounts map[string]*Account
 	raw      []byte
+	// superseded are contents that Apply replaced and that the file may still
+	// have until then.
+	superseded [][]byte
+	until      time.Time
+	// returned: raw is a content the file had before, so the file having it
+	// does not mean that it has caught up.
+	returned bool
+}
+
+// appliedFor is how long the file may lag behind Apply. The kubelet copies a
+// changed Secret within about two minutes.
+const appliedFor = 3 * time.Minute
+
+// Apply puts a new content of the account file into force at once, before it
+// reaches the file. before is the content it replaces. The file wins again as
+// soon as it has anything else than what was replaced, and in any case after
+// a few minutes.
+func (s *Store) Apply(before, after []byte) error {
+	accts, err := Parse(after)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if bytes.Equal(before, after) && bytes.Equal(after, s.raw) {
+		return nil // Nothing was replaced.
+	}
+	if time.Now().After(s.until) {
+		s.superseded, s.returned = nil, false
+	}
+	s.superseded = append(s.superseded, s.raw, bytes.Clone(before))
+	s.until = time.Now().Add(appliedFor)
+	s.accounts, s.raw = accts, bytes.Clone(after)
+	// Changed back to an earlier content: that one is in force again.
+	was := len(s.superseded)
+	s.superseded = slices.DeleteFunc(s.superseded, func(b []byte) bool { return bytes.Equal(b, s.raw) })
+	s.returned = len(s.superseded) < was
+	return nil
 }
 
 // Open loads the account file. An invalid file is an error (fail closed).
@@ -258,19 +312,23 @@ func (s *Store) Reload() (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("read account file: %w", err)
 	}
-	s.mu.RLock()
-	same := bytes.Equal(data, s.raw)
-	s.mu.RUnlock()
-	if same {
+	// Held throughout, so that a content read before an Apply cannot replace it.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if bytes.Equal(data, s.raw) {
+		if !s.returned {
+			s.superseded = nil // The file has caught up.
+		}
+		return false, nil
+	}
+	if time.Now().Before(s.until) && slices.ContainsFunc(s.superseded, func(b []byte) bool { return bytes.Equal(b, data) }) {
 		return false, nil
 	}
 	accts, err := Parse(data)
 	if err != nil {
 		return false, err
 	}
-	s.mu.Lock()
-	s.accounts, s.raw = accts, data
-	s.mu.Unlock()
+	s.accounts, s.raw, s.superseded = accts, data, nil
 	return true, nil
 }
 

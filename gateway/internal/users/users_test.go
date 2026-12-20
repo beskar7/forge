@@ -44,7 +44,7 @@ func TestProfiles(t *testing.T) {
 	if c := names["components"].fixed; strings.Join(c, ",") != "capb7-system,capi-system" {
 		t.Fatalf("components namespaces: %v", c)
 	}
-	if _, ok := testService(true).match(rbacv1.RoleRef{Kind: "Role", Name: "forge-accounts"}, "forge"); !ok {
+	if _, ok := testService(true).match(rbacv1.RoleRef{Kind: "Role", Name: "forge-accounts"}); !ok {
 		t.Fatal("accounts binding not matched")
 	}
 }
@@ -67,9 +67,9 @@ func TestMatch(t *testing.T) {
 		{"Role", "forge-viewer", "team-a", ""},
 		{"ClusterRole", "other-viewer", "", ""},
 	} {
-		p, ok := s.match(rbacv1.RoleRef{Kind: c.kind, Name: c.name}, c.ns)
+		p, ok := s.match(rbacv1.RoleRef{Kind: c.kind, Name: c.name})
 		got := ""
-		if ok {
+		if ok && p.inScope(c.ns) {
 			got = p.name
 		}
 		if got != c.want {
@@ -125,8 +125,9 @@ func TestSubjectPrefixes(t *testing.T) {
 	if u.Name != "alice" || u.KubernetesName != "forge:alice" || g.Name != "ops" {
 		t.Fatalf("got %v %v", u, g)
 	}
-	if _, ok := s.subject(rbacv1.Subject{Kind: rbacv1.ServiceAccountKind, Name: "x"}); ok {
-		t.Fatal("service accounts are not listed")
+	sa, _ := s.subject(rbacv1.Subject{Kind: rbacv1.ServiceAccountKind, Namespace: "ns", Name: "x"})
+	if sa.KubernetesName != "system:serviceaccount:ns:x" {
+		t.Fatalf("service account: %v", sa)
 	}
 }
 

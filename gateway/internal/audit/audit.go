@@ -42,6 +42,9 @@ const (
 	maxField = 256
 	// MaxDetail is the most a record's detail holds.
 	MaxDetail = 1024
+	// maxFullDetail keeps a record below the 16 kB at which container
+	// runtimes split log lines.
+	maxFullDetail = 12 * 1024
 )
 
 // Logger writes audit records. A nil Logger writes none.
@@ -83,6 +86,8 @@ type Record struct {
 	// Code is the Connect code of an action that did not succeed.
 	Code   string
 	Detail string
+	// Full allows a detail of maxFullDetail: a cut one could hide what matters.
+	Full bool
 }
 
 // scope is what the records of one request share.
@@ -237,6 +242,10 @@ func (l *Logger) Write(ctx context.Context, r Record) {
 	if l == nil {
 		return
 	}
+	limit := MaxDetail
+	if r.Full {
+		limit = maxFullDetail
+	}
 	user, subject, session := "", "", ""
 	if id := auth.IdentityFrom(ctx); id != nil {
 		user, subject = id.Username, id.Subject
@@ -258,7 +267,7 @@ func (l *Logger) Write(ctx context.Context, r Record) {
 		slog.Bool("dryRun", r.DryRun),
 		slog.String("outcome", r.Outcome),
 		slog.String("code", r.Code),
-		slog.String("detail", short(r.Detail, MaxDetail)),
+		slog.String("detail", short(r.Detail, limit)),
 	)
 }
 

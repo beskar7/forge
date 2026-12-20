@@ -296,3 +296,115 @@ func TestParseListAndMarshal(t *testing.T) {
 		t.Fatal("duplicate accepted")
 	}
 }
+
+// Apply is in force at once and is not undone by a file that lags behind.
+func TestApply(t *testing.T) {
+	h, err := HashPassword("correct horse battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := func(users ...string) []byte {
+		var l []Account
+		for _, u := range users {
+			l = append(l, Account{Username: u, PasswordHash: h})
+		}
+		b, err := Marshal(l)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	path := filepath.Join(t.TempDir(), "accounts.yaml")
+	write := func(b []byte) {
+		if err := os.WriteFile(path, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, b, c, d := content("ann", "bob"), content("ann", "bob", "cy"), content("ann"), content("dan")
+	write(a)
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reload := func(want bool) {
+		t.Helper()
+		if changed, err := s.Reload(); err != nil || changed != want {
+			t.Fatalf("reload: changed %v, %v", changed, err)
+		}
+	}
+	for _, step := range [][2][]byte{{a, b}, {b, c}} {
+		if err := s.Apply(step[0], step[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s.Lookup("bob") != nil || s.Authenticate("bob", "correct horse battery") != nil {
+		t.Fatal("a removed account is still in force")
+	}
+	// The file shows both earlier contents before the last one.
+	reload(false)
+	write(b)
+	reload(false)
+	if s.Lookup("bob") != nil {
+		t.Fatal("the old file brought the account back")
+	}
+	// Something new in the file wins.
+	write(d)
+	reload(true)
+	if s.Lookup("dan") == nil || s.Lookup("ann") != nil {
+		t.Fatal("the new file is not in force")
+	}
+	// The file caught up; then somebody puts the earlier content back.
+	if err := s.Apply(d, c); err != nil {
+		t.Fatal(err)
+	}
+	write(c)
+	reload(false)
+	write(d)
+	reload(true)
+	// Added and deleted again: the file still has the first content, then
+	// shows the one in between late.
+	if err := s.Apply(d, b); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Apply(b, d); err != nil {
+		t.Fatal(err)
+	}
+	reload(false)
+	write(b)
+	reload(false)
+	if s.Lookup("bob") != nil {
+		t.Fatal("the file brought a deleted account back")
+	}
+	write(d)
+	reload(false)
+	// A file that never catches up wins in the end.
+	if err := s.Apply(d, c); err != nil {
+		t.Fatal(err)
+	}
+	reload(false)
+	s.until = time.Now().Add(-time.Second)
+	reload(true)
+	if err := s.Apply(d, []byte("accounts: []")); err == nil || s.Lookup("dan") == nil {
+		t.Fatal("an invalid content was applied")
+	}
+}
+
+// A hash in the wrong place must not get into the log.
+func TestErrorsDoNotQuoteHashes(t *testing.T) {
+	h, err := HashPassword("correct horse battery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, y := range []string{
+		"accounts: " + h,
+		"accounts:\n- username: a\n  " + h + ": x\n",
+		"accounts:\n- username: " + h + "\n",
+		"accounts:\n- username: a\n  passwordHash: " + h + "\n  groups: " + h,
+		"accounts:\n- username: a\n  passwordHash: \"" + h + "\n",
+		"accounts:\n- username: a\n  groups: [\"" + h + "\"]\n",
+	} {
+		if _, err := ParseList([]byte(y)); err == nil || strings.Contains(err.Error(), h[30:]) {
+			t.Errorf("%v", err)
+		}
+	}
+}

@@ -70,13 +70,19 @@ func (a *Authenticator) localAccountValid(sess *Session) bool {
 	if !ok {
 		return false
 	}
-	acct := a.cfg.Accounts.Lookup(name)
-	if acct == nil {
+	return a.AccountMatches(&sess.Identity, a.cfg.Accounts.Lookup(name))
+}
+
+// AccountMatches reports whether acct is enabled and would sign in as id now:
+// same name, password and groups.
+func (a *Authenticator) AccountMatches(id *Identity, acct *localaccounts.Account) bool {
+	if id == nil || acct == nil || acct.Disabled {
 		return false
 	}
 	want := a.localIdentity(acct)
-	return want.Username == sess.Identity.Username && want.Credential == sess.Identity.Credential &&
-		slices.Equal(want.Groups, sess.Identity.Groups)
+	// The order of groups means nothing.
+	set := func(g []string) []string { return slices.Compact(slices.Sorted(slices.Values(g))) }
+	return want.Username == id.Username && want.Credential == id.Credential && slices.Equal(set(want.Groups), set(id.Groups))
 }
 
 const accountChanged = "account removed, disabled or changed"
@@ -98,7 +104,7 @@ func (a *Authenticator) AccountsChanged() {
 		return
 	}
 	n := a.store.DeleteWhere(func(s *Session) bool { return !a.localAccountValid(s) }, accountChanged)
-	a.log.Info("local accounts reloaded", "sessionsEnded", n)
+	a.log.Info("local accounts changed", "sessionsEnded", n)
 }
 
 type localLoginRequest struct {

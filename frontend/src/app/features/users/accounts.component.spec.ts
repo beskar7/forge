@@ -162,7 +162,7 @@ describe('AccountsComponent', () => {
 
   it('resets a password', async () => {
     await open();
-    await press('Reset the password of viewer');
+    await press('Reset password of viewer');
     await enter('acc-password', 'another long secret');
     await enter('acc-confirm', 'another long secret');
     await submit();
@@ -204,7 +204,7 @@ describe('AccountsComponent', () => {
       'secrets "x" is forbidden',
       Code.PermissionDenied,
     );
-    await press('Reset the password of viewer');
+    await press('Reset password of viewer');
     await enter('acc-password', 'another long secret');
     await enter('acc-confirm', 'another long secret');
     await submit();
@@ -232,5 +232,19 @@ describe('AccountsComponent', () => {
     await settle();
     expect(el.querySelector('[role="alert"]')?.textContent).toContain('down');
     expect(el.querySelector<HTMLButtonElement>('#account-add')!.disabled).toBe(true);
+  });
+
+  it('does not undo a change made while the form was open, though the list was read again', async () => {
+    await open();
+    await press('Edit viewer');
+    // Another admin disables the account meanwhile.
+    fake.accounts = [fake.accounts[0], { ...fake.accounts[1], disabled: true }];
+    const before = String(fake.version);
+    fake.version = 7;
+    await press('Read again');
+    await enter('acc-display', 'V');
+    await submit();
+    // The gateway refuses a version that is no longer current.
+    expect(fake.of('updateLocalAccount')).toMatchObject([{ resourceVersion: before }]);
   });
 });

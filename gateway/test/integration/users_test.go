@@ -18,6 +18,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 
 	forgev1 "github.com/beskar7/forge/gateway/gen/forge/v1alpha1"
+	"github.com/beskar7/forge/gateway/internal/auth"
 	"github.com/beskar7/forge/gateway/internal/localaccounts"
 	"github.com/beskar7/forge/gateway/internal/users"
 )
@@ -41,6 +42,8 @@ var usersConfig = users.Config{
 	ComponentNamespaces: []string{nsA},
 	UsernamePrefix:      "forge:",
 	GroupsPrefix:        "forge:",
+	// Sessions are the auth package's; here a caller needs an enabled account.
+	AccountMatches: func(_ *auth.Identity, a *localaccounts.Account) bool { return !a.Disabled },
 }
 
 var (

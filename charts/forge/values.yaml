@@ -26,9 +26,10 @@ gateway:
     mode: oidc
 
   # Local accounts (mode: local). The Secret holds a YAML account file;
-  # create password hashes with `forge-gateway hash-password`. Edits take
-  # effect within one to two minutes without a restart, and removing, disabling
-  # or regrouping an account ends its sessions. See
+  # create password hashes with `forge-gateway hash-password`. Edits of
+  # the Secret take effect within one to two minutes without a restart, those
+  # on the Users page at once. Removing, disabling or regrouping an account
+  # ends its sessions. See
   # docs/operations/install.md.
   localAccounts:
     existingSecret: ""

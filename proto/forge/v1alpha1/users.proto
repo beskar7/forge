@@ -138,6 +138,8 @@ message AccessSubject {
     KIND_UNSPECIFIED = 0;
     KIND_USER = 1;
     KIND_GROUP = 2;
+    // Only in lists: Forge grants nothing to ServiceAccounts.
+    KIND_SERVICE_ACCOUNT = 3;
   }
   Kind kind = 1;
   // Name without the prefix, as the identity provider or account file has it.
@@ -157,6 +159,9 @@ message AccessGrant {
   string managed_by = 5;
   // The ClusterRoleBindings and RoleBindings behind the grant.
   repeated ObjectRef bindings = 6;
+  // The binding gives the profile's role in a scope Forge does not grant it
+  // in, namespace says where. Only kubectl changes it.
+  bool outside_profile = 7;
 }
 
 message ListAccessRequest {}
