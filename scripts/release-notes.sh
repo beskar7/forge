@@ -23,5 +23,5 @@ cat <<EOF
 - Manifests: \`forge-$v.yaml\` below, or kustomize with \`${repo}//deploy/base?ref=$tag\` as a resource
 - Without internet access: \`forge-airgap-$v.tar.gz\` below holds the images, the chart and the manifests
 
-Images: \`ghcr.io/beskar7/forge-gateway:$v\` and \`ghcr.io/beskar7/forge-frontend:$v\` (linux/amd64). Every image, the chart and the files below carry a build provenance attestation; check one with \`gh attestation verify <file or oci://image> --repo beskar7/forge\`. See the [install guide](${blob}/docs/operations/install.md).
+Images: \`ghcr.io/beskar7/forge-gateway:$v\` and \`ghcr.io/beskar7/forge-frontend:$v\` (linux/amd64). Every image, the chart and the files below carry a build provenance attestation; check one with \`gh attestation verify <file or oci://image> --repo beskar7/forge --signer-workflow beskar7/forge/.github/workflows/release.yml --source-ref refs/tags/$tag\`. See the [install guide](${blob}/docs/operations/install.md).
 EOF

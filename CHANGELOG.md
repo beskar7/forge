@@ -4,6 +4,11 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Security
+
+- The release workflow scans the images it is about to publish, and reuses or attests only artifacts that it made itself for the same tag and commit. The install guide checks attestations by workflow and tag, not only by repository.
+- The install guide asks for a redirect to HTTPS and `Strict-Transport-Security` at the ingress.
+
 ## [0.1.0-rc.4] - 2026-12-20
 
 The fourth release candidate of 0.1.0: support for Beskar7 v0.16.
