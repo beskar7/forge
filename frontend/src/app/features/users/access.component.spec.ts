@@ -117,6 +117,23 @@ describe('AccessComponent', () => {
     expect(row).toContain('remove with kubectl');
   });
 
+  it('shows where a grant is bound, also outside the namespaces of today', async () => {
+    await open((f) => {
+      f.grants = [
+        grant({
+          id: 'g1',
+          profile: 'configuration',
+          managedBy: 'forge',
+          bindings: [
+            { name: 'x', namespace: 'old-system' },
+            { name: 'x', namespace: 'beskar7-system' },
+          ],
+        }),
+      ];
+    });
+    expect(cells()[0]).toContain('beskar7-system, old-system');
+  });
+
   it('previews a grant with a dry run, then makes it', async () => {
     await open();
     await press('Grant access');

@@ -80,7 +80,9 @@ func (a *Authenticator) AccountMatches(id *Identity, acct *localaccounts.Account
 		return false
 	}
 	want := a.localIdentity(acct)
-	return want.Username == id.Username && want.Credential == id.Credential && slices.Equal(want.Groups, id.Groups)
+	// The order of groups means nothing.
+	set := func(g []string) []string { return slices.Compact(slices.Sorted(slices.Values(g))) }
+	return want.Username == id.Username && want.Credential == id.Credential && slices.Equal(set(want.Groups), set(id.Groups))
 }
 
 const accountChanged = "account removed, disabled or changed"

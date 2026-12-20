@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -156,6 +157,15 @@ func TestChangedCallerIsRefused(t *testing.T) {
 					Username: "boss", Password: "a long enough one", ResourceVersion: "1"}))
 				return err
 			},
+			"grant": func() error {
+				_, err := c.GrantAccess(ctx, connect.NewRequest(&forgev1.GrantAccessRequest{Profile: "viewer",
+					Subject: &forgev1.AccessSubject{Kind: forgev1.AccessSubject_KIND_USER, Name: "backdoor"}}))
+				return err
+			},
+			"revoke": func() error {
+				_, err := c.RevokeAccess(ctx, connect.NewRequest(&forgev1.RevokeAccessRequest{Id: grantID("viewer", rbacv1.UserKind, "forge:boss", "")}))
+				return err
+			},
 			"delete": func() error {
 				_, err := c.DeleteLocalAccount(ctx, connect.NewRequest(&forgev1.DeleteLocalAccountRequest{Username: "boss", ResourceVersion: "1"}))
 				return err
@@ -225,6 +235,24 @@ func TestAuditNamesPrivilegeChanges(t *testing.T) {
 	create := func(password string) {
 		_, _ = c.CreateLocalAccount(ctx, connect.NewRequest(&forgev1.CreateLocalAccountRequest{
 			Account: &forgev1.LocalAccount{Username: "eve", Groups: []string{"platform-admins"}}, Password: password, ResourceVersion: "1"}))
+	}
+	// As many groups as an account may have, replaced by as many others.
+	var many, others []string
+	for i := range 64 {
+		many = append(many, fmt.Sprintf("a%02d%s", i, strings.Repeat("x", 61)))
+		others = append(others, fmt.Sprintf("b%02d%s", i, strings.Repeat("x", 61)))
+	}
+	full := adminAndBob()
+	full[1].Groups = many
+	c2, buf2 := stack(t, accountsAPI(t, full, nil), nil)
+	if _, err := c2.UpdateLocalAccount(ctx, connect.NewRequest(&forgev1.UpdateLocalAccountRequest{
+		Account: &forgev1.LocalAccount{Username: "bob", Groups: others, Email: "b@example.com"}, ResourceVersion: "1"})); err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range append(many, others...) {
+		if !strings.Contains(lastRecord(t, buf2)["detail"].(string), g) {
+			t.Fatalf("group %s is not in the record", g)
+		}
 	}
 	create("a long enough one")
 	if r := lastRecord(t, buf); r["name"] != "eve" || r["detail"] != "disabled false; groups 1 (platform-admins)" {

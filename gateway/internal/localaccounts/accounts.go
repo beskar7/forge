@@ -256,11 +256,14 @@ type Store struct {
 	// have until then.
 	superseded [][]byte
 	until      time.Time
+	// returned: raw is a content the file had before, so the file having it
+	// does not mean that it has caught up.
+	returned bool
 }
 
 // appliedFor is how long the file may lag behind Apply. The kubelet copies a
 // changed Secret within about two minutes.
-const appliedFor = 5 * time.Minute
+const appliedFor = 3 * time.Minute
 
 // Apply puts a new content of the account file into force at once, before it
 // reaches the file. before is the content it replaces. The file wins again as
@@ -274,13 +277,15 @@ func (s *Store) Apply(before, after []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if time.Now().After(s.until) {
-		s.superseded = nil
+		s.superseded, s.returned = nil, false
 	}
 	s.superseded = append(s.superseded, s.raw, bytes.Clone(before))
 	s.until = time.Now().Add(appliedFor)
 	s.accounts, s.raw = accts, bytes.Clone(after)
 	// Changed back to an earlier content: that one is in force again.
+	was := len(s.superseded)
 	s.superseded = slices.DeleteFunc(s.superseded, func(b []byte) bool { return bytes.Equal(b, s.raw) })
+	s.returned = len(s.superseded) < was
 	return nil
 }
 
@@ -308,7 +313,9 @@ func (s *Store) Reload() (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if bytes.Equal(data, s.raw) {
-		s.superseded = nil // The file has caught up.
+		if !s.returned {
+			s.superseded = nil // The file has caught up.
+		}
 		return false, nil
 	}
 	if time.Now().Before(s.until) && slices.ContainsFunc(s.superseded, func(b []byte) bool { return bytes.Equal(b, data) }) {

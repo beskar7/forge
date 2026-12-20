@@ -361,6 +361,22 @@ func TestApply(t *testing.T) {
 	reload(false)
 	write(d)
 	reload(true)
+	// Added and deleted again: the file still has the first content, then
+	// shows the one in between late.
+	if err := s.Apply(d, b); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Apply(b, d); err != nil {
+		t.Fatal(err)
+	}
+	reload(false)
+	write(b)
+	reload(false)
+	if s.Lookup("bob") != nil {
+		t.Fatal("the file brought a deleted account back")
+	}
+	write(d)
+	reload(false)
 	// A file that never catches up wins in the end.
 	if err := s.Apply(d, c); err != nil {
 		t.Fatal(err)

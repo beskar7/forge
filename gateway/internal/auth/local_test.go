@@ -316,3 +316,19 @@ func TestLocalSessionEndsWhenPasswordChanges(t *testing.T) {
 		t.Fatal("session survived a password change")
 	}
 }
+
+func TestLocalSessionIgnoresGroupOrder(t *testing.T) {
+	a, f, mux := newLocalAuth(t)
+	f.set("alice", localaccounts.Account{Username: "alice", PasswordHash: "h", Groups: []string{"viewers", "admins"}, Email: "alice@example.test"})
+	c := sessionCookie(localLogin(mux, aliceBody, nil))
+	f.set("alice", localaccounts.Account{Username: "alice", PasswordHash: "h", Groups: []string{"admins", "viewers"}, Email: "alice@example.test"})
+	a.AccountsChanged()
+	if _, ok := a.Store().Get(c.Value); !ok {
+		t.Fatal("the session ended because groups were reordered")
+	}
+	f.set("alice", localaccounts.Account{Username: "alice", PasswordHash: "h", Groups: []string{"admins"}, Email: "alice@example.test"})
+	a.AccountsChanged()
+	if _, ok := a.Store().Get(c.Value); ok {
+		t.Fatal("the session survived the loss of a group")
+	}
+}

@@ -313,8 +313,8 @@ func (s *Service) target(ctx context.Context, username string) {
 	audit.Target(ctx, audit.Record{Kind: "LocalAccount", Namespace: s.cfg.AccountsNamespace, Name: name})
 }
 
-// groupsDetail lists valid group names for an audit record, the number first:
-// a long list is cut.
+// groupsDetail lists valid group names for an audit record. The limits on
+// groups bound it to about 4 kB; it is recorded whole (audit.Record.Full).
 func groupsDetail(sign string, groups []string) string {
 	return fmt.Sprintf("%s%d (%s)", sign, len(groups), strings.Join(groups, " "))
 }
@@ -357,6 +357,19 @@ func (s *Service) callerValid(ctx context.Context, f *accountFile) error {
 		return connect.NewError(connect.CodePermissionDenied, errors.New("your own account was changed, disabled or removed since you signed in; sign in again"))
 	}
 	return nil
+}
+
+// callerStillValid is callerValid for changes of access. Callers who may not
+// read the account Secret pass: their open session is all there is to go by.
+func (s *Service) callerStillValid(ctx context.Context, cs kubernetes.Interface) error {
+	if !s.accountsConfigured() {
+		return nil
+	}
+	f, err := s.readAccounts(ctx, cs)
+	if err != nil {
+		return nil //nolint:nilerr // see above
+	}
+	return s.callerValid(ctx, f)
 }
 
 // change applies edit to the account file read at resourceVersion rv and
@@ -405,7 +418,7 @@ func (s *Service) change(ctx context.Context, username, rv string, edit func(*ac
 		mapped = nil
 	}
 	o, code := audit.Result(werr, mapped, false)
-	s.audit.Write(ctx, audit.Record{Outcome: o, Code: code, Detail: detail})
+	s.audit.Write(ctx, audit.Record{Outcome: o, Code: code, Detail: detail, Full: true})
 	if werr != nil {
 		return "", mapped
 	}

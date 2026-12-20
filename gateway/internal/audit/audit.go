@@ -83,6 +83,9 @@ type Record struct {
 	// Code is the Connect code of an action that did not succeed.
 	Code   string
 	Detail string
+	// Full keeps a detail longer than MaxDetail. Whoever sets it bounds the
+	// detail itself: a cut one could hide what matters.
+	Full bool
 }
 
 // scope is what the records of one request share.
@@ -237,6 +240,10 @@ func (l *Logger) Write(ctx context.Context, r Record) {
 	if l == nil {
 		return
 	}
+	detail := r.Detail
+	if !r.Full {
+		detail = short(detail, MaxDetail)
+	}
 	user, subject, session := "", "", ""
 	if id := auth.IdentityFrom(ctx); id != nil {
 		user, subject = id.Username, id.Subject
@@ -258,7 +265,7 @@ func (l *Logger) Write(ctx context.Context, r Record) {
 		slog.Bool("dryRun", r.DryRun),
 		slog.String("outcome", r.Outcome),
 		slog.String("code", r.Code),
-		slog.String("detail", short(r.Detail, MaxDetail)),
+		slog.String("detail", detail),
 	)
 }
 

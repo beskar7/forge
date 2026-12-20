@@ -138,6 +138,11 @@ export class AccessComponent {
     if (g.outsideProfile) {
       return 'All namespaces';
     }
+    // Where it is bound, which may differ from where the profile is bound now.
+    const bound = [...new Set(g.bindings.map((b) => b.namespace).filter(Boolean))].sort();
+    if (bound.length) {
+      return bound.join(', ');
+    }
     const fixed = this.profileOf(g.profile)?.fixedNamespaces ?? [];
     return fixed.length ? fixed.join(', ') : 'All namespaces';
   }

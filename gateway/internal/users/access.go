@@ -298,6 +298,9 @@ func (s *Service) GrantAccess(ctx context.Context, req *connect.Request[forgev1.
 	if err != nil {
 		return nil, resources.ToConnect(err)
 	}
+	if err := s.callerStillValid(ctx, cs); err != nil {
+		return nil, err
+	}
 	opts := metav1.CreateOptions{FieldManager: "beskar7-forge"}
 	if m.DryRun {
 		opts.DryRun = []string{metav1.DryRunAll}
@@ -379,6 +382,9 @@ func (s *Service) RevokeAccess(ctx context.Context, req *connect.Request[forgev1
 	cs, err := s.client(ctx)
 	if err != nil {
 		return nil, resources.ToConnect(err)
+	}
+	if err := s.callerStillValid(ctx, cs); err != nil {
+		return nil, err
 	}
 	sel := metav1.ListOptions{LabelSelector: GrantLabel + "=" + m.Id}
 	crbs, err := cs.RbacV1().ClusterRoleBindings().List(ctx, sel)

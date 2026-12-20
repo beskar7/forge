@@ -21,9 +21,9 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 - Inspect now suggests only inspectors from machine templates in the host's own namespace.
 - Resuming a paused host asks for its name when Beskar7 then wipes it, or boots a server that may be on.
-- Account changes are refused when the caller's own account was disabled, removed, regrouped or given another password in the meantime. Before, an admin who had just been disabled could enable the account again from an open session.
+- Account changes are refused when the caller's own account was disabled, removed, regrouped or given another password in the meantime. Before, an admin who had just been disabled could enable the account again from an open session. Granting and revoking access is refused in the same way for callers who may read the account Secret.
 - Audit records of account changes name the groups added and removed and whether the account is disabled; those of a revoke name the profile, the subject and the namespace.
-- Errors about the account file no longer repeat any of its text, also in the gateway's log.
+- Errors about the account file no longer repeat its text, such as a password hash in the wrong place, also in the gateway's log. They name at most a valid username.
 - Credentials in a URL are hidden in a host's inspection message too.
 
 ## [0.1.0-rc.4] - 2026-12-20

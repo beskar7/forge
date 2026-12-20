@@ -335,7 +335,10 @@ rbacProfiles:
   signed-in account itself was changed in the Secret. Changes apply at once and
   end the sessions they concern. Should the gateway restart in the one to two
   minutes before the kubelet has delivered the Secret, the previous accounts
-  apply until then.
+  apply until then. If you put the Secret back to exactly its previous content
+  with kubectl or GitOps right after a change on the page, that takes up to
+  three minutes; restart the gateway to end access at once. After removing an
+  administrator, also check the Access tab for grants they made.
 - In local mode, holders of `access` can grant themselves `accounts`. Either
   profile is therefore worth the strongest group bound to local accounts.
 - Deleting an account does not revoke what was granted to its name; a later
