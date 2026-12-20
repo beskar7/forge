@@ -111,7 +111,7 @@ describe('AccessComponent', () => {
         }),
       ];
     });
-    const row = rows()[0].join(' | ');
+    const row = cells()[0].join(' | ');
     expect(row).toContain('All namespaces');
     expect(row).toContain('ServiceAccount');
     expect(row).toContain('remove with kubectl');
