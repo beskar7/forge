@@ -7,12 +7,12 @@ This document measures how much of Beskar7 functionality Forge covers. It lists 
 | Item | Value |
 |---|---|
 | Analysed Beskar7 revision (authoritative) | `v0.15.1`, commit `7bb9144`, 2026-12-12. Fields, manager flags, chart values, metrics and the inspector contract were compared with v0.14.0 |
-| Latest Beskar7 release | `v0.15.1` |
+| Latest Beskar7 release | `v0.16.0` (2026-12-15), not analysed yet |
 | Local Beskar7 checkout | `f1a7e2a`, detached HEAD (about v0.10.2 plus 7 unreleased commits); older than the target, used only for the "Since" column |
-| Lab Beskar7 version | `v0.15.1` since 2026-12-12, before that `v0.14.0` (runs with `--enable-host-pools` since 2026-12-11). Each lab check in [validation.md](validation.md) names its version |
+| Lab Beskar7 version | `v0.16.0` as of 2026-12-20, `v0.15.1` from 2026-12-12, before that `v0.14.0` (runs with `--enable-host-pools` since 2026-12-11). Each lab check in [validation.md](validation.md) names its version |
 | API group / version | `infrastructure.cluster.x-k8s.io/v1beta2`, the only served and storage version |
 | Field source of truth | `config/crd/bases/*.yaml` in the Beskar7 tree at `v0.15.1` |
-| Document date | 2026-12-13 |
+| Document date | 2026-12-20 |
 
 ### Status legend
 
@@ -103,8 +103,8 @@ Common to all Beskar7 kinds: group `infrastructure.cluster.x-k8s.io`, version `v
 | Forge frontend status | Implemented: list, detail (summary with the current run's steps for a claimed host and any cleaning run, from the host's own timestamps and conditions, hardware, conditions, events), registration with write-only BMC credentials, credential rotation, pool membership labels, YAML view and edit with server-side dry-run diff (M3, M4), operations: delete, retry or skip cleaning, pause and resume (M7c, ADR-0019) |
 | Gateway status | Implemented (unit-tested): generic CRUD; protected paths `/spec/consumerRef`, `/spec/consumerPool` plus signed annotations |
 | Automated tests | Gateway unit tests (`TestKindProtectedPaths`, `TestProtectedChanges`, `TestRedact`). Frontend unit tests for the host pages, registration, rotation and membership. |
-| Lab validation | Registration and credential rotation emulator-validated (scenario A, plain HTTP). TLS BMCs and the CA bundle path not validated |
-| Known limitations | No MAC or boot NIC field. Exactly one ComputerSystem per BMC. No IPv6 literal in `address`. `status.addresses` often empty on real BMCs and sushy. No `status.observedGeneration`; only `conditions[].observedGeneration`. Inspector report exists only after a claim and is dropped by a wipe. |
+| Lab validation | Registration and credential rotation emulator-validated (scenario A), over plain HTTP and over TLS with a CA bundle or without verification |
+| Known limitations | A CA bundle added after registration needs the `bmc-ca-secret` annotation set on the credentials Secret with kubectl. No MAC or boot NIC field. Exactly one ComputerSystem per BMC. No IPv6 literal in `address`. `status.addresses` often empty on real BMCs and sushy. No `status.observedGeneration`; only `conditions[].observedGeneration`. Inspector report exists only after a claim and is dropped by a wipe. |
 
 #### PhysicalHost writable spec fields
 

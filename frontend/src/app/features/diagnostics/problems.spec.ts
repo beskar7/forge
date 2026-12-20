@@ -60,6 +60,17 @@ describe('hostProblems', () => {
     expect(p.advice).toContain('retries by itself');
   });
 
+  it('does not blame the password for an untrusted certificate, and does for a 401', () => {
+    const advice = (reason: string) =>
+      hostProblems(
+        host({ state: 'Error', conditions: [falseCondition('RedfishConnectionReady', reason)] }),
+        NOW,
+      )[0].advice;
+    expect(advice('RedfishConnectionFailed')).toContain('sent no credentials');
+    expect(advice('RedfishConnectionFailed')).not.toContain('password');
+    expect(advice('RedfishQueryFailed')).toContain('Rotate credentials');
+  });
+
   it('keeps a BMC outage on a working host a warning', () => {
     const h = host({
       state: 'Ready',
