@@ -15,6 +15,7 @@ import {
   observe,
   otherFlags,
   problem,
+  settingsFor,
 } from './settings';
 
 const setting = (id: string) => SETTINGS.find((s) => s.id === id)!;
@@ -96,6 +97,18 @@ describe('exportValues', () => {
       hostPools: { enabled: false },
       watchNamespaces: [],
     });
+  });
+
+  it('has the onboarding timeout only for a manager that knows it', () => {
+    const at = (version: string) => ({ ...chartManager(), version });
+    const draft = { onboardingTimeout: '15m' };
+    expect(values(at('v0.16.0'), draft)).toEqual({ onboarding: { timeout: '15m' } });
+    expect(flagChanges(at('v0.16.0'), NS, draft).set).toEqual(['--onboarding-timeout=15m']);
+    expect(values(at('v0.15.1'), draft)).toEqual({});
+    expect(settingsFor(at('v0.15.1')).map((s) => s.id)).not.toContain('onboardingTimeout');
+    expect(settingsFor(at('sha256:abc'))).toEqual(SETTINGS);
+    expect(problem(setting('onboardingTimeout'), '0s')).not.toBeNull();
+    expect(problem(setting('onboardingTimeout'), '45m')).toBeNull();
   });
 
   it('ignores a change that is none', () => {
@@ -253,7 +266,8 @@ describe('the rest', () => {
   it('knows the version it was written for', () => {
     expect(mappedVersion('v0.14.2')).toBe(true);
     expect(mappedVersion('v0.15.1')).toBe(true);
-    expect(mappedVersion('v0.16.0')).toBe(false);
+    expect(mappedVersion('v0.16.0')).toBe(true);
+    expect(mappedVersion('v0.17.0')).toBe(false);
     expect(mappedVersion('v0.150.0')).toBe(false);
     expect(mappedVersion('sha256:abc')).toBe(false);
   });

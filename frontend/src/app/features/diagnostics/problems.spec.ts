@@ -36,6 +36,24 @@ function machine(status: Beskar7Machine['status'], meta = {}): Beskar7Machine {
 const brief = (ps: { severity: string; reason: string }[]) =>
   ps.map((p) => `${p.severity} ${p.reason}`);
 
+describe('final failures of Generic machines', () => {
+  it('have advice', () => {
+    for (const reason of [
+      'BootstrapFormatUnsupported',
+      'InspectorContractUnsupported',
+      'InvalidMachineHostname',
+    ]) {
+      const m = machine({
+        phase: 'Failed',
+        conditions: [falseCondition('InfrastructureReady', reason)],
+      });
+      const [p] = machineProblems(m, NOW);
+      expect(p.reason).toBe(reason);
+      expect(p.advice).toContain('This failure is final');
+    }
+  });
+});
+
 describe('hostProblems', () => {
   it('finds nothing wrong with a healthy host', () => {
     expect(hostProblems(physicalHost('cp0'), NOW)).toEqual([]);
@@ -58,6 +76,20 @@ describe('hostProblems', () => {
       since: ago(60),
     });
     expect(p.advice).toContain('retries by itself');
+  });
+
+  it('reports an inspection before a claim that brought no report, and only that', () => {
+    const run = (reason: string) =>
+      hostProblems(
+        host({ state: 'Available', conditions: [falseCondition('HardwareInventoried', reason)] }),
+        NOW,
+      );
+    for (const reason of ['OnboardingTimedOut', 'OnboardingFailed']) {
+      expect(brief(run(reason))).toEqual([`info ${reason}`]);
+      expect(run(reason)[0].advice).toContain('can still be claimed');
+    }
+    expect(run('OnboardingInProgress')).toEqual([]);
+    expect(run('ReportCleared')).toEqual([]);
   });
 
   it('keeps a BMC outage on a working host a warning', () => {

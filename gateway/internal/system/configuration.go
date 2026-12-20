@@ -118,7 +118,7 @@ const (
 	kindURL
 )
 
-// managerFlags are the flags of the Beskar7 v0.14 and v0.15 managers. Values of flags that
+// managerFlags are the flags of the Beskar7 v0.14 to v0.16 managers. Values of flags that
 // are not listed are never returned.
 var managerFlags = map[string]flagKind{
 	"bmc-proxy":                   kindURL,
@@ -142,6 +142,7 @@ var managerFlags = map[string]flagKind{
 	"max-concurrent-reconciles":   kindText,
 	"metrics-bind-address":        kindText,
 	"namespace":                   kindText,
+	"onboarding-timeout":          kindText,
 	"secure-metrics":              kindBool,
 	"trusted-proxies":             kindText,
 	"watch-namespaces":            kindText,

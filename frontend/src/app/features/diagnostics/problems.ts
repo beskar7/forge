@@ -218,6 +218,20 @@ export function hostProblems(h: PhysicalHost, now: number): Problem[] {
       }),
     );
   }
+  const inventoried = condition(h, 'HardwareInventoried');
+  if (
+    inventoried?.status === 'False' &&
+    (inventoried.reason === 'OnboardingTimedOut' || inventoried.reason === 'OnboardingFailed')
+  ) {
+    out.push(
+      problem(h, link, {
+        severity: 'info',
+        reason: inventoried.reason,
+        message: inventoried.message ?? '',
+        since: inventoried.lastTransitionTime,
+      }),
+    );
+  }
   if (network?.status === 'False') {
     out.push(
       problem(h, link, {

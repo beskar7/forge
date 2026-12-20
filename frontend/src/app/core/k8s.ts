@@ -122,6 +122,7 @@ export interface PhysicalHostStatus {
     startedAt?: string;
     completedAt?: string;
     runID?: string;
+    observedRequest?: string;
   };
   conditions?: Condition[];
 }
@@ -136,6 +137,8 @@ export interface Beskar7Machine extends KubeObject {
     providerID?: string;
     poolRef?: string;
     targetImageURL?: string;
+    /** From Beskar7 v0.16; unset means Kairos. */
+    targetImageLayout?: string;
     targetImageDigest?: string;
     targetImageDigestURL?: string;
     inspectionImageURL?: string;

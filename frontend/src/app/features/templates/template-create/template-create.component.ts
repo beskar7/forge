@@ -87,6 +87,7 @@ export class TemplateCreateComponent {
     return [
       c.metadata ? 'the labels and annotations given to each machine' : '',
       c.matchExpressions?.length ? 'set-based host selector rules' : '',
+      ...Object.keys(c.spec ?? {}).map((k) => `spec.${k}`),
     ].filter(Boolean);
   });
 
