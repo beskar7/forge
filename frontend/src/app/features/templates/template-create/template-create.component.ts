@@ -85,6 +85,10 @@ export class TemplateCreateComponent {
   protected readonly yaml = computed(() =>
     stringify(templateObject(this.form()), { lineWidth: 0, version: '1.1' }),
   );
+  /** The cloned template has a layout this form does not know. */
+  protected readonly otherLayout = computed(
+    () => 'targetImageLayout' in (this.form().carried.spec ?? {}),
+  );
   protected readonly carriedNote = computed(() => {
     const c = this.form().carried;
     return [
@@ -205,7 +209,12 @@ export class TemplateCreateComponent {
   }
 
   protected setLayout(layout: TemplateForm['targetImageLayout']): void {
-    this.form.update((f) => ({ ...f, targetImageLayout: layout }));
+    this.form.update((f) => {
+      const spec = { ...f.carried.spec };
+      delete spec['targetImageLayout'];
+      const carried = { ...f.carried, spec: Object.keys(spec).length ? spec : undefined };
+      return { ...f, targetImageLayout: layout, carried };
+    });
   }
 
   protected onMatchAt(e: Event): void {

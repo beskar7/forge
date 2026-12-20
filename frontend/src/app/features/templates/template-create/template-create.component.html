@@ -120,7 +120,7 @@
             <input
               type="radio"
               name="layout"
-              [checked]="form().targetImageLayout !== 'Generic'"
+              [checked]="form().targetImageLayout !== 'Generic' && !otherLayout()"
               (change)="setLayout('')"
             />
             A Kairos image
@@ -143,21 +143,33 @@
               <div class="b7-alert__title">A Generic image needs</div>
               <div class="b7-alert__body">
                 <ul>
-                  <li>
-                    a raw whole-disk image with cloud-init, whose kernel has drivers for the
-                    servers' network cards and disk controllers. Images made for virtual machines
-                    often lack them: for Debian use “generic”, not “genericcloud”. Beskar7 does not
-                    notice: the machine is reported as provisioned and then cannot be reached.
-                  </li>
-                  <li>inspector v0.8.0 (contract v5) or later at the inspection image URL.</li>
-                  <li>bootstrap data in cloud-config format, not Ignition.</li>
+                  <li>inspector v0.8.0 (contract v5) or later at the inspection image URL,</li>
+                  <li>bootstrap data in cloud-config format, not Ignition,</li>
                   <li>
                     machine names without dots and of at most 63 characters. Cluster API builds them
                     from the names of the cluster and the machine deployment or control plane, so
                     keep those short.
                   </li>
                 </ul>
-                Otherwise the machines fail for good, and have to be replaced.
+                <p>
+                  If one of these is missing, the machine fails for good and has to be replaced.
+                  What follows Beskar7 cannot check: the machine is reported as provisioned, but
+                  never gets a working node.
+                </p>
+                <ul>
+                  <li>
+                    The image is a raw whole-disk image whose cloud-init reads NoCloud drives.
+                    Images built for one cloud provider often do not.
+                  </li>
+                  <li>
+                    Its kernel has drivers for the servers' network cards and disk controllers. For
+                    Debian use “generic”, not “genericcloud”.
+                  </li>
+                  <li>
+                    The bootstrap config names the node after the machine, and gives the kubelet the
+                    provider ID unless Beskar7 is set up to do so. The drive's meta-data has both.
+                  </li>
+                </ul>
               </div>
             </div>
           }

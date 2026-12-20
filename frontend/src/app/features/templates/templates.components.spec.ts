@@ -363,6 +363,34 @@ describe('TemplateCreateComponent', () => {
     expect(body.spec).toEqual(template().spec);
   });
 
+  it('asks for the image layout, and claims none for one it does not know', async () => {
+    const t = template();
+    t.spec!.template.spec.targetImageLayout = 'Later';
+    const client = new KindResourceClient({ Beskar7MachineTemplate: [t] });
+    configure(client);
+    const { el, settle, button } = await render(TemplateCreateComponent, {
+      from: 'team-a/workers-v1',
+    });
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.querySelector<HTMLInputElement>('#name')!.value).toBe('workers-v2');
+    });
+    const [kairos, generic] = el.querySelectorAll<HTMLInputElement>('input[name=layout]');
+    expect([kairos.checked, generic.checked]).toEqual([false, false]);
+    expect(el.textContent).toContain('spec.targetImageLayout');
+    expect(el.textContent).not.toContain('A Generic image needs');
+    generic.click();
+    await settle();
+    expect(el.textContent).toContain('A Generic image needs');
+    expect(el.textContent).not.toContain('spec.targetImageLayout');
+    kairos.click();
+    await settle();
+    button('Review')!.click();
+    await settle();
+    // Back to the default, not to the layout of the source.
+    expect(el.querySelector('pre')!.textContent).not.toContain('targetImageLayout');
+  });
+
   it('checks create permission once per namespace, not per keystroke', async () => {
     const client = new KindResourceClient({});
     configure(client);
