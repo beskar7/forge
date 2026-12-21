@@ -1,12 +1,12 @@
 # Release readiness
 
-Date: 2026-12-20, after 0.1.0-rc.4 and the security review before 0.1.0. First written on 2026-12-13, at the end of milestone M9. Revision: see the commit that last changed this file. This assessment does not tag, publish or release anything; the decision is the maintainer's.
+Date: 2026-12-21, at 0.1.0-rc.5, after the security review before 0.1.0. First written on 2026-12-13, at the end of milestone M9. Revision: see the commit that last changed this file. This assessment does not tag, publish or release anything; the decision is the maintainer's.
 
 ## Verdict
 
 **No known finding blocks 0.1.0.** The fixes of the [security review before 0.1.0](#security-review-before-010) are in 0.1.0-rc.5. They change how accounts are managed and how releases are published, and the release workflow runs only on a tag. So 0.1.0-rc.5 should be installed and tried first, with 0.1.0 made from the same code.
 
-Five release candidates exist: 0.1.0-rc.1 (a tag without published images), 0.1.0-rc.2, the first published to GHCR ([ADR-0023](adr/0023-release-distribution.md)), 0.1.0-rc.3 with user management ([ADR-0024](adr/0024-user-management.md)), 0.1.0-rc.4 with support for Beskar7 v0.16, and 0.1.0-rc.5 with the fixes of the security review. The [known limitations](#known-limitations) apply.
+There are five release candidates: 0.1.0-rc.1 (a tag without published images), 0.1.0-rc.2, the first published to GHCR ([ADR-0023](adr/0023-release-distribution.md)), 0.1.0-rc.3 with user management ([ADR-0024](adr/0024-user-management.md)), 0.1.0-rc.4 with support for Beskar7 v0.16, and 0.1.0-rc.5 with the fixes of the security review. The [known limitations](#known-limitations) apply.
 
 Two items blocked the first release candidate, and both were resolved on 2026-12-13: Angular 20 was out of support (the frontend moved to Angular 22.3, supported until 2028-06; ADR-0002, risk R-09), and the license was not decided (Apache-2.0, ADR-0010; the licenses of all Go modules and npm packages in the product were checked).
 
