@@ -4,29 +4,33 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.1.0-rc.5] - 2026-12-21
+
+The fifth release candidate of 0.1.0: the fixes of the security review before 0.1.0.
+
 ### Fixed
 
-- Saving an account form no longer undoes a change that another administrator made while the form was open, if the list had been read again in between.
-- A grant is made only as it was reviewed. Before, a field edited while the check was running could change it after the preview.
-- The Users page names its password buttons as they read, and no longer scrolls sideways on narrow screens.
-- Revoking a grant also removes its bindings in namespaces that are no longer in `gateway.componentNamespaces`, and goes on when one of them cannot be deleted.
-- The minimum password length counts characters, not bytes.
+- Saving an account form no longer undoes a change that another administrator made while the form was open, if the list had been read again in between ([#65](https://github.com/beskar7/forge/pull/65)).
+- A grant is made only as it was reviewed. Before, a field edited while the check was running could change it after the preview ([#65](https://github.com/beskar7/forge/pull/65)).
+- The Users page names its password buttons as they read, and no longer scrolls sideways on narrow screens ([#65](https://github.com/beskar7/forge/pull/65)).
+- Revoking a grant also removes its bindings in namespaces that are no longer in `gateway.componentNamespaces`, and goes on when one of them cannot be deleted ([#65](https://github.com/beskar7/forge/pull/65)).
+- The minimum password length counts characters, not bytes ([#65](https://github.com/beskar7/forge/pull/65)).
 
 ### Changed
 
-- Account changes made on the Users page apply to sign-in and open sessions at once, not only after Kubernetes has updated the mounted file.
-- The Access tab also lists ServiceAccounts, and bindings of Forge's roles in scopes Forge does not grant them in.
+- Account changes made on the Users page apply to sign-in and open sessions at once, not only after Kubernetes has updated the mounted file ([#65](https://github.com/beskar7/forge/pull/65)).
+- The Access tab also lists ServiceAccounts, and bindings of Forge's roles in scopes Forge does not grant them in ([#65](https://github.com/beskar7/forge/pull/65)).
 
 ### Security
 
-- Inspect now suggests only inspectors from machine templates in the host's own namespace.
-- Resuming a paused host asks for its name when Beskar7 then wipes it, or boots a server that may be on.
-- Account changes are refused when the caller's own account was disabled, removed, regrouped or given another password in the meantime. Before, an admin who had just been disabled could enable the account again from an open session. Granting and revoking access is refused in the same way for callers who may read the account Secret.
-- Audit records of account changes name the groups added and removed and whether the account is disabled; those of a revoke name the profile, the subject and the namespace.
-- Errors about the account file no longer repeat its text, such as a password hash in the wrong place, also in the gateway's log. They name at most a valid username.
-- Credentials in a URL are hidden in a host's inspection message too.
-- The release workflow scans the images it is about to publish, and reuses or attests only artifacts that it made itself for the same tag and commit. The install guide checks attestations by workflow and tag, not only by repository.
-- The install guide asks for a redirect to HTTPS and `Strict-Transport-Security` at the ingress.
+- Inspect now suggests only inspectors from machine templates in the host's own namespace ([#65](https://github.com/beskar7/forge/pull/65)).
+- Resuming a paused host asks for its name when Beskar7 then wipes it, or boots a server that may be on ([#65](https://github.com/beskar7/forge/pull/65)).
+- Account changes are refused when the caller's own account was disabled, removed, regrouped or given another password in the meantime. Before, an admin who had just been disabled could enable the account again from an open session. Granting and revoking access is refused in the same way for callers who may read the account Secret ([#65](https://github.com/beskar7/forge/pull/65)).
+- Audit records of account changes name the groups added and removed and whether the account is disabled; those of a revoke name the profile, the subject and the namespace ([#65](https://github.com/beskar7/forge/pull/65)).
+- Errors about the account file no longer repeat its text, such as a password hash in the wrong place, also in the gateway's log. They name at most a valid username ([#65](https://github.com/beskar7/forge/pull/65)).
+- Credentials in a URL are hidden in a host's inspection message too ([#65](https://github.com/beskar7/forge/pull/65)).
+- The release workflow scans the images it is about to publish, and reuses or attests only artifacts that it made itself for the same tag and commit. The install guide checks attestations by workflow and tag, not only by repository ([#64](https://github.com/beskar7/forge/pull/64)).
+- The install guide asks for a redirect to HTTPS and `Strict-Transport-Security` at the ingress ([#64](https://github.com/beskar7/forge/pull/64)).
 
 ## [0.1.0-rc.4] - 2026-12-20
 
@@ -118,7 +122,8 @@ The first release candidate of 0.1.0.
 - The gateway refuses empty identity prefixes and plain-HTTP OIDC issuers ([#39](https://github.com/beskar7/forge/pull/39)).
 - CI checks the licenses of the Go modules in the gateway ([#44](https://github.com/beskar7/forge/pull/44)). It already checked dependency licenses with Trivy, and scanned for vulnerabilities and secrets.
 
-[Unreleased]: https://github.com/beskar7/forge/compare/v0.1.0-rc.4...HEAD
+[Unreleased]: https://github.com/beskar7/forge/compare/v0.1.0-rc.5...HEAD
+[0.1.0-rc.5]: https://github.com/beskar7/forge/compare/v0.1.0-rc.4...v0.1.0-rc.5
 [0.1.0-rc.4]: https://github.com/beskar7/forge/compare/v0.1.0-rc.3...v0.1.0-rc.4
 [0.1.0-rc.3]: https://github.com/beskar7/forge/compare/v0.1.0-rc.2...v0.1.0-rc.3
 [0.1.0-rc.2]: https://github.com/beskar7/forge/compare/v0.1.0-rc.1...v0.1.0-rc.2

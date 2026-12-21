@@ -4,9 +4,9 @@ Date: 2026-12-20, after 0.1.0-rc.4 and the security review before 0.1.0. First w
 
 ## Verdict
 
-**No known finding blocks 0.1.0.** The fixes of the [security review before 0.1.0](#security-review-before-010) are on `main` but in no release candidate yet. They change how accounts are managed and how releases are published, and the release workflow runs only on a tag. So one more release candidate should come first, installed and tried, with 0.1.0 made from the same code.
+**No known finding blocks 0.1.0.** The fixes of the [security review before 0.1.0](#security-review-before-010) are in 0.1.0-rc.5. They change how accounts are managed and how releases are published, and the release workflow runs only on a tag. So 0.1.0-rc.5 should be installed and tried first, with 0.1.0 made from the same code.
 
-Four release candidates exist: 0.1.0-rc.1 (a tag without published images), 0.1.0-rc.2, the first published to GHCR ([ADR-0023](adr/0023-release-distribution.md)), 0.1.0-rc.3 with user management ([ADR-0024](adr/0024-user-management.md)), and 0.1.0-rc.4 with support for Beskar7 v0.16. The [known limitations](#known-limitations) apply.
+Five release candidates exist: 0.1.0-rc.1 (a tag without published images), 0.1.0-rc.2, the first published to GHCR ([ADR-0023](adr/0023-release-distribution.md)), 0.1.0-rc.3 with user management ([ADR-0024](adr/0024-user-management.md)), 0.1.0-rc.4 with support for Beskar7 v0.16, and 0.1.0-rc.5 with the fixes of the security review. The [known limitations](#known-limitations) apply.
 
 Two items blocked the first release candidate, and both were resolved on 2026-12-13: Angular 20 was out of support (the frontend moved to Angular 22.3, supported until 2028-06; ADR-0002, risk R-09), and the license was not decided (Apache-2.0, ADR-0010; the licenses of all Go modules and npm packages in the product were checked).
 
@@ -83,7 +83,7 @@ Product limits:
 - Groups are read again only when the identity provider returns a new ID token on refresh (T-20).
 - The audit `client` field can be trusted only at its end ([install guide](operations/install.md#audit-records)).
 - There is no reference table of every chart value and gateway flag; `values.yaml` and `forge-gateway --help` are the reference.
-- 0.1.0-rc.4 is a release candidate; 0.1.0 has not been released yet. [CHANGELOG.md](../CHANGELOG.md) records what each version contains, and [ADR-0022](adr/0022-versioning.md) says what its version number and the `forge.v1alpha1` API promise.
+- 0.1.0-rc.5 is a release candidate; 0.1.0 has not been released yet. [CHANGELOG.md](../CHANGELOG.md) records what each version contains, and [ADR-0022](adr/0022-versioning.md) says what its version number and the `forge.v1alpha1` API promise.
 
 Optional items of the mandate that were not built: controller logs in the console, and a diagnostic export with secret redaction.
 
