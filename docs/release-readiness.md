@@ -4,7 +4,7 @@ Date: 2026-12-22, for 0.1.0. First written on 2026-12-13, at the end of mileston
 
 ## Verdict
 
-**No known finding blocks 0.1.0.** The fixes of the [security review before 0.1.0](#security-review-before-010) are in 0.1.0-rc.5. 0.1.0 is made from the same code: only version numbers and documentation differ. The release workflow, which those fixes changed, published 0.1.0-rc.5. That version was installed in the lab, but nobody signed in to it there, so the changed account management is covered by unit, integration and browser tests only.
+**No known finding blocks 0.1.0.** The fixes of the [security review before 0.1.0](#security-review-before-010) are in 0.1.0-rc.5. 0.1.0 is made from the same code: only version numbers and documentation differ. The release workflow, which those fixes changed, published 0.1.0-rc.5. That version was installed in the lab, where an administrator signed in and read pages, the Users page among them. No account or grant was changed there, so the changed account management is covered by unit, integration and browser tests only.
 
 Five release candidates came before 0.1.0: 0.1.0-rc.1 (a tag without published images), 0.1.0-rc.2, the first published to GHCR ([ADR-0023](adr/0023-release-distribution.md)), 0.1.0-rc.3 with user management ([ADR-0024](adr/0024-user-management.md)), 0.1.0-rc.4 with support for Beskar7 v0.16, and 0.1.0-rc.5 with the fixes of the security review. The [known limitations](#known-limitations) apply.
 
