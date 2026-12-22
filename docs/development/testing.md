@@ -21,10 +21,10 @@ Security behaviour (identity mapping, CSRF, origin checks, protected paths, reda
 
 The workflow `scan` runs every day at 05:23 UTC, and by hand from the Actions tab. It looks for vulnerabilities that became known since the last change, in the dependencies on `main` and in the published images of the latest release. It opens no issue: the failed run is the report, and GitHub sends the notification for a scheduled run to whoever last changed its schedule, if their settings ask for it.
 
-- **`dependencies on main` fails:** update the dependency in a pull request. CI fails there too until it is fixed.
-- **`images of the latest release` fails:** a published version is never rebuilt, so fix it on `main` and publish a patch release. If `main` is clean, new base image packages are enough.
+- **`dependencies` fails:** update the dependency in a pull request. CI fails there too until it is fixed.
+- **`images of the latest release` fails:** a published version is never rebuilt, so fix it on `main` and publish a patch release. For Alpine packages in the frontend image, building again is usually enough, because the build installs the updates of that day. For the gateway image, update the Go version or the digest of the base image. `dependencies` can pass while the image needs this: it does not scan images, and it reports a flaw in Go's standard library only if the gateway reaches it.
 
-GitHub turns the schedule off after 60 days without activity in a public repository; turn it on again in the Actions tab.
+GitHub turns the schedule off after 60 days without activity in a public repository; turn it on again in the Actions tab. Notifications then go to whoever did that.
 
 ## Browser tests
 

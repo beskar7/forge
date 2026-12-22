@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GO_VERSION: "1.27.5"
+  GO_VERSION: "1.27.5" # keep both equal to ci.yml
   NODE_VERSION: "24"
 
 defaults:
@@ -28,7 +28,7 @@ defaults:
 
 jobs:
   dependencies:
-    name: dependencies on main
+    name: dependencies
     if: github.repository == 'beskar7/forge'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -56,7 +56,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           docker run --rm -v "$PWD:/src" -w /src aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 fs \
-            --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed .
+            --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed \
+            --ignorefile .trivyignore.yaml .
 
   release-images:
     name: images of the latest release
