@@ -10,12 +10,12 @@ Five release candidates came before 0.1.0: 0.1.0-rc.1 (a tag without published i
 
 Two items blocked the first release candidate, and both were resolved on 2026-12-13: Angular 20 was out of support (the frontend moved to Angular 22.3, supported until 2028-06; ADR-0002, risk R-09), and the license was not decided (Apache-2.0, ADR-0010; the licenses of all Go modules and npm packages in the product were checked).
 
-### Before the tag
+### For the maintainer
 
-For the maintainer; these are repository or product decisions that Forge's code cannot make:
+These are repository or product decisions that Forge's code cannot make:
 
-- A ruleset that lets only the maintainer create `v*` tags. Whoever can push a tag can publish a release ([ADR-0023](adr/0023-release-distribution.md)).
-- The two [open decisions](#open-decisions-for-the-maintainer).
+- A ruleset that lets only the maintainer create `v*` tags is recommended for every release. Whoever can push a tag can publish a release ([ADR-0023](adr/0023-release-distribution.md)). Not set as of 2026-12-22.
+- The [open decision](#open-decision-for-the-maintainer) on the product name.
 
 Decided on 2026-12-13: `ForceRelease` and `DeleteRequest.allow_claimed` moved out of the generic `ResourceService` into `HostOperationsService` ([ADR-0019](adr/0019-host-operations.md)). The old parts were removed before the first release, as a one-off exception recorded in [ADR-0022](adr/0022-versioning.md).
 
@@ -83,7 +83,7 @@ Product limits:
 - Groups are read again only when the identity provider returns a new ID token on refresh (T-20).
 - The audit `client` field can be trusted only at its end ([install guide](operations/install.md#audit-records)).
 - There is no reference table of every chart value and gateway flag; `values.yaml` and `forge-gateway --help` are the reference.
-- 0.1.0 is a first release, and its API is alpha. [CHANGELOG.md](../CHANGELOG.md) records what each version contains, and [ADR-0022](adr/0022-versioning.md) says what its version number and the `forge.v1alpha1` API promise.
+- 0.1.0 is the first final release, and its API is alpha. [CHANGELOG.md](../CHANGELOG.md) records what each version contains, and [ADR-0022](adr/0022-versioning.md) says what its version number and the `forge.v1alpha1` API promise.
 
 Optional items of the mandate that were not built: controller logs in the console, and a diagnostic export with secret redaction.
 
@@ -91,9 +91,8 @@ Optional items of the mandate that were not built: controller logs in the consol
 
 [compatibility.md](compatibility.md): Beskar7 v0.16.x (target), v0.15.x and v0.14.x; v0.13 without host pools. Cluster API v1.13 contract `v1beta2`. Kubernetes management clusters supported by that Cluster API release. Current Chromium, Firefox and WebKit.
 
-## Open decisions for the maintainer
+## Open decision for the maintainer
 
-- API shape. The operations on hosts moved to their own service before the first release (ADR-0019), and [ADR-0022](adr/0022-versioning.md) puts later breaking changes into a new API version. What is left is to confirm that 0.1.0 ships it as it is.
 - Product name "Beskar7 Forge", not yet in the design system's naming guidelines.
 
-Done since the first version of this document: the Angular upgrade, the license, and the required checks on `main` (all 12 CI jobs).
+Settled since the first version of this document: the Angular upgrade, the license, the required checks on `main` (all 12 CI jobs), and the shape of the API. 0.1.0 ships `forge.v1alpha1` as it is, with the operations on hosts in their own service (ADR-0019); later breaking changes go into a new API version ([ADR-0022](adr/0022-versioning.md)).
