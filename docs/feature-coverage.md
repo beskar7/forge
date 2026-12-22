@@ -7,9 +7,9 @@ This document measures how much of Beskar7 functionality Forge covers. It lists 
 | Item | Value |
 |---|---|
 | Analysed Beskar7 revision (authoritative) | `v0.16.0`, commit `e1b37f4`, 2026-12-16. Fields, condition reasons, manager flags, chart values, metrics and RBAC were compared with v0.15.1, which was compared with v0.14.0 |
-| Latest Beskar7 release | `v0.16.0` |
+| Latest Beskar7 release | `v0.16.1` |
 | Local Beskar7 checkout | `f1a7e2a`, detached HEAD (about v0.10.2 plus 7 unreleased commits); older than the target, used only for the "Since" column |
-| Lab Beskar7 version | `v0.16.0` as of 2026-12-20, `v0.15.1` from 2026-12-12, before that `v0.14.0` (runs with `--enable-host-pools` since 2026-12-11). Each lab check in [validation.md](validation.md) names its version |
+| Lab Beskar7 version | `v0.16.1` as of 2026-12-22, `v0.16.0` from 2026-12-19, `v0.15.1` from 2026-12-12, before that `v0.14.0` (runs with `--enable-host-pools` since 2026-12-11). Each lab check in [validation.md](validation.md) names its version |
 | API group / version | `infrastructure.cluster.x-k8s.io/v1beta2`, the only served and storage version |
 | Field source of truth | `config/crd/bases/*.yaml` in the Beskar7 tree at `v0.16.0` |
 | Document date | 2026-12-20 |
