@@ -59,7 +59,7 @@ Trust boundaries: browser to nginx (internet or corporate network), nginx to gat
 | T-11 | SSRF | The gateway contacts only the configured API server, IdP and, if set, Prometheus. The issuer must use https (plain HTTP only on loopback, for tests). The token, key and sign-out endpoints come from the issuer's discovery document and are trusted as the issuer is; they are not checked against the issuer's host. It fetches no URL a user supplies (image digests are validated for format only), follows no redirect from the API server or Prometheus, and users cannot supply PromQL (ADR-0018). |
 | T-12 | Malicious YAML | YAML is parsed in the browser with a maintained parser with alias expansion limits; the gateway accepts JSON only and size-limits it; `fieldValidation=Strict`. |
 | T-13 | Clickjacking | `frame-ancestors 'none'` and `X-Frame-Options: DENY`. |
-| T-14 | Supply chain | Lockfiles, `npm ci` without install scripts, Go module checksums, actions, base images and scanners pinned by digest, dependency, secret, licence and image scanning in CI. Not yet: SBOMs, provenance and signatures, which belong to the release workflow. Nothing has been released. |
+| T-14 | Supply chain | Lockfiles, `npm ci` without install scripts, Go module checksums, actions, base images and scanners pinned by digest, dependency, secret, licence and image scanning in CI; a daily scan of the dependencies on `main` and the images of the latest release (`scan.yml`). Released images, the chart and the release files carry build provenance attestations (ADR-0023). Not yet: SBOMs. |
 | T-15 | Audit tampering or gaps | Every call that can change something, refused ones and dry runs included, every session start and end, and every refused sign-in is recorded with action, target and outcome, and the user where known (ADR-0021). The log level cannot silence the records. The request ID is also the audit ID in the API server's log, which the gateway cannot alter. Keeping the records depends on the operator's log pipeline (R-04). |
 | T-16 | Dev mode reaching production | Dev mode refused unless listening on loopback; insecure cookies refused outside dev mode; OIDC mode refuses non-secure cookies. |
 | T-17 | Lab data leaking into the repository | Lab addresses, credentials and evidence stay outside Git; CI secret scanning. |
@@ -90,7 +90,7 @@ Where each mitigation is tested. *Unit* and *integration* are the Go tests (inte
 | T-11 | Unit: redirects of the API server, Prometheus and IdP, fixed PromQL | |
 | T-12 | Unit: multiplying and circular aliases, tags, prototype keys; JSON size and depth. Integration: unknown fields refused | |
 | T-13 | Unit and browser: the headers on every kind of answer | |
-| T-14 | CI: the scans | Pinning is checked in review, not by a test |
+| T-14 | CI: the scans, on every change and daily | Pinning is checked in review, not by a test |
 | T-15 | Unit and integration: a record for every write, refused ones included; lost records reported; the same ID in the API server's audit log | |
 | T-16 | Unit: dev mode off loopback and insecure cookies outside dev mode stop the gateway from starting | |
 | T-17 | CI: secret scan | Lab addresses are checked in review |

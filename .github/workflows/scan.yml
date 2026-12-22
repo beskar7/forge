@@ -1,0 +1,88 @@
+name: scan
+
+# Looks every day for vulnerabilities that became known since the last change:
+# in the dependencies on main, and in the images of the latest release, which
+# nobody rebuilds. Uses the same tools and limits as ci.yml. Changes nothing;
+# a failed run is the report, and GitHub notifies about it.
+on:
+  schedule:
+    - cron: "23 5 * * *" # UTC
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/scan.yml
+
+permissions: {}
+
+concurrency:
+  group: scan-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: "1.27.5"
+  NODE_VERSION: "24"
+
+defaults:
+  run:
+    shell: bash # with pipefail
+
+jobs:
+  dependencies:
+    name: dependencies on main
+    if: github.repository == 'beskar7/forge'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: gateway/go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # Each step runs even when an earlier one found something.
+      - name: gateway (govulncheck)
+        if: ${{ !cancelled() }}
+        run: make gateway-vuln
+      - name: frontend (npm audit, high and critical)
+        if: ${{ !cancelled() }}
+        run: cd frontend && npm audit --omit=dev --audit-level=high
+      - name: repository (Trivy, high and critical)
+        if: ${{ !cancelled() }}
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 fs \
+            --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed .
+
+  release-images:
+    name: images of the latest release
+    if: github.repository == 'beskar7/forge'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read # find the latest release
+    steps:
+      - name: find the latest release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "unexpected latest release: $tag" >&2; exit 1; }
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+      # Pulled from the registry without signing in, as users do.
+      - name: scan the published images (Trivy, high and critical)
+        env:
+          V: ${{ steps.release.outputs.version }}
+        run: |
+          failed=0
+          for img in forge-gateway forge-frontend; do
+            docker run --rm aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image \
+              --image-src remote --platform linux/amd64 --scanners vuln \
+              --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed "ghcr.io/beskar7/$img:$V" || failed=1
+          done
+          exit "$failed"

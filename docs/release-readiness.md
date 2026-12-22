@@ -78,7 +78,7 @@ Not validated:
 Product limits:
 - One gateway replica. A restart signs everybody out (R-02, ADR-0005).
 - Local accounts: a change made with kubectl or GitOps takes one to two minutes to reach the gateway. Until then, someone it disabled who holds `access` but not `accounts` can still grant access. A gateway restart within that time after a change on the Users page puts the previous accounts in force until the file arrives, and putting the Secret back to exactly its previous content takes up to three minutes (T-24 in the [threat model](security/threat-model.md)).
-- Dependencies and images are scanned on every change and when a release is built, but not on a schedule: a vulnerability found after a release shows up with the next change.
+- The daily scan covers `main` and the images of the latest release only, and reports high and critical vulnerabilities that have a fix (for the gateway's Go code, any that it can reach). Older releases are not scanned or patched.
 - Inspecting a host before a claim (Beskar7 v0.16) is offered for one host at a time, and Forge cannot cancel a run ([ADR-0025](adr/0025-inspect-before-a-claim.md)).
 - Groups are read again only when the identity provider returns a new ID token on refresh (T-20).
 - The audit `client` field can be trusted only at its end ([install guide](operations/install.md#audit-records)).
