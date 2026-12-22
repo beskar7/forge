@@ -29,8 +29,8 @@ Status as of 2026-12-22. The current release is 0.1.0, the first final one; the 
 
 ## Discovery baseline
 
-- Beskar7 target: release v0.16.0 (`e1b37f4`, 2026-12-16), before that v0.15.1. Milestones up to M7 were built against `c3156a8` and v0.14.0. Beskar7 sources are read-only for this project.
-- Lab management cluster runs Beskar7 v0.16.0 as of 2026-12-20 (v0.15.1 from 2026-12-12, v0.14.0 before that). Since 2026-12-11 the controller runs with `--enable-host-pools` and the upstream `config/host-pools` ClusterRole (installed by clusterctl, changed in place); before that no controller acted on pools.
+- Beskar7 target: v0.16, built against release v0.16.0 (`e1b37f4`, 2026-12-16) and checked with v0.16.1; before that v0.15.1. Milestones up to M7 were built against `c3156a8` and v0.14.0. Beskar7 sources are read-only for this project.
+- Lab management cluster runs Beskar7 v0.16.1 as of 2026-12-22 (v0.16.0 from 2026-12-19, v0.15.1 from 2026-12-12, v0.14.0 before that). Since 2026-12-11 the controller runs with `--enable-host-pools` and the upstream `config/host-pools` ClusterRole (installed by clusterctl, changed in place); before that no controller acted on pools.
 - Design system: `beskar7/design` `b7af127`.
 
 ## Upstream dependencies (outside Forge)
