@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of 2026-12-21. The [release readiness assessment](release-readiness.md) records the review before a first release; the latest release candidate is 0.1.0-rc.5. Milestones follow the implementation mandate; each lands as one or more reviewed pull requests.
+Status as of 2026-12-22. The current release is 0.1.0, the first one; the [release readiness assessment](release-readiness.md) records the review before it. Milestones follow the implementation mandate; each lands as one or more reviewed pull requests.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -25,7 +25,7 @@ Status as of 2026-12-21. The [release readiness assessment](release-readiness.md
 | M12 | User management: local accounts and access to Forge's profiles from the console, as the signed-in user (ADR-0024) | Done (PR #55); released in 0.1.0-rc.3 (PR #56) and [lab-checked](validation.md#scenario-status) (scenario K) |
 | M11 | Releases: changelog and versioning (ADR-0022), API cleanup before the first release, a release workflow that publishes images and the chart to GHCR, with manifests, a kustomize base and a bundle without internet access (ADR-0023) | Done (PR #47 to PR #53); 0.1.0-rc.1 tagged without artifacts, 0.1.0-rc.2 published and installed in the lab |
 | M13 | Beskar7 v0.16: safety and compatibility, inspection of an unclaimed host, `Generic` image layout in the template form, lab check | Done (PRs #60, #61 and #62; ADR-0025 for the inspection); [lab-checked](validation.md#scenario-status) (scenario L) |
-| M14 | Before 0.1.0: security review of everything since 0.1.0-rc.1 and its fixes, refreshed readiness assessment and screenshots | Reviewed and fixed (PRs #64 and #65); another release candidate comes before 0.1.0 |
+| M14 | Before 0.1.0: security review of everything since 0.1.0-rc.1 and its fixes, refreshed readiness assessment and screenshots | Done (PRs #64, #65 and #66); released in 0.1.0-rc.5 (PR #67), and 0.1.0 is made from the same code |
 
 ## Discovery baseline
 

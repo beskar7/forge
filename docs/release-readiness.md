@@ -1,12 +1,12 @@
 # Release readiness
 
-Date: 2026-12-21, at 0.1.0-rc.5, after the security review before 0.1.0. First written on 2026-12-13, at the end of milestone M9. Revision: see the commit that last changed this file. This assessment does not tag, publish or release anything; the decision is the maintainer's.
+Date: 2026-12-22, for 0.1.0. First written on 2026-12-13, at the end of milestone M9. Revision: see the commit that last changed this file. This assessment does not tag, publish or release anything; the decision is the maintainer's.
 
 ## Verdict
 
-**No known finding blocks 0.1.0.** The fixes of the [security review before 0.1.0](#security-review-before-010) are in 0.1.0-rc.5. They change how accounts are managed and how releases are published, and the release workflow runs only on a tag. So 0.1.0-rc.5 should be installed and tried first, with 0.1.0 made from the same code.
+**No known finding blocks 0.1.0.** The fixes of the [security review before 0.1.0](#security-review-before-010) are in 0.1.0-rc.5. 0.1.0 is made from the same code: only version numbers and documentation differ. The release workflow, which those fixes changed, published 0.1.0-rc.5. That version was installed in the lab, but nobody signed in to it there, so the changed account management is covered by unit, integration and browser tests only.
 
-There are five release candidates: 0.1.0-rc.1 (a tag without published images), 0.1.0-rc.2, the first published to GHCR ([ADR-0023](adr/0023-release-distribution.md)), 0.1.0-rc.3 with user management ([ADR-0024](adr/0024-user-management.md)), 0.1.0-rc.4 with support for Beskar7 v0.16, and 0.1.0-rc.5 with the fixes of the security review. The [known limitations](#known-limitations) apply.
+Five release candidates came before 0.1.0: 0.1.0-rc.1 (a tag without published images), 0.1.0-rc.2, the first published to GHCR ([ADR-0023](adr/0023-release-distribution.md)), 0.1.0-rc.3 with user management ([ADR-0024](adr/0024-user-management.md)), 0.1.0-rc.4 with support for Beskar7 v0.16, and 0.1.0-rc.5 with the fixes of the security review. The [known limitations](#known-limitations) apply.
 
 Two items blocked the first release candidate, and both were resolved on 2026-12-13: Angular 20 was out of support (the frontend moved to Angular 22.3, supported until 2028-06; ADR-0002, risk R-09), and the license was not decided (Apache-2.0, ADR-0010; the licenses of all Go modules and npm packages in the product were checked).
 
@@ -52,7 +52,7 @@ The security review confirmed the main controls in the code: all tenant access i
 | Install | Install, upgrade, failed upgrade, rollback and uninstall on kind without internet access; real OIDC with Keycloak | `make e2e-install`, `make e2e-oidc`; [validation.md](validation.md) |
 | Lab | Registration, guided provisioning to a Ready node, configuration, and the whole host lifecycle through the console, on VMs with emulated BMCs | [validation.md](validation.md) |
 | Dependency licenses | Every Go module in the gateway binary and every production npm package has a license ADR-0010 allows; no copyleft | `make gateway-licenses` (CI job `gateway`), Trivy (CI job `trivy-fs`) |
-| Published release | 0.1.0-rc.4: checksums, attestations of both images, the chart, the manifests and the bundle, and pulls without credentials checked after publishing; installed in the lab with Helm as an upgrade of rc.3 | [releases](https://github.com/beskar7/forge/releases), [validation.md](validation.md) (scenario J) |
+| Published release | 0.1.0-rc.5: checksums, attestations of both images, the chart, the manifests and the bundle, and pulls without credentials checked after publishing; installed in the lab with Helm as an upgrade of rc.4 | [releases](https://github.com/beskar7/forge/releases), [validation.md](validation.md) (scenario J) |
 | Reproducible build | See below | `make reproducible-check`, CI job `reproducible-build` |
 | Screenshots | A selection of pages from seeded example data | [screenshots](screenshots/README.md) |
 
@@ -60,7 +60,7 @@ The security review confirmed the main controls in the code: all tenant access i
 
 `scripts/check-reproducible.sh` exports the committed tree twice into different directories. It builds the gateway binary and the frontend bundle in each with build caches of their own (the Go module and npm download caches are shared), and fails unless the two builds are byte-identical. With `--images` it also builds both container images and checks that the binary and the bundle inside them are those same bytes. CI runs it on every change.
 
-Result at 0.1.0-rc.4 (c2eb126, Go 1.27.5, Node 24.24): both builds identical; the gateway image held the same binary, and the frontend image the same bundle (88 files).
+Result at 0.1.0-rc.5 (33f922a, Go 1.27.5, Node 24.24): both builds identical; the gateway image held the same binary, and the frontend image the same bundle (88 files).
 
 The images themselves are not byte-reproducible. Layer timestamps differ, and the frontend image applies the Alpine security updates available on the day it is built. Their base images are pinned by digest.
 
@@ -78,12 +78,12 @@ Not validated:
 Product limits:
 - One gateway replica. A restart signs everybody out (R-02, ADR-0005).
 - Local accounts: a change made with kubectl or GitOps takes one to two minutes to reach the gateway. Until then, someone it disabled who holds `access` but not `accounts` can still grant access. A gateway restart within that time after a change on the Users page puts the previous accounts in force until the file arrives, and putting the Secret back to exactly its previous content takes up to three minutes (T-24 in the [threat model](security/threat-model.md)).
-- Dependencies and images are scanned on every change and, from the next release on, when a release is built, but not on a schedule: a vulnerability found after a release shows up with the next change.
+- Dependencies and images are scanned on every change and when a release is built, but not on a schedule: a vulnerability found after a release shows up with the next change.
 - Inspecting a host before a claim (Beskar7 v0.16) is offered for one host at a time, and Forge cannot cancel a run ([ADR-0025](adr/0025-inspect-before-a-claim.md)).
 - Groups are read again only when the identity provider returns a new ID token on refresh (T-20).
 - The audit `client` field can be trusted only at its end ([install guide](operations/install.md#audit-records)).
 - There is no reference table of every chart value and gateway flag; `values.yaml` and `forge-gateway --help` are the reference.
-- 0.1.0-rc.5 is a release candidate; 0.1.0 has not been released yet. [CHANGELOG.md](../CHANGELOG.md) records what each version contains, and [ADR-0022](adr/0022-versioning.md) says what its version number and the `forge.v1alpha1` API promise.
+- 0.1.0 is a first release, and its API is alpha. [CHANGELOG.md](../CHANGELOG.md) records what each version contains, and [ADR-0022](adr/0022-versioning.md) says what its version number and the `forge.v1alpha1` API promise.
 
 Optional items of the mandate that were not built: controller logs in the console, and a diagnostic export with secret redaction.
 
