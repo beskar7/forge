@@ -1,7 +1,7 @@
 # Example overlay: copy this directory and change the values marked below.
 # Build it with `kubectl kustomize`, or apply it with `kubectl apply -k`.
 # Outside this repository, point resources at the release you install,
-# e.g. https://github.com/beskar7/forge//deploy/base?ref=v0.1.0-rc.5
+# e.g. https://github.com/beskar7/forge//deploy/base?ref=v0.1.0
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

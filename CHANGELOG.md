@@ -4,6 +4,21 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-22
+
+The first final release of Forge, a web console for [Beskar7](https://github.com/beskar7/beskar7). It has the same code as 0.1.0-rc.5, so nothing changes for installs of that release candidate. The sections of the release candidates in the [changelog](CHANGELOG.md) list everything in it, with the pull requests.
+
+### Added
+
+- Hosts: inventory, registration with write-only BMC credentials, credential rotation, inspection before a claim (with Beskar7 v0.16), host pools, and the release, metadata wipe and deletion of hosts with checks before each step.
+- Machines and clusters: machines, machine templates, cluster topology, provisioning progress, and guided provisioning of a single Kairos k3s node.
+- Editing: hosts and host pools in a form made from their schema or as YAML, and a workspace for several YAML documents, each with a server dry run and a diff before a change is applied.
+- Operations: diagnostics with live events, component health, metrics from an existing Prometheus, and Beskar7's configuration with an export of Helm values.
+- Access: sign-in through OIDC or local accounts, resources read and changed as the signed-in user under Kubernetes RBAC, a page for accounts and access, and an audit stream.
+- Installation: images and a Helm chart on GHCR with build provenance attestations, plain manifests, a kustomize base, and a bundle for installs without internet access.
+
+Forge supports Beskar7 v0.16, v0.15 and v0.14 ([compatibility](docs/compatibility.md)). Read the [known limitations](docs/release-readiness.md#known-limitations) before installing Forge: among others, it runs as one gateway replica, and it has been tried on virtual machines with emulated BMCs, not on physical servers. The `forge.v1alpha1` API is alpha, for Forge's own console only ([ADR-0022](docs/adr/0022-versioning.md)).
+
 ## [0.1.0-rc.5] - 2026-12-21
 
 The fifth release candidate of 0.1.0: the fixes of the security review before 0.1.0.
@@ -122,7 +137,8 @@ The first release candidate of 0.1.0.
 - The gateway refuses empty identity prefixes and plain-HTTP OIDC issuers ([#39](https://github.com/beskar7/forge/pull/39)).
 - CI checks the licenses of the Go modules in the gateway ([#44](https://github.com/beskar7/forge/pull/44)). It already checked dependency licenses with Trivy, and scanned for vulnerabilities and secrets.
 
-[Unreleased]: https://github.com/beskar7/forge/compare/v0.1.0-rc.5...HEAD
+[Unreleased]: https://github.com/beskar7/forge/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/beskar7/forge/compare/v0.1.0-rc.5...v0.1.0
 [0.1.0-rc.5]: https://github.com/beskar7/forge/compare/v0.1.0-rc.4...v0.1.0-rc.5
 [0.1.0-rc.4]: https://github.com/beskar7/forge/compare/v0.1.0-rc.3...v0.1.0-rc.4
 [0.1.0-rc.3]: https://github.com/beskar7/forge/compare/v0.1.0-rc.2...v0.1.0-rc.3
