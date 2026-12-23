@@ -59,7 +59,7 @@ These also apply in `local` mode, except for the two claims:
 |---|---|---|
 | `gateway.sessions.maxLifetime` | `12h` | A session ends after this time at the latest. Whole hours or minutes: `12h`, `90m` |
 | `gateway.sessions.idleTimeout` | `1h` | A session ends after this time without user input. Use at least a few minutes, because input is reported at most once a minute. `0m` turns it off |
-| `gateway.sessions.maxSessions` | `10000` | Sessions kept at once, for all users. When full, the oldest one ends. One user can have 10 |
+| `gateway.sessions.maxSessions` | `10000` | Sessions kept at once, for all users. When full, new sign-ins are refused. One user can have 10; one more ends that user's oldest |
 | `gateway.maxWatchesPerUser` | `32` | Live streams one user can hold at once. A visible page needs three to five |
 | `gateway.allowedHosts` | `[]` | `Host` headers accepted besides the host of `publicUrl` |
 
@@ -90,13 +90,13 @@ metrics ([install guide](install.md#metrics-optional)).
 
 | Value | Default | Meaning |
 |---|---|---|
-| `rbacProfiles.create` | `false` | Create Forge's ClusterRoles. The bindings below and the Users page need it |
+| `rbacProfiles.create` | `false` | Create Forge's roles. The bindings below need it, and so does granting them on the Users page |
 | `rbacProfiles.bindings.viewer` | `[]` | Groups that read the inventory and events |
 | `rbacProfiles.bindings.operator` | `[]` | Groups that also edit machines, templates and clusters |
 | `rbacProfiles.bindings.configuration` | `[]` | Groups that open the Configuration page |
 | `rbacProfiles.bindings.components` | `[]` | Groups that open the Components tab |
 | `rbacProfiles.bindings.metrics` | `[]` | Groups that open the Metrics tab |
-| `rbacProfiles.bindings.provisioner` | `[]` | Groups that run guided provisioning, in every namespace |
+| `rbacProfiles.bindings.provisioner` | `[]` | Groups that may use guided provisioning, in every namespace. They also need create and delete on Secrets, which [you grant yourself](install.md#4-grant-access) |
 | `rbacProfiles.bindings.access` | `[]` | Groups that grant and revoke these profiles on the Users page. As strong as a cluster administrator |
 | `rbacProfiles.bindings.accounts` | `[]` | Groups that manage local accounts on the Users page. Only in `local` mode |
 
@@ -115,7 +115,7 @@ first: some profiles allow more with kubectl than the console shows.
 | `ingress.tls.secretName` | `""` | Required with the Ingress. Secret with its TLS certificate |
 | `networkPolicy.enabled` | `true` | Create NetworkPolicies for the frontend and the gateway |
 | `networkPolicy.ingressFrom` | `[]` | Who may reach the frontend, as `from` entries of a NetworkPolicy. Empty allows everybody |
-| `networkPolicy.gatewayEgressCIDRs` | `[]` | Addresses the gateway may reach on ports 443 and 6443. Empty allows all. List the [API server's endpoints](install.md#network-policy), not its Service address |
+| `networkPolicy.gatewayEgressCIDRs` | `[]` | Address ranges the gateway may reach on ports 443 and 6443, a single address as `192.0.2.10/32`. Empty allows all. List the [API server's endpoints](install.md#network-policy), not its Service address |
 | `networkPolicy.extraGatewayEgress` | `[]` | More `egress` entries for the gateway, such as an identity provider on another port |
 
 ### Gateway Deployment
@@ -159,7 +159,8 @@ first: some profiles allow more with kubectl than the console shows.
 You need these only if you run the gateway without the chart, or change the
 plain manifests. With the chart, set the value in the last column instead.
 
-A flag wins over its environment variable, and the variable over the default.
+A flag wins over its environment variable, and the variable over the default,
+even when it is set to an empty value: remove a variable to get the default.
 Flags without a variable can be set on the command line only. Durations are
 written like `90s`, `15m` or `12h`.
 
