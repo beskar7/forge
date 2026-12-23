@@ -5,7 +5,8 @@ Install it after Beskar7: the chart grants the gateway read access to the
 Beskar7 controller Deployments in `gateway.beskar7Namespace` (default
 `capb7-system`), and the install fails if that namespace does not exist. It
 needs an OIDC provider (or local accounts, for installs without one), TLS at
-the ingress, and RoleBindings for the people who use it.
+the ingress, and RoleBindings for the people who use it. The [settings
+reference](settings.md) lists every chart value and gateway flag.
 
 ## 1. Get Forge
 

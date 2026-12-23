@@ -4,6 +4,10 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- A [settings reference](docs/operations/settings.md) with every chart value, gateway flag and environment variable.
+
 ## [0.1.0] - 2026-12-22
 
 The first final release of Forge, a web console for [Beskar7](https://github.com/beskar7/beskar7). It has the same code as 0.1.0-rc.5, so nothing changes for installs of that release candidate. The sections of the release candidates in the [changelog](CHANGELOG.md) list everything in it, with the pull requests.

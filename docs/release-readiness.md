@@ -82,7 +82,6 @@ Product limits:
 - Inspecting a host before a claim (Beskar7 v0.16) is offered for one host at a time, and Forge cannot cancel a run ([ADR-0025](adr/0025-inspect-before-a-claim.md)).
 - Groups are read again only when the identity provider returns a new ID token on refresh (T-20).
 - The audit `client` field can be trusted only at its end ([install guide](operations/install.md#audit-records)).
-- There is no reference table of every chart value and gateway flag; `values.yaml` and `forge-gateway --help` are the reference.
 - 0.1.0 is the first final release, and its API is alpha. [CHANGELOG.md](../CHANGELOG.md) records what each version contains, and [ADR-0022](adr/0022-versioning.md) says what its version number and the `forge.v1alpha1` API promise.
 
 Optional items of the mandate that were not built: controller logs in the console, and a diagnostic export with secret redaction.

@@ -77,6 +77,8 @@ gateway-build: ## Build the gateway binary
 .PHONY: gateway-test
 gateway-test: ## Run gateway tests with the race detector
 	cd gateway && go test -race -coverprofile=cover.out ./...
+	@# The settings tests read files outside the module, which the test cache ignores.
+	cd gateway && go test -count=1 -run '^TestSettingsDoc' ./cmd/forge-gateway
 
 .PHONY: promql-test
 promql-test: ## Run the metrics queries against scripted series (needs Docker)

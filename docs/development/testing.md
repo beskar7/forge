@@ -3,6 +3,7 @@
 | Layer | Tooling | Location | Command |
 |---|---|---|---|
 | Gateway unit | `go test -race` | `gateway/internal/**/*_test.go` | `make gateway-test` |
+| Settings reference | `go test`: every chart value, gateway flag and variable is in `docs/operations/settings.md`, with its default | `gateway/cmd/forge-gateway/settings_test.go` | `make gateway-test` |
 | Gateway integration | envtest (real kube-apiserver and etcd) | `gateway/test/integration` | `make gateway-integration` |
 | Frontend unit | Vitest via `@angular/build:unit-test` | `frontend/src/**/*.spec.ts` | `make frontend-test` |
 | Browser | Playwright and axe (Chromium, Firefox, WebKit) | `test/browser` | `make browser-test` |
