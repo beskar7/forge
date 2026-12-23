@@ -9,12 +9,22 @@
 | Sign-in end to end | kind, Keycloak, the Helm chart | `test/e2e`, `gateway/test/e2e` | `make e2e-oidc` |
 | Install, upgrade, rollback, uninstall | kind without internet access, the Helm chart | `scripts/e2e-install.sh`, `test/e2e/install` | `make e2e-install` |
 | Dependency licenses | Trivy (production npm packages), `go-licenses` (Go modules in the gateway) | `trivy.yaml`, `Makefile` | `make gateway-licenses`; Trivy runs in CI only |
+| Known vulnerabilities | `govulncheck`, `npm audit`, Trivy (repository and images) | `.github/workflows/ci.yml` on every change, `scan.yml` daily | `make gateway-vuln`; the rest runs in CI only |
 | Reproducible build | Two clean builds of the committed tree compared byte for byte, and with the images | `scripts/check-reproducible.sh` | `make reproducible-check` |
 | Lab validation | Manual and scripted runs against the lab | `docs/validation.md` (sanitized results) | see validation guide |
 
 Known flake, tolerated and logged: in the performance test "clients that do not read their streams cannot fill the memory", the proxies in front of the gateway in the browser test stack (the TLS edge and nginx) have now and then dropped one of 480 streams, or answered one request with neither 200 nor 429. The cause is not known; nginx running out of connections was ruled out. The test allows at most five such streams, logs them, and the test script prints nginx's alert and critical lines. The gateway's limit itself is strict and unit-tested.
 
 Security behaviour (identity mapping, CSRF, origin checks, protected paths, redaction) must keep regression tests for every finding.
+
+## Daily vulnerability scan
+
+The workflow `scan` runs every day at 05:23 UTC, and by hand from the Actions tab. It looks for vulnerabilities that became known since the last change, in the dependencies on `main` and in the published images of the latest release. It opens no issue: the failed run is the report, and GitHub sends the notification for a scheduled run to whoever last changed its schedule, if their settings ask for it.
+
+- **`dependencies` fails:** update the dependency in a pull request. CI fails there too until it is fixed.
+- **`images of the latest release` fails:** a published version is never rebuilt, so fix it on `main` and publish a patch release. For Alpine packages in the frontend image, building again is usually enough, because the build installs the updates of that day. For the gateway image, update the Go version or the digest of the base image. `dependencies` can pass while the image needs this: it does not scan images, and it reports a flaw in Go's standard library only if the gateway reaches it.
+
+GitHub turns the schedule off after 60 days without activity in a public repository; turn it on again in the Actions tab. Notifications then go to whoever did that.
 
 ## Browser tests
 
