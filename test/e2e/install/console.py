@@ -146,12 +146,16 @@ def poll(log, step_file):
                 session = session or sign_in()
                 if not session:
                     count("sign-in lost between two gateways")
-                    time.sleep(0.5)
+                    time.sleep(1)
                     continue
                 status, _ = rpc(session, "ResourceService/List", {"kind": KIND, "namespace": NAMESPACE})
                 count(f"data {status}")
                 if status == 401:  # sessions end with the gateway that holds them
                     session = None
+                    # The frontend of the old version can keep sending sign-in
+                    # and data to different gateways until one stops. Without a
+                    # pause this meets the limit of 20 sign-ins a minute.
+                    time.sleep(1)
             except Exception as e:
                 count(f"data {type(e).__name__} {e}")
             time.sleep(0.1)

@@ -3,9 +3,12 @@
 
 # No upstream keepalive: the gateway is reached through a Service ClusterIP,
 # and a pooled connection stays bound to the pod it was opened to. After a
-# gateway restart, such a connection can hang a request until it times out.
+# gateway restart, such a connection can hang a request until it times out, and
+# while two gateways answer during an upgrade, sign-in and data requests can
+# stay with different ones. nginx pools connections by default since 1.29.7.
 upstream forge_gateway {
     server ${FORGE_GATEWAY_UPSTREAM};
+    keepalive 0;
 }
 
 server {
