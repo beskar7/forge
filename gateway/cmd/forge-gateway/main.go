@@ -84,6 +84,8 @@ type options struct {
 	maxSessions int
 	maxWatches  int
 	logLevel    string
+
+	showVersion bool
 }
 
 func env(key, def string) string {
@@ -103,52 +105,58 @@ func splitList(s string) []string {
 	return out
 }
 
+// registerFlags defines the flags. docs/operations/settings.md lists them, and
+// a test compares the two.
+func registerFlags(fs *flag.FlagSet, o *options) {
+	fs.StringVar(&o.listen, "listen", env("FORGE_LISTEN", ":8080"), "HTTP listen address")
+	fs.StringVar(&o.healthListen, "health-listen", env("FORGE_HEALTH_LISTEN", ""), "second listen address that serves only /healthz and /readyz, so that probes get through when all connections are taken; empty for none")
+	fs.DurationVar(&o.shutdownDelay, "shutdown-delay", 0, "keep serving this long after SIGTERM before shutting down, so load balancers stop routing to the pod first (the Helm chart sets 5s)")
+	fs.StringVar(&o.kubeconfig, "kubeconfig", env("KUBECONFIG", ""), "kubeconfig path; empty uses the in-cluster service account")
+	fs.StringVar(&o.kubeContext, "kube-context", env("FORGE_KUBE_CONTEXT", ""), "kubeconfig context")
+	fs.StringVar(&o.clusterName, "cluster-name", env("FORGE_CLUSTER_NAME", "default"), "management cluster name")
+	fs.StringVar(&o.clusterTitle, "cluster-display-name", env("FORGE_CLUSTER_DISPLAY_NAME", "Management cluster"), "management cluster display name")
+	fs.StringVar(&o.beskar7NS, "beskar7-namespace", env("FORGE_BESKAR7_NAMESPACE", "capb7-system"), "namespace of the Beskar7 controller, for version reporting")
+	fs.StringVar(&o.componentNS, "component-namespaces", env("FORGE_COMPONENT_NAMESPACES", "capi-system,capi-kubeadm-bootstrap-system,capi-kubeadm-control-plane-system"), "comma-separated namespaces of further controllers shown in component health, read as the signed-in user")
+
+	fs.StringVar(&o.promURL, "prometheus-url", env("FORGE_PROMETHEUS_URL", ""), "base URL of a Prometheus server that collects the Beskar7 metrics; empty shows none. A bearer token is read from FORGE_PROMETHEUS_TOKEN")
+	fs.StringVar(&o.promSelector, "prometheus-selector", env("FORGE_PROMETHEUS_SELECTOR", ""), `label matchers for this management cluster on a Prometheus server that collects several, such as cluster="prod"`)
+	fs.StringVar(&o.promCAFile, "prometheus-ca-file", env("FORGE_PROMETHEUS_CA_FILE", ""), "PEM file of additional CAs trusted for Prometheus only")
+
+	fs.StringVar(&o.authMode, "auth-mode", env("FORGE_AUTH_MODE", "oidc"), "oidc, local or dev")
+	fs.StringVar(&o.issuer, "oidc-issuer-url", env("FORGE_OIDC_ISSUER_URL", ""), "OIDC issuer URL")
+	fs.StringVar(&o.clientID, "oidc-client-id", env("FORGE_OIDC_CLIENT_ID", ""), "OIDC client ID")
+	fs.StringVar(&o.redirectURL, "oidc-redirect-url", env("FORGE_OIDC_REDIRECT_URL", ""), "absolute OIDC callback URL ending in /auth/callback")
+	fs.StringVar(&o.oidcTokenAuth, "oidc-token-auth-method", env("FORGE_OIDC_TOKEN_AUTH_METHOD", "auto"), "token endpoint authentication for confidential clients: auto (from discovery), basic or post")
+	fs.StringVar(&o.oidcCAFile, "oidc-ca-file", env("FORGE_OIDC_CA_FILE", ""), "PEM file of additional CAs trusted for the IdP only (for example a private CA)")
+	fs.StringVar(&o.scopes, "oidc-scopes", env("FORGE_OIDC_SCOPES", ""), "comma-separated scopes (default openid,profile,email,offline_access)")
+	fs.StringVar(&o.allowedOrigins, "allowed-origins", env("FORGE_ALLOWED_ORIGINS", ""), "comma-separated browser origins; defaults to the redirect URL origin")
+	fs.StringVar(&o.allowedHosts, "allowed-hosts", env("FORGE_ALLOWED_HOSTS", ""), "comma-separated additional Host header values accepted (the allowed origins' hosts are always accepted)")
+	fs.BoolVar(&o.insecureCookie, "dev-insecure-cookies", false, "omit the Secure cookie attribute (dev mode only)")
+
+	fs.StringVar(&o.usernameClaim, "oidc-username-claim", env("FORGE_OIDC_USERNAME_CLAIM", "email"), "claim mapped to the Kubernetes username")
+	fs.StringVar(&o.usernamePrefix, "oidc-username-prefix", env("FORGE_OIDC_USERNAME_PREFIX", "forge:"), "prefix for impersonated usernames")
+	fs.StringVar(&o.groupsClaim, "oidc-groups-claim", env("FORGE_OIDC_GROUPS_CLAIM", "groups"), "claim mapped to Kubernetes groups")
+	fs.StringVar(&o.groupsPrefix, "oidc-groups-prefix", env("FORGE_OIDC_GROUPS_PREFIX", "forge:"), "prefix for impersonated groups")
+	fs.StringVar(&o.allowedGroups, "oidc-allowed-groups", env("FORGE_OIDC_ALLOWED_GROUPS", ""), "comma-separated IdP groups passed through; empty passes all")
+
+	fs.StringVar(&o.accountsFile, "local-accounts-file", env("FORGE_LOCAL_ACCOUNTS_FILE", ""), "account file for local auth mode (ADR-0011)")
+	fs.StringVar(&o.accountsSecret, "local-accounts-secret", env("FORGE_LOCAL_ACCOUNTS_SECRET", ""), "namespace/name of the Secret holding the account file, so the Users page can manage accounts as the signed-in user (ADR-0024); empty turns that off")
+	fs.StringVar(&o.accountsKey, "local-accounts-key", env("FORGE_LOCAL_ACCOUNTS_KEY", "accounts.yaml"), "key of the account file in that Secret")
+	fs.StringVar(&o.profilePrefix, "rbac-profile-prefix", env("FORGE_RBAC_PROFILE_PREFIX", ""), "name prefix of the chart's RBAC profiles, so the Users page can grant them (ADR-0024); empty turns that off")
+	fs.StringVar(&o.devUser, "dev-user", env("FORGE_DEV_USER", ""), "dev mode username (before prefix)")
+	fs.StringVar(&o.devGroups, "dev-groups", env("FORGE_DEV_GROUPS", ""), "dev mode groups (before prefix)")
+
+	fs.DurationVar(&o.sessionMax, "session-max-lifetime", 12*time.Hour, "absolute session lifetime")
+	fs.DurationVar(&o.sessionIdle, "session-idle-timeout", time.Hour, "idle session timeout")
+	fs.IntVar(&o.maxSessions, "max-sessions", 10000, "maximum concurrent sessions")
+	fs.IntVar(&o.maxWatches, "max-watches-per-user", 32, "maximum concurrent watch streams per user")
+	fs.StringVar(&o.logLevel, "log-level", env("FORGE_LOG_LEVEL", "info"), "debug, info, warn or error")
+	fs.BoolVar(&o.showVersion, "version", false, "print the version and exit")
+}
+
 func main() {
 	var o options
-	flag.StringVar(&o.listen, "listen", env("FORGE_LISTEN", ":8080"), "HTTP listen address")
-	flag.StringVar(&o.healthListen, "health-listen", env("FORGE_HEALTH_LISTEN", ""), "second listen address that serves only /healthz and /readyz, so that probes get through when all connections are taken; empty for none")
-	flag.DurationVar(&o.shutdownDelay, "shutdown-delay", 0, "keep serving this long after SIGTERM before shutting down, so load balancers stop routing to the pod first (the Helm chart sets 5s)")
-	flag.StringVar(&o.kubeconfig, "kubeconfig", env("KUBECONFIG", ""), "kubeconfig path; empty uses the in-cluster service account")
-	flag.StringVar(&o.kubeContext, "kube-context", env("FORGE_KUBE_CONTEXT", ""), "kubeconfig context")
-	flag.StringVar(&o.clusterName, "cluster-name", env("FORGE_CLUSTER_NAME", "default"), "management cluster name")
-	flag.StringVar(&o.clusterTitle, "cluster-display-name", env("FORGE_CLUSTER_DISPLAY_NAME", "Management cluster"), "management cluster display name")
-	flag.StringVar(&o.beskar7NS, "beskar7-namespace", env("FORGE_BESKAR7_NAMESPACE", "capb7-system"), "namespace of the Beskar7 controller, for version reporting")
-	flag.StringVar(&o.componentNS, "component-namespaces", env("FORGE_COMPONENT_NAMESPACES", "capi-system,capi-kubeadm-bootstrap-system,capi-kubeadm-control-plane-system"), "comma-separated namespaces of further controllers shown in component health, read as the signed-in user")
-
-	flag.StringVar(&o.promURL, "prometheus-url", env("FORGE_PROMETHEUS_URL", ""), "base URL of a Prometheus server that collects the Beskar7 metrics; empty shows none. A bearer token is read from FORGE_PROMETHEUS_TOKEN")
-	flag.StringVar(&o.promSelector, "prometheus-selector", env("FORGE_PROMETHEUS_SELECTOR", ""), `label matchers for this management cluster on a Prometheus server that collects several, such as cluster="prod"`)
-	flag.StringVar(&o.promCAFile, "prometheus-ca-file", env("FORGE_PROMETHEUS_CA_FILE", ""), "PEM file of additional CAs trusted for Prometheus only")
-
-	flag.StringVar(&o.authMode, "auth-mode", env("FORGE_AUTH_MODE", "oidc"), "oidc, local or dev")
-	flag.StringVar(&o.issuer, "oidc-issuer-url", env("FORGE_OIDC_ISSUER_URL", ""), "OIDC issuer URL")
-	flag.StringVar(&o.clientID, "oidc-client-id", env("FORGE_OIDC_CLIENT_ID", ""), "OIDC client ID")
-	flag.StringVar(&o.redirectURL, "oidc-redirect-url", env("FORGE_OIDC_REDIRECT_URL", ""), "absolute OIDC callback URL ending in /auth/callback")
-	flag.StringVar(&o.oidcTokenAuth, "oidc-token-auth-method", env("FORGE_OIDC_TOKEN_AUTH_METHOD", "auto"), "token endpoint authentication for confidential clients: auto (from discovery), basic or post")
-	flag.StringVar(&o.oidcCAFile, "oidc-ca-file", env("FORGE_OIDC_CA_FILE", ""), "PEM file of additional CAs trusted for the IdP only (for example a private CA)")
-	flag.StringVar(&o.scopes, "oidc-scopes", env("FORGE_OIDC_SCOPES", ""), "comma-separated scopes (default openid,profile,email,offline_access)")
-	flag.StringVar(&o.allowedOrigins, "allowed-origins", env("FORGE_ALLOWED_ORIGINS", ""), "comma-separated browser origins; defaults to the redirect URL origin")
-	flag.StringVar(&o.allowedHosts, "allowed-hosts", env("FORGE_ALLOWED_HOSTS", ""), "comma-separated additional Host header values accepted (the allowed origins' hosts are always accepted)")
-	flag.BoolVar(&o.insecureCookie, "dev-insecure-cookies", false, "omit the Secure cookie attribute (dev mode only)")
-
-	flag.StringVar(&o.usernameClaim, "oidc-username-claim", env("FORGE_OIDC_USERNAME_CLAIM", "email"), "claim mapped to the Kubernetes username")
-	flag.StringVar(&o.usernamePrefix, "oidc-username-prefix", env("FORGE_OIDC_USERNAME_PREFIX", "forge:"), "prefix for impersonated usernames")
-	flag.StringVar(&o.groupsClaim, "oidc-groups-claim", env("FORGE_OIDC_GROUPS_CLAIM", "groups"), "claim mapped to Kubernetes groups")
-	flag.StringVar(&o.groupsPrefix, "oidc-groups-prefix", env("FORGE_OIDC_GROUPS_PREFIX", "forge:"), "prefix for impersonated groups")
-	flag.StringVar(&o.allowedGroups, "oidc-allowed-groups", env("FORGE_OIDC_ALLOWED_GROUPS", ""), "comma-separated IdP groups passed through; empty passes all")
-
-	flag.StringVar(&o.accountsFile, "local-accounts-file", env("FORGE_LOCAL_ACCOUNTS_FILE", ""), "account file for local auth mode (ADR-0011)")
-	flag.StringVar(&o.accountsSecret, "local-accounts-secret", env("FORGE_LOCAL_ACCOUNTS_SECRET", ""), "namespace/name of the Secret holding the account file, so the Users page can manage accounts as the signed-in user (ADR-0024); empty turns that off")
-	flag.StringVar(&o.accountsKey, "local-accounts-key", env("FORGE_LOCAL_ACCOUNTS_KEY", "accounts.yaml"), "key of the account file in that Secret")
-	flag.StringVar(&o.profilePrefix, "rbac-profile-prefix", env("FORGE_RBAC_PROFILE_PREFIX", ""), "name prefix of the chart's RBAC profiles, so the Users page can grant them (ADR-0024); empty turns that off")
-	flag.StringVar(&o.devUser, "dev-user", env("FORGE_DEV_USER", ""), "dev mode username (before prefix)")
-	flag.StringVar(&o.devGroups, "dev-groups", env("FORGE_DEV_GROUPS", ""), "dev mode groups (before prefix)")
-
-	flag.DurationVar(&o.sessionMax, "session-max-lifetime", 12*time.Hour, "absolute session lifetime")
-	flag.DurationVar(&o.sessionIdle, "session-idle-timeout", time.Hour, "idle session timeout")
-	flag.IntVar(&o.maxSessions, "max-sessions", 10000, "maximum concurrent sessions")
-	flag.IntVar(&o.maxWatches, "max-watches-per-user", 32, "maximum concurrent watch streams per user")
-	flag.StringVar(&o.logLevel, "log-level", env("FORGE_LOG_LEVEL", "info"), "debug, info, warn or error")
-	showVersion := flag.Bool("version", false, "print the version and exit")
+	registerFlags(flag.CommandLine, &o)
 	if len(os.Args) > 1 && os.Args[1] == "hash-password" {
 		if err := hashPasswordCommand(os.Stdin, os.Stdout, os.Stderr); err != nil {
 			fmt.Fprintln(os.Stderr, "hash-password:", err)
@@ -158,7 +166,7 @@ func main() {
 	}
 	flag.Parse()
 
-	if *showVersion {
+	if o.showVersion {
 		fmt.Printf("forge-gateway %s (%s)\n", version.Version, version.Commit)
 		return
 	}

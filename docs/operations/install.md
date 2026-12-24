@@ -5,7 +5,8 @@ Install it after Beskar7: the chart grants the gateway read access to the
 Beskar7 controller Deployments in `gateway.beskar7Namespace` (default
 `capb7-system`), and the install fails if that namespace does not exist. It
 needs an OIDC provider (or local accounts, for installs without one), TLS at
-the ingress, and RoleBindings for the people who use it.
+the ingress, and RoleBindings for the people who use it. The [settings
+reference](settings.md) lists every chart value and gateway flag.
 
 ## 1. Get Forge
 
@@ -310,8 +311,12 @@ on the URL `/metrics`. Kubernetes cannot limit it to Beskar7: holders can also
 read the metrics of the API server and of other components that ask Kubernetes
 who may read them.
 
-`provisioner` runs guided provisioning. Bound here it applies in every
-namespace; prefer granting it per namespace on the Users page.
+`provisioner` is for guided provisioning. Bound here it applies in every
+namespace; prefer granting it per namespace on the Users page. It leaves out one
+right that the flow needs, because it grants nothing on Secrets:
+`create` and `delete` on `secrets`. Add it with a Role and RoleBinding of your
+own in each namespace where hosts are provisioned. Holders can then delete any
+Secret there ([authorization](../architecture/authorization.md)).
 
 ### Managing users in the console
 

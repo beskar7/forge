@@ -381,7 +381,7 @@ These kinds are defined outside Beskar7 (Cluster API v1.13.x, contract v1beta2; 
 | `infrastructure.cluster.x-k8s.io/release-power-off-requested-at` | Beskar7Machine | Beskar7Machine controller | protected, display only |
 | `infrastructure.cluster.x-k8s.io/force-release` | Beskar7Machine | Operator | protected from ordinary editing; set only by the `ForceReleaseHost` call, on a machine being deleted (ADR-0019) |
 | `infrastructure.cluster.x-k8s.io/bootstrap-url`, `bootstrap-token`, `boot-nonce` | PhysicalHost | Retired, removed by the controller | protected, value redacted |
-| `beskar7.infrastructure.cluster.x-k8s.io/set-node-provider-id` | CAPI Cluster | Beskar7Cluster controller (mirror of `setNodeProviderID`) | should be protected; not yet in the gateway list (gap) |
+| `beskar7.infrastructure.cluster.x-k8s.io/set-node-provider-id` | CAPI Cluster | Beskar7Cluster controller (mirror of `setNodeProviderID`) | protected |
 | `cluster.x-k8s.io/paused` | PhysicalHost, Beskar7Machine, Beskar7Cluster | Operator | editable through the pause workflow, with the "does not prevent claims" warning on PhysicalHost |
 | `clusterctl.cluster.x-k8s.io/*` (incl. `delete-for-move`) | Any | clusterctl | protected (prefix) |
 | `kubectl.kubernetes.io/last-applied-configuration` | Any | kubectl | protected, value redacted |
@@ -393,7 +393,7 @@ These kinds are defined outside Beskar7 (Cluster API v1.13.x, contract v1beta2; 
 | Label `topology.kubernetes.io/zone` | PhysicalHost | Operator | editable (failure domain) |
 | Other labels | PhysicalHost | Operator | editable (used by `hostSelector`) |
 | Labels `cluster.x-k8s.io/cluster-name`, `control-plane`, `set-name`, `deployment-name` | CAPI-managed objects | Cluster API | protected |
-| Label `cluster.x-k8s.io/machine-name` | Beskar7Machine | Cluster API | should be protected; not yet in the gateway list (gap) |
+| Label `cluster.x-k8s.io/machine-name` | Beskar7Machine | Cluster API | protected |
 
 Signed annotations carry a sibling `-binding` holding an HMAC-SHA256 keyed by the per-host bearer token. Forge cannot produce a valid binding and must not try; the gateway rejects any add, change or removal of these keys and of any `infrastructure.cluster.x-k8s.io/*-binding` key.
 
