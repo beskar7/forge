@@ -63,4 +63,9 @@ leave the cluster as it was. After each step it signs in, reads a host and
 waits for a live change. Meanwhile other requests go on, and every page and
 answer has to arrive. `FORGE_PREVIOUS` picks another commit to start from.
 
+The test does not check that the frontend opens a new connection to the gateway
+for every request, as it must while two gateways answer. CI checks that on the
+frontend image with `scripts/check-frontend-proxy.sh <image>`, which needs only
+Docker.
+
 Not covered: an ingress, a registry with TLS or credentials, more than one node.
