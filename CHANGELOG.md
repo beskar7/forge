@@ -4,13 +4,17 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-26
+
+Fixes sign-in while an upgrade or rollback replaces the gateway. The chart's values and the API are those of 0.1.0, and nothing is needed beyond the upgrade.
+
 ### Added
 
-- A [settings reference](docs/operations/settings.md) with every chart value, gateway flag and environment variable.
+- A [settings reference](docs/operations/settings.md) with every chart value, gateway flag and environment variable ([#72](https://github.com/beskar7/forge/pull/72)).
 
 ### Fixed
 
-- While an upgrade or rollback replaces the gateway, people who sign in are no longer signed out again at once, over and over, until the old gateway stops. The frontend kept connections to the gateway open, and could send sign-in and data requests to different gateways. The upgrade from 0.1.0 itself can still show this for a few seconds.
+- While an upgrade or rollback replaces the gateway, people who sign in are no longer signed out again at once, over and over, until the old gateway stops. The frontend kept connections to the gateway open, and could send sign-in and data requests to different gateways. The upgrade from 0.1.0, or a rollback to it, can still show this for a few seconds ([#73](https://github.com/beskar7/forge/pull/73)).
 
 ## [0.1.0] - 2026-12-22
 
@@ -145,7 +149,8 @@ The first release candidate of 0.1.0.
 - The gateway refuses empty identity prefixes and plain-HTTP OIDC issuers ([#39](https://github.com/beskar7/forge/pull/39)).
 - CI checks the licenses of the Go modules in the gateway ([#44](https://github.com/beskar7/forge/pull/44)). It already checked dependency licenses with Trivy, and scanned for vulnerabilities and secrets.
 
-[Unreleased]: https://github.com/beskar7/forge/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/beskar7/forge/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/beskar7/forge/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/beskar7/forge/compare/v0.1.0-rc.5...v0.1.0
 [0.1.0-rc.5]: https://github.com/beskar7/forge/compare/v0.1.0-rc.4...v0.1.0-rc.5
 [0.1.0-rc.4]: https://github.com/beskar7/forge/compare/v0.1.0-rc.3...v0.1.0-rc.4

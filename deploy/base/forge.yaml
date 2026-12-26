@@ -1,4 +1,4 @@
-# Beskar7 Forge 0.1.0, rendered from charts/forge with deploy/values.yaml by
+# Beskar7 Forge 0.1.1, rendered from charts/forge with deploy/values.yaml by
 # scripts/render-manifests.sh. Do not edit: change the chart or the values and
 # render again. The objects use the namespace "forge", and Roles in the Beskar7
 # namespace capb7-system; to use other namespaces, install the chart instead.
@@ -20,10 +20,10 @@ metadata:
   name: forge-frontend
   namespace: "forge"
   labels:
-    helm.sh/chart: forge-0.1.0
+    helm.sh/chart: forge-0.1.1
     app.kubernetes.io/name: forge
     app.kubernetes.io/instance: forge
-    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/version: "0.1.1"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: beskar7-forge
 spec:
@@ -59,10 +59,10 @@ metadata:
   name: forge-gateway
   namespace: "forge"
   labels:
-    helm.sh/chart: forge-0.1.0
+    helm.sh/chart: forge-0.1.1
     app.kubernetes.io/name: forge
     app.kubernetes.io/instance: forge
-    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/version: "0.1.1"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: beskar7-forge
 spec:
@@ -96,10 +96,10 @@ metadata:
   name: forge-gateway
   namespace: "forge"
   labels:
-    helm.sh/chart: forge-0.1.0
+    helm.sh/chart: forge-0.1.1
     app.kubernetes.io/name: forge
     app.kubernetes.io/instance: forge
-    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/version: "0.1.1"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: beskar7-forge
     app.kubernetes.io/component: gateway
@@ -115,10 +115,10 @@ kind: ClusterRole
 metadata:
   name: forge-gateway-impersonator
   labels:
-    helm.sh/chart: forge-0.1.0
+    helm.sh/chart: forge-0.1.1
     app.kubernetes.io/name: forge
     app.kubernetes.io/instance: forge
-    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/version: "0.1.1"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: beskar7-forge
     app.kubernetes.io/component: gateway
@@ -135,10 +135,10 @@ kind: ClusterRole
 metadata:
   name: forge-viewer
   labels:
-    helm.sh/chart: forge-0.1.0
+    helm.sh/chart: forge-0.1.1
     app.kubernetes.io/name: forge
     app.kubernetes.io/instance: forge
-    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/version: "0.1.1"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: beskar7-forge
 rules:
@@ -170,10 +170,10 @@ kind: ClusterRole
 metadata:
   name: forge-operator
   labels:
-    helm.sh/chart: forge-0.1.0
+    helm.sh/chart: forge-0.1.1
     app.kubernetes.io/name: forge
     app.kubernetes.io/instance: forge
-    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/version: "0.1.1"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: beskar7-forge
 rules:
@@ -218,10 +218,10 @@ kind: ClusterRole
 metadata:
   name: forge-provisioner
   labels:
-    helm.sh/chart: forge-0.1.0
+    helm.sh/chart: forge-0.1.1
     app.kubernetes.io/name: forge
     app.kubernetes.io/instance: forge
-    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/version: "0.1.1"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: beskar7-forge
 rules:
@@ -247,10 +247,10 @@ kind: ClusterRole
 metadata:
   name: forge-components
   labels:
-    helm.sh/chart: forge-0.1.0
+    helm.sh/chart: forge-0.1.1
     app.kubernetes.io/name: forge
     app.kubernetes.io/instance: forge
-    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/version: "0.1.1"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: beskar7-forge
 rules:
@@ -269,10 +269,10 @@ kind: ClusterRole
 metadata:
   name: forge-metrics
   labels:
-    helm.sh/chart: forge-0.1.0
+    helm.sh/chart: forge-0.1.1
     app.kubernetes.io/name: forge
     app.kubernetes.io/instance: forge
-    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/version: "0.1.1"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: beskar7-forge
 rules:
@@ -293,10 +293,10 @@ kind: ClusterRole
 metadata:
   name: forge-access
   labels:
-    helm.sh/chart: forge-0.1.0
+    helm.sh/chart: forge-0.1.1
     app.kubernetes.io/name: forge
     app.kubernetes.io/instance: forge
-    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/version: "0.1.1"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: beskar7-forge
 rules:
@@ -325,10 +325,10 @@ kind: ClusterRoleBinding
 metadata:
   name: forge-gateway-impersonator
   labels:
-    helm.sh/chart: forge-0.1.0
+    helm.sh/chart: forge-0.1.1
     app.kubernetes.io/name: forge
     app.kubernetes.io/instance: forge
-    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/version: "0.1.1"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: beskar7-forge
     app.kubernetes.io/component: gateway
@@ -349,10 +349,10 @@ metadata:
   name: forge-gateway-version
   namespace: "capb7-system"
   labels:
-    helm.sh/chart: forge-0.1.0
+    helm.sh/chart: forge-0.1.1
     app.kubernetes.io/name: forge
     app.kubernetes.io/instance: forge
-    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/version: "0.1.1"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: beskar7-forge
     app.kubernetes.io/component: gateway
@@ -371,10 +371,10 @@ metadata:
   name: forge-configuration
   namespace: "capb7-system"
   labels:
-    helm.sh/chart: forge-0.1.0
+    helm.sh/chart: forge-0.1.1
     app.kubernetes.io/name: forge
     app.kubernetes.io/instance: forge
-    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/version: "0.1.1"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: beskar7-forge
 rules:
@@ -389,10 +389,10 @@ metadata:
   name: forge-gateway-version
   namespace: "capb7-system"
   labels:
-    helm.sh/chart: forge-0.1.0
+    helm.sh/chart: forge-0.1.1
     app.kubernetes.io/name: forge
     app.kubernetes.io/instance: forge
-    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/version: "0.1.1"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: beskar7-forge
     app.kubernetes.io/component: gateway
@@ -412,10 +412,10 @@ metadata:
   name: forge
   namespace: "forge"
   labels:
-    helm.sh/chart: forge-0.1.0
+    helm.sh/chart: forge-0.1.1
     app.kubernetes.io/name: forge
     app.kubernetes.io/instance: forge
-    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/version: "0.1.1"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: beskar7-forge
     app.kubernetes.io/component: frontend
@@ -437,10 +437,10 @@ metadata:
   name: forge-gateway
   namespace: "forge"
   labels:
-    helm.sh/chart: forge-0.1.0
+    helm.sh/chart: forge-0.1.1
     app.kubernetes.io/name: forge
     app.kubernetes.io/instance: forge
-    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/version: "0.1.1"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: beskar7-forge
     app.kubernetes.io/component: gateway
@@ -462,10 +462,10 @@ metadata:
   name: forge-frontend
   namespace: "forge"
   labels:
-    helm.sh/chart: forge-0.1.0
+    helm.sh/chart: forge-0.1.1
     app.kubernetes.io/name: forge
     app.kubernetes.io/instance: forge
-    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/version: "0.1.1"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: beskar7-forge
     app.kubernetes.io/component: frontend
@@ -484,10 +484,10 @@ spec:
   template:
     metadata:
       labels:
-        helm.sh/chart: forge-0.1.0
+        helm.sh/chart: forge-0.1.1
         app.kubernetes.io/name: forge
         app.kubernetes.io/instance: forge
-        app.kubernetes.io/version: "0.1.0"
+        app.kubernetes.io/version: "0.1.1"
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/part-of: beskar7-forge
         app.kubernetes.io/component: frontend
@@ -502,7 +502,7 @@ spec:
         fsGroup: 101
       containers:
         - name: frontend
-          image: ghcr.io/beskar7/forge-frontend:0.1.0
+          image: ghcr.io/beskar7/forge-frontend:0.1.1
           imagePullPolicy: IfNotPresent
           env:
             - name: FORGE_GATEWAY_UPSTREAM
@@ -553,10 +553,10 @@ metadata:
   name: forge-gateway
   namespace: "forge"
   labels:
-    helm.sh/chart: forge-0.1.0
+    helm.sh/chart: forge-0.1.1
     app.kubernetes.io/name: forge
     app.kubernetes.io/instance: forge
-    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/version: "0.1.1"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: beskar7-forge
     app.kubernetes.io/component: gateway
@@ -570,10 +570,10 @@ spec:
   template:
     metadata:
       labels:
-        helm.sh/chart: forge-0.1.0
+        helm.sh/chart: forge-0.1.1
         app.kubernetes.io/name: forge
         app.kubernetes.io/instance: forge
-        app.kubernetes.io/version: "0.1.0"
+        app.kubernetes.io/version: "0.1.1"
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/part-of: beskar7-forge
         app.kubernetes.io/component: gateway
@@ -589,7 +589,7 @@ spec:
         runAsGroup: 65532
       containers:
         - name: gateway
-          image: ghcr.io/beskar7/forge-gateway:0.1.0
+          image: ghcr.io/beskar7/forge-gateway:0.1.1
           imagePullPolicy: IfNotPresent
           args:
             - --session-max-lifetime=12h
@@ -679,10 +679,10 @@ metadata:
   name: forge
   namespace: "forge"
   labels:
-    helm.sh/chart: forge-0.1.0
+    helm.sh/chart: forge-0.1.1
     app.kubernetes.io/name: forge
     app.kubernetes.io/instance: forge
-    app.kubernetes.io/version: "0.1.0"
+    app.kubernetes.io/version: "0.1.1"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: beskar7-forge
 spec:
