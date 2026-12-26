@@ -98,6 +98,20 @@ export interface InspectionReport {
     speed?: string;
     ipAddresses?: string[];
   }[];
+  /** From Beskar7 v0.17 with inspector v0.9.0. Absent: not reported; empty: none found, not readable or discarded. */
+  pciDevices?: PciDevice[];
+  /** Why Beskar7 discarded the list the inspector sent. */
+  pciDevicesError?: string;
+}
+
+/** One PCI function; IDs are lower-case hex without 0x. */
+export interface PciDevice {
+  address?: string;
+  vendorID?: string;
+  deviceID?: string;
+  classCode?: string;
+  /** -1 when not known. */
+  numaNode?: number;
 }
 
 export interface PhysicalHostStatus {

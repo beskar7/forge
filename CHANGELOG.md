@@ -13,7 +13,7 @@ Support for Beskar7 v0.17, in progress, written against its release candidate v0
 - Automatic inspection, with Beskar7 v0.17: an operation on the host page turns it on or off (the policy `OnRegistration`), and the registration form can set it for a new host. Forge says what that does to the host as it is now, and asks for its name when a server that may be on is restarted.
 - The host page lists who holds back the boots of a host, and whether Beskar7 waits for them now. For a claimed host that has not been inspected yet, its machine page says that.
 - The configuration page has Beskar7 v0.17's limit on how many hosts are inspected at once.
-- Machines and templates show the PCI devices they require.
+- PCI devices, such as GPUs, with Beskar7 v0.17 and inspector v0.9.0: the form for a machine template asks for them by vendor, device and class, machines and templates show what they require, and the Hardware tab of a host lists the devices in its inspection report, or says why there are none.
 
 ### Changed
 
@@ -21,7 +21,7 @@ Support for Beskar7 v0.17, in progress, written against its release candidate v0
 
 ### Fixed
 
-- A clone of a machine template keeps hardware requirements that the form does not know, such as the PCI devices of Beskar7 v0.17. They were dropped without a word, and machines from the clone could have taken hosts without that hardware.
+- A clone of a machine template keeps hardware requirements that the form does not know. The PCI devices of Beskar7 v0.17 were dropped without a word, and machines from the clone could have taken hosts without that hardware.
 
 ## [0.1.1] - 2026-12-26
 

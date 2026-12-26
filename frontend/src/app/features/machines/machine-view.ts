@@ -134,7 +134,6 @@ export function machineRow(m: Beskar7Machine): MachineRow {
   };
 }
 
-/** The last path segment of an image URL, for tables. */
 /** "2 × vendor 10de, class 0302": the IDs as lspci -nn prints them. */
 export function pciRequirement(r: PciDeviceRequirement): string {
   const ids = [
@@ -145,6 +144,7 @@ export function pciRequirement(r: PciDeviceRequirement): string {
   return `${r.minCount ?? 1} × ${ids.join(', ') || 'any device'}`;
 }
 
+/** The last path segment of an image URL, for tables. */
 export function imageName(url: string | undefined): string {
   if (!url) {
     return '';

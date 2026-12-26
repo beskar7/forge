@@ -26,7 +26,7 @@ Status as of 2026-12-26. The current release is 0.1.1, a fix for 0.1.0, the firs
 | M11 | Releases: changelog and versioning (ADR-0022), API cleanup before the first release, a release workflow that publishes images and the chart to GHCR, with manifests, a kustomize base and a bundle without internet access (ADR-0023) | Done (PR #47 to PR #53); 0.1.0-rc.1 tagged without artifacts, 0.1.0-rc.2 published and installed in the lab |
 | M13 | Beskar7 v0.16: safety and compatibility, inspection of an unclaimed host, `Generic` image layout in the template form, lab check | Done (PRs #60, #61 and #62; ADR-0025 for the inspection); [lab-checked](validation.md#scenario-status) (scenario L) |
 | M14 | Before 0.1.0: security review of everything since 0.1.0-rc.1 and its fixes, refreshed readiness assessment and screenshots | Done (PRs #64, #65 and #66); released in 0.1.0-rc.5 (PR #67), and 0.1.0 is made from the same code |
-| M15 | Beskar7 v0.17: safety and compatibility, then the inspection policy, boot holds and PCI devices in the console, then a lab check | In progress, against v0.17.0-rc.1: safety and compatibility (PR #75), automatic inspection and boot holds done; PCI devices open |
+| M15 | Beskar7 v0.17: safety and compatibility, then the inspection policy, boot holds and PCI devices in the console, then a lab check | In progress, against v0.17.0-rc.1: safety and compatibility (PR #75), automatic inspection and boot holds (PR #76), PCI devices done; the final v0.17.0 and the lab check open |
 
 ## Discovery baseline
 
@@ -42,7 +42,7 @@ Status as of 2026-12-26. The current release is 0.1.1, a fix for 0.1.0, the firs
 | Operator power actions | Proposed (beskar7#388) | Reported unavailable |
 | Maintenance mode | Pause does not prevent claims | Not presented as maintenance |
 | Secure erase | Only `cleaning.mode: Metadata` | Wipe workflow labelled as metadata wipe |
-| Accelerator inventory | Inspector does not report GPUs or PCI devices | Shown as not reported |
+| Accelerator inventory | From Beskar7 v0.17 the inspector reports PCI devices by ID and class, without names, memory or health | Listed on the Hardware tab; not reported by older versions |
 | Published `@beskar7/design` package | Unpublished | Vendored at a pinned commit (ADR-0007) |
 
 ## Open questions for the maintainer

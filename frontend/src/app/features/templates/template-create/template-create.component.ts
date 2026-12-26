@@ -25,18 +25,23 @@ import {
 import { Kinds } from '../../../core/kinds';
 import { NamespaceService } from '../../../core/namespace.service';
 import {
+  MAX_PCI_ROWS,
+  type PciRow,
+  type PciRowErrors,
   type TemplateForm,
   type TemplateFormErrors,
+  emptyPciRow,
   emptyTemplateForm,
   formFromTemplate,
   templateObject,
   validateTemplate,
 } from '../template-view';
 
+type PciKey = keyof PciRowErrors;
 type Step = 'form' | 'review';
 type TextKey = Exclude<
   keyof TemplateForm,
-  'digestMode' | 'targetImageLayout' | 'matchAt' | 'carried'
+  'digestMode' | 'targetImageLayout' | 'matchAt' | 'pciDevices' | 'carried'
 >;
 
 /**
@@ -89,6 +94,7 @@ export class TemplateCreateComponent {
   protected readonly otherLayout = computed(
     () => 'targetImageLayout' in (this.form().carried.spec ?? {}),
   );
+  protected readonly maxPciRows = MAX_PCI_ROWS;
   protected readonly carriedNote = computed(() => {
     const c = this.form().carried;
     return [
@@ -96,6 +102,11 @@ export class TemplateCreateComponent {
       c.matchExpressions?.length ? 'set-based host selector rules' : '',
       ...Object.keys(c.spec ?? {}).map((k) => `spec.${k}`),
       ...Object.keys(c.hardware ?? {}).map((k) => `spec.hardwareRequirements.${k}`),
+      ...new Set(
+        this.form().pciDevices.flatMap((r) =>
+          Object.keys(r.carried ?? {}).map((k) => `spec.hardwareRequirements.pciDevices[].${k}`),
+        ),
+      ),
     ].filter(Boolean);
   });
 
@@ -221,6 +232,33 @@ export class TemplateCreateComponent {
   protected onMatchAt(e: Event): void {
     const v = (e.target as HTMLSelectElement).value as TemplateForm['matchAt'];
     this.form.update((f) => ({ ...f, matchAt: v }));
+  }
+
+  protected onPci(index: number, key: PciKey, e: Event): void {
+    const value = (e.target as HTMLInputElement).value;
+    this.setPci((rows) => rows.map((r, i) => (i === index ? { ...r, [key]: value } : r)));
+  }
+
+  protected addPci(): void {
+    const index = this.form().pciDevices.length;
+    if (index < MAX_PCI_ROWS) {
+      this.setPci((rows) => [...rows, emptyPciRow()]);
+      this.focus(`#pci-${index}-vendorID`);
+    }
+  }
+
+  protected removePci(index: number): void {
+    this.setPci((rows) => rows.filter((_, i) => i !== index));
+    const left = this.form().pciDevices.length;
+    this.focus(left ? `#pci-${Math.min(index, left - 1)}-remove` : '#pci-add');
+  }
+
+  private setPci(change: (rows: PciRow[]) => PciRow[]): void {
+    this.form.update((f) => ({ ...f, pciDevices: change(f.pciDevices) }));
+  }
+
+  protected pciError(index: number, key: PciKey): string | null {
+    return (this.showErrors() && this.errors().pciDevices?.[index]?.[key]) || null;
   }
 
   /** aria-describedby for a field: its hint, plus its error when shown. */

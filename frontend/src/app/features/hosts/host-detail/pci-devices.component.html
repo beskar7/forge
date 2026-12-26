@@ -1,0 +1,76 @@
+<h2 id="h-pci" class="section-title">PCI devices</h2>
+@if (devices().length) {
+  <div class="toolbar" role="search" aria-label="PCI devices">
+    <label class="b7-field">
+      <span class="b7-label">Search PCI devices</span>
+      <input
+        class="b7-input"
+        type="search"
+        placeholder="ID, address or kind"
+        [value]="text()"
+        (input)="onText($event)"
+      />
+    </label>
+    <span class="dim" aria-live="polite">{{ matching().length }} of {{ devices().length }}</span>
+  </div>
+  <p class="dim">
+    Each function of a card is listed, and counts, on its own. Machine templates ask for devices by
+    these IDs.
+  </p>
+  <div class="b7-table-wrap" role="group" tabindex="0" aria-label="PCI devices">
+    <table class="b7-table">
+      <thead>
+        <tr>
+          <th scope="col">Address</th>
+          <th scope="col">Kind</th>
+          <th scope="col">Class</th>
+          <th scope="col">Vendor</th>
+          <th scope="col">Device</th>
+          <th scope="col">NUMA node</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (d of shown(); track $index) {
+          <tr>
+            <td class="b7-mono">{{ d.address || '-' }}</td>
+            <td>{{ d.className || '-' }}</td>
+            <td class="b7-mono">{{ d.classCode || '-' }}</td>
+            <td class="b7-mono">{{ d.vendorID || '-' }}</td>
+            <td class="b7-mono">{{ d.deviceID || '-' }}</td>
+            <td class="b7-mono">{{ (d.numaNode ?? -1) < 0 ? '-' : d.numaNode }}</td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="6" class="dim">No device matches the search.</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  @if (shown().length < matching().length) {
+    <button type="button" class="b7-btn b7-btn--secondary" (click)="all.set(true)">
+      Show all {{ matching().length }}
+    </button>
+  }
+} @else {
+  @if (report().pciDevicesError; as err) {
+    <div class="b7-alert b7-tone-warning">
+      <div class="b7-alert__title">Beskar7 discarded the list the inspector sent</div>
+      <div class="b7-alert__body">{{ err }}</div>
+    </div>
+  } @else if (report().pciDevices) {
+    <p class="dim">
+      The report has an empty list. A server always has PCI devices, so the inspector most likely
+      could not read them.
+    </p>
+  } @else {
+    <p class="dim">
+      Not reported. This needs inspector v0.9.0 (contract v5.1) and Beskar7 v0.17, or later, and an
+      inspection after both were in place.
+    </p>
+  }
+  <p class="dim">
+    A machine that requires PCI devices does not accept this report. If it checks the hardware at
+    claim time (matchAt: Claim), it passes this host over.
+  </p>
+}

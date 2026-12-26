@@ -27,7 +27,7 @@ status:
   inspectionTimestamp: "$ago(48h)"
   inspectionReport:
     timestamp: "$ago(48h)"
-    contractVersion: v4.6
+    contractVersion: v5.2
     manufacturer: Example
     model: X1 Dual Socket
     serialNumber: SN-cp-01
@@ -44,6 +44,10 @@ status:
       - {name: nvme0n1, model: Example NVMe, serialNumber: D-1, sizeGB: 1920, type: NVMe}
     nics:
       - {name: eno1, macAddress: "02:00:00:00:00:01", driver: ice, speed: 25Gbps, ipAddresses: [192.0.2.10]}
+    pciDevices:
+      - {address: "0000:00:00.0", vendorID: "8086", deviceID: "29c0", classCode: "060000", numaNode: 0}
+      - {address: "0000:17:00.0", vendorID: "10de", deviceID: "2331", classCode: "030200", numaNode: 0}
+      - {address: "0000:65:00.0", vendorID: "8086", deviceID: "159b", classCode: "020000", numaNode: -1}
 ---
 apiVersion: infrastructure.cluster.x-k8s.io/v1beta2
 kind: PhysicalHost

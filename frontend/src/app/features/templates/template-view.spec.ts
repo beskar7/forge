@@ -1,6 +1,8 @@
 import type { KubeObject } from '../../core/k8s';
 import {
   CLONED_FROM_GROUPKIND,
+  type PciRow,
+  emptyPciRow,
   emptyTemplateForm,
   formFromTemplate,
   machinesFrom,
@@ -213,14 +215,51 @@ describe('template view', () => {
   });
 
   it('keeps hardware requirements the form does not know', () => {
-    // Dropped, a machine that needs a GPU would take a host without one.
-    const pciDevices = [{ vendorID: '10de', classCode: '0302', minCount: 2 }];
-    const t = template({}, { hardwareRequirements: { minCPUCores: 4, pciDevices } });
+    const t = template({}, { hardwareRequirements: { minCPUCores: 4, later: 1 } } as object);
     const f = formFromTemplate(t);
-    expect(f.carried.hardware).toEqual({ pciDevices });
+    expect(f.carried.hardware).toEqual({ later: 1 });
     expect(templateObject(f).spec).toEqual(t.spec);
-    const only = template({}, { hardwareRequirements: { pciDevices } });
-    expect(templateObject(formFromTemplate(only)).spec).toEqual(only.spec);
+  });
+
+  it('round-trips required PCI devices, with fields the form does not know', () => {
+    // Dropped, a machine that needs a GPU would take a host without one.
+    const pciDevices = [
+      { vendorID: '10de', classCode: '0302', minCount: 2 },
+      { deviceID: '101d', minCount: 1, later: 'x' },
+    ];
+    const t = template({}, { hardwareRequirements: { pciDevices } });
+    const f = formFromTemplate(t);
+    expect(f.carried.hardware).toBeUndefined();
+    expect(f.pciDevices[1].carried).toEqual({ later: 'x' });
+    expect(validateTemplate(f)).toEqual({});
+    expect(templateObject(f).spec).toEqual(t.spec);
+    const without = templateObject({ ...f, pciDevices: [] });
+    expect(without.spec!.template.spec).not.toHaveProperty('hardwareRequirements');
+  });
+
+  it('takes PCI IDs as lspci or sysfs print them, and says what is wrong with others', () => {
+    const row = (r: Partial<PciRow>) => ({
+      ...formFromTemplate(template()),
+      pciDevices: [{ ...emptyPciRow(), ...r }],
+    });
+    const errors = (r: Partial<PciRow>) => validateTemplate(row(r)).pciDevices?.[0];
+    const typed = row({ vendorID: ' 0x10DE ', classCode: '0x030200', minCount: ' 2 ' });
+    expect(validateTemplate(typed)).toEqual({});
+    expect(templateObject(typed).spec!.template.spec.hardwareRequirements!.pciDevices).toEqual([
+      { vendorID: '10de', classCode: '030200', minCount: 2 },
+    ]);
+    expect(errors({})?.vendorID).toContain('remove this entry');
+    expect(errors({ vendorID: '10d' })?.vendorID).toBeDefined();
+    expect(errors({ deviceID: '10de:2331' })?.deviceID).toBeDefined();
+    for (const classCode of ['3', '030', '03020', '03020000', 'gg']) {
+      expect(errors({ classCode })?.classCode).toBeDefined();
+    }
+    for (const classCode of ['03', '0302', '030200']) {
+      expect(errors({ classCode })).toBeUndefined();
+    }
+    for (const minCount of ['', '0', '1.5']) {
+      expect(errors({ classCode: '03', minCount })?.minCount).toBeDefined();
+    }
   });
 
   it('keeps, sets and leaves out the image layout', () => {

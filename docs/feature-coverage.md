@@ -77,8 +77,8 @@ Writable spec fields, counted as one row per field in the field tables below. `m
 | Node providerID patching | Supported behind a feature gate | `Beskar7Cluster.spec.setNodeProviderID` plus manager `--enable-node-provider-id` | Form field with gate warning |
 | Image digest from URL | Supported and available | `spec.targetImageDigestURL` (HTTPS), pinned in status | Form field (exactly one of digest or digest URL) |
 | Failure domains | Read-only | `topology.kubernetes.io/zone` label on hosts, published in `Beskar7Cluster.status.failureDomains` | Display; label editable on host |
-| GPU / accelerator inventory | Unsupported | Not reported by the inspector (contract v5) | Not displayed |
-| PCI, RAID controller, TPM, sensor, PSU, SMART, BMC firmware inventory | Unsupported | Not reported by the inspector or Redfish client | Not displayed |
+| PCI devices, GPUs and accelerators among them | Read-only, from Beskar7 v0.17 | `status.inspectionReport.pciDevices[]` with inspector v0.9.0 (contract v5.1): IDs and class, no names, memory or health | Hardware tab of the host; required by machine templates (create and clone form) |
+| RAID controller, TPM, sensor, PSU, SMART, BMC firmware inventory | Unsupported | Not reported by the inspector or Redfish client | Not displayed |
 | Firmware / BIOS settings, RAID, boot mode | Unsupported | None (boot mode proposed in #389) | Unavailable |
 | PXE boot service (MAC to host mapping) | Dependent on external infrastructure | Operator-supplied boot service; PhysicalHost has no MAC field | Out of scope |
 | Remote console from Forge directly to BMCs | Unsupported | Would bypass Beskar7 credential model (ADR 0008) | Deliberately omitted |
@@ -151,7 +151,7 @@ There are no CEL rules and no immutable fields on PhysicalHost. `spec` itself is
 | `status.deployingTimestamp` | Inspecting to Deploying edge | Provisioning timeline |
 | `status.cleaning.{observedRequest,startedAt}` | Cleaning run state | Cleaning panel |
 | `status.inspection.{phase,observedRequest,startedAt,completedAt,message,runID}` | Onboarding run state (written from v0.16.0) | Inspection step on the host page; `runID` in YAML only |
-| `status.inspectionReport.{pciDevices[],pciDevicesError}` | PCI functions the inspector found, and why the list was discarded (written from v0.17.0 with inspector v0.9.0) | YAML only |
+| `status.inspectionReport.{pciDevices[],pciDevicesError}` | PCI functions the inspector found, and why the list was discarded (written from v0.17.0 with inspector v0.9.0) | Hardware tab: searchable list, or why there is none |
 | `status.bootstrap.{url,issuedAt,expiresAt,bootNonceExpiresAt,bootNonceConsumedAt}` | Bootstrap endpoint and token lifetime | Provisioning panel |
 | `status.bootstrap.{tokenHash,bootNonceHash,bootNonceConsumedHash,bootNonceConsumedClientHash}` | Hash mirrors, informational | Advanced section only |
 | `status.conditions[]` | `RedfishConnectionReady`, `HostAvailable`, `HostInspected`, `NetworkDataReady`, `HostCleaned`, `HardwareInventoried` (set from v0.16.0), `InspectorBooted` and `InstalledOSBooted` (from v0.17.0); maxItems 32 | Conditions table (messages sanitized) |
@@ -271,7 +271,7 @@ Forge policy for template spec fields: immutable after create, edited by cloning
 | `spec.template.spec.providerID` | string | minLength 1, maxLength 512 | v0.4 or earlier | Deliberately omitted (controller-written per machine; must not be templated; never copied on clone) | Read-only (template YAML tab) | protected-gateway-path |
 | `spec.template.spec.inspectionImageURL` | string | Required. `^https?://[^\s]+$` | v0.4 or earlier | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
 | `spec.template.spec.targetImageURL` | string | Required. `^https?://[^\s]+$` | v0.4 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
-| `spec.template.spec.hardwareRequirements.pciDevices[]` | list, maxItems 16 | As on the machine | v0.17.0 | Not in the form; a clone keeps it. Set it in the workspace | Read-only (template page and YAML tab) | immutable after create (clone to edit) |
+| `spec.template.spec.hardwareRequirements.pciDevices[]` | list, maxItems 16 | As on the machine | v0.17.0 | Create and clone form | Read-only (template page and YAML tab) | immutable after create (clone to edit) |
 | `spec.template.spec.targetImageLayout` | string | Enum `Kairos` (default when unset), `Generic`; mutable on the template | v0.16.0 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
 | `spec.template.spec.targetImageDigest` | string | `^sha256:[a-f0-9]{64}$`; exactly one of digest or digest URL | v0.4 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
 | `spec.template.spec.targetImageDigestURL` | string | `^https://[^\s]+$`, maxLength 2048 | v0.10.1 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |

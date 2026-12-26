@@ -206,8 +206,8 @@ export function machineLifecycle(m: Beskar7Machine, host?: PhysicalHost): Lifecy
       hwState === 'failed'
         ? failure
         : m.spec?.hardwareRequirements
-          ? "The report is checked against the template's hardware minimums."
-          : 'No hardware minimums are set.',
+          ? "The report is checked against the template's hardware requirements."
+          : 'No hardware requirements are set.',
   });
 
   const ready = !!m.status?.ready;

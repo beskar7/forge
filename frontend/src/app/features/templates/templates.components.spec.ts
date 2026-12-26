@@ -391,6 +391,72 @@ describe('TemplateCreateComponent', () => {
     expect(el.querySelector('pre')!.textContent).not.toContain('targetImageLayout');
   });
 
+  it('adds, checks and removes required PCI devices', async () => {
+    const client = new KindResourceClient({ Beskar7MachineTemplate: [template()] });
+    configure(client);
+    const { el, settle, button, type } = await render(TemplateCreateComponent, {
+      from: 'team-a/workers-v1',
+    });
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.querySelector<HTMLInputElement>('#name')!.value).toBe('workers-v2');
+    });
+    expect(el.textContent).not.toContain('Before you require PCI devices');
+    button('Add a PCI device')!.click();
+    await settle();
+    expect(document.activeElement).toBe(el.querySelector('#pci-0-vendorID'));
+    expect(el.textContent).toContain('Before you require PCI devices');
+    // The source checks hardware at claim time.
+    expect(el.textContent).toContain('With the check at claim');
+    button('Review')!.click();
+    await settle();
+    const first = el.querySelector('#pci-0-vendorID')!;
+    expect(document.activeElement).toBe(first);
+    expect(first.getAttribute('aria-describedby')).toBe('err-pci-0-vendorID');
+    expect(el.querySelector('#err-pci-0-vendorID')!.textContent).toContain('remove this entry');
+
+    type('pci-0-vendorID', '15b3');
+    button('Add a PCI device')!.click();
+    await settle();
+    type('pci-1-classCode', '0302');
+    type('pci-1-minCount', '2');
+    await settle();
+    el.querySelector<HTMLButtonElement>('#pci-0-remove')!.click();
+    await settle();
+    expect(document.activeElement).toBe(el.querySelector('#pci-0-remove'));
+    expect(el.querySelector<HTMLInputElement>('#pci-0-vendorID')!.value).toBe('');
+    expect(el.querySelector<HTMLInputElement>('#pci-0-classCode')!.value).toBe('0302');
+    button('Review')!.click();
+    await settle();
+    // Unquoted, YAML would read the class as a number.
+    expect(el.querySelector('pre')!.textContent).toContain('classCode: "0302"');
+    button('Create template')!.click();
+    await vi.waitFor(() => expect(client.writes.length).toBe(2));
+    const body = client.writes[1].body as Beskar7MachineTemplate;
+    expect(body.spec!.template.spec.hardwareRequirements!.pciDevices).toEqual([
+      { classCode: '0302', minCount: 2 },
+    ]);
+  });
+
+  it('allows 16 kinds of PCI device', async () => {
+    const t = template();
+    t.spec!.template.spec.hardwareRequirements = {
+      pciDevices: Array.from({ length: 15 }, () => ({ classCode: '03', minCount: 1 })),
+    };
+    configure(new KindResourceClient({ Beskar7MachineTemplate: [t] }));
+    const { el, settle, button } = await render(TemplateCreateComponent, {
+      from: 'team-a/workers-v1',
+    });
+    await vi.waitFor(async () => {
+      await settle();
+      expect(el.querySelectorAll('.pci').length).toBe(15);
+    });
+    button('Add a PCI device')!.click();
+    await settle();
+    expect(el.querySelectorAll('.pci').length).toBe(16);
+    expect(button('Add a PCI device')!.disabled).toBe(true);
+  });
+
   it('checks create permission once per namespace, not per keystroke', async () => {
     const client = new KindResourceClient({});
     configure(client);
