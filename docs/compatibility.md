@@ -60,7 +60,7 @@ Latest stable Chromium (Chrome, Edge), Firefox and WebKit (Safari). Older versio
 - Every report field is optional. Forge shows empty values as "not reported", never as zero.
 - `contractVersion`, `systemUUID`, `bootMACAddress` and `targetDisk` are recorded in `status.inspectionReport` from v0.15.0, when the inspector reports them. On v0.14.0 and older they are absent.
 - Not reported by the inspector or Redfish: RAID controllers, NIC and BMC firmware, TPM, sensors, power supplies, per-disk SMART. Forge does not display these.
-- PCI devices, GPUs and other accelerators among them, are in the report from Beskar7 v0.17 with inspector v0.9.0 (contract v5.1), by their IDs and class, without names. The Hardware tab says when a report has none, and why.
+- PCI devices, GPUs and other accelerators among them, are in the report from Beskar7 v0.17 with inspector v0.9.0 (the list needs contract v5.1 or later), by their IDs and class, without names. The Hardware tab says when a report has none, and why.
 - The report exists only after a claim, or from v0.16 after an inspection before one, and is dropped when a cleaning wipe starts. A host with no report is normal, not an error.
 - `status.addresses` comes from Redfish EthernetInterfaces and is often empty on real BMCs and sushy-emulator.
 

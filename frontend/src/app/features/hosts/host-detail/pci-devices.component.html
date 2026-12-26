@@ -17,7 +17,7 @@
     Each function of a card is listed, and counts, on its own. Machine templates ask for devices by
     these IDs.
   </p>
-  <div class="b7-table-wrap" role="group" tabindex="0" aria-label="PCI devices">
+  <div #table class="b7-table-wrap" role="group" tabindex="0" aria-label="PCI devices">
     <table class="b7-table">
       <thead>
         <tr>
@@ -48,7 +48,7 @@
     </table>
   </div>
   @if (shown().length < matching().length) {
-    <button type="button" class="b7-btn b7-btn--secondary" (click)="all.set(true)">
+    <button type="button" class="b7-btn b7-btn--secondary" (click)="showAll()">
       Show all {{ matching().length }}
     </button>
   }
@@ -65,8 +65,8 @@
     </p>
   } @else {
     <p class="dim">
-      Not reported. This needs inspector v0.9.0 (contract v5.1) and Beskar7 v0.17, or later, and an
-      inspection after both were in place.
+      Not reported. This needs Beskar7 v0.17 and inspector v0.9.0, or later, and an inspection after
+      both were in place.
     </p>
   }
   <p class="dim">

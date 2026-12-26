@@ -253,14 +253,14 @@ export type PciRowErrors = Partial<Record<keyof Omit<PciRow, 'carried'>, string>
 function validatePciRow(r: PciRow): PciRowErrors {
   const e: PciRowErrors = {};
   for (const k of ['vendorID', 'deviceID'] as const) {
-    if (pciId(r[k]) && !/^[0-9a-f]{4}$/.test(pciId(r[k]))) {
+    if (r[k].trim() && !/^[0-9a-f]{4}$/.test(pciId(r[k]))) {
       e[k] = 'Enter 4 hex digits, for example 10de.';
     }
   }
-  if (pciId(r.classCode) && !/^([0-9a-f]{2}){1,3}$/.test(pciId(r.classCode))) {
+  if (r.classCode.trim() && !/^([0-9a-f]{2}){1,3}$/.test(pciId(r.classCode))) {
     e.classCode = 'Enter 2, 4 or 6 hex digits, for example 0302.';
   }
-  if (!PCI_IDS.some((k) => pciId(r[k]))) {
+  if (!PCI_IDS.some((k) => r[k].trim())) {
     e.vendorID = 'Enter a vendor, device or class, or remove this entry.';
   }
   const count = r.minCount.trim() ? positiveInt(r.minCount) : 'Enter how many are needed.';

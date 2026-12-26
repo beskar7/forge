@@ -22,6 +22,7 @@ const bridge = {
 function setup(report: InspectionReport) {
   const f = TestBed.createComponent(PciDevicesComponent);
   f.componentRef.setInput('report', report);
+  document.body.appendChild(f.nativeElement);
   f.detectChanges();
   const el = f.nativeElement as HTMLElement;
   const rows = () =>
@@ -66,6 +67,7 @@ describe('PciDevicesComponent', () => {
     all!.click();
     f.detectChanges();
     expect(rows().length).toBe(60);
+    expect(document.activeElement).toBe(el.querySelector('.b7-table-wrap'));
   });
 
   it('tells a missing list from an empty and a discarded one', () => {

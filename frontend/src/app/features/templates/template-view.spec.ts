@@ -251,7 +251,9 @@ describe('template view', () => {
     expect(errors({})?.vendorID).toContain('remove this entry');
     expect(errors({ vendorID: '10d' })?.vendorID).toBeDefined();
     expect(errors({ deviceID: '10de:2331' })?.deviceID).toBeDefined();
-    for (const classCode of ['3', '030', '03020', '03020000', 'gg']) {
+    // Unfinished, not empty: left out, the entry would match more.
+    expect(errors({ vendorID: '0x', classCode: '0302' })?.vendorID).toBeDefined();
+    for (const classCode of ['0x', '3', '030', '03020', '03020000', 'gg']) {
       expect(errors({ classCode })?.classCode).toBeDefined();
     }
     for (const classCode of ['03', '0302', '030200']) {

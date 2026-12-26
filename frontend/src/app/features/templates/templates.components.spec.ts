@@ -441,7 +441,7 @@ describe('TemplateCreateComponent', () => {
   it('allows 16 kinds of PCI device', async () => {
     const t = template();
     t.spec!.template.spec.hardwareRequirements = {
-      pciDevices: Array.from({ length: 15 }, () => ({ classCode: '03', minCount: 1 })),
+      pciDevices: Array.from({ length: 15 }, () => ({ classCode: '03', minCount: 1, later: 'x' })),
     };
     configure(new KindResourceClient({ Beskar7MachineTemplate: [t] }));
     const { el, settle, button } = await render(TemplateCreateComponent, {
@@ -451,6 +451,7 @@ describe('TemplateCreateComponent', () => {
       await settle();
       expect(el.querySelectorAll('.pci').length).toBe(15);
     });
+    expect(el.textContent!.split('spec.hardwareRequirements.pciDevices[].later').length).toBe(2);
     button('Add a PCI device')!.click();
     await settle();
     expect(el.querySelectorAll('.pci').length).toBe(16);

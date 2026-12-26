@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 
 import type { InspectionReport } from '../../../core/k8s';
 import { pciClassName } from '../pci';
@@ -36,6 +44,14 @@ export class PciDevicesComponent {
   protected readonly shown = computed(() =>
     this.all() ? this.matching() : this.matching().slice(0, FIRST),
   );
+
+  private readonly table = viewChild<ElementRef<HTMLElement>>('table');
+
+  /** The button goes away, so the focus moves to the list. */
+  protected showAll(): void {
+    this.all.set(true);
+    this.table()?.nativeElement.focus();
+  }
 
   protected onText(e: Event): void {
     this.text.set((e.target as HTMLInputElement).value);
