@@ -121,7 +121,7 @@ describe('exportValues', () => {
     // An older manager exits when it is given the flag.
     expect(values(at('v0.16.1'), draft)).toEqual({});
     expect(problem(setting('onboardingMax'), '10')).toBeNull();
-    for (const bad of ['-1', '1.5', 'ten']) {
+    for (const bad of ['-1', '1.5', 'ten', '08', '010', '00']) {
       expect(problem(setting('onboardingMax'), bad), bad).not.toBeNull();
     }
     expect(advice(draft, new Set(['onboardingMax'])).join(' ')).toContain('Without a limit');

@@ -2,12 +2,11 @@ import { cleaningHeld, isClaimed, isPaused, wipeAhead } from '../../../core/host
 import {
   awaitsReport,
   bootHeld,
-  bootHookOwners,
   inspectionAhead,
   inspectionStarted,
   policyRunDue,
 } from '../../../core/host-inspection';
-import { PAUSED_ANNOTATION, type PhysicalHost, condition } from '../../../core/k8s';
+import { PAUSED_ANNOTATION, type PhysicalHost, bootHookOwners, condition } from '../../../core/k8s';
 import { hostPoolNames } from '../../pools/pool-view';
 
 /** What an operator can do to a host beyond editing its spec (ADR-0019). */
@@ -70,6 +69,13 @@ export function opsNote(h: PhysicalHost): string | null {
     return 'Cleaning is turned off. Beskar7 makes the host Available without a wipe as soon as its BMC answers.';
   }
   const hooks = bootHookOwners(h).join(', ');
+  if (hooks && bootHeld(h)) {
+    const what =
+      h.status?.state === 'Cleaning'
+        ? 'boot this server and wipe its disk metadata'
+        : 'boot this server';
+    return `Beskar7 waits to ${what} until its pre-boot hooks are gone: ${hooks}. Whoever set a hook removes it when the server may boot; Beskar7 never does.`;
+  }
   if (inspectionAhead(h)) {
     const waits = hooks
       ? `Beskar7 starts it once the pre-boot hooks of this host are gone (${hooks}).`
@@ -80,11 +86,8 @@ export function opsNote(h: PhysicalHost): string | null {
       ? `The policy OnRegistration asks for an inspection that has not started. ${waits} No machine can claim the host before it has reported. To do without it, set spec.inspection.policy to OnDemand and remove spec.inspection.request on the YAML tab.`
       : `An inspection was requested and has not started. ${waits} To withdraw the request, remove spec.inspection on the YAML tab.`;
   }
-  if (hooks && bootHeld(h)) {
-    return `Beskar7 waits to boot this server until its pre-boot hooks are gone: ${hooks}. Whoever set a hook removes it when the server may boot; Beskar7 never does.`;
-  }
   if (!isClaimed(h) && h.status?.state === 'Available' && awaitsReport(h)) {
-    return 'No machine can claim this host: its policy OnRegistration needs an inspection that reported, and the last one did not. Correct the cause and inspect it again, or set spec.inspection.policy to OnDemand on the YAML tab.';
+    return 'No machine can claim this host: its policy OnRegistration needs an inspection report, and none counts now. Inspect it, after correcting the cause if the last inspection failed, or set spec.inspection.policy to OnDemand on the YAML tab.';
   }
   return null;
 }
@@ -181,6 +184,15 @@ export function consumerName(h: PhysicalHost): string {
   return ref ? `${ref.namespace || h.metadata.namespace}/${ref.name}` : '';
 }
 
+function hookNote(h: PhysicalHost): string[] {
+  const hooks = bootHookOwners(h);
+  return hooks.length
+    ? [
+        `The host has pre-boot hooks (${hooks.join(', ')}). Beskar7 v0.17 or later waits with the boot until they are gone.`,
+      ]
+    : [];
+}
+
 /** What the inspection policy adds once a held host is free again. */
 function thenInspected(h: PhysicalHost): string[] {
   return policyRunDue(h)
@@ -209,11 +221,7 @@ export function consequences(h: PhysicalHost, op: HostOp, consumerGone = false):
           ' Nothing is written to its disks.',
         'When the inspector has reported, Beskar7 forces the server off, also if it was on before, and makes the host Available again.',
         'No machine can claim the host meanwhile. If no report comes within the onboarding timeout, 10 minutes unless it was configured, the run ends the same way and an earlier report is kept.',
-        ...(bootHookOwners(h).length
-          ? [
-              `The host has pre-boot hooks (${bootHookOwners(h).join(', ')}). Beskar7 v0.17 or later waits until they are gone.`,
-            ]
-          : []),
+        ...hookNote(h),
         ...(wipeAhead(h) === 'maybe'
           ? [
               'Cleaning is on and no wipe is recorded for this host. If Beskar7 wipes it first, because host pools are on, it ignores this request.',
@@ -224,6 +232,7 @@ export function consequences(h: PhysicalHost, op: HostOp, consumerGone = false):
     case 'retry-clean':
       return [
         'Beskar7 boots the server into one new cleaning run, which wipes the first and last 8 MiB of every disk and partition. If it fails again, the host is held in Error again.',
+        ...hookNote(h),
         ...thenInspected(h),
       ];
     case 'skip-clean': {
@@ -283,6 +292,7 @@ export function consequences(h: PhysicalHost, op: HostOp, consumerGone = false):
               'The host is in a pool and was not wiped yet. If host pools are on in Beskar7, it boots the server and wipes its disk metadata.',
             ]
           : []),
+        ...(wipe !== 'no' ? hookNote(h) : []),
         ...(inspect ? [inspect] : []),
       ];
     }

@@ -267,7 +267,8 @@ export function machineLifecycle(m: Beskar7Machine, host?: PhysicalHost): Lifecy
   if (waiting) {
     // Before its inspection a machine can wait with no step under way.
     const cur =
-      steps.find((s) => s.state === 'current') ?? steps.find((s) => s.state === 'pending');
+      steps.find((s) => s.state === 'current') ??
+      (m.metadata.deletionTimestamp ? undefined : steps.find((s) => s.state === 'pending'));
     if (cur) {
       cur.note = waiting;
     }
@@ -378,6 +379,8 @@ export function hostLifecycle(h: PhysicalHost): LifecycleStep[] {
     const phase = run?.phase ?? '';
     const running = st === 'Onboarding';
     const ended: StepState = phase === 'Complete' ? 'done' : 'failed';
+    // From v0.17 the message can also say what the next run waits for.
+    const outcome = run?.message?.startsWith('Waiting for') ? inventoried?.message : run?.message;
     steps.push({
       id: 'onboard',
       title: running ? 'Inspection before a claim' : 'Last inspection before a claim',
@@ -395,8 +398,8 @@ export function hostLifecycle(h: PhysicalHost): LifecycleStep[] {
             : 'Hardware reported.'
           : `The run ${phase === 'Timeout' ? 'timed out' : 'failed'}.`,
       // After a run the message says why it failed, or why a later request was ignored.
-      ...(!running && run?.message && (ended === 'failed' || run.message.startsWith('Ignored'))
-        ? { note: run.message }
+      ...(!running && outcome && (ended === 'failed' || outcome.startsWith('Ignored'))
+        ? { note: outcome }
         : running && inventoried?.reason === 'WaitingForBootHook'
           ? { note: why(inventoried) }
           : {}),

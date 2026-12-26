@@ -521,6 +521,10 @@ describe('a boot held by a pre-boot hook (v0.17)', () => {
       host({ state: 'InUse' }),
     );
     expect(s.find((x) => x.id === 'inspect')?.note).toBe('WaitingForBootHook: by fabric');
+    const deleted = machine('Pending', [claimedC, bootC, held]);
+    deleted.metadata.deletionTimestamp = T(5);
+    const d = machineLifecycle(deleted, host({ state: 'InUse' }));
+    expect(d.every((x) => x.note === undefined)).toBe(true);
   });
 
   it('is named on an inspection before a claim', () => {
@@ -529,5 +533,24 @@ describe('a boot held by a pre-boot hook (v0.17)', () => {
       host({ state: 'Onboarding', inspection: { phase: 'Pending' }, conditions: [c] }, false),
     );
     expect(s.find((x) => x.id === 'onboard')?.note).toContain('by fabric');
+  });
+});
+
+describe('an inspection that waits after one that failed (v0.17)', () => {
+  it('does not give the wait as the reason of the failure', () => {
+    const at = (conditions: Condition[]) =>
+      hostLifecycle(
+        host(
+          {
+            state: 'Available',
+            inspection: { phase: 'Timeout', message: 'Waiting for a free onboarding slot (5/5)' },
+            conditions,
+          },
+          false,
+        ),
+      ).find((x) => x.id === 'onboard');
+    expect(at([])?.note).toBeUndefined();
+    const why = cond('HardwareInventoried', 'False', T(3), 'OnboardingTimedOut', 'no report');
+    expect(at([why])?.note).toBe('no report');
   });
 });

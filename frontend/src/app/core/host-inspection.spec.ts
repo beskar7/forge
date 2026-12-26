@@ -182,7 +182,9 @@ describe('pre-boot hooks (Beskar7 v0.17)', () => {
 
   it('says that a new request waits for them', () => {
     const w = inspectionStarted(host('Available'), hooked(host('Available', 'r1'), 'fabric'));
-    expect(w).toContain('once its pre-boot hooks are gone (fabric)');
+    expect(w).toContain('from v0.17 once its pre-boot hooks are gone too (fabric)');
+    // v0.16 ignores hooks.
+    expect(w).toContain('at once');
   });
 
   it('warns when the last one is removed and a wipe waits for it', () => {
@@ -208,5 +210,63 @@ describe('pre-boot hooks (Beskar7 v0.17)', () => {
     expect(ends(written)).toContain('installed system');
     expect(ends(host('Available'))).toBeNull();
     expect(holdEnded(null, host('Available', 'r1'))).toBeNull();
+  });
+});
+
+describe('the end of a hold on a claimed host', () => {
+  const ends = (state: string, status: Partial<NonNullable<PhysicalHost['status']>> = {}) => {
+    const h = host(state, '', status);
+    h.spec!.consumerRef = { name: 'm0' };
+    const held = structuredClone(h);
+    held.metadata.annotations = { [`${PRE_BOOT_HOOK_PREFIX}fabric`]: '' };
+    return holdEnded(held, h);
+  };
+
+  it('is warned about while the BMC is away, but not after a failed run', () => {
+    expect(ends('Error', { errorMessage: 'BMC unreachable' })).toContain('once its BMC answers');
+    expect(ends('Error', { inspectionPhase: 'Timeout' })).toBeNull();
+    const failed = 'inspector reported deploy failure: digest';
+    expect(ends('Error', { errorMessage: failed })).toBeNull();
+  });
+
+  it('does not restart a server that already runs the inspector', () => {
+    expect(ends('Inspecting', { observedPowerState: 'On' })).toBeNull();
+    const w = ends('Inspecting', { observedPowerState: 'Off' });
+    expect(w).toContain('If the server is off');
+    expect(w).not.toContain('restarts');
+  });
+});
+
+describe('claims stopped by the policy', () => {
+  const withPolicy = (h: PhysicalHost, request?: string) => {
+    const c = structuredClone(h);
+    c.spec!.inspection = { imageURL: IMAGE, policy: 'OnRegistration', request };
+    return c;
+  };
+  const ran = { inspection: { runID: 'run-1' } };
+
+  it('is not said during a run, or when the same edit asks for one', () => {
+    const running = host('Onboarding', 'r1', ran);
+    expect(bootWarnings(running, withPolicy(running, 'r1'))).toEqual([]);
+    const free = host('Available', '', ran);
+    const w = bootWarnings(free, withPolicy(free, 'r2'));
+    expect(w).toHaveLength(1);
+    expect(w[0]).toContain('at once');
+  });
+
+  it('does not claim that the last run failed', () => {
+    const free = host('Available', '', ran);
+    expect(bootWarnings(free, withPolicy(free))[0]).toContain('no report that counts now');
+  });
+});
+
+describe('wipe warnings with a pre-boot hook', () => {
+  it('name the hook without promising a wait to an older Beskar7', () => {
+    const wiped = host('');
+    wiped.spec!.cleaning = { mode: 'Metadata' };
+    wiped.metadata.annotations = { [`${PRE_BOOT_HOOK_PREFIX}fabric`]: '' };
+    const [w] = bootWarnings(null, wiped);
+    expect(w).toContain('as soon as this is applied, or from v0.17');
+    expect(w).toContain('fabric');
   });
 });

@@ -1,9 +1,10 @@
+import { DEPLOY_FAILURE_PREFIX } from '../shared/lifecycle/lifecycle';
 import { cleaningHeld, isClaimed, isPaused, wipeAhead, wipeWarnings } from './host-cleaning';
 import {
   type Condition,
   type KubeObject,
-  PRE_BOOT_HOOK_PREFIX,
   type PhysicalHost,
+  bootHookOwners,
   condition,
 } from './k8s';
 
@@ -34,14 +35,6 @@ export function awaitsReport(h: PhysicalHost): boolean {
     h.spec?.inspection?.policy === 'OnRegistration' &&
     condition(h, 'HardwareInventoried')?.status !== 'True'
   );
-}
-
-/** Who holds back the boots of this host, sorted. */
-export function bootHookOwners(h: PhysicalHost): string[] {
-  return Object.keys(h.metadata.annotations ?? {})
-    .filter((k) => k.startsWith(PRE_BOOT_HOOK_PREFIX))
-    .map((k) => k.slice(PRE_BOOT_HOOK_PREFIX.length))
-    .sort();
 }
 
 /** The condition with which Beskar7 says that a boot of this host waits for pre-boot hooks. */
@@ -109,11 +102,11 @@ export function inspectionStarted(before: PhysicalHost | null, after: PhysicalHo
     (requested
       ? 'spec.inspection.request asks for an inspection that has not run. Beskar7 v0.16 or later boots the server into the inspector '
       : 'With the policy OnRegistration, Beskar7 inspects this host by itself. It boots the server into the inspector ') +
+    (after.status?.state === 'Available' ? 'at once' : 'as soon as the host is Available') +
+    // v0.16 ignores hooks.
     (hooks.length
-      ? `once its pre-boot hooks are gone (${hooks.join(', ')})`
-      : after.status?.state === 'Available'
-        ? 'at once'
-        : 'as soon as the host is Available') +
+      ? `, or from v0.17 once its pre-boot hooks are gone too (${hooks.join(', ')})`
+      : '') +
     ', restarting it if it is on, and then forces it off.' +
     (requested && !policyRunDue(after) && wipeAhead(after) === 'maybe'
       ? ' If the host is wiped first, because host pools are on, the request is ignored.'
@@ -151,20 +144,35 @@ export function holdEnded(before: PhysicalHost | null, after: PhysicalHost): str
     return `${start}into its installed system.`;
   }
   const state = after.status?.state ?? '';
+  if (isClaimed(after) && state === 'Inspecting') {
+    // Booted already: Beskar7 only turns it on again if it finds it off.
+    return after.status?.observedPowerState === 'On'
+      ? null
+      : 'This removes the last pre-boot hook. If the server is off, Beskar7 then turns it on into the inspector.';
+  }
+  const failed =
+    !!after.status?.errorMessage?.startsWith(DEPLOY_FAILURE_PREFIX) ||
+    ['Timeout', 'Failed'].includes(after.status?.inspectionPhase ?? '');
+  // A claimed host goes to Error before its inspection when its BMC cannot be used.
+  const waitsForBmc = isClaimed(after) && state === 'Error' && !failed;
   const inspected = isClaimed(after)
-    ? state === 'InUse' || state === 'Inspecting'
+    ? state === 'InUse' || waitsForBmc
     : inspectionAhead(after) || (runGoesOn(after) && !after.status?.inspection?.startedAt);
-  return inspected ? `${start}into the inspector, and restarts it if it is on.` : null;
+  return inspected
+    ? `${start}into the inspector${waitsForBmc ? ' once its BMC answers' : ''}, and restarts it if it is on.`
+    : null;
 }
 
 /** What to say before a change after which machines can no longer claim a free host, or null. */
 function claimsStopped(before: PhysicalHost | null, after: PhysicalHost): string | null {
   return before &&
     !isClaimed(after) &&
+    after.status?.state !== 'Onboarding' &&
+    !inspectionAhead(after) &&
     !policyRunDue(after) &&
     awaitsReport(after) &&
     !awaitsReport(before)
-    ? 'With the policy OnRegistration, no machine can claim this host until an inspection has reported. The last one did not, and Beskar7 starts another only on a new spec.inspection.request or after a wipe.'
+    ? 'With the policy OnRegistration, no machine can claim this host until an inspection has reported. It has no report that counts now, and Beskar7 starts an inspection only on a new spec.inspection.request or after a wipe.'
     : null;
 }
 

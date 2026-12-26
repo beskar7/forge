@@ -348,7 +348,8 @@ export function problem(s: Setting, v: Value): string | null {
     return ms === null || ms <= 0 ? 'Enter a duration above zero, for example 15m.' : null;
   }
   if (s.id === 'onboardingMax') {
-    return /^\d{1,6}$/.test(v) ? null : 'Enter a whole number, 0 or more, for example 10.';
+    // The manager reads a leading zero as octal, or refuses it.
+    return /^(0|[1-9]\d{0,5})$/.test(v) ? null : 'Enter a whole number, 0 or more, for example 10.';
   }
   const u = plainUrl(v, s.id === 'urlBase' ? ['https'] : ['http', 'https']);
   if (typeof u === 'string') {
@@ -403,7 +404,7 @@ export function advice(
     );
   }
   const atOnce = values['onboardingMax'];
-  if (changed.has('onboardingMax') && typeof atOnce === 'string' && /^0+$/.test(atOnce)) {
+  if (changed.has('onboardingMax') && atOnce === '0') {
     out.push(
       'Without a limit, all hosts that wait for an inspection are turned on together. Check that the power supply and the boot server can take that.',
     );

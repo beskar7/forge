@@ -1,4 +1,11 @@
-import { type KubeObject, Labels, PAUSED_ANNOTATION, type PhysicalHost, condition } from './k8s';
+import {
+  type KubeObject,
+  Labels,
+  PAUSED_ANNOTATION,
+  type PhysicalHost,
+  bootHookOwners,
+  condition,
+} from './k8s';
 
 export function isPaused(o: KubeObject): boolean {
   return PAUSED_ANNOTATION in (o.metadata.annotations ?? {});
@@ -69,11 +76,16 @@ export function wipeStarted(before: PhysicalHost | null, after: PhysicalHost): s
     after.status?.state === 'Error' && !cleaningHeld(after)
       ? 'as soon as its BMC answers'
       : 'as soon as this is applied';
+  const hooks = bootHookOwners(after);
+  // Beskar7 before v0.17 ignores hooks.
+  const held = hooks.length
+    ? `, or from v0.17 once its pre-boot hooks are gone too (${hooks.join(', ')}),`
+    : '';
   return (
     (now === 'maybe'
       ? 'Cleaning is on and no wipe is recorded for this host. With host pools on, Beskar7 boots a free host in a pool '
       : 'Cleaning is on for this host. Beskar7 boots it ') +
-    `${when} and wipes the first and last 8 MiB of every disk and partition. What is on its disks is lost.`
+    `${when}${held} and wipes the first and last 8 MiB of every disk and partition. What is on its disks is lost.`
   );
 }
 

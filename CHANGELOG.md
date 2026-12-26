@@ -9,7 +9,7 @@ First part of the support for Beskar7 v0.17, written against its release candida
 ### Added
 
 - Warnings before an edit that makes Beskar7 v0.17 boot a server: the inspection policy `OnRegistration` on a free host, and the removal of the last pre-boot hook while a wipe, an inspection or the first boot waits for it.
-- The host page says when an inspection waits for a pre-boot hook, for a free slot or for its policy, and shows the first boot that Beskar7 v0.17 starts as a step of its own. Diagnostics reports boots that are held or do not happen.
+- The host page says when a wipe or an inspection before a claim waits for a pre-boot hook, and when that inspection waits for a free slot. The machine page says when the inspection of a claimed host waits for a hook. Both show the first boot that Beskar7 v0.17 starts as a step of its own. Diagnostics reports boots that are held or do not happen.
 - The configuration page has Beskar7 v0.17's limit on how many hosts are inspected at once.
 - Machines and templates show the PCI devices they require.
 

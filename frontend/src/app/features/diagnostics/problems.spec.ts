@@ -1,4 +1,9 @@
-import type { Beskar7Machine, Condition, PhysicalHost } from '../../core/k8s';
+import {
+  type Beskar7Machine,
+  type Condition,
+  PRE_BOOT_HOOK_PREFIX,
+  type PhysicalHost,
+} from '../../core/k8s';
 import type { CapiMachine } from '../clusters/cluster-view';
 import { b7machine, capiMachine, cluster } from '../../../testing/cluster-fixtures';
 import { physicalHost } from '../../../testing/fixtures';
@@ -529,6 +534,10 @@ describe('Beskar7 v0.17', () => {
     h.spec = { ...h.spec, consumerRef: undefined, inspection: { imageURL: 'http://i', policy } };
     return h;
   };
+  const hook = (h: PhysicalHost) => {
+    h.metadata.annotations = { [`${PRE_BOOT_HOOK_PREFIX}fabric`]: '' };
+    return h;
+  };
 
   it('reports a boot that a pre-boot hook holds for longer than a moment', () => {
     const held = (minutes: number) =>
@@ -539,11 +548,13 @@ describe('Beskar7 v0.17', () => {
           falseCondition('HostCleaned', 'WaitingForBootHook', 500),
         ],
       });
-    const [p, ...rest] = hostProblems(held(30), NOW);
+    const [p, ...rest] = hostProblems(hook(held(30)), NOW);
     expect(rest).toEqual([]);
     expect(p).toMatchObject({ severity: 'warning', reason: 'WaitingForBootHook', since: ago(30) });
     expect(p.advice).toContain('pre-boot.hook');
-    expect(hostProblems(held(1), NOW)).toEqual([]);
+    expect(hostProblems(hook(held(1)), NOW)).toEqual([]);
+    // The hook is gone, and Beskar7 has not come round to it yet.
+    expect(hostProblems(held(30), NOW)).toEqual([]);
   });
 
   it('mentions an inspection that waits for a hook, and a held machine', () => {
@@ -551,7 +562,8 @@ describe('Beskar7 v0.17', () => {
       state: 'Available',
       inspection: { message: 'Waiting for pre-boot hooks: fabric' },
     });
-    expect(brief(hostProblems(waits, NOW))).toEqual(['info WaitingForBootHook']);
+    expect(hostProblems(waits, NOW)).toEqual([]);
+    expect(brief(hostProblems(hook(waits), NOW))).toEqual(['info WaitingForBootHook']);
     const m = machine({
       phase: 'Pending',
       conditions: [falseCondition('InfrastructureReady', 'WaitingForBootHook', 10)],

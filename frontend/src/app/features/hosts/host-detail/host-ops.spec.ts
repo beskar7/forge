@@ -316,6 +316,9 @@ describe('Beskar7 v0.17', () => {
     const h = hook(host({ state: 'Cleaning', cleaned: ['False', 'WaitingForBootHook'] }));
     h.spec!.cleaning = { mode: 'Metadata' };
     expect(opsNote(h)).toContain('fabric');
+    // The wipe comes before the inspection that the policy asks for.
+    expect(opsNote(auto(h))).toContain('wipe its disk metadata');
+    expect(consequences(hook(held()), 'retry-clean').join(' ')).toContain('fabric');
   });
 
   it('says that an inspection follows a retried or skipped wipe', () => {

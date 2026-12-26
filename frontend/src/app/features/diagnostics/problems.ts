@@ -4,6 +4,7 @@ import {
   type Condition,
   type KubeObject,
   type PhysicalHost,
+  bootHookOwners,
   condition,
 } from '../../core/k8s';
 import { awaitsReport, bootHeld } from '../../core/host-inspection';
@@ -238,8 +239,10 @@ export function hostProblems(h: PhysicalHost, now: number): Problem[] {
     );
   }
   const hold = bootHeld(h);
+  // While the BMC does not answer, Beskar7 cannot take back a hold whose hooks are gone.
+  const hooked = bootHookOwners(h).length > 0;
   const waitsForHook = h.status?.inspection?.message?.startsWith('Waiting for pre-boot hooks');
-  if (hold && !paused && olderThan(hold.lastTransitionTime, WAIT_GRACE, now)) {
+  if (hold && hooked && !paused && olderThan(hold.lastTransitionTime, WAIT_GRACE, now)) {
     out.push(
       problem(h, link, {
         severity: 'warning',
@@ -249,7 +252,7 @@ export function hostProblems(h: PhysicalHost, now: number): Problem[] {
         ...(hold.type === 'InspectorBooted' ? { since: hold.lastTransitionTime } : {}),
       }),
     );
-  } else if (!hold && !paused && !h.spec?.consumerRef && waitsForHook) {
+  } else if (!hold && hooked && !paused && !h.spec?.consumerRef && waitsForHook) {
     out.push(
       problem(h, link, {
         severity: 'info',

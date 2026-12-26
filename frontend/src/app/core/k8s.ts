@@ -256,6 +256,14 @@ export const PAUSED_ANNOTATION = 'cluster.x-k8s.io/paused';
  */
 export const PRE_BOOT_HOOK_PREFIX = 'pre-boot.hook.beskar7.infrastructure.cluster.x-k8s.io/';
 
+/** Who holds back the boots of this host, sorted. */
+export function bootHookOwners(h: PhysicalHost): string[] {
+  return Object.keys(h.metadata.annotations ?? {})
+    .filter((k) => k.startsWith(PRE_BOOT_HOOK_PREFIX))
+    .map((k) => k.slice(PRE_BOOT_HOOK_PREFIX.length))
+    .sort();
+}
+
 export const Labels = {
   zone: 'topology.kubernetes.io/zone',
   clusterName: 'cluster.x-k8s.io/cluster-name',
