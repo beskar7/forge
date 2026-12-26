@@ -1,3 +1,4 @@
+import { awaitsReport } from '../../../core/host-inspection';
 import type { Beskar7Machine, PhysicalHost } from '../../../core/k8s';
 
 /**
@@ -215,7 +216,8 @@ export function stalePin(h: PhysicalHost, pins: Set<string> | null): boolean {
 }
 
 /**
- * Hosts the flow can pin: Available, unclaimed, outside pools, and either
+ * Hosts the flow can pin: Available, unclaimed, not waiting for the inspection
+ * their policy asks for, outside pools, and either
  * unpinned or pinned only by an earlier run. `pins` comes from
  * selectedPins; null (the machines could not be read) offers no pinned host.
  */
@@ -228,6 +230,7 @@ export function pinnableHosts(
       (h) =>
         h.status?.state === 'Available' &&
         !h.spec?.consumerRef?.name &&
+        !awaitsReport(h) &&
         !h.spec?.consumerPool &&
         !h.metadata.deletionTimestamp &&
         !Object.keys(h.metadata.labels ?? {}).some((k) => k.startsWith(POOL_LABEL_PREFIX)) &&

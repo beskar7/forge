@@ -341,8 +341,8 @@ func (s *Service) ProvisionNode(ctx context.Context, req *connect.Request[forgev
 }
 
 // checkHost reads the host as the user and refuses one that cannot be
-// pinned: being deleted, claimed, not Available, in a host pool, or pinned
-// for a Beskar7Machine that could still select it.
+// pinned: being deleted, claimed, not Available, waiting for the inspection its
+// policy asks for, in a host pool, or pinned for a Beskar7Machine that could still select it.
 func (s *Service) checkHost(ctx context.Context, ss *session, in *input) (*unstructured.Unstructured, error) {
 	rc, err := ss.client(gkHost)
 	if err != nil {
@@ -362,6 +362,8 @@ func (s *Service) checkHost(ctx context.Context, ss *session, in *input) (*unstr
 		return nil, precondition("host %s is already claimed", in.hostName)
 	case state != stateAvailable:
 		return nil, precondition("host %s is %s, not Available", in.hostName, orNone(state))
+	case awaitsReport(host):
+		return nil, precondition("host %s has the inspection policy OnRegistration and no inspection has reported yet, so no machine can claim it", in.hostName)
 	}
 	if v, ok := host.GetLabels()[PinLabel]; ok {
 		// A pin outlives its run: after the cluster is deleted and the host
@@ -385,6 +387,21 @@ func (s *Service) checkHost(ctx context.Context, ss *session, in *input) (*unstr
 		}
 	}
 	return host, nil
+}
+
+// awaitsReport reports whether Beskar7 (v0.17 or later) keeps machines from
+// claiming the host until an inspection has reported.
+func awaitsReport(host *unstructured.Unstructured) bool {
+	if policy, _, _ := unstructured.NestedString(host.Object, "spec", "inspection", "policy"); policy != "OnRegistration" {
+		return false
+	}
+	conditions, _, _ := unstructured.NestedSlice(host.Object, "status", "conditions")
+	for _, c := range conditions {
+		if m, ok := c.(map[string]any); ok && m["type"] == "HardwareInventoried" {
+			return m["status"] != "True"
+		}
+	}
+	return true
 }
 
 // pinSelectedBy names a Beskar7Machine in the session's namespace whose

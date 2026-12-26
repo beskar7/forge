@@ -39,6 +39,7 @@ import {
   ownerMachine,
   providerHost,
   releasePlan,
+  pciRequirement,
 } from '../machine-view';
 
 type Tab = 'summary' | 'conditions' | 'yaml';
@@ -174,6 +175,7 @@ export class MachineDetailComponent {
 
   protected readonly kind = Kinds.Beskar7Machine;
   protected readonly readOnly = noUpdateReason(Kinds.Beskar7Machine);
+  protected readonly pci = pciRequirement;
   protected readonly tab = signal<Tab>('summary');
   protected readonly tabs: { id: Tab; label: string }[] = [
     { id: 'summary', label: 'Summary' },

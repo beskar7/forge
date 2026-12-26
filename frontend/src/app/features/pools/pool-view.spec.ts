@@ -147,6 +147,15 @@ describe('poolMembers', () => {
     expect(members.map((m) => m.claimedHere)).toEqual([false, true, false]);
   });
 
+  it('marks free members that wait for the inspection their policy asks for', () => {
+    const p = pool('rack-a', { hostNamespaces: ['hw'], namespaceSelector: {} });
+    const h = host('hw', 'h', { [poolLabel('rack-a')]: '' });
+    h.status = { state: 'Available' };
+    expect(poolMembers(p, [h])[0].notInspected).toBe(false);
+    h.spec = { ...h.spec, inspection: { policy: 'OnRegistration' } };
+    expect(poolMembers(p, [h])[0].notInspected).toBe(true);
+  });
+
   it('marks free members that no machine can claim because they were not wiped', () => {
     const p = pool('rack-a', { hostNamespaces: ['hw'], namespaceSelector: {} });
     const label = poolLabel('rack-a');

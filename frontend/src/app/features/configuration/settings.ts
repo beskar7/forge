@@ -12,7 +12,7 @@ import {
  * these releases, except where a setting says since when it exists; review it
  * for every new one.
  */
-export const MAPPED_VERSIONS = ['0.14', '0.15', '0.16'];
+export const MAPPED_VERSIONS = ['0.14', '0.15', '0.16', '0.17'];
 
 export type Value = boolean | string | string[];
 
@@ -133,6 +133,17 @@ export const SETTINGS: readonly Setting[] = [
     managerDefault: '',
     chartDefault: '',
     since: 16,
+  },
+  {
+    id: 'onboardingMax',
+    helm: 'onboarding.maxConcurrent',
+    flag: 'max-concurrent-host-inspections',
+    kind: 'text',
+    label: 'Inspections at once',
+    hint: 'How many hosts Beskar7 may inspect before a claim at the same time; the others wait. 0 sets no limit. Empty uses the default, 5.',
+    managerDefault: '',
+    chartDefault: '',
+    since: 17,
   },
 ];
 
@@ -336,6 +347,10 @@ export function problem(s: Setting, v: Value): string | null {
     const ms = durationMs(v);
     return ms === null || ms <= 0 ? 'Enter a duration above zero, for example 15m.' : null;
   }
+  if (s.id === 'onboardingMax') {
+    // The manager reads a leading zero as octal, or refuses it.
+    return /^(0|[1-9]\d{0,5})$/.test(v) ? null : 'Enter a whole number, 0 or more, for example 10.';
+  }
   const u = plainUrl(v, s.id === 'urlBase' ? ['https'] : ['http', 'https']);
   if (typeof u === 'string') {
     return u;
@@ -386,6 +401,12 @@ export function advice(
   ) {
     out.push(
       'For host pools, list every host namespace of each pool and every namespace whose machines claim through one.',
+    );
+  }
+  const atOnce = values['onboardingMax'];
+  if (changed.has('onboardingMax') && atOnce === '0') {
+    out.push(
+      'Without a limit, all hosts that wait for an inspection are turned on together. Check that the power supply and the boot server can take that.',
     );
   }
   if (changed.has('hostPools') && values['hostPools'] === true) {

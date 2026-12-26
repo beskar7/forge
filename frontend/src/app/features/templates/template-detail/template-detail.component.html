@@ -145,6 +145,12 @@
                       : '-'
                   }}
                 </dd>
+                @if (s?.hardwareRequirements?.pciDevices?.length) {
+                  <dt>PCI devices</dt>
+                  @for (p of s?.hardwareRequirements?.pciDevices; track $index) {
+                    <dd class="b7-mono">{{ pci(p) }}</dd>
+                  }
+                }
                 @if (s?.hardwareRequirements) {
                   <dt>Checked at</dt>
                   <dd>{{ s?.hardwareRequirements?.matchAt || 'Inspection' }}</dd>

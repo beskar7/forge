@@ -1,5 +1,5 @@
 import type { PhysicalHost } from '../../../core/k8s';
-import { PAUSED_ANNOTATION } from '../../../core/k8s';
+import { PAUSED_ANNOTATION, PRE_BOOT_HOOK_PREFIX } from '../../../core/k8s';
 import { poolLabel } from '../../pools/pool-view';
 import { wipeAhead } from '../../../core/host-cleaning';
 import {
@@ -275,5 +275,55 @@ describe('host operations', () => {
     expect(opFacts(b)).toBe(opFacts(a));
     expect(opFacts(host({ claimed: true }))).not.toBe(opFacts(a));
     expect(opFacts(host({ state: 'InUse' }))).not.toBe(opFacts(a));
+  });
+});
+
+describe('Beskar7 v0.17', () => {
+  const auto = (h: PhysicalHost, status: PhysicalHost['status'] = {}) => {
+    h.spec = { ...h.spec, inspection: { imageURL: 'http://images/i', policy: 'OnRegistration' } };
+    h.status = { ...h.status, ...status };
+    return h;
+  };
+  const hook = (h: PhysicalHost) => {
+    h.metadata.annotations = { ...h.metadata.annotations, [PRE_BOOT_HOOK_PREFIX + 'fabric']: '' };
+    return h;
+  };
+
+  it('explains an inspection that the policy asks for, and offers no second one', () => {
+    const h = auto(host({}));
+    expect(availableOps(h, true)).not.toContain('inspect');
+    expect(opsNote(h)).toContain('OnRegistration');
+    expect(opsNote(h)).toContain('OnDemand');
+    const waiting = { inspection: { message: 'Waiting for a free onboarding slot (5/5 running)' } };
+    expect(opsNote(auto(host({}), waiting))).toContain('limits how many');
+    expect(opsNote(hook(auto(host({}))))).toContain('fabric');
+  });
+
+  it('offers a new inspection after one that failed, and keeps the policy', () => {
+    const h = auto(host({}), { inspection: { runID: 'r', phase: 'Timeout' } });
+    expect(availableOps(h, true)).toContain('inspect');
+    expect(opsNote(h)).toContain('No machine can claim this host');
+    expect(withOp(h, 'inspect', 'r1', 'http://b').spec?.inspection?.policy).toBe('OnRegistration');
+  });
+
+  it('withdraws a confirmation when a hook or the policy changes', () => {
+    expect(opFacts(hook(host({})))).not.toBe(opFacts(host({})));
+    expect(opFacts(auto(host({})))).not.toBe(opFacts(host({})));
+    expect(consequences(hook(host({})), 'inspect').join(' ')).toContain('fabric');
+  });
+
+  it('names who holds a boot', () => {
+    const h = hook(host({ state: 'Cleaning', cleaned: ['False', 'WaitingForBootHook'] }));
+    h.spec!.cleaning = { mode: 'Metadata' };
+    expect(opsNote(h)).toContain('fabric');
+    // The wipe comes before the inspection that the policy asks for.
+    expect(opsNote(auto(h))).toContain('wipe its disk metadata');
+    expect(consequences(hook(held()), 'retry-clean').join(' ')).toContain('fabric');
+  });
+
+  it('says that an inspection follows a retried or skipped wipe', () => {
+    expect(consequences(auto(held()), 'skip-clean').join(' ')).toContain('OnRegistration');
+    expect(consequences(auto(held()), 'retry-clean').join(' ')).toContain('OnRegistration');
+    expect(consequences(held(), 'skip-clean').join(' ')).not.toContain('OnRegistration');
   });
 });

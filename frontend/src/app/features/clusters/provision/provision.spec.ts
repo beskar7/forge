@@ -88,6 +88,16 @@ describe('validateProvision', () => {
 });
 
 describe('pinnableHosts', () => {
+  it('leaves out a host that no machine can claim before its inspection', () => {
+    const auto = (name: string, status: 'True' | 'False') => {
+      const h = host(name, 'Available', { spec: { inspection: { policy: 'OnRegistration' } } });
+      h.status!.conditions = [{ type: 'HardwareInventoried', status }];
+      return h;
+    };
+    const hosts = [auto('reported', 'True'), auto('waiting', 'False')];
+    expect(pinnableHosts(hosts).map((h) => h.metadata.name)).toEqual(['reported']);
+  });
+
   it('offers only Available, unclaimed, unpinned hosts, by name', () => {
     const hosts = [
       host('b', 'Available'),

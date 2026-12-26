@@ -212,6 +212,17 @@ describe('template view', () => {
     );
   });
 
+  it('keeps hardware requirements the form does not know', () => {
+    // Dropped, a machine that needs a GPU would take a host without one.
+    const pciDevices = [{ vendorID: '10de', classCode: '0302', minCount: 2 }];
+    const t = template({}, { hardwareRequirements: { minCPUCores: 4, pciDevices } });
+    const f = formFromTemplate(t);
+    expect(f.carried.hardware).toEqual({ pciDevices });
+    expect(templateObject(f).spec).toEqual(t.spec);
+    const only = template({}, { hardwareRequirements: { pciDevices } });
+    expect(templateObject(formFromTemplate(only)).spec).toEqual(only.spec);
+  });
+
   it('keeps, sets and leaves out the image layout', () => {
     const spec = (f: ReturnType<typeof formFromTemplate>) => templateObject(f).spec!.template.spec;
     for (const layout of ['Generic', 'Kairos']) {

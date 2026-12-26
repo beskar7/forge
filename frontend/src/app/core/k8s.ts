@@ -60,7 +60,8 @@ export interface PhysicalHostSpec {
   consumerPool?: string;
   networkDataSecretRef?: string;
   cleaning?: { mode?: string; request?: string };
-  inspection?: { imageURL?: string; request?: string };
+  /** policy: from Beskar7 v0.17; unset means OnDemand. */
+  inspection?: { imageURL?: string; request?: string; policy?: string };
 }
 
 export interface InspectionReport {
@@ -150,6 +151,8 @@ export interface Beskar7Machine extends KubeObject {
       minMemoryGB?: number;
       minDiskGB?: number;
       matchAt?: string;
+      /** From Beskar7 v0.17. */
+      pciDevices?: PciDeviceRequirement[];
     };
   };
   status?: {
@@ -161,6 +164,14 @@ export interface Beskar7Machine extends KubeObject {
     targetImageDigest?: string;
     targetImageDigestURL?: string;
   };
+}
+
+/** Every field that is set must match; classCode is a prefix. */
+export interface PciDeviceRequirement {
+  vendorID?: string;
+  deviceID?: string;
+  classCode?: string;
+  minCount?: number;
 }
 
 export type Beskar7MachineSpec = NonNullable<Beskar7Machine['spec']>;
@@ -238,6 +249,20 @@ export interface KubeEvent extends KubeObject {
 
 /** Pauses one object only, whatever its value; a Cluster's spec.paused pauses everything in it. */
 export const PAUSED_ANNOTATION = 'cluster.x-k8s.io/paused';
+
+/**
+ * While a host has an annotation with this prefix, Beskar7 (v0.17 or later)
+ * does not boot it. The rest of the key names who holds the host.
+ */
+export const PRE_BOOT_HOOK_PREFIX = 'pre-boot.hook.beskar7.infrastructure.cluster.x-k8s.io/';
+
+/** Who holds back the boots of this host, sorted. */
+export function bootHookOwners(h: PhysicalHost): string[] {
+  return Object.keys(h.metadata.annotations ?? {})
+    .filter((k) => k.startsWith(PRE_BOOT_HOOK_PREFIX))
+    .map((k) => k.slice(PRE_BOOT_HOOK_PREFIX.length))
+    .sort();
+}
 
 export const Labels = {
   zone: 'topology.kubernetes.io/zone',

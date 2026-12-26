@@ -474,3 +474,83 @@ describe('hostLifecycle', () => {
     });
   });
 });
+
+describe('a first boot started by Beskar7 (v0.17)', () => {
+  const written = (status: Condition['status'], reason: string, message = '') =>
+    host({
+      state: status === 'True' ? 'Ready' : 'Deploying',
+      inspectionPhase: 'Complete',
+      inspectionTimestamp: T(3),
+      deployingTimestamp: T(8),
+      conditions: [cond('InstalledOSBooted', status, T(12), reason, message)],
+    });
+  const waiting = [claimedC, bootC, cond('InfrastructureReady', 'False', T(3), 'NotReady')];
+
+  it('is a step of its own once the image is written', () => {
+    const h = written('False', 'WaitingForBootHook', 'Boot held by fabric');
+    for (const s of [machineLifecycle(machine('Provisioning', waiting), h), hostLifecycle(h)]) {
+      expect(states(s)).toMatchObject({ deploy: 'done', firstboot: 'current' });
+      expect(at(s, 'deploy')).toBe(T(12));
+      expect(s.find((x) => x.id === 'firstboot')?.note).toContain('fabric');
+    }
+  });
+
+  it('is done with the machine, and its time is not taken for that of the image', () => {
+    const h = written('True', 'InstalledOSBooted');
+    const ready = [claimedC, bootC, cond('InfrastructureReady', 'True', T(13))];
+    const s = machineLifecycle(machine('Provisioned', ready, { ready: true }), h);
+    expect(states(s)).toMatchObject({ deploy: 'done', firstboot: 'done', ready: 'done' });
+    expect(at(s, 'firstboot')).toBe(T(12));
+    expect(at(s, 'deploy')).toBeUndefined();
+    expect(at(hostLifecycle(h), 'deploy')).toBeUndefined();
+  });
+
+  it('does not appear with an older inspector', () => {
+    const h = host({ state: 'Deploying', deployingTimestamp: T(8) });
+    expect(states(machineLifecycle(machine('Provisioning', waiting), h))).not.toHaveProperty(
+      'firstboot',
+    );
+  });
+});
+
+describe('a boot held by a pre-boot hook (v0.17)', () => {
+  it('is named before the inspection of a claimed host', () => {
+    const held = cond('InfrastructureReady', 'False', T(3), 'WaitingForBootHook', 'by fabric');
+    const s = machineLifecycle(
+      machine('Pending', [claimedC, bootC, held]),
+      host({ state: 'InUse' }),
+    );
+    expect(s.find((x) => x.id === 'inspect')?.note).toBe('WaitingForBootHook: by fabric');
+    const deleted = machine('Pending', [claimedC, bootC, held]);
+    deleted.metadata.deletionTimestamp = T(5);
+    const d = machineLifecycle(deleted, host({ state: 'InUse' }));
+    expect(d.every((x) => x.note === undefined)).toBe(true);
+  });
+
+  it('is named on an inspection before a claim', () => {
+    const c = cond('HardwareInventoried', 'False', T(3), 'WaitingForBootHook', 'by fabric');
+    const s = hostLifecycle(
+      host({ state: 'Onboarding', inspection: { phase: 'Pending' }, conditions: [c] }, false),
+    );
+    expect(s.find((x) => x.id === 'onboard')?.note).toContain('by fabric');
+  });
+});
+
+describe('an inspection that waits after one that failed (v0.17)', () => {
+  it('does not give the wait as the reason of the failure', () => {
+    const at = (conditions: Condition[]) =>
+      hostLifecycle(
+        host(
+          {
+            state: 'Available',
+            inspection: { phase: 'Timeout', message: 'Waiting for a free onboarding slot (5/5)' },
+            conditions,
+          },
+          false,
+        ),
+      ).find((x) => x.id === 'onboard');
+    expect(at([])?.note).toBeUndefined();
+    const why = cond('HardwareInventoried', 'False', T(3), 'OnboardingTimedOut', 'no report');
+    expect(at([why])?.note).toBe('no report');
+  });
+});

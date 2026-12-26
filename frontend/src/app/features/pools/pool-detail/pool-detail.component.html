@@ -320,6 +320,11 @@
                               Not wiped: no claims through a pool
                             </div>
                           }
+                          @if (m.notInspected) {
+                            <div class="b7-status b7-tone-warning">
+                              Not inspected: no claims until it is
+                            </div>
+                          }
                         }
                       </td>
                     </tr>

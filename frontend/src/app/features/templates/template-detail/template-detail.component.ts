@@ -29,7 +29,7 @@ import { AgePipe } from '../../../shared/age.pipe';
 import { LiveIndicatorComponent } from '../../../shared/live-indicator.component';
 import { ResourceYamlComponent } from '../../../shared/resource-yaml/resource-yaml.component';
 import { StatusPlateComponent } from '../../../shared/status-plate.component';
-import { machineRow } from '../../machines/machine-view';
+import { machineRow, pciRequirement } from '../../machines/machine-view';
 import { selectorSummary } from '../../pools/pool-view';
 import {
   type PossibleUsers,
@@ -211,6 +211,7 @@ export class TemplateDetailComponent {
 
   protected readonly kind = Kinds.Beskar7MachineTemplate;
   protected readonly readOnly = noUpdateReason(Kinds.Beskar7MachineTemplate);
+  protected readonly pci = pciRequirement;
   protected readonly tab = signal<Tab>('summary');
   protected readonly tabs: { id: Tab; label: string }[] = [
     { id: 'summary', label: 'Summary' },

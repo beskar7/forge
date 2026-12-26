@@ -4,6 +4,23 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+First part of the support for Beskar7 v0.17, written against its release candidate v0.17.0-rc.1.
+
+### Added
+
+- Warnings before an edit that makes Beskar7 v0.17 boot a server: the inspection policy `OnRegistration` on a free host, and the removal of the last pre-boot hook while a wipe, an inspection or the first boot waits for it.
+- The host page says when a wipe or an inspection before a claim waits for a pre-boot hook, and when that inspection waits for a free slot. The machine page says when the inspection of a claimed host waits for a hook. Both show the first boot that Beskar7 v0.17 starts as a step of its own. Diagnostics reports boots that are held or do not happen.
+- The configuration page has Beskar7 v0.17's limit on how many hosts are inspected at once.
+- Machines and templates show the PCI devices they require.
+
+### Changed
+
+- Guided provisioning no longer offers a host with the policy `OnRegistration` before an inspection has reported, because no machine can claim it. The pool page marks such hosts.
+
+### Fixed
+
+- A clone of a machine template keeps hardware requirements that the form does not know, such as the PCI devices of Beskar7 v0.17. They were dropped without a word, and machines from the clone could have taken hosts without that hardware.
+
 ## [0.1.1] - 2026-12-26
 
 Fixes sign-in while an upgrade or rollback replaces the gateway. The chart's values and the API are those of 0.1.0, and nothing is needed beyond the upgrade.
