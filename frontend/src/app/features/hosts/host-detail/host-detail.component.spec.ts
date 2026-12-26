@@ -98,6 +98,12 @@ describe('HostDetailComponent', () => {
     expect(el.textContent).toContain('Boot holds');
     expect(el.textContent).toContain('fabric');
     expect(el.textContent).toContain('while they are set');
+    TestBed.resetTestingModule();
+    const waits = structuredClone(held);
+    waits.status!.inspection = { message: 'Waiting for pre-boot hooks: fabric' };
+    const now = await setup(new FakeResourceClient([[waits]], [[]]));
+    expect(now.el.textContent).toContain('Beskar7 waits to boot this server');
+    expect(now.el.textContent).not.toContain('Held for');
     expect(el.textContent).toContain('Automatic inspection');
   });
 

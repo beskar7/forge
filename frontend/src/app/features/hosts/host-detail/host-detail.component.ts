@@ -13,7 +13,7 @@ import { RouterLink } from '@angular/router';
 
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
 import { CapabilitiesService } from '../../../core/capabilities.service';
-import { bootHeld } from '../../../core/host-inspection';
+import { holdNow } from '../../../core/host-inspection';
 import { type KubeEvent, type PhysicalHost, bootHookOwners, decodeObject } from '../../../core/k8s';
 import { byEventTime, eventCount, eventTime } from '../../../core/events';
 import { formPolicy } from '../../../core/form-policy';
@@ -98,7 +98,7 @@ export class HostDetailComponent {
   });
   protected readonly heldNow = computed(() => {
     const h = this.host();
-    return h && bootHeld(h);
+    return h && holdNow(h);
   });
   protected readonly autoInspects = autoInspects;
   protected readonly labels = computed(() =>

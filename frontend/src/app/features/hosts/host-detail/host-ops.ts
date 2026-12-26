@@ -244,7 +244,9 @@ function autoInspectEffects(h: PhysicalHost): string[] {
           : `Nothing happens while the host is claimed. If it is wiped after its release, Beskar7 then ${boots}, and no machine can claim the host before that has reported.`;
     }
     if (cleaningHeld(h)) {
-      return `Nothing happens while the host is held after its failed wipe. Once it is Available, Beskar7 ${boots}. No machine can claim the host before that has reported.`;
+      return policyRunDue(after)
+        ? `Nothing happens while the host is held after its failed wipe. Once it is Available, Beskar7 ${boots}. No machine can claim the host before that has reported.`
+        : `Nothing happens while the host is held after its failed wipe. Once a retried wipe has succeeded, Beskar7 ${boots}. If the wipe is skipped instead, it does not, and no machine can claim the host until you inspect it.`;
     }
     if (inspectionAhead(h)) {
       return 'An inspection was already requested, and Beskar7 starts it as before. No machine can claim the host until one has reported.';
@@ -299,6 +301,11 @@ export function consequences(h: PhysicalHost, op: HostOp, consumerGone = false):
           ' Nothing is written to its disks.',
         'When the inspector has reported, Beskar7 forces the server off, also if it was on before, and makes the host Available again.',
         'No machine can claim the host meanwhile. If no report comes within the onboarding timeout, 10 minutes unless it was configured, the run ends the same way and an earlier report is kept.',
+        ...(autoInspects(h)
+          ? [
+              'Automatic inspection is on, so an earlier report no longer counts once this run starts: if it fails, no machine can claim the host until another inspection has reported or automatic inspection is stopped.',
+            ]
+          : []),
         ...hookNote(h),
         ...(wipeAhead(h) === 'maybe'
           ? [
@@ -318,11 +325,14 @@ export function consequences(h: PhysicalHost, op: HostOp, consumerGone = false):
               'An inspection was also requested, and Beskar7 still starts it. To withdraw it, remove spec.inspection.request on the YAML tab.',
             ]
           : []),
-        ...(awaitsReport(h) && !isClaimed(h)
-          ? [
-              'Machines can then claim the host without an inspection report as soon as it is Available, and install on its disks. Machines that check the hardware at claim time (matchAt: Claim) still pass it over.',
-            ]
-          : []),
+        isClaimed(h)
+          ? 'Once the host is released and Available, machines can claim it without a new inspection, and install on its disks.'
+          : !awaitsReport(h)
+            ? 'Machines can claim the host as before, and after a later wipe also without a new inspection.'
+            : 'Machines can then claim the host without a new inspection as soon as it is Available, and install on its disks. ' +
+              (h.status?.inspectionReport
+                ? 'Machines that check the hardware at claim time (matchAt: Claim) judge it by its earlier report.'
+                : 'Machines that check the hardware at claim time (matchAt: Claim) still pass it over, because it has no report.'),
       ];
     case 'retry-clean':
       return [

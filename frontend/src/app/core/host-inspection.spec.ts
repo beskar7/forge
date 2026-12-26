@@ -1,5 +1,5 @@
 import { physicalHost } from '../../testing/fixtures';
-import { bootWarnings, holdEnded, inspectionStarted } from './host-inspection';
+import { bootWarnings, holdEnded, holdNow, inspectionStarted } from './host-inspection';
 import { type KubeObject, PAUSED_ANNOTATION, PRE_BOOT_HOOK_PREFIX, type PhysicalHost } from './k8s';
 
 const IMAGE = 'http://images.example.test/inspector';
@@ -251,6 +251,35 @@ describe('resuming a host whose inspection has not booted', () => {
     const paused = structuredClone(run);
     paused.metadata.annotations![PAUSED_ANNOTATION] = '';
     expect(inspectionStarted(paused, run)).toContain('fabric');
+  });
+});
+
+describe('holdNow', () => {
+  const held = (status: Partial<NonNullable<PhysicalHost['status']>>) => {
+    const h = host('Available', '', status);
+    h.metadata.annotations = { [`${PRE_BOOT_HOOK_PREFIX}fabric`]: '' };
+    return h;
+  };
+  const cond = (type: string) => ({
+    type,
+    status: 'False' as const,
+    reason: 'WaitingForBootHook',
+    lastTransitionTime: '2026-01-01T00:00:00Z',
+  });
+
+  it('knows a free host that waits without a condition', () => {
+    const message = 'Waiting for pre-boot hooks: fabric';
+    expect(holdNow(held({ inspection: { message } }))).toEqual({});
+    expect(holdNow(held({}))).toBeNull();
+    expect(holdNow(host('Available', '', { inspection: { message } }))).toBeNull();
+  });
+
+  it('takes the time only from the condition that starts with the hold', () => {
+    const boot = held({ conditions: [cond('HostCleaned'), cond('InspectorBooted')] });
+    expect(holdNow(boot)?.since).toBe('2026-01-01T00:00:00Z');
+    const clean = holdNow(held({ conditions: [cond('HostCleaned')] }));
+    expect(clean).not.toBeNull();
+    expect(clean?.since).toBeUndefined();
   });
 });
 

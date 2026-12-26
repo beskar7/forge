@@ -83,8 +83,9 @@ export class HostRegisterComponent {
 
   /** Beskar7 may be one that inspects hosts by itself (v0.17). */
   protected readonly canInspect = computed(
-    () => this.caps.available(AUTO_INSPECT) || this.caps.unknown(AUTO_INSPECT),
+    () => this.caps.available(AUTO_INSPECT) || this.versionUnknown(),
   );
+  protected readonly versionUnknown = computed(() => this.caps.undetermined(AUTO_INSPECT));
   /** What Beskar7 boots the server for once the host exists. */
   protected readonly boots = computed(() => bootWarnings(null, hostObject(this.form())));
 

@@ -166,6 +166,26 @@ describe('HostRegisterComponent', () => {
     });
   });
 
+  it('offers no inspection to a Beskar7 last known as too old, and says when it cannot tell', async () => {
+    const t = await setup();
+    const caps = TestBed.inject(CapabilitiesService);
+    const is = (state: Capability_State) => {
+      caps.capabilities.set({
+        capabilities: [{ id: 'beskar7.inspection-policy', state, reason: '' }],
+      } as unknown as GetCapabilitiesResponse);
+      t.f.detectChanges();
+    };
+    caps.error.set('the gateway is away');
+    is(Capability_State.UNAVAILABLE);
+    expect(t.el.querySelector('#inspect')).toBeNull();
+    is(Capability_State.UNSPECIFIED);
+    t.el.querySelector<HTMLInputElement>('#inspect')!.click();
+    t.f.detectChanges();
+    t.type('Inspector image URL', 'http://images.example.com/inspector');
+    await fillAndReview(t);
+    expect(t.el.textContent).toContain('Forge cannot tell');
+  });
+
   it('reuses the Secret after the host is refused', async () => {
     const clients = new Clients();
     clients.failHostCreate = Code.InvalidArgument;

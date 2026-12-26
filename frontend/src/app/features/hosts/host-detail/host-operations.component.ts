@@ -160,7 +160,7 @@ export class HostOperationsComponent {
   /** Whether Beskar7 has what the open operation needs could not be found out. */
   protected readonly versionUnknown = computed(() => {
     const need = this.need();
-    return !!need && this.unknown(need);
+    return !!need && this.caps.undetermined(need);
   });
   private readonly need = computed(() => {
     const op = this.op();
@@ -286,12 +286,7 @@ export class HostOperationsComponent {
   });
 
   private mayHave(capability: string): boolean {
-    return this.caps.available(capability) || this.unknown(capability);
-  }
-
-  private unknown(capability: string): boolean {
-    // A last answer of "too old" stands while the gateway cannot be asked again.
-    return this.caps.unknown(capability) && !this.caps.unavailable(capability);
+    return this.caps.available(capability) || this.caps.undetermined(capability);
   }
 
   private withdraw(why: string): void {
@@ -377,7 +372,7 @@ export class HostOperationsComponent {
       if (gen === this.generation) {
         this.close();
         this.notice.set(
-          op === 'inspect' && this.unknown(INSPECT)
+          op === 'inspect' && this.caps.undetermined(INSPECT)
             ? 'Inspection requested. Beskar7 acts on it if it is v0.16 or later.'
             : TEXT[op].done,
         );

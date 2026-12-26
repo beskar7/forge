@@ -66,6 +66,11 @@ export class CapabilitiesService {
     return this.stateOf(id) === Capability_State.UNSPECIFIED || !!this.error();
   }
 
+  /** Unknown, and not reported as missing before: a last answer of "too old" stands. */
+  undetermined(id: string): boolean {
+    return this.unknown(id) && !this.unavailable(id);
+  }
+
   /** Served, but not fully working (the reason says why). */
   degraded(id: string): boolean {
     return this.stateOf(id) === Capability_State.DEGRADED;

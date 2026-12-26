@@ -346,6 +346,12 @@
           <div class="b7-alert__body">{{ w }}</div>
         </div>
       }
+      @if (form().inspect && versionUnknown()) {
+        <p>
+          Forge cannot tell which version of Beskar7 runs. Before v0.17 the registration is refused,
+          or the host is not inspected until an upgrade.
+        </p>
+      }
       <p class="dim">Both are checked with a server-side dry run before anything is written.</p>
       <div class="actions">
         <button

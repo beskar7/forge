@@ -338,6 +338,11 @@ describe('Beskar7 v0.17', () => {
     expect(availableOps(auto(host({ paused: true })), true, true)).toEqual(['resume']);
   });
 
+  it('says what a failed inspection costs a host with the policy', () => {
+    expect(consequences(auto(host({})), 'inspect').join(' ')).toContain('no longer counts');
+    expect(consequences(host({}), 'inspect').join(' ')).not.toContain('no longer counts');
+  });
+
   it('changes only the policy and the inspector', () => {
     const h = host({});
     h.spec!.inspection = { imageURL: 'http://a', request: 'old' };
@@ -368,7 +373,11 @@ describe('Beskar7 v0.17', () => {
     expect(text(claimed)).toContain('by itself only after a wipe');
     claimed.status!.conditions = [{ type: 'HardwareInventoried', status: 'True' }];
     expect(text(claimed)).toContain('If it is wiped after its release');
-    expect(text(held())).toContain('failed wipe');
+    expect(text(held())).toContain('Once it is Available');
+    // Beskar7 v0.16 did not clear the last run when the wipe began.
+    const upgraded = held();
+    upgraded.status!.inspection = { runID: 'r' };
+    expect(text(upgraded)).toContain('If the wipe is skipped instead');
 
     const ran = host({ cleaned: ['True', 'CleaningSucceeded'] });
     ran.status!.inspection = { runID: 'r' };
@@ -383,12 +392,19 @@ describe('Beskar7 v0.17', () => {
 
   it('says what stopping automatic inspection opens and leaves', () => {
     const text = (h: PhysicalHost) => consequences(h, 'stop-auto-inspect').join(' ');
-    expect(text(auto(host({})))).toContain('without an inspection report');
+    expect(text(auto(host({})))).toContain('still pass it over');
+    // An earlier report is kept when a later run fails, and matchAt: Claim uses it.
+    const kept = auto(host({}), { inspection: { runID: 'r' }, inspectionReport: {} });
+    expect(text(kept)).toContain('by its earlier report');
+    expect(text(kept)).not.toContain('pass it over');
+    expect(text(auto(host({ state: 'Ready', claimed: true })))).toContain(
+      'Once the host is released',
+    );
     const reported = auto(host({}), {
       inspection: { runID: 'r' },
       conditions: [{ type: 'HardwareInventoried', status: 'True' }],
     });
-    expect(text(reported)).not.toContain('without an inspection report');
+    expect(text(reported)).toContain('after a later wipe');
     const asked = auto(host({}));
     asked.spec!.inspection!.request = 'new';
     expect(text(asked)).toContain('still starts it');

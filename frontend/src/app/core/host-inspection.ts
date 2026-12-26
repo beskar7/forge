@@ -49,6 +49,23 @@ export function bootHeld(h: PhysicalHost): Condition | undefined {
 }
 
 /**
+ * Whether Beskar7 waits for the pre-boot hooks of this host now, and since when
+ * if it says so. A claimed host held before its inspection does not record it:
+ * its machine does.
+ */
+export function holdNow(h: PhysicalHost): { since?: string } | null {
+  if (!bootHookOwners(h).length) {
+    return null;
+  }
+  const c = bootHeld(h);
+  if (c) {
+    // The other conditions can be False since before the hold.
+    return { since: c.type === 'InspectorBooted' ? c.lastTransitionTime : undefined };
+  }
+  return h.status?.inspection?.message?.startsWith('Waiting for pre-boot hooks') ? {} : null;
+}
+
+/**
  * Whether Beskar7 boots this host into an onboarding run without anything else
  * being changed: on a request it has not seen, or by policy. A claimed host,
  * one that is being inspected and one held after a failed wipe start none. A

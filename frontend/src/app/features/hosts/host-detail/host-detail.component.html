@@ -139,8 +139,8 @@
                     <div class="sub">
                       @if (heldNow(); as held) {
                         Beskar7 waits to boot this server.
-                        @if (held.lastTransitionTime) {
-                          Held for {{ held.lastTransitionTime | age }}.
+                        @if (held.since) {
+                          Held for {{ held.since | age }}.
                         }
                       } @else {
                         Beskar7 v0.17 or later does not boot this server while they are set.
@@ -427,7 +427,8 @@
             <div class="b7-card">
               <p class="dim">
                 No inspection report yet. Beskar7 inspects a host when a machine claims it, and from
-                v0.16 also before that, on request or automatically; the report then appears here.
+                v0.16 also before that on request, from v0.17 automatically too; the report then
+                appears here.
               </p>
               @if (h.status?.hardwareDetails; as hw) {
                 <dl class="b7-kv">
