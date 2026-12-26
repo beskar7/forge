@@ -1,6 +1,6 @@
 # Release readiness
 
-Date: 2026-12-22, for 0.1.0. First written on 2026-12-13, at the end of milestone M9. Revision: see the commit that last changed this file. This assessment does not tag, publish or release anything; the decision is the maintainer's.
+Date: 2026-12-22, for 0.1.0, with a [note on 0.1.1](#011) of 2026-12-26. First written on 2026-12-13, at the end of milestone M9. Revision: see the commit that last changed this file. This assessment does not tag, publish or release anything; the decision is the maintainer's.
 
 ## Verdict
 
@@ -9,6 +9,10 @@ Date: 2026-12-22, for 0.1.0. First written on 2026-12-13, at the end of mileston
 Five release candidates came before 0.1.0: 0.1.0-rc.1 (a tag without published images), 0.1.0-rc.2, the first published to GHCR ([ADR-0023](adr/0023-release-distribution.md)), 0.1.0-rc.3 with user management ([ADR-0024](adr/0024-user-management.md)), 0.1.0-rc.4 with support for Beskar7 v0.16, and 0.1.0-rc.5 with the fixes of the security review. The [known limitations](#known-limitations) apply.
 
 Two items blocked the first release candidate, and both were resolved on 2026-12-13: Angular 20 was out of support (the frontend moved to Angular 22.3, supported until 2028-06; ADR-0002, risk R-09), and the license was not decided (Apache-2.0, ADR-0010; the licenses of all Go modules and npm packages in the product were checked).
+
+### 0.1.1
+
+0.1.1 fixes one defect of 0.1.0: the frontend reused connections to the gateway, so while an upgrade or rollback replaced the gateway, people could be signed out again right after signing in ([#73](https://github.com/beskar7/forge/pull/73)). CI now checks the frontend image for this. The assessment of 0.1.0 holds otherwise: apart from that nginx setting, the gateway's flag definitions moved within its source without changing, and the rest is documentation, tests and CI. The loop itself was seen in the logs of the install test, not reproduced on purpose in a cluster.
 
 ### For the maintainer
 
@@ -52,7 +56,7 @@ The security review confirmed the main controls in the code: all tenant access i
 | Install | Install, upgrade, failed upgrade, rollback and uninstall on kind without internet access; real OIDC with Keycloak | `make e2e-install`, `make e2e-oidc`; [validation.md](validation.md) |
 | Lab | Registration, guided provisioning to a Ready node, configuration, and the whole host lifecycle through the console, on VMs with emulated BMCs | [validation.md](validation.md) |
 | Dependency licenses | Every Go module in the gateway binary and every production npm package has a license ADR-0010 allows; no copyleft | `make gateway-licenses` (CI job `gateway`), Trivy (CI job `trivy-fs`) |
-| Published release | 0.1.0-rc.5: checksums, attestations of both images, the chart, the manifests and the bundle, and pulls without credentials checked after publishing; installed in the lab with Helm as an upgrade of rc.4 | [releases](https://github.com/beskar7/forge/releases), [validation.md](validation.md) (scenario J) |
+| Published release | 0.1.0: checksums, attestations of both images, the chart, the manifests and the bundle, and pulls without credentials checked after publishing; installed in the lab with Helm as an upgrade of rc.5 | [releases](https://github.com/beskar7/forge/releases), [validation.md](validation.md) (scenario J) |
 | Reproducible build | See below | `make reproducible-check`, CI job `reproducible-build` |
 | Screenshots | A selection of pages from seeded example data | [screenshots](screenshots/README.md) |
 

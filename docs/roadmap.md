@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of 2026-12-22. The current release is 0.1.0, the first final one; the [release readiness assessment](release-readiness.md) records the review before it. Milestones follow the implementation mandate; each lands as one or more reviewed pull requests.
+Status as of 2026-12-26. The current release is 0.1.1, a fix for 0.1.0, the first final one; the [release readiness assessment](release-readiness.md) records the review before 0.1.0 and what changed since. Milestones follow the implementation mandate; each lands as one or more reviewed pull requests.
 
 | Milestone | Scope | Status |
 |---|---|---|

@@ -20,7 +20,7 @@ Each release (`vX.Y.Z`, or `vX.Y.Z-rc.N` for a release candidate) publishes:
 | Kustomize base | [`deploy/base`](../../deploy/base) at the tag, with an [example overlay](../../deploy/overlays/example) |
 | Bundle without internet access | `forge-airgap-<version>.tar.gz` on the release page |
 
-The examples below use `0.1.0`. The chart's images default to its
+The examples below use `0.1.1`. The chart's images default to its
 `appVersion` in `ghcr.io/beskar7`; set `global.imageRegistry` for a mirror.
 Both images run as non-root with read-only root filesystems and pass the
 `restricted` Pod Security Standard. Prefer pinning by digest
@@ -37,11 +37,11 @@ images and the chart, or for the files you use:
 
 ```bash
 from=(--repo beskar7/forge --signer-workflow beskar7/forge/.github/workflows/release.yml
-      --source-ref refs/tags/v0.1.0)
-gh attestation verify oci://ghcr.io/beskar7/forge-gateway:0.1.0 "${from[@]}"
-gh attestation verify oci://ghcr.io/beskar7/forge-frontend:0.1.0 "${from[@]}"
-gh attestation verify oci://ghcr.io/beskar7/charts/forge:0.1.0 "${from[@]}"
-gh attestation verify forge-airgap-0.1.0.tar.gz "${from[@]}"
+      --source-ref refs/tags/v0.1.1)
+gh attestation verify oci://ghcr.io/beskar7/forge-gateway:0.1.1 "${from[@]}"
+gh attestation verify oci://ghcr.io/beskar7/forge-frontend:0.1.1 "${from[@]}"
+gh attestation verify oci://ghcr.io/beskar7/charts/forge:0.1.1 "${from[@]}"
+gh attestation verify forge-airgap-0.1.1.tar.gz "${from[@]}"
 ```
 
 With `--repo` alone the check would accept anything that any workflow of the
@@ -61,7 +61,7 @@ ones. The other ways install the same objects:
   chart, or render it with `helm template`.
 - **Kustomize.** Copy the [example overlay](../../deploy/overlays/example),
   point its resource at a release, e.g.
-  `https://github.com/beskar7/forge//deploy/base?ref=v0.1.0`, set the
+  `https://github.com/beskar7/forge//deploy/base?ref=v0.1.1`, set the
   host, identity provider and registry, and run `kubectl apply -k`. Do not set
   `namespace:` in the overlay: it would also move the Roles that must stay in
   the Beskar7 namespace.
@@ -70,12 +70,12 @@ To build the images yourself instead, check out the tag, build them with the
 version the chart expects, and push them to your registry:
 
 ```bash
-git checkout v0.1.0
-docker build -t registry.example.com/beskar7/forge-gateway:0.1.0 \
-  --build-arg VERSION=0.1.0 --build-arg COMMIT="$(git rev-parse --short HEAD)" gateway
-docker build -t registry.example.com/beskar7/forge-frontend:0.1.0 frontend
-docker push registry.example.com/beskar7/forge-gateway:0.1.0
-docker push registry.example.com/beskar7/forge-frontend:0.1.0
+git checkout v0.1.1
+docker build -t registry.example.com/beskar7/forge-gateway:0.1.1 \
+  --build-arg VERSION=0.1.1 --build-arg COMMIT="$(git rev-parse --short HEAD)" gateway
+docker build -t registry.example.com/beskar7/forge-frontend:0.1.1 frontend
+docker push registry.example.com/beskar7/forge-gateway:0.1.1
+docker push registry.example.com/beskar7/forge-frontend:0.1.1
 ```
 
 ### Without internet access
@@ -91,20 +91,20 @@ bundle and only finds files damaged on the way. Then take the bundle across
 and push the images to the registry there:
 
 ```bash
-tar -xzf forge-airgap-0.1.0.tar.gz && cd forge-airgap-0.1.0
+tar -xzf forge-airgap-0.1.1.tar.gz && cd forge-airgap-0.1.1
 sha256sum -c SHA256SUMS
-docker load -i images/forge-gateway-0.1.0.tar
-docker load -i images/forge-frontend-0.1.0.tar
-docker tag ghcr.io/beskar7/forge-gateway:0.1.0 registry.example.com/beskar7/forge-gateway:0.1.0
-docker tag ghcr.io/beskar7/forge-frontend:0.1.0 registry.example.com/beskar7/forge-frontend:0.1.0
-docker push registry.example.com/beskar7/forge-gateway:0.1.0
-docker push registry.example.com/beskar7/forge-frontend:0.1.0
+docker load -i images/forge-gateway-0.1.1.tar
+docker load -i images/forge-frontend-0.1.1.tar
+docker tag ghcr.io/beskar7/forge-gateway:0.1.1 registry.example.com/beskar7/forge-gateway:0.1.1
+docker tag ghcr.io/beskar7/forge-frontend:0.1.1 registry.example.com/beskar7/forge-frontend:0.1.1
+docker push registry.example.com/beskar7/forge-gateway:0.1.1
+docker push registry.example.com/beskar7/forge-frontend:0.1.1
 ```
 
 Each push prints a digest; put it into `gateway.image.digest` and
 `frontend.image.digest`, or `digest:` in a kustomize `images` entry. Then set
 `global.imageRegistry: registry.example.com/beskar7` and install
-`chart/forge-0.1.0.tgz` in place of the chart reference below, or use the
+`chart/forge-0.1.1.tgz` in place of the chart reference below, or use the
 manifests or the kustomize layout from the bundle with your registry. A
 registry that wants credentials needs a pull Secret in Forge's namespace,
 named in `global.imagePullSecrets`.
@@ -189,7 +189,7 @@ With another ingress controller or load balancer, raise its idle and read
 timeouts for the console host the same way.
 
 ```bash
-helm install forge oci://ghcr.io/beskar7/charts/forge --version 0.1.0 \
+helm install forge oci://ghcr.io/beskar7/charts/forge --version 0.1.1 \
   -n forge --create-namespace -f values.yaml
 ```
 
