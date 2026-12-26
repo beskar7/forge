@@ -63,9 +63,9 @@ async function render(h: PhysicalHost, client: KindResourceClient) {
   return { f, el, settle, button, click, type, navigate };
 }
 
-function inspects(state: Capability_State) {
+function inspects(state: Capability_State, id = 'beskar7.reinspect') {
   TestBed.inject(CapabilitiesService).capabilities.set({
-    capabilities: [{ id: 'beskar7.reinspect', state, reason: '' }],
+    capabilities: [{ id, state, reason: '' }],
   } as unknown as GetCapabilitiesResponse);
 }
 const template = (name: string, inspectionImageURL: string, namespace = 'hw') =>
@@ -131,6 +131,49 @@ describe('HostOperationsComponent', () => {
     expect(button('Inspect host')).toBeUndefined();
     expect(el.textContent).toContain('Nothing was done');
     f.destroy();
+  });
+
+  it('turns automatic inspection on, with the name of a server that may be on, and off', async () => {
+    const policy = 'beskar7.inspection-policy';
+    const client = new KindResourceClient({
+      Beskar7MachineTemplate: [template('a', 'http://img/i')],
+    });
+    const { f, el, settle, click, type, button } = await render(host(), client);
+    expect(button('Inspect automatically')).toBeUndefined();
+    inspects(Capability_State.UNSPECIFIED, policy);
+    await settle();
+    await click('Inspect automatically');
+    await settle();
+    expect(el.textContent).toContain('Before v0.17');
+    expect(el.querySelector<HTMLInputElement>('#op-image')!.value).toBe('http://img/i');
+    const go = () => el.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    expect(go().disabled).toBe(true);
+    await type('cp0');
+    expect(go().disabled).toBe(false);
+    go().click();
+    await settle();
+    const sent = client.writes[0].body as PhysicalHost;
+    expect(sent.spec?.inspection).toEqual({ imageURL: 'http://img/i', policy: 'OnRegistration' });
+
+    f.componentRef.setInput('host', sent);
+    await settle();
+    await click('Stop automatic inspection');
+    expect(el.querySelector('#op-image')).toBeNull();
+    expect(el.querySelector('#op-confirm')).toBeNull();
+    go().click();
+    await settle();
+    expect((client.writes[1].body as PhysicalHost).spec?.inspection?.policy).toBe('OnDemand');
+  });
+
+  it('withdraws automatic inspection when Beskar7 turns out to be too old', async () => {
+    const policy = 'beskar7.inspection-policy';
+    const { el, settle, click } = await render(host(), new KindResourceClient());
+    inspects(Capability_State.AVAILABLE, policy);
+    await settle();
+    await click('Inspect automatically');
+    inspects(Capability_State.UNAVAILABLE, policy);
+    await settle();
+    expect(el.textContent).toContain('does not inspect hosts by itself');
   });
 
   it('withdraws an inspection when the host is claimed or asked elsewhere meanwhile', async () => {

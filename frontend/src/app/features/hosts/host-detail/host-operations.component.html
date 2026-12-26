@@ -40,8 +40,14 @@
           and an upgrade would then act on it.
         </p>
       }
+      @if (o === 'auto-inspect' && versionUnknown()) {
+        <p>
+          Forge cannot tell which version of Beskar7 runs. Before v0.17 the change is refused, or
+          has no effect until an upgrade.
+        </p>
+      }
     </div>
-    @if (o === 'inspect') {
+    @if (wantsImage()) {
       <label class="b7-field" for="op-image">
         <span class="b7-label">Inspector image URL</span>
         <input

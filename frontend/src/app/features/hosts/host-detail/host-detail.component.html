@@ -122,6 +122,33 @@
                     <div class="sub">{{ h.status?.inspection?.message }}</div>
                   }
                 </dd>
+                @if (autoInspects(h)) {
+                  <dt>Automatic inspection</dt>
+                  <dd>
+                    On
+                    <div class="sub">
+                      After registration and after every wipe. Machines claim the host only once it
+                      has reported.
+                    </div>
+                  </dd>
+                }
+                @if (hooks(); as owners) {
+                  <dt>Boot holds</dt>
+                  <dd>
+                    <span class="mono">{{ owners.join(', ') }}</span>
+                    <div class="sub">
+                      @if (heldNow(); as held) {
+                        Beskar7 waits to boot this server.
+                        @if (held.lastTransitionTime) {
+                          Held for {{ held.lastTransitionTime | age }}.
+                        }
+                      } @else {
+                        Beskar7 v0.17 or later does not boot this server while they are set.
+                      }
+                      Each owner removes its own.
+                    </div>
+                  </dd>
+                }
                 <dt>Created</dt>
                 <dd [title]="h.metadata.creationTimestamp | date: 'medium'">
                   {{ h.metadata.creationTimestamp | age }} ago
@@ -400,7 +427,7 @@
             <div class="b7-card">
               <p class="dim">
                 No inspection report yet. Beskar7 inspects a host when a machine claims it, and from
-                v0.16 also before that on request; the report then appears here.
+                v0.16 also before that, on request or automatically; the report then appears here.
               </p>
               @if (h.status?.hardwareDetails; as hw) {
                 <dl class="b7-kv">

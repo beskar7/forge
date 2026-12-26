@@ -3,6 +3,7 @@ import { PAUSED_ANNOTATION, PRE_BOOT_HOOK_PREFIX } from '../../../core/k8s';
 import { poolLabel } from '../../pools/pool-view';
 import { wipeAhead } from '../../../core/host-cleaning';
 import {
+  autoInspectBoots,
   availableOps,
   consequences,
   imageUrlProblem,
@@ -293,7 +294,8 @@ describe('Beskar7 v0.17', () => {
     const h = auto(host({}));
     expect(availableOps(h, true)).not.toContain('inspect');
     expect(opsNote(h)).toContain('OnRegistration');
-    expect(opsNote(h)).toContain('OnDemand');
+    expect(opsNote(h)).toContain('stop automatic inspection');
+    expect(opsNote(h)).not.toContain('YAML');
     const waiting = { inspection: { message: 'Waiting for a free onboarding slot (5/5 running)' } };
     expect(opsNote(auto(host({}), waiting))).toContain('limits how many');
     expect(opsNote(hook(auto(host({}))))).toContain('fabric');
@@ -325,5 +327,72 @@ describe('Beskar7 v0.17', () => {
     expect(consequences(auto(held()), 'skip-clean').join(' ')).toContain('OnRegistration');
     expect(consequences(auto(held()), 'retry-clean').join(' ')).toContain('OnRegistration');
     expect(consequences(held(), 'skip-clean').join(' ')).not.toContain('OnRegistration');
+  });
+
+  it('offers to turn automatic inspection on or off', () => {
+    expect(availableOps(host({}), true)).not.toContain('auto-inspect');
+    expect(availableOps(host({}), true, true)).toContain('auto-inspect');
+    // Turning it off does not depend on what is known about the version.
+    expect(availableOps(auto(host({})))).toContain('stop-auto-inspect');
+    expect(availableOps(auto(host({})), true, true)).not.toContain('auto-inspect');
+    expect(availableOps(auto(host({ paused: true })), true, true)).toEqual(['resume']);
+  });
+
+  it('changes only the policy and the inspector', () => {
+    const h = host({});
+    h.spec!.inspection = { imageURL: 'http://a', request: 'old' };
+    const on = withOp(h, 'auto-inspect', 'r', 'http://b');
+    expect(on.spec?.inspection).toEqual({
+      imageURL: 'http://b',
+      request: 'old',
+      policy: 'OnRegistration',
+    });
+    const off = withOp(on, 'stop-auto-inspect', 'r');
+    expect(off.spec?.inspection).toEqual({ ...on.spec?.inspection, policy: 'OnDemand' });
+    expect(opFacts(off)).not.toBe(opFacts(on));
+  });
+
+  it('says when automatic inspection boots the server', () => {
+    const text = (h: PhysicalHost) => consequences(h, 'auto-inspect').join(' ');
+    expect(text(host({}))).toContain('at once');
+    expect(autoInspectBoots(host({}))).toBe(true);
+    const off = host({});
+    off.status!.observedPowerState = 'Off';
+    expect(autoInspectBoots(off)).toBe(false);
+    expect(text(hook(host({})))).toContain('fabric');
+
+    const claimed = host({ state: 'Ready', claimed: true });
+    expect(text(claimed)).toContain('Once it is released');
+    expect(autoInspectBoots(claimed)).toBe(false);
+    claimed.status!.inspection = { runID: 'r' };
+    expect(text(claimed)).toContain('by itself only after a wipe');
+    claimed.status!.conditions = [{ type: 'HardwareInventoried', status: 'True' }];
+    expect(text(claimed)).toContain('If it is wiped after its release');
+    expect(text(held())).toContain('failed wipe');
+
+    const ran = host({ cleaned: ['True', 'CleaningSucceeded'] });
+    ran.status!.inspection = { runID: 'r' };
+    expect(text(ran)).toContain('no report that counts now');
+    expect(autoInspectBoots(ran)).toBe(false);
+    ran.status!.conditions = [{ type: 'HardwareInventoried', status: 'True' }];
+    expect(text(ran)).toContain('machines can still claim it');
+    const running = host({ state: 'Onboarding' });
+    running.status!.inspection = { runID: 'r' };
+    expect(text(running)).toContain('is running goes on');
+  });
+
+  it('says what stopping automatic inspection opens and leaves', () => {
+    const text = (h: PhysicalHost) => consequences(h, 'stop-auto-inspect').join(' ');
+    expect(text(auto(host({})))).toContain('without an inspection report');
+    const reported = auto(host({}), {
+      inspection: { runID: 'r' },
+      conditions: [{ type: 'HardwareInventoried', status: 'True' }],
+    });
+    expect(text(reported)).not.toContain('without an inspection report');
+    const asked = auto(host({}));
+    asked.spec!.inspection!.request = 'new';
+    expect(text(asked)).toContain('still starts it');
+    expect(opsNote(asked)).toContain('spec.inspection.request');
+    expect(text(auto(host({ state: 'Onboarding' })))).toContain('goes on');
   });
 });

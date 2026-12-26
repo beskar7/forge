@@ -272,6 +272,46 @@
         }
       </fieldset>
 
+      @if (canInspect() || form().inspect) {
+        <fieldset>
+          <legend class="b7-h3">Inspection</legend>
+          <label class="choice">
+            <input
+              id="inspect"
+              type="checkbox"
+              aria-describedby="inspect-help"
+              [checked]="form().inspect"
+              (change)="set('inspect', !form().inspect)"
+            />
+            Inspect automatically, now and after every wipe (Beskar7 v0.17)
+          </label>
+          <span class="dim" id="inspect-help">
+            Beskar7 restarts the server into the inspector as soon as the host is registered, and
+            then turns it off. Machines can claim the host only once it has reported.
+          </span>
+          @if (form().inspect) {
+            <label class="b7-field">
+              <span class="b7-label">Inspector image URL</span>
+              <input
+                class="b7-input b7-input--mono"
+                placeholder="http://images.example.com/inspector"
+                [value]="form().inspectorUrl"
+                (input)="onInput('inspectorUrl', $event)"
+                autocomplete="off"
+                spellcheck="false"
+                [attr.aria-invalid]="showErrors() && errors().inspectorUrl ? true : null"
+                [attr.aria-describedby]="
+                  showErrors() && errors().inspectorUrl ? 'err-inspectorUrl' : null
+                "
+              />
+              @if (showErrors() && errors().inspectorUrl; as e) {
+                <span class="err" id="err-inspectorUrl">{{ e }}</span>
+              }
+            </label>
+          }
+        </fieldset>
+      }
+
       <div class="actions">
         <button type="submit" class="b7-btn b7-btn--primary">Review</button>
         <a class="b7-btn b7-btn--ghost" routerLink="/hosts">Cancel</a>
@@ -301,6 +341,11 @@
       }
       <h3 class="b7-label">PhysicalHost</h3>
       <pre class="code" tabindex="0" aria-label="PhysicalHost YAML">{{ hostYaml() }}</pre>
+      @for (w of boots(); track w) {
+        <div class="b7-alert b7-tone-warning" role="status">
+          <div class="b7-alert__body">{{ w }}</div>
+        </div>
+      }
       <p class="dim">Both are checked with a server-side dry run before anything is written.</p>
       <div class="actions">
         <button

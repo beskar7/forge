@@ -6,6 +6,7 @@ package system
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"regexp"
 	"strconv"
@@ -142,7 +143,7 @@ func (s *Service) GetCapabilities(ctx context.Context, req *connect.Request[forg
 	resp.Capabilities = append(resp.Capabilities, staticUnavailable...)
 
 	if s.beskar7Namespace == "" {
-		resp.Capabilities = append(resp.Capabilities, inspectionUnknown("the gateway is not told the namespace of Beskar7"))
+		resp.Capabilities = append(resp.Capabilities, inspectionUnknown("the gateway is not told the namespace of Beskar7")...)
 	} else {
 		cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
@@ -150,7 +151,8 @@ func (s *Service) GetCapabilities(ctx context.Context, req *connect.Request[forg
 			LabelSelector: managerSelector,
 		})
 		if err != nil {
-			resp.Capabilities = append(resp.Capabilities, controllerUnknown(readError(err)), inspectionUnknown(readError(err)))
+			resp.Capabilities = append(resp.Capabilities, controllerUnknown(readError(err)))
+			resp.Capabilities = append(resp.Capabilities, inspectionUnknown(readError(err))...)
 		} else {
 			for _, d := range deps.Items {
 				for _, ct := range d.Spec.Template.Spec.Containers {
@@ -161,7 +163,8 @@ func (s *Service) GetCapabilities(ctx context.Context, req *connect.Request[forg
 					}
 				}
 			}
-			resp.Capabilities = append(resp.Capabilities, controllerCapability(s.beskar7Namespace, deps.Items), inspectionCapability(deps.Items))
+			resp.Capabilities = append(resp.Capabilities, controllerCapability(s.beskar7Namespace, deps.Items))
+			resp.Capabilities = append(resp.Capabilities, inspectionCapabilities(deps.Items)...)
 			if hostPoolsOff(deps.Items) {
 				degradeHostPools(resp.Capabilities)
 			}
@@ -170,20 +173,45 @@ func (s *Service) GetCapabilities(ctx context.Context, req *connect.Request[forg
 	return connect.NewResponse(resp), nil
 }
 
-// inspectionCapabilityID says whether Beskar7 acts on spec.inspection of an
-// unclaimed host, which it does from v0.16. v0.15 serves the field and ignores
-// it, so the CRD does not tell.
-const inspectionCapabilityID = "beskar7.reinspect"
-
-func inspectionUnknown(reason string) *forgev1.Capability {
-	return &forgev1.Capability{Id: inspectionCapabilityID, State: forgev1.Capability_STATE_UNSPECIFIED, Reason: reason}
+// An inspectionFeature is something Beskar7 does with spec.inspection of an
+// unclaimed host from a minor version of v0 on. The CRD does not tell: v0.15
+// serves the request and ignores it, and a CRD can be newer than the manager.
+type inspectionFeature struct {
+	id    string
+	minor int
+	what  string
 }
 
-// inspectionCapability reads the versions of the Beskar7 managers. One that
-// runs the controllers and is too old decides; an answer of "available" needs
-// every manager to be new enough, because one that only serves callbacks
+var inspectionFeatures = []inspectionFeature{
+	{id: "beskar7.reinspect", minor: 16, what: "inspects hosts before a claim"},
+	{id: "beskar7.inspection-policy", minor: 17, what: "inspects hosts by itself"},
+}
+
+func (f inspectionFeature) unknown(reason string) *forgev1.Capability {
+	return &forgev1.Capability{Id: f.id, State: forgev1.Capability_STATE_UNSPECIFIED, Reason: reason}
+}
+
+func inspectionUnknown(reason string) []*forgev1.Capability {
+	var out []*forgev1.Capability
+	for _, f := range inspectionFeatures {
+		out = append(out, f.unknown(reason))
+	}
+	return out
+}
+
+func inspectionCapabilities(deps []appsv1.Deployment) []*forgev1.Capability {
+	var out []*forgev1.Capability
+	for _, f := range inspectionFeatures {
+		out = append(out, f.capability(deps))
+	}
+	return out
+}
+
+// capability reads the versions of the Beskar7 managers. One that runs the
+// controllers and is too old decides; an answer of "available" needs every
+// manager to be new enough, because one that only serves callbacks
 // (--controllers=none) answers the booting host.
-func inspectionCapability(deps []appsv1.Deployment) *forgev1.Capability {
+func (f inspectionFeature) capability(deps []appsv1.Deployment) *forgev1.Capability {
 	found, unnamed, old := false, false, false
 	for i := range deps {
 		m := managerConfiguration(&deps[i])
@@ -196,23 +224,23 @@ func inspectionCapability(deps []appsv1.Deployment) *forgev1.Capability {
 		switch {
 		case !ok:
 			unnamed = true
-		case major > 0 || minor >= 16:
+		case major > 0 || minor >= f.minor:
 			found = found || reconciles
 		case reconciles && known:
-			return &forgev1.Capability{Id: inspectionCapabilityID, State: forgev1.Capability_STATE_UNAVAILABLE, Reason: "Beskar7 inspects hosts before a claim from v0.16"}
+			return &forgev1.Capability{Id: f.id, State: forgev1.Capability_STATE_UNAVAILABLE, Reason: fmt.Sprintf("Beskar7 %s from v0.%d", f.what, f.minor)}
 		default:
 			old = true
 		}
 	}
 	switch {
 	case unnamed:
-		return inspectionUnknown("the image of a Beskar7 manager does not name a release")
+		return f.unknown("the image of a Beskar7 manager does not name a release")
 	case old:
-		return inspectionUnknown("a Beskar7 manager older than v0.16 runs beside the controllers")
+		return f.unknown(fmt.Sprintf("a Beskar7 manager older than v0.%d runs beside the controllers", f.minor))
 	case !found:
-		return inspectionUnknown("no Beskar7 manager that runs controllers was found")
+		return f.unknown("no Beskar7 manager that runs controllers was found")
 	}
-	return &forgev1.Capability{Id: inspectionCapabilityID, State: forgev1.Capability_STATE_AVAILABLE}
+	return &forgev1.Capability{Id: f.id, State: forgev1.Capability_STATE_AVAILABLE}
 }
 
 var releaseTag = regexp.MustCompile(`^v?(\d{1,4})\.(\d{1,4})\.\d{1,4}(?:[-+][0-9A-Za-z.+-]+)?$`)

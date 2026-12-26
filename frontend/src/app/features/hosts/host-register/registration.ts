@@ -1,4 +1,5 @@
 import type { KubeObject } from '../../../core/k8s';
+import { imageUrlProblem } from '../host-detail/host-ops';
 
 /** What the registration form collects. The password never leaves this object except in the credentials request. */
 export interface RegistrationForm {
@@ -14,6 +15,9 @@ export interface RegistrationForm {
   password: string;
   /** bmc-addresses entries, comma- or space-separated. */
   bmcAddresses: string;
+  /** Let Beskar7 (v0.17) inspect the host by itself, with this inspector. */
+  inspect: boolean;
+  inspectorUrl: string;
 }
 
 export type FormErrors = Partial<Record<keyof RegistrationForm, string>>;
@@ -29,6 +33,8 @@ export const emptyForm = (namespace = ''): RegistrationForm => ({
   username: '',
   password: '',
   bmcAddresses: '',
+  inspect: false,
+  inspectorUrl: '',
 });
 
 const LABEL = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
@@ -140,6 +146,12 @@ export function validate(f: RegistrationForm): FormErrors {
       }
     }
   }
+  if (f.inspect) {
+    const problem = imageUrlProblem(f.inspectorUrl);
+    if (problem) {
+      e.inspectorUrl = problem;
+    }
+  }
   return e;
 }
 
@@ -172,6 +184,9 @@ export function hostObject(f: RegistrationForm): KubeObject {
     apiVersion: 'infrastructure.cluster.x-k8s.io/v1beta2',
     kind: 'PhysicalHost',
     metadata: { name: f.name, namespace: f.namespace },
-    spec: { redfishConnection: redfish },
+    spec: {
+      redfishConnection: redfish,
+      ...(f.inspect ? { inspection: { imageURL: f.inspectorUrl, policy: 'OnRegistration' } } : {}),
+    },
   } as KubeObject;
 }

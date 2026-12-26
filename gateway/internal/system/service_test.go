@@ -7,6 +7,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -42,7 +43,7 @@ func TestCapabilitiesAreUnknownWhenTheClusterFails(t *testing.T) {
 	}
 	seen := 0
 	for _, c := range res.Msg.Capabilities {
-		if c.Id != controllerCapabilityID && c.Id != "beskar7.hostpools" && c.Id != inspectionCapabilityID {
+		if c.Id != controllerCapabilityID && c.Id != "beskar7.hostpools" && !strings.Contains(c.Id, "inspect") {
 			continue
 		}
 		seen++
@@ -50,8 +51,8 @@ func TestCapabilitiesAreUnknownWhenTheClusterFails(t *testing.T) {
 			t.Errorf("%s is %v (%q), want unknown with a reason", c.Id, c.State, c.Reason)
 		}
 	}
-	if seen != 3 {
-		t.Errorf("got %d of the 3 capabilities", seen)
+	if seen != 4 {
+		t.Errorf("got %d of the 4 capabilities", seen)
 	}
 }
 
@@ -89,7 +90,7 @@ func TestInspectionCapability(t *testing.T) {
 		{[]string{"registry:5000/manager"}, unknown},
 		{nil, unknown},
 	} {
-		got := inspectionCapability(managers(tc.images...))
+		got := inspectionFeatures[0].capability(managers(tc.images...))
 		if got.State != tc.want || (got.Reason == "") != (tc.want == yes) {
 			t.Errorf("%v: %v (%q), want %v", tc.images, got.State, got.Reason, tc.want)
 		}
@@ -114,8 +115,27 @@ func TestInspectionCapabilityOfSeveralManagers(t *testing.T) {
 		"old callback only": {[]appsv1.Deployment{manager("v0.15.1", "--controllers=none"), manager("v0.16.0")}, forgev1.Capability_STATE_UNSPECIFIED},
 		"both new":          {[]appsv1.Deployment{manager("v0.16.0", "--controllers=none"), manager("v0.16.0")}, forgev1.Capability_STATE_AVAILABLE},
 	} {
-		if got := inspectionCapability(tc.deps); got.State != tc.want {
+		if got := inspectionFeatures[0].capability(tc.deps); got.State != tc.want {
 			t.Errorf("%s: %v (%q), want %v", name, got.State, got.Reason, tc.want)
+		}
+	}
+}
+
+func TestInspectionPolicyCapability(t *testing.T) {
+	for tag, want := range map[string]forgev1.Capability_State{
+		"v0.17.0-rc.1": forgev1.Capability_STATE_AVAILABLE,
+		"v1.0.0":       forgev1.Capability_STATE_AVAILABLE,
+		"v0.16.1":      forgev1.Capability_STATE_UNAVAILABLE,
+		"main":         forgev1.Capability_STATE_UNSPECIFIED,
+	} {
+		var d appsv1.Deployment
+		d.Spec.Template.Spec.Containers = []corev1.Container{{Name: managerContainer, Image: "x:" + tag}}
+		caps := inspectionCapabilities([]appsv1.Deployment{d})
+		if len(caps) != 2 || caps[0].Id != "beskar7.reinspect" || caps[1].Id != "beskar7.inspection-policy" {
+			t.Fatalf("%s: %v", tag, caps)
+		}
+		if caps[1].State != want {
+			t.Errorf("%s: %v (%q), want %v", tag, caps[1].State, caps[1].Reason, want)
 		}
 	}
 }

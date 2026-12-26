@@ -13,7 +13,8 @@ import { RouterLink } from '@angular/router';
 
 import { RESOURCE_CLIENT, describeError } from '../../../core/api';
 import { CapabilitiesService } from '../../../core/capabilities.service';
-import { type KubeEvent, type PhysicalHost, decodeObject } from '../../../core/k8s';
+import { bootHeld } from '../../../core/host-inspection';
+import { type KubeEvent, type PhysicalHost, bootHookOwners, decodeObject } from '../../../core/k8s';
 import { byEventTime, eventCount, eventTime } from '../../../core/events';
 import { formPolicy } from '../../../core/form-policy';
 import { Kinds } from '../../../core/kinds';
@@ -28,6 +29,7 @@ import { ResourceYamlComponent } from '../../../shared/resource-yaml/resource-ya
 import { StatusPlateComponent } from '../../../shared/status-plate.component';
 import { hostRow } from '../host-view';
 import { HostOperationsComponent } from './host-operations.component';
+import { autoInspects } from './host-ops';
 import { PoolMembershipComponent } from './pool-membership.component';
 import { RotateCredentialsComponent } from './rotate-credentials.component';
 
@@ -88,6 +90,17 @@ export class HostDetailComponent {
     return h ? hostRow(h) : undefined;
   });
   protected readonly report = computed(() => this.host()?.status?.inspectionReport);
+  /** Who holds back boots of this host, or null. */
+  protected readonly hooks = computed(() => {
+    const h = this.host();
+    const owners = h ? bootHookOwners(h) : [];
+    return owners.length ? owners : null;
+  });
+  protected readonly heldNow = computed(() => {
+    const h = this.host();
+    return h && bootHeld(h);
+  });
+  protected readonly autoInspects = autoInspects;
   protected readonly labels = computed(() =>
     Object.entries(this.host()?.metadata.labels ?? {}).sort(([a], [b]) => a.localeCompare(b)),
   );

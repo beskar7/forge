@@ -232,6 +232,24 @@ test('asks for an inspection of a free host', async ({ page, scratchHost }) => {
   expect(host.spec.inspection.request).toMatch(/^forge-/);
 });
 
+test('turns automatic inspection of a host on and off', async ({ page, scratchHost }) => {
+  await kube.patchStatus(hosts('scratch'), scratchHost, { observedPowerState: 'Off' });
+  await page.goto(`/hosts/scratch/${scratchHost}`);
+  await page.locator('[data-op=auto-inspect]').click();
+  const confirm = page.locator('form.confirm');
+  await expect(confirm).toContainText('no machine can claim the host');
+  await confirm.locator('#op-image').fill('http://images.example.test/inspector');
+  await expectAccessible(page);
+  await confirm.locator('button[type=submit]').click();
+  await expect(page.locator('#op-notice')).toContainText('Automatic inspection is on');
+  const policy = async () =>
+    (await kube.get(hosts('scratch'), scratchHost)).spec.inspection.policy;
+  expect(await policy()).toBe('OnRegistration');
+  await page.locator('[data-op=stop-auto-inspect]').click();
+  await confirm.locator('button[type=submit]').click();
+  await expect.poll(policy).toBe('OnDemand');
+});
+
 test('creates a host pool', async ({ page, unique }) => {
   await page.goto('/pools/new');
   await page.locator('#name').fill(unique);

@@ -15,6 +15,8 @@ import { Router, RouterLink } from '@angular/router';
 import { stringify } from 'yaml';
 
 import { CREDENTIALS_CLIENT, RESOURCE_CLIENT, describeError } from '../../../core/api';
+import { CapabilitiesService } from '../../../core/capabilities.service';
+import { bootWarnings } from '../../../core/host-inspection';
 import { encodeObject } from '../../../core/k8s';
 import { Kinds } from '../../../core/kinds';
 import { NamespaceService } from '../../../core/namespace.service';
@@ -32,6 +34,8 @@ import {
 } from './registration';
 
 type Step = 'form' | 'review';
+
+const AUTO_INSPECT = 'beskar7.inspection-policy';
 
 /**
  * Registers a PhysicalHost (ADR-0012): optionally writes a BMC credentials
@@ -54,6 +58,7 @@ export class HostRegisterComponent {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly ns = inject(NamespaceService);
+  private readonly caps = inject(CapabilitiesService);
 
   protected readonly form = signal<RegistrationForm>(emptyForm(this.ns.selected()));
   protected readonly step = signal<Step>('form');
@@ -75,6 +80,13 @@ export class HostRegisterComponent {
   protected readonly hostYaml = computed(() =>
     stringify(hostObject(this.form()), { lineWidth: 0, version: '1.1' }),
   );
+
+  /** Beskar7 may be one that inspects hosts by itself (v0.17). */
+  protected readonly canInspect = computed(
+    () => this.caps.available(AUTO_INSPECT) || this.caps.unknown(AUTO_INSPECT),
+  );
+  /** What Beskar7 boots the server for once the host exists. */
+  protected readonly boots = computed(() => bootWarnings(null, hostObject(this.form())));
 
   /** Last address host copied into the address list, to keep it in step until edited. */
   private autoAddress = '';

@@ -23,4 +23,13 @@ The field looks harmless and is not. Beskar7 boots the server, restarts it witho
 - Nothing new is needed in RBAC: `patch` on `physicalhosts` already allows it.
 - The gateway does not refuse `spec.inspection` in other updates. The YAML tab and the workspace warn about them.
 - There is no operation to cancel a run. It ends by itself at the onboarding timeout; removing `spec.inspection` on the YAML tab ends it earlier, and the server is forced off.
-- Inspecting several hosts at once, and inspecting right after registration, are not offered. Beskar7 v0.17 can do the latter by itself with the policy `OnRegistration`; Forge warns about an edit that sets it.
+- Inspecting several hosts at once is not offered.
+
+## Addendum: automatic inspection (2026-12-26)
+
+Beskar7 v0.17 adds `spec.inspection.policy`. With `OnRegistration` it inspects a free host by itself, once after registration and after every wipe, and no machine can claim the host before an inspection has reported.
+
+- **Two more host operations**, "Inspect automatically" and "Stop automatic inspection", under the same rules as Inspect now. The confirmation says what happens to this host now: it is booted at once, later, or not at all. The name must be typed only if a server that may be on is restarted. Turning it off says when machines can then claim the host without a report.
+- **A choice in the registration form**, off by default. The review step says that the server is restarted, because its power state is not known yet.
+- **A capability of its own**, `beskar7.inspection-policy`, read from the manager's version like `beskar7.reinspect`. If the version is unknown the operation is offered with a warning; an API server whose CRD lacks the field refuses the change, because the gateway asks for strict validation.
+- **Pre-boot hooks are shown, not removed.** They belong to other controllers, which know when the server may boot. Removing one can start a wipe, so the console offers no button for it; the YAML tab still allows it, with a warning.
