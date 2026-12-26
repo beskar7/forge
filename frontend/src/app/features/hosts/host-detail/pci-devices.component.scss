@@ -1,0 +1,21 @@
+:host {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
+  justify-items: start;
+}
+
+:host > * {
+  margin: 0;
+}
+
+.b7-table-wrap {
+  width: 100%;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-12);
+}

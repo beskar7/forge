@@ -277,6 +277,10 @@ test('creates a machine template and clones it', async ({ page, unique }) => {
   await page.locator('#inspectionImageURL').fill('http://boot.example.test/inspect.ipxe');
   await page.locator('#layout-generic').check();
   await expect(page.getByText('A Generic image needs')).toBeVisible();
+  await page.getByRole('button', { name: 'Add a PCI device' }).click();
+  await page.getByLabel('Vendor ID').fill('0x10DE');
+  await page.getByLabel('Class', { exact: true }).fill('0302');
+  await page.getByLabel('At least').fill('2');
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Review' }).click();
   await page.getByRole('button', { name: 'Create template' }).click();
@@ -284,6 +288,7 @@ test('creates a machine template and clones it', async ({ page, unique }) => {
   expect((await kube.get(templates('scratch'), unique)).spec.template.spec).toMatchObject({
     targetImageURL: 'https://images.example.test/node.raw.zst',
     targetImageLayout: 'Generic',
+    hardwareRequirements: { pciDevices: [{ vendorID: '10de', classCode: '0302', minCount: 2 }] },
   });
   await page.getByRole('link', { name: /clone/i }).first().click();
   await expect(page.getByRole('heading', { name: 'Clone a machine template' })).toBeVisible();
@@ -291,7 +296,19 @@ test('creates a machine template and clones it', async ({ page, unique }) => {
     'https://images.example.test/node.raw.zst',
   );
   await expect(page.locator('#layout-generic')).toBeChecked();
+  await expect(page.getByLabel('Vendor ID')).toHaveValue('10de');
   await kube.delete(templates('scratch'), unique);
+});
+
+test('finds a PCI device of an inspected host', async ({ page }) => {
+  await page.goto('/hosts/metal/cp-01');
+  await page.getByRole('tab', { name: 'Hardware' }).click();
+  const table = page.getByRole('group', { name: 'PCI devices' });
+  await expect(table.getByRole('row')).toHaveCount(4);
+  await page.getByLabel('Search PCI devices').fill('10de');
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await expect(table).toContainText('3D controller');
+  await expectAccessible(page);
 });
 
 test('follows a cluster to its machine and host', async ({ page }) => {

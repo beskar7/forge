@@ -409,6 +409,12 @@ describe('Beskar7 v0.17', () => {
     asked.spec!.inspection!.request = 'new';
     expect(text(asked)).toContain('still starts it');
     expect(opsNote(asked)).toContain('spec.inspection.request');
-    expect(text(auto(host({ state: 'Onboarding' })))).toContain('goes on');
+    expect(text(asked)).toContain('unless that inspection brings one');
+    const running = auto(host({ state: 'Onboarding' }));
+    expect(text(running)).toContain('goes on');
+    expect(text(running)).toContain('unless that inspection brings one');
+    running.status!.inspectionReport = {};
+    expect(text(running)).toContain('until that inspection brings a new one');
+    expect(text(auto(host({})))).not.toContain('that inspection');
   });
 });

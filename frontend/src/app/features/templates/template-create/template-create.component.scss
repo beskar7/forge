@@ -57,5 +57,24 @@ legend {
 .hw {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  align-items: start;
+  gap: var(--space-12);
+}
+
+.pci {
+  display: grid;
+  gap: var(--space-8);
+  justify-items: start;
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-base);
+}
+
+.pci .hw {
+  width: 100%;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+}
+
+.pci-list {
   gap: var(--space-12);
 }

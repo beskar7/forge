@@ -62,7 +62,12 @@ export function holdNow(h: PhysicalHost): { since?: string } | null {
     // The other conditions can be False since before the hold.
     return { since: c.type === 'InspectorBooted' ? c.lastTransitionTime : undefined };
   }
-  return h.status?.inspection?.message?.startsWith('Waiting for pre-boot hooks') ? {} : null;
+  // The message is about a run that an Available host waits to start, and can outlive the wait.
+  return !isClaimed(h) &&
+    h.status?.state === 'Available' &&
+    h.status?.inspection?.message?.startsWith('Waiting for pre-boot hooks')
+    ? {}
+    : null;
 }
 
 /**

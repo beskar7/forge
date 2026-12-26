@@ -30,6 +30,7 @@ import { StatusPlateComponent } from '../../../shared/status-plate.component';
 import { hostRow } from '../host-view';
 import { HostOperationsComponent } from './host-operations.component';
 import { autoInspects } from './host-ops';
+import { PciDevicesComponent } from './pci-devices.component';
 import { PoolMembershipComponent } from './pool-membership.component';
 import { RotateCredentialsComponent } from './rotate-credentials.component';
 
@@ -48,6 +49,7 @@ type Tab = 'summary' | 'hardware' | 'conditions' | 'events' | 'form' | 'yaml';
     ResourceFormComponent,
     ResourceYamlComponent,
     HostOperationsComponent,
+    PciDevicesComponent,
     PoolMembershipComponent,
     RotateCredentialsComponent,
     StatusPlateComponent,

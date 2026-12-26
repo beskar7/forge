@@ -4,6 +4,7 @@ import type {
   Beskar7MachineTemplate,
   CapiObjectRef,
   KubeObject,
+  PciDeviceRequirement,
 } from '../../core/k8s';
 import { refGroup } from '../../core/k8s';
 import { imageName } from '../machines/machine-view';
@@ -201,6 +202,74 @@ export function clusterOwners(t: Beskar7MachineTemplate): string[] {
     .map((r) => r.name);
 }
 
+/** Beskar7 allows this many entries in hardwareRequirements.pciDevices. */
+export const MAX_PCI_ROWS = 16;
+
+/** One required kind of PCI device, as typed. */
+export interface PciRow {
+  vendorID: string;
+  deviceID: string;
+  classCode: string;
+  minCount: string;
+  /** Fields of a cloned entry this form does not know. Without them the entry could match more. */
+  carried?: Record<string, unknown>;
+}
+
+export function emptyPciRow(): PciRow {
+  return { vendorID: '', deviceID: '', classCode: '', minCount: '1' };
+}
+
+const PCI_IDS = ['vendorID', 'deviceID', 'classCode'] as const;
+
+/** The form in which Beskar7 stores IDs: 0x10DE becomes 10de. */
+function pciId(v: string): string {
+  return v.trim().toLowerCase().replace(/^0x/, '');
+}
+
+function pciRow(r: PciDeviceRequirement): PciRow {
+  const { vendorID, deviceID, classCode, minCount, ...others } = r;
+  return {
+    vendorID: vendorID ?? '',
+    deviceID: deviceID ?? '',
+    classCode: classCode ?? '',
+    minCount: minCount?.toString() ?? '',
+    ...(Object.keys(others).length ? { carried: structuredClone(others) } : {}),
+  };
+}
+
+function pciRequirementOf(r: PciRow): PciDeviceRequirement {
+  const out: PciDeviceRequirement = { ...r.carried };
+  for (const k of PCI_IDS) {
+    if (pciId(r[k])) {
+      out[k] = pciId(r[k]);
+    }
+  }
+  out.minCount = Number(r.minCount);
+  return out;
+}
+
+export type PciRowErrors = Partial<Record<keyof Omit<PciRow, 'carried'>, string>>;
+
+function validatePciRow(r: PciRow): PciRowErrors {
+  const e: PciRowErrors = {};
+  for (const k of ['vendorID', 'deviceID'] as const) {
+    if (r[k].trim() && !/^[0-9a-f]{4}$/.test(pciId(r[k]))) {
+      e[k] = 'Enter 4 hex digits, for example 10de.';
+    }
+  }
+  if (r.classCode.trim() && !/^([0-9a-f]{2}){1,3}$/.test(pciId(r.classCode))) {
+    e.classCode = 'Enter 2, 4 or 6 hex digits, for example 0302.';
+  }
+  if (!PCI_IDS.some((k) => r[k].trim())) {
+    e.vendorID = 'Enter a vendor, device or class, or remove this entry.';
+  }
+  const count = r.minCount.trim() ? positiveInt(r.minCount) : 'Enter how many are needed.';
+  if (count) {
+    e.minCount = count;
+  }
+  return e;
+}
+
 /** The create form. Text fields hold what the operator typed. */
 export interface TemplateForm {
   name: string;
@@ -221,6 +290,7 @@ export interface TemplateForm {
   minMemoryGB: string;
   minDiskGB: string;
   matchAt: '' | 'Inspection' | 'Claim';
+  pciDevices: PciRow[];
   /**
    * Parts of a cloned template the form does not edit (template metadata,
    * set-based selector rules, spec fields this form does not know), carried
@@ -254,6 +324,7 @@ export function emptyTemplateForm(namespace = ''): TemplateForm {
     minMemoryGB: '',
     minDiskGB: '',
     matchAt: '',
+    pciDevices: [],
     carried: {},
   };
 }
@@ -272,7 +343,12 @@ const FORM_FIELDS: ReadonlySet<string> = new Set<keyof Beskar7MachineSpec>([
   'hardwareRequirements',
 ]);
 
-const HARDWARE_FIELDS: ReadonlySet<string> = new Set(['minCPUCores', 'minMemoryGB', 'minDiskGB']);
+const HARDWARE_FIELDS: ReadonlySet<string> = new Set([
+  'minCPUCores',
+  'minMemoryGB',
+  'minDiskGB',
+  'pciDevices',
+]);
 
 /** A form prefilled from an existing template, for "clone to edit". */
 export function formFromTemplate(t: Beskar7MachineTemplate): TemplateForm {
@@ -308,6 +384,7 @@ export function formFromTemplate(t: Beskar7MachineTemplate): TemplateForm {
     minMemoryGB: hw?.minMemoryGB?.toString() ?? '',
     minDiskGB: hw?.minDiskGB?.toString() ?? '',
     matchAt: knownMatch ? (hw.matchAt as TemplateForm['matchAt']) : '',
+    pciDevices: (hw?.pciDevices ?? []).map(pciRow),
     carried: {
       ...(meta && (meta.labels || meta.annotations) ? { metadata: structuredClone(meta) } : {}),
       ...(exprs?.length ? { matchExpressions: structuredClone(exprs) } : {}),
@@ -345,7 +422,10 @@ export type TemplateFormErrors = Partial<
     | 'minDiskGB',
     string
   >
->;
+> & {
+  /** One per row, and only when a row has an error. */
+  pciDevices?: PciRowErrors[];
+};
 
 function positiveInt(v: string): string | null {
   if (!v.trim()) {
@@ -413,6 +493,10 @@ export function validateTemplate(f: TemplateForm): TemplateFormErrors {
       e[k] = p;
     }
   }
+  const rows = f.pciDevices.map(validatePciRow);
+  if (rows.some((r) => Object.keys(r).length)) {
+    e.pciDevices = rows;
+  }
   return e;
 }
 
@@ -455,6 +539,9 @@ export function templateObject(f: TemplateForm): Beskar7MachineTemplate {
   }
   if (f.matchAt) {
     hw.matchAt = f.matchAt;
+  }
+  if (f.pciDevices.length) {
+    hw.pciDevices = f.pciDevices.map(pciRequirementOf);
   }
   if (Object.keys(hw).length) {
     spec.hardwareRequirements = hw;

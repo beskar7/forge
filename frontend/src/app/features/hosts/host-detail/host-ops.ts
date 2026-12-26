@@ -316,11 +316,13 @@ export function consequences(h: PhysicalHost, op: HostOp, consumerGone = false):
     }
     case 'auto-inspect':
       return autoInspectEffects(h);
-    case 'stop-auto-inspect':
+    case 'stop-auto-inspect': {
+      const ahead = inspectionAhead(withOp(h, 'stop-auto-inspect', ''));
+      const coming = ahead || inspectingNow(h);
       return [
         'Beskar7 no longer inspects this host by itself. You can still inspect it from here while it is free.',
         ...(inspectingNow(h) ? ['The inspection that is running goes on.'] : []),
-        ...(inspectionAhead(withOp(h, 'stop-auto-inspect', ''))
+        ...(ahead
           ? [
               'An inspection was also requested, and Beskar7 still starts it. To withdraw it, remove spec.inspection.request on the YAML tab.',
             ]
@@ -331,9 +333,12 @@ export function consequences(h: PhysicalHost, op: HostOp, consumerGone = false):
             ? 'Machines can claim the host as before, and after a later wipe also without a new inspection.'
             : 'Machines can then claim the host without a new inspection as soon as it is Available, and install on its disks. ' +
               (h.status?.inspectionReport
-                ? 'Machines that check the hardware at claim time (matchAt: Claim) judge it by its earlier report.'
-                : 'Machines that check the hardware at claim time (matchAt: Claim) still pass it over, because it has no report.'),
+                ? 'Machines that check the hardware at claim time (matchAt: Claim) judge it by its earlier report' +
+                  (coming ? ' until that inspection brings a new one.' : '.')
+                : 'Machines that check the hardware at claim time (matchAt: Claim) still pass it over, because it has no report' +
+                  (coming ? ', unless that inspection brings one.' : '.')),
       ];
+    }
     case 'retry-clean':
       return [
         'Beskar7 boots the server into one new cleaning run, which wipes the first and last 8 MiB of every disk and partition. If it fails again, the host is held in Error again.',

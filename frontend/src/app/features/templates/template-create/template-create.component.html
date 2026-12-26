@@ -416,8 +416,149 @@
             }
           </label>
         </div>
+        <div
+          class="b7-field pci-list"
+          role="group"
+          aria-labelledby="pci-label"
+          aria-describedby="pci-hint"
+        >
+          <span class="b7-label" id="pci-label"
+            >PCI devices (optional, Beskar7 v0.17 or later)</span
+          >
+          <span class="dim" id="pci-hint"
+            >GPUs, DPUs or other cards each host must have. Every entry must be met, and a device
+            must match all the IDs an entry gives. The IDs, for example vendor 10de and class 0302,
+            are on the Hardware tab of an inspected host, and lspci -nn prints them.</span
+          >
+          @for (p of form().pciDevices; track $index; let i = $index) {
+            <div class="pci" role="group" [attr.aria-label]="'PCI device ' + (i + 1)">
+              <div class="hw">
+                <label class="b7-field" [for]="'pci-' + i + '-vendorID'">
+                  <span class="b7-label">Vendor ID</span>
+                  <input
+                    class="b7-input b7-input--mono"
+                    [id]="'pci-' + i + '-vendorID'"
+                    [value]="p.vendorID"
+                    (input)="onPci(i, 'vendorID', $event)"
+                    autocomplete="off"
+                    spellcheck="false"
+                    [attr.aria-invalid]="pciError(i, 'vendorID') ? true : null"
+                    [attr.aria-describedby]="
+                      pciError(i, 'vendorID') ? 'err-pci-' + i + '-vendorID' : null
+                    "
+                  />
+                  @if (pciError(i, 'vendorID'); as e) {
+                    <span class="err" [id]="'err-pci-' + i + '-vendorID'">{{ e }}</span>
+                  }
+                </label>
+                <label class="b7-field" [for]="'pci-' + i + '-deviceID'">
+                  <span class="b7-label">Device ID</span>
+                  <input
+                    class="b7-input b7-input--mono"
+                    [id]="'pci-' + i + '-deviceID'"
+                    [value]="p.deviceID"
+                    (input)="onPci(i, 'deviceID', $event)"
+                    autocomplete="off"
+                    spellcheck="false"
+                    [attr.aria-invalid]="pciError(i, 'deviceID') ? true : null"
+                    [attr.aria-describedby]="
+                      pciError(i, 'deviceID') ? 'err-pci-' + i + '-deviceID' : null
+                    "
+                  />
+                  @if (pciError(i, 'deviceID'); as e) {
+                    <span class="err" [id]="'err-pci-' + i + '-deviceID'">{{ e }}</span>
+                  }
+                </label>
+                <label class="b7-field" [for]="'pci-' + i + '-classCode'">
+                  <span class="b7-label">Class</span>
+                  <input
+                    class="b7-input b7-input--mono"
+                    [id]="'pci-' + i + '-classCode'"
+                    [value]="p.classCode"
+                    (input)="onPci(i, 'classCode', $event)"
+                    autocomplete="off"
+                    spellcheck="false"
+                    [attr.aria-invalid]="pciError(i, 'classCode') ? true : null"
+                    [attr.aria-describedby]="
+                      pciError(i, 'classCode') ? 'err-pci-' + i + '-classCode' : null
+                    "
+                  />
+                  @if (pciError(i, 'classCode'); as e) {
+                    <span class="err" [id]="'err-pci-' + i + '-classCode'">{{ e }}</span>
+                  }
+                </label>
+                <label class="b7-field" [for]="'pci-' + i + '-minCount'">
+                  <span class="b7-label">At least</span>
+                  <input
+                    class="b7-input b7-input--mono"
+                    [id]="'pci-' + i + '-minCount'"
+                    inputmode="numeric"
+                    aria-required="true"
+                    [value]="p.minCount"
+                    (input)="onPci(i, 'minCount', $event)"
+                    autocomplete="off"
+                    spellcheck="false"
+                    [attr.aria-invalid]="pciError(i, 'minCount') ? true : null"
+                    [attr.aria-describedby]="
+                      pciError(i, 'minCount') ? 'err-pci-' + i + '-minCount' : null
+                    "
+                  />
+                  @if (pciError(i, 'minCount'); as e) {
+                    <span class="err" [id]="'err-pci-' + i + '-minCount'">{{ e }}</span>
+                  }
+                </label>
+              </div>
+              <button
+                type="button"
+                class="b7-btn b7-btn--ghost"
+                [id]="'pci-' + i + '-remove'"
+                [attr.aria-label]="'Remove PCI device ' + (i + 1)"
+                (click)="removePci(i)"
+              >
+                Remove
+              </button>
+            </div>
+          }
+          <div>
+            <button
+              type="button"
+              id="pci-add"
+              class="b7-btn b7-btn--secondary"
+              [disabled]="form().pciDevices.length >= maxPciRows"
+              (click)="addPci()"
+            >
+              Add a PCI device
+            </button>
+          </div>
+        </div>
+        <div role="status">
+          @if (form().pciDevices.length) {
+            <div class="b7-alert b7-tone-progress">
+              <div class="b7-alert__title">Before you require PCI devices</div>
+              <div class="b7-alert__body">
+                <ul>
+                  <li>
+                    The inspection image needs inspector v0.9.0 or later. An older one reports no
+                    PCI devices, and the machine fails for good and has to be replaced.
+                  </li>
+                  <li>
+                    Each function of a card counts, not each card. A GPU often has an audio function
+                    with the same vendor ID, and a two-port network card has two functions, so give
+                    the device ID or class too.
+                  </li>
+                  @if (form().matchAt === 'Claim') {
+                    <li>
+                      With the check at claim, hosts whose last report lists no PCI devices are
+                      passed over. Inspect hosts again that an older inspector or Beskar7 reported.
+                    </li>
+                  }
+                </ul>
+              </div>
+            </div>
+          }
+        </div>
         <label class="b7-field" for="match-at">
-          <span class="b7-label">Check hardware minimums at</span>
+          <span class="b7-label">Check hardware requirements at</span>
           <select
             id="match-at"
             class="b7-select"

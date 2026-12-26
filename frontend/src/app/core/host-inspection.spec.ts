@@ -272,6 +272,10 @@ describe('holdNow', () => {
     expect(holdNow(held({ inspection: { message } }))).toEqual({});
     expect(holdNow(held({}))).toBeNull();
     expect(holdNow(host('Available', '', { inspection: { message } }))).toBeNull();
+    const claimed = held({ state: 'InUse', inspection: { message } });
+    claimed.spec = { ...claimed.spec, consumerRef: { kind: 'Beskar7Machine', name: 'm' } };
+    expect(holdNow(claimed)).toBeNull();
+    expect(holdNow(held({ state: 'Cleaning', inspection: { message } }))).toBeNull();
   });
 
   it('takes the time only from the condition that starts with the hold', () => {
