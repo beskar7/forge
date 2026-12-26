@@ -244,6 +244,32 @@ func TestProvisionNode(t *testing.T) {
 		newHost(parent, nsA, "pv-new")
 		_, err = prov.ProvisionNode(ctx, as("pia", prv, provisionReq("edge-2", "pv-new", true)))
 		wantCode(t, err, connect.CodeFailedPrecondition)
+		// One that no machine can claim until its inspection has reported.
+		availableHost(parent, "pv-auto")
+		h = liveHost(t, nsA, "pv-auto")
+		if err := unstructured.SetNestedStringMap(h.Object, map[string]string{
+			"imageURL": "https://boot.example.invalid/inspector", "policy": "OnRegistration",
+		}, "spec", "inspection"); err != nil {
+			t.Fatal(err)
+		}
+		h, err = dc.Resource(hostGVR).Namespace(nsA).Update(ctx, h, metav1.UpdateOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = prov.ProvisionNode(ctx, as("pia", prv, provisionReq("edge-5", "pv-auto", true)))
+		wantCode(t, err, connect.CodeFailedPrecondition)
+		if err := unstructured.SetNestedSlice(h.Object, []any{map[string]any{
+			"type": "HardwareInventoried", "status": "True", "reason": "InventoryComplete",
+			"message": "", "lastTransitionTime": "2026-01-01T00:00:00Z",
+		}}, "status", "conditions"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := dc.Resource(hostGVR).Namespace(nsA).UpdateStatus(ctx, h, metav1.UpdateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := prov.ProvisionNode(ctx, as("pia", prv, provisionReq("edge-5", "pv-auto", true))); err != nil {
+			t.Fatal(err)
+		}
 	})
 
 	t.Run("replaces a pin no Beskar7Machine selects", func(t *testing.T) {

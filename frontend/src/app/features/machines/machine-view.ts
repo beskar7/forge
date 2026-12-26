@@ -1,4 +1,10 @@
-import type { Beskar7Machine, Condition, KubeObject, PhysicalHost } from '../../core/k8s';
+import type {
+  Beskar7Machine,
+  Condition,
+  KubeObject,
+  PciDeviceRequirement,
+  PhysicalHost,
+} from '../../core/k8s';
 
 /** Held by the Beskar7 controller until it has released the claimed host. */
 export const MACHINE_FINALIZER = 'beskar7machine.infrastructure.cluster.x-k8s.io';
@@ -129,6 +135,16 @@ export function machineRow(m: Beskar7Machine): MachineRow {
 }
 
 /** The last path segment of an image URL, for tables. */
+/** "2 × vendor 10de, class 0302": the IDs as lspci -nn prints them. */
+export function pciRequirement(r: PciDeviceRequirement): string {
+  const ids = [
+    r.vendorID && `vendor ${r.vendorID}`,
+    r.deviceID && `device ${r.deviceID}`,
+    r.classCode && `class ${r.classCode}`,
+  ].filter(Boolean);
+  return `${r.minCount ?? 1} × ${ids.join(', ') || 'any device'}`;
+}
+
 export function imageName(url: string | undefined): string {
   if (!url) {
     return '';

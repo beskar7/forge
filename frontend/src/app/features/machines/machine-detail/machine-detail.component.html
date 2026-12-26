@@ -204,6 +204,12 @@
                   <dd>{{ hw.minMemoryGB ?? '-' }}</dd>
                   <dt>Minimum disk (GB)</dt>
                   <dd>{{ hw.minDiskGB ?? '-' }}</dd>
+                  @if (hw.pciDevices?.length) {
+                    <dt>PCI devices</dt>
+                    @for (p of hw.pciDevices; track $index) {
+                      <dd class="b7-mono">{{ pci(p) }}</dd>
+                    }
+                  }
                   <dt>Matched at</dt>
                   <dd>{{ hw.matchAt || 'Inspection' }}</dd>
                 } @else {

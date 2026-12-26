@@ -6,6 +6,7 @@ import {
   machineSearch,
   managedBy,
   ownerMachine,
+  pciRequirement,
   providerHost,
   releasePlan,
 } from './machine-view';
@@ -175,5 +176,16 @@ describe('machine view', () => {
     }
     expect(machineSearch(r, 'nope')).toBe(false);
     expect(machineSearch(r, '  ')).toBe(true);
+  });
+});
+
+describe('pciRequirement', () => {
+  it('names the count and every ID that must match', () => {
+    expect(pciRequirement({ vendorID: '10de', classCode: '0302', minCount: 2 })).toBe(
+      '2 × vendor 10de, class 0302',
+    );
+    expect(pciRequirement({ vendorID: '15b3', deviceID: '101d', minCount: 1 })).toBe(
+      '1 × vendor 15b3, device 101d',
+    );
   });
 });

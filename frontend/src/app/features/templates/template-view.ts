@@ -231,6 +231,8 @@ export interface TemplateForm {
     matchExpressions?: NonNullable<Beskar7MachineSpec['hostSelector']>['matchExpressions'];
     /** Top-level fields. Dropping one could change what is written to the hosts. */
     spec?: Record<string, unknown>;
+    /** Fields of hardwareRequirements. Dropping one could let a machine take the wrong host. */
+    hardware?: Record<string, unknown>;
   };
 }
 
@@ -270,6 +272,8 @@ const FORM_FIELDS: ReadonlySet<string> = new Set<keyof Beskar7MachineSpec>([
   'hardwareRequirements',
 ]);
 
+const HARDWARE_FIELDS: ReadonlySet<string> = new Set(['minCPUCores', 'minMemoryGB', 'minDiskGB']);
+
 /** A form prefilled from an existing template, for "clone to edit". */
 export function formFromTemplate(t: Beskar7MachineTemplate): TemplateForm {
   const s = t.spec?.template?.spec ?? ({} as Beskar7MachineSpec);
@@ -280,6 +284,10 @@ export function formFromTemplate(t: Beskar7MachineTemplate): TemplateForm {
   const knownLayout = layout === 'Kairos' || layout === 'Generic';
   const others = Object.entries(s).filter(
     ([k]) => !FORM_FIELDS.has(k) && !(k === 'targetImageLayout' && knownLayout),
+  );
+  const knownMatch = hw?.matchAt === 'Inspection' || hw?.matchAt === 'Claim';
+  const otherHardware = Object.entries(hw ?? {}).filter(
+    ([k]) => !HARDWARE_FIELDS.has(k) && !(k === 'matchAt' && knownMatch),
   );
   return {
     name: nextName(t.metadata.name),
@@ -299,11 +307,14 @@ export function formFromTemplate(t: Beskar7MachineTemplate): TemplateForm {
     minCPUCores: hw?.minCPUCores?.toString() ?? '',
     minMemoryGB: hw?.minMemoryGB?.toString() ?? '',
     minDiskGB: hw?.minDiskGB?.toString() ?? '',
-    matchAt: hw?.matchAt === 'Inspection' || hw?.matchAt === 'Claim' ? hw.matchAt : '',
+    matchAt: knownMatch ? (hw.matchAt as TemplateForm['matchAt']) : '',
     carried: {
       ...(meta && (meta.labels || meta.annotations) ? { metadata: structuredClone(meta) } : {}),
       ...(exprs?.length ? { matchExpressions: structuredClone(exprs) } : {}),
       ...(others.length ? { spec: structuredClone(Object.fromEntries(others)) } : {}),
+      ...(otherHardware.length
+        ? { hardware: structuredClone(Object.fromEntries(otherHardware)) }
+        : {}),
     },
   };
 }
@@ -436,7 +447,7 @@ export function templateObject(f: TemplateForm): Beskar7MachineTemplate {
       ...(exprs?.length ? { matchExpressions: exprs } : {}),
     };
   }
-  const hw: NonNullable<Beskar7MachineSpec['hardwareRequirements']> = {};
+  const hw: NonNullable<Beskar7MachineSpec['hardwareRequirements']> = { ...f.carried.hardware };
   for (const k of ['minCPUCores', 'minMemoryGB', 'minDiskGB'] as const) {
     if (f[k].trim()) {
       hw[k] = Number(f[k]);

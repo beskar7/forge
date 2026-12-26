@@ -111,6 +111,23 @@ describe('exportValues', () => {
     expect(problem(setting('onboardingTimeout'), '45m')).toBeNull();
   });
 
+  it('has the limit on inspections from Beskar7 v0.17', () => {
+    const at = (version: string) => ({ ...chartManager(), version });
+    const draft = { onboardingMax: '0' };
+    expect(values(at('v0.17.0-rc.1'), draft)).toEqual({ onboarding: { maxConcurrent: '0' } });
+    expect(flagChanges(at('v0.17.0'), NS, draft).set).toEqual([
+      '--max-concurrent-host-inspections=0',
+    ]);
+    // An older manager exits when it is given the flag.
+    expect(values(at('v0.16.1'), draft)).toEqual({});
+    expect(problem(setting('onboardingMax'), '10')).toBeNull();
+    for (const bad of ['-1', '1.5', 'ten']) {
+      expect(problem(setting('onboardingMax'), bad), bad).not.toBeNull();
+    }
+    expect(advice(draft, new Set(['onboardingMax'])).join(' ')).toContain('Without a limit');
+    expect(advice({ onboardingMax: '10' }, new Set(['onboardingMax']))).toEqual([]);
+  });
+
   it('ignores a change that is none', () => {
     expect(values(chartManager(), { hostPools: false, cleaningTimeout: '' })).toEqual({});
   });
@@ -267,7 +284,8 @@ describe('the rest', () => {
     expect(mappedVersion('v0.14.2')).toBe(true);
     expect(mappedVersion('v0.15.1')).toBe(true);
     expect(mappedVersion('v0.16.0')).toBe(true);
-    expect(mappedVersion('v0.17.0')).toBe(false);
+    expect(mappedVersion('v0.17.0-rc.1')).toBe(true);
+    expect(mappedVersion('v0.18.0')).toBe(false);
     expect(mappedVersion('v0.150.0')).toBe(false);
     expect(mappedVersion('sha256:abc')).toBe(false);
   });

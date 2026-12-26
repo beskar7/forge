@@ -6,6 +6,7 @@ import {
   type PhysicalHost,
   condition,
 } from '../../core/k8s';
+import { awaitsReport, bootHeld } from '../../core/host-inspection';
 import type { CapiCluster, CapiMachine } from '../clusters/cluster-view';
 import { CLUSTER_NAME_LABEL } from '../clusters/cluster-view';
 import { DEPLOY_FAILURE_PREFIX } from '../../shared/lifecycle/lifecycle';
@@ -64,6 +65,7 @@ const WAITS_ON_OTHERS = new Set([
   'WaitingForBMC',
   'WaitingForNetworkData',
   'WaitingForTargetImageDigest',
+  'WaitingForBootHook',
   'BootstrapCredentialsConflict',
 ]);
 
@@ -227,10 +229,49 @@ export function hostProblems(h: PhysicalHost, now: number): Problem[] {
   ) {
     out.push(
       problem(h, link, {
-        severity: 'info',
+        // By policy no machine can claim it until a run has reported.
+        severity: awaitsReport(h) ? 'warning' : 'info',
         reason: inventoried.reason,
         message: inventoried.message ?? '',
         since: inventoried.lastTransitionTime,
+      }),
+    );
+  }
+  const hold = bootHeld(h);
+  const waitsForHook = h.status?.inspection?.message?.startsWith('Waiting for pre-boot hooks');
+  if (hold && !paused && olderThan(hold.lastTransitionTime, WAIT_GRACE, now)) {
+    out.push(
+      problem(h, link, {
+        severity: 'warning',
+        reason: 'WaitingForBootHook',
+        message: hold.message ?? '',
+        // HostCleaned can be False since before the hold.
+        ...(hold.type === 'InspectorBooted' ? { since: hold.lastTransitionTime } : {}),
+      }),
+    );
+  } else if (!hold && !paused && !h.spec?.consumerRef && waitsForHook) {
+    out.push(
+      problem(h, link, {
+        severity: 'info',
+        reason: 'WaitingForBootHook',
+        message: h.status?.inspection?.message ?? '',
+      }),
+    );
+  }
+  const booted = condition(h, 'InstalledOSBooted');
+  if (
+    booted?.status === 'False' &&
+    !hold &&
+    !paused &&
+    !bmcFault &&
+    olderThan(booted.lastTransitionTime, DELETE_GRACE, now)
+  ) {
+    out.push(
+      problem(h, link, {
+        severity: 'warning',
+        reason: booted.reason || 'InstalledOSBooted',
+        message: booted.message ?? '',
+        since: booted.lastTransitionTime,
       }),
     );
   }

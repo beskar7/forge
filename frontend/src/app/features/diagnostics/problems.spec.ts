@@ -522,3 +522,59 @@ describe('findProblems', () => {
     expect(ps.map((p) => p.name)).toEqual(['c', 'b', 'a']);
   });
 });
+
+describe('Beskar7 v0.17', () => {
+  const free = (status: PhysicalHost['status'], policy?: string) => {
+    const h = host(status);
+    h.spec = { ...h.spec, consumerRef: undefined, inspection: { imageURL: 'http://i', policy } };
+    return h;
+  };
+
+  it('reports a boot that a pre-boot hook holds for longer than a moment', () => {
+    const held = (minutes: number) =>
+      free({
+        state: 'Cleaning',
+        conditions: [
+          falseCondition('InspectorBooted', 'WaitingForBootHook', minutes),
+          falseCondition('HostCleaned', 'WaitingForBootHook', 500),
+        ],
+      });
+    const [p, ...rest] = hostProblems(held(30), NOW);
+    expect(rest).toEqual([]);
+    expect(p).toMatchObject({ severity: 'warning', reason: 'WaitingForBootHook', since: ago(30) });
+    expect(p.advice).toContain('pre-boot.hook');
+    expect(hostProblems(held(1), NOW)).toEqual([]);
+  });
+
+  it('mentions an inspection that waits for a hook, and a held machine', () => {
+    const waits = free({
+      state: 'Available',
+      inspection: { message: 'Waiting for pre-boot hooks: fabric' },
+    });
+    expect(brief(hostProblems(waits, NOW))).toEqual(['info WaitingForBootHook']);
+    const m = machine({
+      phase: 'Pending',
+      conditions: [falseCondition('InfrastructureReady', 'WaitingForBootHook', 10)],
+    });
+    expect(brief(machineProblems(m, NOW))).toEqual(['warning WaitingForBootHook']);
+  });
+
+  it('reports a written server that does not boot, unless its BMC is the cause', () => {
+    const off = falseCondition('InstalledOSBooted', 'WaitingForPowerOff', 30);
+    expect(brief(hostProblems(host({ state: 'Deploying', conditions: [off] }), NOW))).toEqual([
+      'warning WaitingForPowerOff',
+    ]);
+    const bmc = falseCondition('RedfishConnectionReady', 'BMCUnreachable');
+    expect(brief(hostProblems(host({ state: 'Deploying', conditions: [off, bmc] }), NOW))).toEqual([
+      'warning BMCUnreachable',
+    ]);
+  });
+
+  it('warns of a failed inspection that keeps the host from being claimed', () => {
+    const conditions = [falseCondition('HardwareInventoried', 'OnboardingTimedOut')];
+    const at = (policy?: string) =>
+      brief(hostProblems(free({ state: 'Available', conditions }, policy), NOW));
+    expect(at('OnRegistration')).toEqual(['warning OnboardingTimedOut']);
+    expect(at()).toEqual(['info OnboardingTimedOut']);
+  });
+});

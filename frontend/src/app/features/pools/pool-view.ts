@@ -6,6 +6,7 @@ import {
   type PhysicalHostPool,
   condition,
 } from '../../core/k8s';
+import { awaitsReport } from '../../core/host-inspection';
 
 /** Added by the pool reconciler; held while claims through the pool exist. */
 export const POOL_FINALIZER = 'physicalhostpool.infrastructure.cluster.x-k8s.io';
@@ -114,6 +115,8 @@ export interface PoolMember {
   claimedHere: boolean;
   /** Free, but no machine can claim it through a pool: no wipe is recorded. Others still can. */
   notWiped: boolean;
+  /** Free, but its policy OnRegistration lets no machine claim it before an inspection has reported. */
+  notInspected: boolean;
 }
 
 /** Hosts carrying the pool label; the controller counts only those in hostNamespaces. */
@@ -135,6 +138,11 @@ export function poolMembers(pool: PhysicalHostPool, hosts: PhysicalHost[]): Pool
           !host.spec?.consumerRef &&
           host.status?.state === 'Available' &&
           condition(host, 'HostCleaned')?.status !== 'True',
+        notInspected:
+          !ignored &&
+          !host.spec?.consumerRef &&
+          host.status?.state === 'Available' &&
+          awaitsReport(host),
       };
     })
     .sort(

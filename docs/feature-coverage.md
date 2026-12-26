@@ -7,7 +7,7 @@ This document measures how much of Beskar7 functionality Forge covers. It lists 
 | Item | Value |
 |---|---|
 | Analysed Beskar7 revision (authoritative) | `v0.16.0`, commit `e1b37f4`, 2026-12-16. Fields, condition reasons, manager flags, chart values, metrics and RBAC were compared with v0.15.1, which was compared with v0.14.0 |
-| Latest Beskar7 release | `v0.16.1` |
+| Latest Beskar7 release | `v0.16.1`; pre-release `v0.17.0-rc.1` (`a735323`, 2026-12-23), whose changes since v0.16.1 were compared and are marked v0.17.0 here |
 | Local Beskar7 checkout | `f1a7e2a`, detached HEAD (about v0.10.2 plus 7 unreleased commits); older than the target, used only for the "Since" column |
 | Lab Beskar7 version | `v0.16.1` as of 2026-12-22, `v0.16.0` from 2026-12-19, `v0.15.1` from 2026-12-12, before that `v0.14.0` (runs with `--enable-host-pools` since 2026-12-11). Each lab check in [validation.md](validation.md) names its version |
 | API group / version | `infrastructure.cluster.x-k8s.io/v1beta2`, the only served and storage version |
@@ -118,6 +118,8 @@ Common to all Beskar7 kinds: group `infrastructure.cluster.x-k8s.io`, version `v
 | `spec.cleaning.mode` | enum `Disabled` \| `Metadata` | Default `Disabled`. Applies at the next release. `Metadata` needs manager `--cleaning-image-url` | v0.12.0 | Schema form (host Form tab, M6b) | Supported (host YAML tab) | editable; the Form tab warns before `Disabled` while Cleaning or in Error |
 | `spec.cleaning.request` | string | maxLength 253. Opaque retry token, acted on only while held in Error after a failed cleaning run | v0.12.0 | Schema form (host Form tab, M6b); retry on the Summary tab (Operations) | Supported (host YAML tab) | editable in YAML (not protected); Operations sets a new value for a retry |
 | `spec.inspection.imageURL` | string | Required inside `spec.inspection`. Pattern `^https?://[^\s]+$` | v0.15.0 | Not in the Form tab; set by the Inspect now operation | Supported (host YAML tab) | editable; acted upon from v0.16.0 |
+| `spec.inspection.policy` | string | Enum `OnDemand` (default), `OnRegistration` | v0.17.0 | Not in the Form tab | Supported (host YAML tab) | editable; `OnRegistration` boots a free host without a request and keeps machines from claiming it until an inspection has reported, so the YAML tab and the workspace warn |
+| `metadata.annotations[pre-boot.hook.beskar7.infrastructure.cluster.x-k8s.io/<owner>]` | annotation | One key per owner, value ignored. Holds every boot of the host | v0.17.0 | Not in the Form tab | Supported (host YAML tab) | editable; a warning before the last one is removed while a boot waits |
 | `spec.inspection.request` | string | maxLength 253 | v0.15.0 | Not in the Form tab; set by the Inspect now operation | Supported (host YAML tab) | editable; from v0.16.0 a new value boots an unclaimed host, so the YAML tab and the workspace warn |
 | `spec.inspector.console[]` | []string, listType atomic | maxItems 4; items maxLength 32, pattern `^[A-Za-z][A-Za-z0-9]{0,15}(,[0-9]{1,7}([noe][5-8]?r?)?)?$`. Kernel consoles of the inspector's boot, in order | v0.15.0 | Schema form (host Form tab) | Supported (host YAML tab) | editable |
 | `spec.consumerPool` | string | maxLength 63, DNS subdomain pattern. Set and cleared together with `consumerRef` | v0.14.0 | Shown read-only in the Form tab (controller-owned) | Visible in YAML; edits refused by the gateway | protected-controller-owned |
@@ -147,9 +149,10 @@ There are no CEL rules and no immutable fields on PhysicalHost. `spec` itself is
 | `status.deployingTimestamp` | Inspecting to Deploying edge | Provisioning timeline |
 | `status.cleaning.{observedRequest,startedAt}` | Cleaning run state | Cleaning panel |
 | `status.inspection.{phase,observedRequest,startedAt,completedAt,message,runID}` | Onboarding run state (written from v0.16.0) | Inspection step on the host page; `runID` in YAML only |
+| `status.inspectionReport.{pciDevices[],pciDevicesError}` | PCI functions the inspector found, and why the list was discarded (written from v0.17.0 with inspector v0.9.0) | YAML only |
 | `status.bootstrap.{url,issuedAt,expiresAt,bootNonceExpiresAt,bootNonceConsumedAt}` | Bootstrap endpoint and token lifetime | Provisioning panel |
 | `status.bootstrap.{tokenHash,bootNonceHash,bootNonceConsumedHash,bootNonceConsumedClientHash}` | Hash mirrors, informational | Advanced section only |
-| `status.conditions[]` | `RedfishConnectionReady`, `HostAvailable`, `HostInspected`, `NetworkDataReady`, `HostCleaned`, `HardwareInventoried` (set from v0.16.0); maxItems 32 | Conditions table (messages sanitized) |
+| `status.conditions[]` | `RedfishConnectionReady`, `HostAvailable`, `HostInspected`, `NetworkDataReady`, `HostCleaned`, `HardwareInventoried` (set from v0.16.0), `InspectorBooted` and `InstalledOSBooted` (from v0.17.0); maxItems 32 | Conditions table (messages sanitized) |
 
 ### PhysicalHostPool
 
@@ -219,6 +222,7 @@ Forge treats a Beskar7Machine spec as immutable after create, following the Clus
 | `spec.targetDisk` | string | Pattern `^[A-Za-z0-9._:/+-]+$`. Kernel name only; `/dev/disk/by-*` fails | v0.4.x | Not planned (machines are created by Cluster API from templates) | Read-only (machine YAML tab) | immutable after create (Forge policy) |
 | `spec.staticIP` | string | Pattern `<ip>::[<gw>]:<mask>[:<dns>]` (see CRD). Multi-NIC host needs BOOTIF | contract v3 (v0.10 or earlier) | Not planned (machines are created by Cluster API from templates) | Read-only (machine YAML tab) | immutable after create (Forge policy) |
 | `spec.hardwareRequirements.matchAt` | enum `Inspection` \| `Claim` | Default `Inspection`. `Claim` never matches hosts with cleaning `Metadata` | v0.11.0 | Not planned (machines are created by Cluster API from templates) | Read-only (machine YAML tab) | immutable after create (Forge policy) |
+| `spec.hardwareRequirements.pciDevices[].{vendorID,deviceID,classCode,minCount}` | list, maxItems 16 | At least one ID per entry; `minCount` required, minimum 1 | v0.17.0 | Not planned (machines are created by Cluster API from templates) | Read-only (machine page and YAML tab) | immutable after create (Forge policy) |
 | `spec.hardwareRequirements.minCPUCores` | int32 | minimum 1. Sum of `cpus[].cores` | v0.4 or earlier | Not planned (machines are created by Cluster API from templates) | Read-only (machine YAML tab) | immutable after create (Forge policy) |
 | `spec.hardwareRequirements.minMemoryGB` | int32 | minimum 1. Sum of DIMM capacities | v0.4 or earlier | Not planned (machines are created by Cluster API from templates) | Read-only (machine YAML tab) | immutable after create (Forge policy) |
 | `spec.hardwareRequirements.minDiskGB` | int32 | minimum 1. Sum of all disks | v0.4 or earlier | Not planned (machines are created by Cluster API from templates) | Read-only (machine YAML tab) | immutable after create (Forge policy) |
@@ -265,6 +269,7 @@ Forge policy for template spec fields: immutable after create, edited by cloning
 | `spec.template.spec.providerID` | string | minLength 1, maxLength 512 | v0.4 or earlier | Deliberately omitted (controller-written per machine; must not be templated; never copied on clone) | Read-only (template YAML tab) | protected-gateway-path |
 | `spec.template.spec.inspectionImageURL` | string | Required. `^https?://[^\s]+$` | v0.4 or earlier | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
 | `spec.template.spec.targetImageURL` | string | Required. `^https?://[^\s]+$` | v0.4 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
+| `spec.template.spec.hardwareRequirements.pciDevices[]` | list, maxItems 16 | As on the machine | v0.17.0 | Not in the form; a clone keeps it. Set it in the workspace | Read-only (template page and YAML tab) | immutable after create (clone to edit) |
 | `spec.template.spec.targetImageLayout` | string | Enum `Kairos` (default when unset), `Generic`; mutable on the template | v0.16.0 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
 | `spec.template.spec.targetImageDigest` | string | `^sha256:[a-f0-9]{64}$`; exactly one of digest or digest URL | v0.4 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
 | `spec.template.spec.targetImageDigestURL` | string | `^https://[^\s]+$`, maxLength 2048 | v0.10.1 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |

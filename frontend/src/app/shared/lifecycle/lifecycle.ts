@@ -52,6 +52,29 @@ function time(at: string | undefined, atKind: 'started' | 'finished') {
 }
 
 /**
+ * The first boot of the installed system, when Beskar7 (v0.17, with inspector
+ * v0.9.0) starts it. An older inspector restarts the server by itself, and the
+ * host then has no such condition.
+ */
+function firstBoot(h: PhysicalHost | undefined): LifecycleStep | null {
+  const c = h && condition(h, 'InstalledOSBooted');
+  if (!c) {
+    return null;
+  }
+  const done = c.status === 'True';
+  return {
+    id: 'firstboot',
+    title: 'First boot',
+    state: done ? 'done' : 'current',
+    ...(done ? time(c.lastTransitionTime, 'finished') : {}),
+    detail: done
+      ? 'Beskar7 turned the server on into its installed system.'
+      : 'The image is written. Beskar7 turns the server on into its installed system once it is off.',
+    ...(done || !why(c) ? {} : { note: why(c) }),
+  };
+}
+
+/**
  * The steps of one Beskar7Machine's provisioning run. `host` is the host the
  * machine claimed (its consumerRef names the machine), or undefined when
  * there is none or it could not be read: host-side times are then missing,
@@ -188,13 +211,23 @@ export function machineLifecycle(m: Beskar7Machine, host?: PhysicalHost): Lifecy
   });
 
   const ready = !!m.status?.ready;
-  const deployState = state('deploy', ready);
+  const boot1 = failed ? null : firstBoot(host);
+  const booting = boot1?.state === 'current';
+  const deployState = state('deploy', ready || !!boot1);
   steps.push({
     id: 'deploy',
     title: 'Image written',
     state: deployState,
     ...(deployState === 'done'
-      ? time(infra?.status === 'True' ? infra.lastTransitionTime : undefined, 'finished')
+      ? time(
+          booting
+            ? // Set to False when the inspector reported the image written.
+              condition(host!, 'InstalledOSBooted')?.lastTransitionTime
+            : !boot1 && infra?.status === 'True'
+              ? infra.lastTransitionTime
+              : undefined,
+          'finished',
+        )
       : deployState === 'current'
         ? time(hs?.deployingTimestamp, 'started')
         : {}),
@@ -205,6 +238,10 @@ export function machineLifecycle(m: Beskar7Machine, host?: PhysicalHost): Lifecy
           ? 'The inspector writes the digest-pinned image to disk and injects the bootstrap data.'
           : 'The inspector writes the image and reports provisioned.',
   });
+
+  if (boot1) {
+    steps.push(boot1);
+  }
 
   steps.push({
     id: 'ready',
@@ -228,7 +265,9 @@ export function machineLifecycle(m: Beskar7Machine, host?: PhysicalHost): Lifecy
   }
 
   if (waiting) {
-    const cur = steps.find((s) => s.state === 'current');
+    // Before its inspection a machine can wait with no step under way.
+    const cur =
+      steps.find((s) => s.state === 'current') ?? steps.find((s) => s.state === 'pending');
     if (cur) {
       cur.note = waiting;
     }
@@ -301,19 +340,30 @@ export function hostLifecycle(h: PhysicalHost): LifecycleStep[] {
           : `In progress${phase ? ` (phase ${phase})` : ''}.`,
     });
   }
+  const boot1 = claimed && !errored ? firstBoot(h) : null;
   if (claimed && (s?.deployingTimestamp || st === 'Deploying' || st === 'Ready')) {
+    const written = st === 'Ready' || !!boot1;
     steps.push({
       id: 'deploy',
       title: 'Image written',
-      state: st === 'Ready' ? 'done' : deployFailed ? 'failed' : 'current',
-      ...(st === 'Ready' || deployFailed ? {} : time(s?.deployingTimestamp, 'started')),
+      state: written ? 'done' : deployFailed ? 'failed' : 'current',
+      ...(boot1?.state === 'current'
+        ? time(condition(h, 'InstalledOSBooted')?.lastTransitionTime, 'finished')
+        : written || deployFailed
+          ? {}
+          : time(s?.deployingTimestamp, 'started')),
       detail:
         st === 'Ready'
           ? 'The inspector reported the image written. The host is Ready.'
-          : deployFailed
-            ? s!.errorMessage!.slice(DEPLOY_FAILURE_PREFIX.length) || 'The deploy failed.'
-            : 'The inspector writes the image to disk.',
+          : written
+            ? 'The inspector reported the image written.'
+            : deployFailed
+              ? s!.errorMessage!.slice(DEPLOY_FAILURE_PREFIX.length) || 'The deploy failed.'
+              : 'The inspector writes the image to disk.',
     });
+  }
+  if (boot1) {
+    steps.push(boot1);
   }
   if (errorNote) {
     const cur = steps.find((x) => x.state === 'current');
@@ -347,7 +397,9 @@ export function hostLifecycle(h: PhysicalHost): LifecycleStep[] {
       // After a run the message says why it failed, or why a later request was ignored.
       ...(!running && run?.message && (ended === 'failed' || run.message.startsWith('Ignored'))
         ? { note: run.message }
-        : {}),
+        : running && inventoried?.reason === 'WaitingForBootHook'
+          ? { note: why(inventoried) }
+          : {}),
     });
   }
 
