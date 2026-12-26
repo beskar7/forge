@@ -1,5 +1,5 @@
 import { physicalHost } from '../../testing/fixtures';
-import { bootWarnings, holdEnded, inspectionStarted } from './host-inspection';
+import { bootWarnings, holdEnded, holdNow, inspectionStarted } from './host-inspection';
 import { type KubeObject, PAUSED_ANNOTATION, PRE_BOOT_HOOK_PREFIX, type PhysicalHost } from './k8s';
 
 const IMAGE = 'http://images.example.test/inspector';
@@ -223,10 +223,17 @@ describe('the end of a hold on a claimed host', () => {
   };
 
   it('is warned about while the BMC is away, but not after a failed run', () => {
-    expect(ends('Error', { errorMessage: 'BMC unreachable' })).toContain('once its BMC answers');
-    expect(ends('Error', { inspectionPhase: 'Timeout' })).toBeNull();
+    const bmc = (reason: string) => ({
+      conditions: [{ type: 'RedfishConnectionReady', status: 'False' as const, reason }],
+    });
+    const away = bmc('BMCUnreachable');
+    expect(ends('Error', away)).toContain('once it can use the BMC');
+    expect(ends('Error', bmc('CredentialsNotAuthorized'))).toContain('once it can use the BMC');
+    // Its machine fails for good, so nothing boots.
+    expect(ends('Error', bmc('RedfishConnectionFailed'))).toBeNull();
+    expect(ends('Error', { ...away, inspectionPhase: 'Timeout' })).toBeNull();
     const failed = 'inspector reported deploy failure: digest';
-    expect(ends('Error', { errorMessage: failed })).toBeNull();
+    expect(ends('Error', { ...away, errorMessage: failed })).toBeNull();
   });
 
   it('does not restart a server that already runs the inspector', () => {
@@ -234,6 +241,45 @@ describe('the end of a hold on a claimed host', () => {
     const w = ends('Inspecting', { observedPowerState: 'Off' });
     expect(w).toContain('If the server is off');
     expect(w).not.toContain('restarts');
+  });
+});
+
+describe('resuming a host whose inspection has not booted', () => {
+  it('names the hooks that hold it', () => {
+    const run = host('Onboarding');
+    run.metadata.annotations = { [`${PRE_BOOT_HOOK_PREFIX}fabric`]: '' };
+    const paused = structuredClone(run);
+    paused.metadata.annotations![PAUSED_ANNOTATION] = '';
+    expect(inspectionStarted(paused, run)).toContain('fabric');
+  });
+});
+
+describe('holdNow', () => {
+  const held = (status: Partial<NonNullable<PhysicalHost['status']>>) => {
+    const h = host('Available', '', status);
+    h.metadata.annotations = { [`${PRE_BOOT_HOOK_PREFIX}fabric`]: '' };
+    return h;
+  };
+  const cond = (type: string) => ({
+    type,
+    status: 'False' as const,
+    reason: 'WaitingForBootHook',
+    lastTransitionTime: '2026-01-01T00:00:00Z',
+  });
+
+  it('knows a free host that waits without a condition', () => {
+    const message = 'Waiting for pre-boot hooks: fabric';
+    expect(holdNow(held({ inspection: { message } }))).toEqual({});
+    expect(holdNow(held({}))).toBeNull();
+    expect(holdNow(host('Available', '', { inspection: { message } }))).toBeNull();
+  });
+
+  it('takes the time only from the condition that starts with the hold', () => {
+    const boot = held({ conditions: [cond('HostCleaned'), cond('InspectorBooted')] });
+    expect(holdNow(boot)?.since).toBe('2026-01-01T00:00:00Z');
+    const clean = holdNow(held({ conditions: [cond('HostCleaned')] }));
+    expect(clean).not.toBeNull();
+    expect(clean?.since).toBeUndefined();
   });
 });
 

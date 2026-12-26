@@ -4,12 +4,14 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
-First part of the support for Beskar7 v0.17, written against its release candidate v0.17.0-rc.1.
+Support for Beskar7 v0.17, in progress, written against its release candidate v0.17.0-rc.1.
 
 ### Added
 
 - Warnings before an edit that makes Beskar7 v0.17 boot a server: the inspection policy `OnRegistration` on a free host, and the removal of the last pre-boot hook while a wipe, an inspection or the first boot waits for it.
 - The host page says when a wipe or an inspection before a claim waits for a pre-boot hook, and when that inspection waits for a free slot. The machine page says when the inspection of a claimed host waits for a hook. Both show the first boot that Beskar7 v0.17 starts as a step of its own. Diagnostics reports boots that are held or do not happen.
+- Automatic inspection, with Beskar7 v0.17: an operation on the host page turns it on or off (the policy `OnRegistration`), and the registration form can set it for a new host. Forge says what that does to the host as it is now, and asks for its name when a server that may be on is restarted.
+- The host page lists who holds back the boots of a host, and whether Beskar7 waits for them now. For a claimed host that has not been inspected yet, its machine page says that.
 - The configuration page has Beskar7 v0.17's limit on how many hosts are inspected at once.
 - Machines and templates show the PCI devices they require.
 

@@ -3,8 +3,13 @@ import { Router, provideRouter } from '@angular/router';
 import { Code, ConnectError } from '@connectrpc/connect';
 
 import { CREDENTIALS_CLIENT, RESOURCE_CLIENT } from '../../../core/api';
+import { CapabilitiesService } from '../../../core/capabilities.service';
 import { decodeObject } from '../../../core/k8s';
 import { NamespaceService } from '../../../core/namespace.service';
+import {
+  Capability_State,
+  type GetCapabilitiesResponse,
+} from '../../../gen/forge/v1alpha1/system_pb';
 import { HostRegisterComponent } from './host-register.component';
 
 interface Call {
@@ -128,9 +133,57 @@ describe('HostRegisterComponent', () => {
       insecureTransport: false,
     });
     const host = t.clients.calls[3].body;
+    expect(host).not.toContain('inspection');
     expect(host).toContain('"credentialsSecretRef":"cp0-bmc"');
     expect(host).not.toContain('calvin-example');
     expect(TestBed.inject(Router).url).toBe('/hosts/lab/cp0');
+  });
+
+  it('registers a host that Beskar7 inspects by itself', async () => {
+    const t = await setup();
+    const box = () => t.el.querySelector<HTMLInputElement>('#inspect');
+    expect(box()).toBeNull();
+    TestBed.inject(CapabilitiesService).capabilities.set({
+      capabilities: [
+        { id: 'beskar7.inspection-policy', state: Capability_State.AVAILABLE, reason: '' },
+      ],
+    } as unknown as GetCapabilitiesResponse);
+    t.f.detectChanges();
+    box()!.click();
+    t.f.detectChanges();
+    await fillAndReview(t);
+    // It needs an inspector.
+    expect(t.el.querySelector('#err-inspectorUrl')).not.toBeNull();
+    t.type('Inspector image URL', 'http://images.example.com/inspector');
+    t.button('Review').click();
+    await t.settle();
+    expect(t.el.querySelector('.b7-tone-warning')?.textContent).toContain('OnRegistration');
+    t.button('Register host').click();
+    await t.settle();
+    expect(JSON.parse(t.clients.calls[3].body).spec.inspection).toEqual({
+      imageURL: 'http://images.example.com/inspector',
+      policy: 'OnRegistration',
+    });
+  });
+
+  it('offers no inspection to a Beskar7 last known as too old, and says when it cannot tell', async () => {
+    const t = await setup();
+    const caps = TestBed.inject(CapabilitiesService);
+    const is = (state: Capability_State) => {
+      caps.capabilities.set({
+        capabilities: [{ id: 'beskar7.inspection-policy', state, reason: '' }],
+      } as unknown as GetCapabilitiesResponse);
+      t.f.detectChanges();
+    };
+    caps.error.set('the gateway is away');
+    is(Capability_State.UNAVAILABLE);
+    expect(t.el.querySelector('#inspect')).toBeNull();
+    is(Capability_State.UNSPECIFIED);
+    t.el.querySelector<HTMLInputElement>('#inspect')!.click();
+    t.f.detectChanges();
+    t.type('Inspector image URL', 'http://images.example.com/inspector');
+    await fillAndReview(t);
+    expect(t.el.textContent).toContain('Forge cannot tell');
   });
 
   it('reuses the Secret after the host is refused', async () => {

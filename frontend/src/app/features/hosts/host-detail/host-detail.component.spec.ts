@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 import { CREDENTIALS_CLIENT, RESOURCE_CLIENT } from '../../../core/api';
 import type { KubeEvent } from '../../../core/k8s';
 import { FakeResourceClient } from '../../../../testing/fake-resource-client';
+import { PRE_BOOT_HOOK_PREFIX } from '../../../core/k8s';
 import { inspectedHost } from '../../../../testing/fixtures';
 import { HostDetailComponent } from './host-detail.component';
 
@@ -82,6 +83,28 @@ describe('HostDetailComponent', () => {
     );
     expect(r.el.textContent).toContain('Current run');
     expect(steps).toEqual(['Claimed Done', 'Inspection Done', 'Image written In progress']);
+  });
+
+  it('names who holds back a boot, and says that inspections are automatic', async () => {
+    const h = inspectedHost('cp0', 'Available');
+    const plain = await setup(new FakeResourceClient([[h]], [[]]));
+    expect(plain.el.textContent).not.toContain('Boot holds');
+    expect(plain.el.textContent).not.toContain('Automatic inspection');
+    TestBed.resetTestingModule();
+    const held = structuredClone(h);
+    held.metadata.annotations = { [`${PRE_BOOT_HOOK_PREFIX}fabric`]: '' };
+    held.spec!.inspection = { imageURL: 'http://i', policy: 'OnRegistration' };
+    const { el } = await setup(new FakeResourceClient([[held]], [[]]));
+    expect(el.textContent).toContain('Boot holds');
+    expect(el.textContent).toContain('fabric');
+    expect(el.textContent).toContain('while they are set');
+    TestBed.resetTestingModule();
+    const waits = structuredClone(held);
+    waits.status!.inspection = { message: 'Waiting for pre-boot hooks: fabric' };
+    const now = await setup(new FakeResourceClient([[waits]], [[]]));
+    expect(now.el.textContent).toContain('Beskar7 waits to boot this server');
+    expect(now.el.textContent).not.toContain('Held for');
+    expect(el.textContent).toContain('Automatic inspection');
   });
 
   it('shows the contract version the inspector reported', async () => {

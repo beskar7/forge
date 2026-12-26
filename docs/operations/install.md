@@ -423,7 +423,8 @@ Secret created with kubectl. Forge labels the Secrets it creates
 ## Operating hosts from the console
 
 The host page can delete a host, inspect a free one (Beskar7 v0.16, ADR-0025),
-retry or skip its cleaning, and pause it (ADR-0019). These need `get`, `patch` and `delete` on `physicalhosts` in the
+have it inspected automatically (v0.17), retry or skip its cleaning, and pause
+it (ADR-0019). These need `get`, `patch` and `delete` on `physicalhosts` in the
 host namespace. `patch` also allows changing the BMC address and the boot
 image, so give it only to people who administer the hardware. Force release on
 the machine page needs `get` and `patch` on `beskar7machines`, which the

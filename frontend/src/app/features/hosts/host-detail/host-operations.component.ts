@@ -27,6 +27,7 @@ import { isClaimed } from '../../../core/host-cleaning';
 import { Kinds } from '../../../core/kinds';
 import {
   type HostOp,
+  autoInspectBoots,
   availableOps,
   consequences,
   consumerName,
@@ -57,6 +58,23 @@ const TEXT: Record<HostOp, OpText> = {
     done: 'Inspection requested. Beskar7 starts it when it next works on the host.',
     danger: false,
     // Only for a server that may be on: see typed() in the component.
+    typed: false,
+  },
+  'auto-inspect': {
+    start: 'Inspect automatically',
+    title: 'Let Beskar7 inspect this host by itself?',
+    confirm: 'Inspect automatically',
+    done: 'Automatic inspection is on for this host.',
+    danger: false,
+    // Only when that boots a server that may be on: see typed() in the component.
+    typed: false,
+  },
+  'stop-auto-inspect': {
+    start: 'Stop automatic inspection',
+    title: 'Stop inspecting this host automatically?',
+    confirm: 'Stop automatic inspection',
+    done: 'Automatic inspection is off for this host.',
+    danger: false,
     typed: false,
   },
   'retry-clean': {
@@ -104,6 +122,10 @@ const TEXT: Record<HostOp, OpText> = {
 
 /** The capability of a Beskar7 that inspects hosts before a claim (v0.16). */
 const INSPECT = 'beskar7.reinspect';
+/** The one of a Beskar7 that has the inspection policy (v0.17). */
+const AUTO_INSPECT = 'beskar7.inspection-policy';
+/** What an operation needs, where not every Beskar7 has it. */
+const NEEDS: Partial<Record<HostOp, string>> = { inspect: INSPECT, 'auto-inspect': AUTO_INSPECT };
 
 /** Whether the machine that claims the host still exists. */
 type Consumer = 'checking' | 'exists' | 'gone' | 'unknown';
@@ -133,13 +155,19 @@ export class HostOperationsComponent {
 
   protected readonly text = TEXT;
   protected readonly ops = computed(() =>
-    availableOps(this.host(), this.caps.available(INSPECT) || this.versionUnknown()),
+    availableOps(this.host(), this.mayHave(INSPECT), this.mayHave(AUTO_INSPECT)),
   );
-  /** Whether Beskar7 inspects before a claim could not be found out. */
-  protected readonly versionUnknown = computed(
-    // A last answer of "too old" stands while the gateway cannot be asked again.
-    () => this.caps.unknown(INSPECT) && !this.caps.unavailable(INSPECT),
-  );
+  /** Whether Beskar7 has what the open operation needs could not be found out. */
+  protected readonly versionUnknown = computed(() => {
+    const need = this.need();
+    return !!need && this.caps.undetermined(need);
+  });
+  private readonly need = computed(() => {
+    const op = this.op();
+    return op ? NEEDS[op] : undefined;
+  });
+  /** The operation boots an inspector, whose URL the form asks for. */
+  protected readonly wantsImage = computed(() => !!this.need());
   protected readonly note = computed(() => opsNote(this.host()));
   protected readonly op = signal<HostOp | null>(null);
   protected readonly effects = computed(() => {
@@ -172,6 +200,7 @@ export class HostOperationsComponent {
       !!op &&
       (TEXT[op].typed ||
         (op === 'inspect' && maybeOn(this.host())) ||
+        (op === 'auto-inspect' && autoInspectBoots(this.host())) ||
         (op === 'resume' && resumeEndangers(this.host())))
     );
   });
@@ -181,7 +210,7 @@ export class HostOperationsComponent {
       !!op &&
       !this.busy() &&
       (!this.blocked() || this.override()) &&
-      (op !== 'inspect' || imageUrlProblem(this.imageUrl()) === null) &&
+      (!this.wantsImage() || imageUrlProblem(this.imageUrl()) === null) &&
       (!this.typed() || this.confirmText() === this.host().metadata.name)
     );
   });
@@ -241,17 +270,24 @@ export class HostOperationsComponent {
 
   /** Beskar7 turned out to be too old while the form was open. */
   private readonly inspectGone = effect(() => {
-    const gone = this.op() === 'inspect' && this.caps.unavailable(INSPECT) && !this.busy();
+    const need = this.need();
+    const gone = !!need && this.caps.unavailable(need) && !this.busy();
     untracked(() => {
       if (gone) {
         this.withdraw(
-          'This Beskar7 does not inspect hosts before a claim. ' +
+          (need === INSPECT
+            ? 'This Beskar7 does not inspect hosts before a claim. '
+            : 'This Beskar7 does not inspect hosts by itself. ') +
             // After a failed request the answer may have been lost.
             (this.error() ? 'Review the host as it is now.' : 'Nothing was done.'),
         );
       }
     });
   });
+
+  private mayHave(capability: string): boolean {
+    return this.caps.available(capability) || this.caps.undetermined(capability);
+  }
 
   private withdraw(why: string): void {
     this.close();
@@ -272,7 +308,7 @@ export class HostOperationsComponent {
     if (this.blocked()) {
       void this.checkConsumer();
     }
-    if (op === 'inspect') {
+    if (this.wantsImage()) {
       this.imageUrl.set(this.host().spec?.inspection?.imageURL ?? '');
       void this.suggestImages();
     }
@@ -336,7 +372,7 @@ export class HostOperationsComponent {
       if (gen === this.generation) {
         this.close();
         this.notice.set(
-          op === 'inspect' && this.versionUnknown()
+          op === 'inspect' && this.caps.undetermined(INSPECT)
             ? 'Inspection requested. Beskar7 acts on it if it is v0.16 or later.'
             : TEXT[op].done,
         );
@@ -405,7 +441,7 @@ export class HostOperationsComponent {
           decodeObject<Beskar7MachineTemplate>(o.json).spec?.template?.spec?.inspectionImageURL,
       );
       const known = [...new Set(urls.filter((u) => !!u && !imageUrlProblem(u)))].sort() as string[];
-      if (facts !== this.facts || this.op() !== 'inspect') {
+      if (facts !== this.facts || !this.wantsImage()) {
         return;
       }
       this.imageUrls.set(known);

@@ -37,11 +37,32 @@ export function awaitsReport(h: PhysicalHost): boolean {
   );
 }
 
+/** What the policy OnRegistration means once no run is due any more, or never reported. */
+export const NO_REPORT_COUNTS =
+  'With the policy OnRegistration, no machine can claim this host until an inspection has reported. It has no report that counts now, and Beskar7 starts an inspection only on a new spec.inspection.request or after a wipe.';
+
 /** The condition with which Beskar7 says that a boot of this host waits for pre-boot hooks. */
 export function bootHeld(h: PhysicalHost): Condition | undefined {
   return ['InspectorBooted', 'InstalledOSBooted', 'HostCleaned', 'HardwareInventoried']
     .map((t) => condition(h, t))
     .find((c) => c?.status === 'False' && c.reason === 'WaitingForBootHook');
+}
+
+/**
+ * Whether Beskar7 waits for the pre-boot hooks of this host now, and since when
+ * if it says so. A claimed host held before its inspection does not record it:
+ * its machine does.
+ */
+export function holdNow(h: PhysicalHost): { since?: string } | null {
+  if (!bootHookOwners(h).length) {
+    return null;
+  }
+  const c = bootHeld(h);
+  if (c) {
+    // The other conditions can be False since before the hold.
+    return { since: c.type === 'InspectorBooted' ? c.lastTransitionTime : undefined };
+  }
+  return h.status?.inspection?.message?.startsWith('Waiting for pre-boot hooks') ? {} : null;
 }
 
 /**
@@ -89,7 +110,10 @@ export function inspectionStarted(before: PhysicalHost | null, after: PhysicalHo
     if (before && isPaused(before)) {
       return booted
         ? 'An inspection was running when the host was paused. Beskar7 forces the server off when the run ends, at once if its time is up.'
-        : 'An inspection was started before the host was paused. Beskar7 boots the server into the inspector, restarting it if it is on, and then forces it off.';
+        : 'An inspection was started before the host was paused. Beskar7 boots the server into the inspector, restarting it if it is on, and then forces it off.' +
+            (bootHookOwners(after).length
+              ? ` From v0.17 it waits with that until the pre-boot hooks of the host are gone (${bootHookOwners(after).join(', ')}).`
+              : '');
     }
     return null;
   }
@@ -153,13 +177,20 @@ export function holdEnded(before: PhysicalHost | null, after: PhysicalHost): str
   const failed =
     !!after.status?.errorMessage?.startsWith(DEPLOY_FAILURE_PREFIX) ||
     ['Timeout', 'Failed'].includes(after.status?.inspectionPhase ?? '');
-  // A claimed host goes to Error before its inspection when its BMC cannot be used.
-  const waitsForBmc = isClaimed(after) && state === 'Error' && !failed;
+  // A claimed host goes to Error when its BMC cannot be used before its
+  // inspection. Its machine waits for these two faults only, and fails on others.
+  const bmc = condition(after, 'RedfishConnectionReady');
+  const waitsForBmc =
+    isClaimed(after) &&
+    state === 'Error' &&
+    !failed &&
+    bmc?.status === 'False' &&
+    ['BMCUnreachable', 'CredentialsNotAuthorized'].includes(bmc.reason ?? '');
   const inspected = isClaimed(after)
     ? state === 'InUse' || waitsForBmc
     : inspectionAhead(after) || (runGoesOn(after) && !after.status?.inspection?.startedAt);
   return inspected
-    ? `${start}into the inspector${waitsForBmc ? ' once its BMC answers' : ''}, and restarts it if it is on.`
+    ? `${start}into the inspector${waitsForBmc ? ' once it can use the BMC' : ''}, and restarts it if it is on.`
     : null;
 }
 
@@ -172,7 +203,7 @@ function claimsStopped(before: PhysicalHost | null, after: PhysicalHost): string
     !policyRunDue(after) &&
     awaitsReport(after) &&
     !awaitsReport(before)
-    ? 'With the policy OnRegistration, no machine can claim this host until an inspection has reported. It has no report that counts now, and Beskar7 starts an inspection only on a new spec.inspection.request or after a wipe.'
+    ? NO_REPORT_COUNTS
     : null;
 }
 
