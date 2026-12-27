@@ -56,7 +56,8 @@ message ProvisionNodeRequest {
   // sha256sum-style file.
   string target_image_digest = 9;
   string target_image_digest_url = 10;
-  // Optional install disk by kernel name, for example /dev/sda.
+  // Optional install disk: a device such as /dev/sda or, with inspector v0.9.0
+  // or later, a /dev/disk/by-id or /dev/disk/by-path link of a whole disk.
   string target_disk = 11;
   HardwareMinimums hardware = 12;
   // Kubernetes version recorded on the Machine, for example v1.31.0.

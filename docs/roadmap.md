@@ -26,11 +26,11 @@ Status as of 2026-12-26. The current release is 0.1.1, a fix for 0.1.0, the firs
 | M11 | Releases: changelog and versioning (ADR-0022), API cleanup before the first release, a release workflow that publishes images and the chart to GHCR, with manifests, a kustomize base and a bundle without internet access (ADR-0023) | Done (PR #47 to PR #53); 0.1.0-rc.1 tagged without artifacts, 0.1.0-rc.2 published and installed in the lab |
 | M13 | Beskar7 v0.16: safety and compatibility, inspection of an unclaimed host, `Generic` image layout in the template form, lab check | Done (PRs #60, #61 and #62; ADR-0025 for the inspection); [lab-checked](validation.md#scenario-status) (scenario L) |
 | M14 | Before 0.1.0: security review of everything since 0.1.0-rc.1 and its fixes, refreshed readiness assessment and screenshots | Done (PRs #64, #65 and #66); released in 0.1.0-rc.5 (PR #67), and 0.1.0 is made from the same code |
-| M15 | Beskar7 v0.17: safety and compatibility, then the inspection policy, boot holds and PCI devices in the console, then a lab check | In progress, against v0.17.0-rc.1: safety and compatibility (PR #75), automatic inspection and boot holds (PR #76), PCI devices done; the final v0.17.0 and the lab check open |
+| M15 | Beskar7 v0.17: safety and compatibility, then the inspection policy, boot holds and PCI devices in the console, then a lab check | In progress: safety and compatibility (PR #75), automatic inspection and boot holds (PR #76), PCI devices (PR #77) and the comparison with the final v0.17.0 done; the lab check open |
 
 ## Discovery baseline
 
-- Beskar7 target: v0.16, built against release v0.16.0 (`e1b37f4`, 2026-12-16) and checked with v0.16.1; before that v0.15.1. Milestones up to M7 were built against `c3156a8` and v0.14.0. Beskar7 sources are read-only for this project.
+- Beskar7 target: v0.17, built against release v0.17.0 (`29a6641`, 2026-12-27), not checked in the lab yet; before that v0.16, checked with v0.16.1. Milestones up to M7 were built against `c3156a8` and v0.14.0. Beskar7 sources are read-only for this project.
 - Lab management cluster runs Beskar7 v0.16.1 as of 2026-12-22 (v0.16.0 from 2026-12-19, v0.15.1 from 2026-12-12, v0.14.0 before that). Since 2026-12-11 the controller runs with `--enable-host-pools` and the upstream `config/host-pools` ClusterRole (installed by clusterctl, changed in place); before that no controller acted on pools.
 - Design system: `beskar7/design` `b7af127`.
 

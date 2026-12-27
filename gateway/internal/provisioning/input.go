@@ -33,6 +33,9 @@ var (
 	digestRE  = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
 	versionRE = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$`)
 	diskRE    = regexp.MustCompile(`^/dev/[A-Za-z0-9._-]+$`)
+	// The links inspector v0.9.0 and later resolve; the partition links among them fail the run.
+	diskLinkRE = regexp.MustCompile(`^/dev/disk/by-(id|path)/[A-Za-z0-9._:+-]+$`)
+	partLinkRE = regexp.MustCompile(`-part[0-9]+$`)
 )
 
 // input is a validated ProvisionNodeRequest with defaults applied.
@@ -127,8 +130,9 @@ func validate(m *forgev1.ProvisionNodeRequest) (*input, error) {
 		}
 	}
 	if m.TargetDisk != "" {
-		if strings.HasPrefix(m.TargetDisk, "/dev/disk/") || !diskRE.MatchString(m.TargetDisk) {
-			return nil, invalid("target disk must be a kernel name such as /dev/sda; /dev/disk/by-* paths do not work (the inspector has no udev)")
+		link := diskLinkRE.MatchString(m.TargetDisk) && !partLinkRE.MatchString(m.TargetDisk)
+		if !link && !diskRE.MatchString(m.TargetDisk) {
+			return nil, invalid("target disk must be a device such as /dev/sda, or the /dev/disk/by-id or /dev/disk/by-path link of a whole disk")
 		}
 	}
 	if h := m.Hardware; h != nil {

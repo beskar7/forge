@@ -34,7 +34,7 @@ describe('validateProvision', () => {
       nodeIp: 'node-1',
       targetImageUrl: 'http://user:pw@images/x.raw',
       digest: 'sha256:ABC',
-      targetDisk: '/dev/disk/by-id/wwn-1',
+      targetDisk: '/dev/disk/by-uuid/1234',
       minCpuCores: '-1',
       kubernetesVersion: '1.31',
       sshKeys: 'command="sh" ' + KEY,
@@ -55,7 +55,12 @@ describe('validateProvision', () => {
       ].sort(),
     );
     expect(e.targetImageUrl).toContain('credentials');
-    expect(e.targetDisk).toContain('udev');
+    expect(e.targetDisk).toContain('by-id');
+  });
+
+  it('accepts a disk link', () => {
+    const f = { ...validForm(), targetDisk: '/dev/disk/by-path/pci-0000:00:1f.2-ata-1' };
+    expect(validateProvision(f)).toEqual({});
   });
 
   it('checks only the digest form in use', () => {

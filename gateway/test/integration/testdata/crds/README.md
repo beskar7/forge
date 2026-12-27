@@ -1,6 +1,6 @@
 # Beskar7 CRDs (test fixtures)
 
-Copied unmodified from Beskar7 `config/crd/bases` at v0.17.0-rc.1 (a735323),
+Copied unmodified from Beskar7 `config/crd/bases` at v0.17.0 (29a6641),
 licensed Apache-2.0. Used only to serve the Beskar7 kinds from the envtest API
 server. Refresh them when Forge targets a newer Beskar7 release.
 

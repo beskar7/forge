@@ -1,3 +1,4 @@
+import { diskLinkError } from '../../core/target-disk';
 import type {
   Beskar7Machine,
   Beskar7MachineSpec,
@@ -470,8 +471,11 @@ export function validateTemplate(f: TemplateForm): TemplateFormErrors {
   } else if (!HTTP_URL.test(f.inspectionImageURL.trim())) {
     e.inspectionImageURL = 'Enter an http:// or https:// URL without spaces.';
   }
-  if (f.targetDisk.trim() && !DISK.test(f.targetDisk.trim())) {
-    e.targetDisk = 'Use letters, digits and . _ : / + - only.';
+  const disk = f.targetDisk.trim();
+  const diskError =
+    disk && !DISK.test(disk) ? 'Use letters, digits and . _ : / + - only.' : diskLinkError(disk);
+  if (diskError) {
+    e.targetDisk = diskError;
   }
   if (f.staticIP.trim() && !STATIC_IP.test(f.staticIP.trim())) {
     e.staticIP =

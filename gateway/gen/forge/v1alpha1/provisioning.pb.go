@@ -106,7 +106,8 @@ type ProvisionNodeRequest struct {
 	// sha256sum-style file.
 	TargetImageDigest    string `protobuf:"bytes,9,opt,name=target_image_digest,json=targetImageDigest,proto3" json:"target_image_digest,omitempty"`
 	TargetImageDigestUrl string `protobuf:"bytes,10,opt,name=target_image_digest_url,json=targetImageDigestUrl,proto3" json:"target_image_digest_url,omitempty"`
-	// Optional install disk by kernel name, for example /dev/sda.
+	// Optional install disk: a device such as /dev/sda or, with inspector v0.9.0
+	// or later, a /dev/disk/by-id or /dev/disk/by-path link of a whole disk.
 	TargetDisk string            `protobuf:"bytes,11,opt,name=target_disk,json=targetDisk,proto3" json:"target_disk,omitempty"`
 	Hardware   *HardwareMinimums `protobuf:"bytes,12,opt,name=hardware,proto3" json:"hardware,omitempty"`
 	// Kubernetes version recorded on the Machine, for example v1.31.0.
