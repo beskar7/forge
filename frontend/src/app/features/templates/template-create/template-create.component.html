@@ -283,7 +283,8 @@
           <span class="dim" id="targetDisk-hint"
             >Empty lets the inspector pick the smallest eligible disk. A name such as /dev/sda can
             move to another disk between boots; a /dev/disk/by-id or by-path link does not, but
-            needs inspector v0.9.0 or later.</span
+            needs inspector v0.9.0 or later. A by-id link names one drive, so it fits only one host;
+            for several hosts of the same build, use a by-path link.</span
           >
           @if (showErrors() && errors().targetDisk; as e) {
             <span class="err" id="err-targetDisk">{{ e }}</span>

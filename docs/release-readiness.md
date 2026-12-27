@@ -49,7 +49,7 @@ The security review confirmed the main controls in the code: all tenant access i
 | Area | Evidence | Where |
 |---|---|---|
 | Unit tests | 627 frontend tests; Go unit tests for every gateway package | `make verify`, CI |
-| Integration | Gateway against a real API server (envtest 1.35, Beskar7 v0.17.0-rc.1 CRDs): impersonation, RBAC, every write path, watches, audit, provisioning undo | `make gateway-integration`, CI |
+| Integration | Gateway against a real API server (envtest 1.35, Beskar7 v0.17.0 CRDs): impersonation, RBAC, every write path, watches, audit, provisioning undo | `make gateway-integration`, CI |
 | Browser | 234 tests in Chromium, Firefox and WebKit: every page and tab in both themes at three widths, with no WCAG 2.2 A or AA violations found by axe | `make browser-test`, CI |
 | Security | Adversarial tests of every RPC (no session, no CSRF, foreign origin and host, forged tokens, oversized and slow bodies, protected fields) | [threat model](security/threat-model.md) |
 | Performance | 1,000 hosts, 1,000 machines, 100 pools, 100 clusters, 15 users | [performance.md](performance.md) |

@@ -63,7 +63,7 @@ const physicalHost: FormPolicy = {
   'spec.inspector.console': {
     label: 'Kernel consoles',
     item: 'Console',
-    help: 'Where the inspector shows its progress, for example tty0 or ttyS0,115200n8; up to 4. Used from the next inspection or cleaning boot. With inspector v0.6.0 or older, put the one you watch last.',
+    help: 'Where the inspector shows its progress, for example tty0 or ttyS0,115200n8; up to 4. Used from the next inspection or cleaning boot. From v0.17, Beskar7 leaves them out when the kernel command line gets too long. With inspector v0.6.0 or older, put the one you watch last.',
   },
   // Boots the server: the Inspect now operation on the host page sets it, with a confirmation.
   'spec.inspection': { mode: 'hidden' },

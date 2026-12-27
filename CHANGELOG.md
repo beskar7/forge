@@ -14,8 +14,8 @@ Support for Beskar7 v0.17, compared with the final v0.17.0. It has not run again
 - The host page lists who holds back the boots of a host, and whether Beskar7 waits for them now. For a claimed host that has not been inspected yet, its machine page says that.
 - The configuration page has Beskar7 v0.17's limit on how many hosts are inspected at once.
 - PCI devices, such as GPUs, with Beskar7 v0.17 and inspector v0.9.0: the form for a machine template asks for them by vendor, device and class, machines and templates show what they require, and the Hardware tab of a host lists the devices in its inspection report, or says why there are none.
-- The install disk can be a `/dev/disk/by-id` or `/dev/disk/by-path` link, in guided provisioning too, which refused them before. Such a link does not move to another disk between boots. It needs inspector v0.9.0. Links that can never work, such as those of a partition, are refused.
-- Diagnostics explains a first boot that waits because the BMC does not clear the network boot, and names a kernel command line that is too long as a cause of an inspection timeout.
+- The install disk can be a `/dev/disk/by-id` or `/dev/disk/by-path` link, in guided provisioning too, which refused them before. Such a link does not move to another disk between boots. It needs inspector v0.9.0. Links of a partition or in another directory are refused. A by-id link names one drive, so in a machine template it fits only one host.
+- Diagnostics explains a first boot that waits because the BMC did not answer when Beskar7 cleared the network boot, or refused the credentials, and names a kernel command line that is too long as a cause of an inspection timeout.
 
 ### Changed
 
