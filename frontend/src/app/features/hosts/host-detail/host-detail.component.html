@@ -193,16 +193,17 @@
                 </dd>
                 <dt>Cleaning mode</dt>
                 <dd class="mono">{{ h.spec?.cleaning?.mode || 'Default' }}</dd>
-                <dt>Addresses</dt>
-                <dd class="mono">
-                  @for (a of h.status?.addresses ?? []; track a.type + a.address) {
-                    <div>
-                      {{ a.address }} <span class="dim">{{ a.type }}</span>
-                    </div>
-                  } @empty {
-                    -
-                  }
-                </dd>
+                <!-- Beskar7 v0.17 no longer fills this in: BMCs mostly reported placeholders. -->
+                @if (h.status?.addresses?.length) {
+                  <dt>Addresses</dt>
+                  <dd class="mono">
+                    @for (a of h.status?.addresses; track a.type + a.address) {
+                      <div>
+                        {{ a.address }} <span class="dim">{{ a.type }}</span>
+                      </div>
+                    }
+                  </dd>
+                }
               </dl>
             </section>
           </div>

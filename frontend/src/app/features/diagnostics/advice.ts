@@ -56,7 +56,9 @@ export const ADVICE: Readonly<Record<string, string>> = {
     'Something outside Beskar7 holds back the boot of this server with a pre-boot.hook annotation on the host, whose key names it. Find out what it waits for: it removes the annotation when the server may boot, and Beskar7 then goes on by itself. If it no longer exists, remove the annotation by hand.',
   // PhysicalHost: first boot of the installed system (v0.17)
   WaitingForPowerOff:
-    'The image is written, and Beskar7 waits for the server to be off before it boots the installed system. It forces the server off five minutes after the report, which needs the BMC. Check that the BMC answers and that its user may change the power state and the boot device.',
+    'The image is written, and Beskar7 waits for the server to be off before it boots the installed system. It forces the server off five minutes after the report, which needs the BMC. Check that the BMC answers and that its user may change the power state.',
+  ClearingBootOverride:
+    'The image is written and the server was seen off. Before Beskar7 boots the installed system, it clears the network boot it had set, and the BMC did not answer that or refused the credentials. Beskar7 tries again by itself. If it lasts, check that the BMC answers and that its credentials are right.',
   BootingInstalledOS:
     'Beskar7 told the BMC to turn the server on into its installed system, and has not seen it on yet. Check that the BMC answers and whether the server is on.',
   // Beskar7Machine: waiting for a host
@@ -95,7 +97,7 @@ export const ADVICE: Readonly<Record<string, string>> = {
   PhysicalHostError: `The claimed host is in an error that needs a change, such as wrong credentials or a rejected certificate. Correct the host, then ${REPLACE}`,
   InvalidHostSelector: `The host selector cannot be evaluated. This failure is final, and a replacement from the same template fails too. To correct it, ${ROLLOUT}`,
   HardwareRequirementsNotMet: `The host has less CPU, memory or disk than the machine asks for, or lacks its PCI devices. If the report lists no PCI devices, the inspector may be older than v0.9.0, which reports them. This failure is final. To keep the requirements, first make sure this host is not chosen again, for example by changing the labels the host selector matches, then ${REPLACE} To change the requirements instead, ${ROLLOUT}`,
-  InspectionTimedOut: `The inspector did not report in time. Usually the host did not boot it over the network, or could not reach the Beskar7 callback URL. Check the host’s console, PXE setup and the callback URL, then ${REPLACE}`,
+  InspectionTimedOut: `The inspector did not report in time. Usually the host did not boot it over the network, or could not reach the Beskar7 callback URL. Check the host’s console, PXE setup and the callback URL. From v0.17, Beskar7 also refuses to boot a host whose kernel command line gets too long, mostly because of a large callback CA: the manager’s log then says “kernel command line too long”. Correct the cause, then ${REPLACE}`,
   DeploymentFailed: `The inspector reported that writing the image failed: the download, the digest check or the disk. ${FROM_TEMPLATE} Otherwise correct the cause, then ${REPLACE}`,
   DeploymentTimedOut: `The image was not written in time. Check that the host can reach the image server, or raise the manager’s deployment timeout for slow storage, then ${REPLACE}`,
 };

@@ -47,6 +47,17 @@ func TestValidateAccepts(t *testing.T) {
 	}
 }
 
+func TestValidateTargetDisk(t *testing.T) {
+	for _, disk := range []string{"", "/dev/nvme0n1", "/dev/disk/by-id/wwn-0x5", "/dev/disk/by-path/pci-0000:00:1f.2-ata-1"} {
+		r := request()
+		r.TargetDisk = disk
+		in, err := validate(r)
+		if err != nil || in.disk != disk {
+			t.Errorf("%q: %v", disk, err)
+		}
+	}
+}
+
 func TestValidateRefuses(t *testing.T) {
 	cases := map[string]func(r *forgev1.ProvisionNodeRequest){
 		"machine name not a hostname": func(r *forgev1.ProvisionNodeRequest) { r.MachineName = "Edge.CP" },
@@ -65,7 +76,9 @@ func TestValidateRefuses(t *testing.T) {
 		"plain-http digest URL": func(r *forgev1.ProvisionNodeRequest) {
 			r.TargetImageDigest, r.TargetImageDigestUrl = "", "http://images/x.sha256"
 		},
-		"by-id disk":       func(r *forgev1.ProvisionNodeRequest) { r.TargetDisk = "/dev/disk/by-id/wwn-0x5" },
+		"by-uuid disk":     func(r *forgev1.ProvisionNodeRequest) { r.TargetDisk = "/dev/disk/by-uuid/1234" },
+		"partition link":   func(r *forgev1.ProvisionNodeRequest) { r.TargetDisk = "/dev/disk/by-id/wwn-0x5-part1" },
+		"link traversal":   func(r *forgev1.ProvisionNodeRequest) { r.TargetDisk = "/dev/disk/by-id/../sda" },
 		"negative minimum": func(r *forgev1.ProvisionNodeRequest) { r.Hardware.MinDiskGb = -1 },
 		"version":          func(r *forgev1.ProvisionNodeRequest) { r.KubernetesVersion = "1.31" },
 		"no SSH key":       func(r *forgev1.ProvisionNodeRequest) { r.SshAuthorizedKeys = nil },

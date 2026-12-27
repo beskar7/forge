@@ -186,6 +186,10 @@ describe('template view', () => {
     expect(validateTemplate({ ...f, staticIP: '10.0.0.5' }).staticIP).toBeDefined();
     expect(validateTemplate({ ...f, staticIP: '192.0.2.10::192.0.2.1:24' })).toEqual({});
     expect(validateTemplate({ ...f, targetDisk: '/dev/sda b' }).targetDisk).toBeDefined();
+    expect(validateTemplate({ ...f, targetDisk: '/dev/disk/by-uuid/1' }).targetDisk).toBeDefined();
+    expect(
+      validateTemplate({ ...f, targetDisk: '/dev/disk/by-id/wwn-1' }).targetDisk,
+    ).toBeUndefined();
     expect(validateTemplate({ ...f, minCPUCores: '0' }).minCPUCores).toBeDefined();
     expect(validateTemplate({ ...f, minMemoryGB: '1.5' }).minMemoryGB).toBeDefined();
     expect(validateTemplate({ ...f, minMemoryGB: '0x10' }).minMemoryGB).toBeDefined();

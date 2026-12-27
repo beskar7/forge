@@ -1,3 +1,4 @@
+import { diskLinkError } from '../../../core/target-disk';
 import { awaitsReport } from '../../../core/host-inspection';
 import type { Beskar7Machine, PhysicalHost } from '../../../core/k8s';
 
@@ -161,10 +162,10 @@ export function validateProvision(f: ProvisionForm): ProvisionErrors {
   }
   if (f.targetDisk) {
     e.targetDisk = f.targetDisk.startsWith('/dev/disk/')
-      ? '/dev/disk/by-* paths do not work (the inspector has no udev). Use a kernel name such as /dev/sda.'
+      ? diskLinkError(f.targetDisk)
       : DISK.test(f.targetDisk)
         ? undefined
-        : 'A kernel name such as /dev/sda.';
+        : 'A device path such as /dev/sda, or a link in /dev/disk/by-id or by-path.';
   }
   e.minCpuCores = minimum(f.minCpuCores);
   e.minMemoryGb = minimum(f.minMemoryGb);

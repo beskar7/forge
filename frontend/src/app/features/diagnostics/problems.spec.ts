@@ -1,3 +1,4 @@
+import { ADVICE } from './advice';
 import {
   type Beskar7Machine,
   type Condition,
@@ -576,6 +577,10 @@ describe('Beskar7 v0.17', () => {
     expect(brief(hostProblems(host({ state: 'Deploying', conditions: [off] }), NOW))).toEqual([
       'warning WaitingForPowerOff',
     ]);
+    const clearing = falseCondition('InstalledOSBooted', 'ClearingBootOverride', 30);
+    const [p] = hostProblems(host({ state: 'Deploying', conditions: [clearing] }), NOW);
+    expect(p.reason).toBe('ClearingBootOverride');
+    expect(ADVICE['ClearingBootOverride']).toContain('network boot');
     const bmc = falseCondition('RedfishConnectionReady', 'BMCUnreachable');
     expect(brief(hostProblems(host({ state: 'Deploying', conditions: [off, bmc] }), NOW))).toEqual([
       'warning BMCUnreachable',

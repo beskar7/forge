@@ -281,7 +281,9 @@
             [attr.aria-describedby]="describedBy('targetDisk', 'targetDisk-hint')"
           />
           <span class="dim" id="targetDisk-hint"
-            >A device path or name, for example /dev/sda. Empty lets the provisioner choose.</span
+            >Empty lets the inspector pick the smallest eligible disk. A name such as /dev/sda can
+            move to another disk between boots; a /dev/disk/by-id or by-path link does not, but
+            needs inspector v0.9.0 or later.</span
           >
           @if (showErrors() && errors().targetDisk; as e) {
             <span class="err" id="err-targetDisk">{{ e }}</span>

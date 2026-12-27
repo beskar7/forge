@@ -116,7 +116,8 @@ export type ProvisionNodeRequest = Message<"forge.v1alpha1.ProvisionNodeRequest"
   targetImageDigestUrl: string;
 
   /**
-   * Optional install disk by kernel name, for example /dev/sda.
+   * Optional install disk: a device such as /dev/sda or, with inspector v0.9.0
+   * or later, a /dev/disk/by-id or /dev/disk/by-path link of a whole disk.
    *
    * @generated from field: string target_disk = 11;
    */

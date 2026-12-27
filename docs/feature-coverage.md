@@ -7,7 +7,7 @@ This document measures how much of Beskar7 functionality Forge covers. It lists 
 | Item | Value |
 |---|---|
 | Analysed Beskar7 revision (authoritative) | `v0.16.0`, commit `e1b37f4`, 2026-12-16. Fields, condition reasons, manager flags, chart values, metrics and RBAC were compared with v0.15.1, which was compared with v0.14.0 |
-| Latest Beskar7 release | `v0.16.1`; pre-release `v0.17.0-rc.1` (`a735323`, 2026-12-23), whose changes since v0.16.1 were compared and are marked v0.17.0 here |
+| Latest Beskar7 release | `v0.17.0` (`29a6641`, 2026-12-27), whose changes since v0.16.1 were compared and are marked v0.17.0 here |
 | Local Beskar7 checkout | `f1a7e2a`, detached HEAD (about v0.10.2 plus 7 unreleased commits); older than the target, used only for the "Since" column |
 | Lab Beskar7 version | `v0.16.1` as of 2026-12-22, `v0.16.0` from 2026-12-19, `v0.15.1` from 2026-12-12, before that `v0.14.0` (runs with `--enable-host-pools` since 2026-12-11). Each lab check in [validation.md](validation.md) names its version |
 | API group / version | `infrastructure.cluster.x-k8s.io/v1beta2`, the only served and storage version |
@@ -138,7 +138,7 @@ There are no CEL rules and no immutable fields on PhysicalHost. `spec` itself is
 | `status.errorMessage` | Last error; prefixes are meaningful (`inspector reported deploy failure:`, `inspector reported clean failure:`, `Inspection timed out`, `BMC unreachable`) | Detail error banner (sanitized) |
 | `status.hardwareDetails.{manufacturer,model,serialNumber}` | From Redfish `Systems[0]` | Detail summary |
 | `status.hardwareDetails.status.{health,healthRollup,state}` | Redfish system status | Detail summary, health badge |
-| `status.addresses[].{type,address}` | From Redfish EthernetInterfaces | Detail network tab |
+| `status.addresses[].{type,address}` | From Redfish EthernetInterfaces; empty from v0.17.0 | Host page, when there are any |
 | `status.inspectionReport.timestamp` | When the report was accepted (required in the object) | List column "Inspected", hardware tab |
 | `status.inspectionReport.{manufacturer,model,serialNumber,bootModeDetected,firmwareVersion}` | Inspector-reported identity and firmware | Hardware tab |
 | `status.inspectionReport.cpus[].{id,vendor,model,cores,threads,frequency}` | One entry per package | Hardware tab |
@@ -221,7 +221,7 @@ Forge treats a Beskar7Machine spec as immutable after create, following the Clus
 | `spec.targetImageLayout` | string | Enum `Kairos` (default when unset), `Generic`. Immutable (CEL) | v0.16.0 | Not planned (machines are created by Cluster API from templates) | Read-only (machine YAML tab) | immutable after create (Forge policy) |
 | `spec.targetImageDigest` | string | Pattern `^sha256:[a-f0-9]{64}$`. Exactly one of digest or digest URL | v0.4 | Not planned (machines are created by Cluster API from templates) | Read-only (machine YAML tab) | immutable after create (Forge policy) |
 | `spec.targetImageDigestURL` | string | Pattern `^https://[^\s]+$`, maxLength 2048. Resolved once before claim, pinned in status | v0.10.1 | Not planned (machines are created by Cluster API from templates) | Read-only (machine YAML tab) | immutable after create (Forge policy) |
-| `spec.targetDisk` | string | Pattern `^[A-Za-z0-9._:/+-]+$`. Kernel name only; `/dev/disk/by-*` fails | v0.4.x | Not planned (machines are created by Cluster API from templates) | Read-only (machine YAML tab) | immutable after create (Forge policy) |
+| `spec.targetDisk` | string | Pattern `^[A-Za-z0-9._:/+-]+$`. Kernel name, or a `/dev/disk/by-id` or `by-path` link with inspector v0.9.0 | v0.4.x | Not planned (machines are created by Cluster API from templates) | Read-only (machine YAML tab) | immutable after create (Forge policy) |
 | `spec.staticIP` | string | Pattern `<ip>::[<gw>]:<mask>[:<dns>]` (see CRD). Multi-NIC host needs BOOTIF | contract v3 (v0.10 or earlier) | Not planned (machines are created by Cluster API from templates) | Read-only (machine YAML tab) | immutable after create (Forge policy) |
 | `spec.hardwareRequirements.matchAt` | enum `Inspection` \| `Claim` | Default `Inspection`. `Claim` never matches hosts with cleaning `Metadata` | v0.11.0 | Not planned (machines are created by Cluster API from templates) | Read-only (machine YAML tab) | immutable after create (Forge policy) |
 | `spec.hardwareRequirements.pciDevices[].{vendorID,deviceID,classCode,minCount}` | list, maxItems 16 | At least one ID per entry; `minCount` required, minimum 1 | v0.17.0 | Not planned (machines are created by Cluster API from templates) | Read-only (machine page and YAML tab) | immutable after create (Forge policy) |
@@ -239,7 +239,7 @@ Forge treats a Beskar7Machine spec as immutable after create, following the Clus
 | `status.ready` | Provisioned | List, detail header |
 | `status.initialization.provisioned` | CAPI v1beta2 contract flag | Detail header |
 | `status.phase` | `Pending`, `Inspecting`, `Provisioning`, `Provisioned`, `Failed` (free string in the CRD) | List column, badge |
-| `status.addresses[].{type,address}` | Copied from the host at Ready | Detail network section |
+| `status.addresses[].{type,address}` | Copied from the host at Ready; empty from v0.17.0 | Machine page, when there are any |
 | `status.targetImageDigest` | Digest pinned from `targetImageDigestURL` | Image section |
 | `status.targetImageDigestURL` | URL the digest was resolved from | Image section |
 | `status.conditions[]` | `Ready`, `Paused`, `InfrastructureReady`, `PhysicalHostAssociated`, `BootstrapDataReady`, `NodeProviderIDReady`, `PoolClaimValid`; maxItems 32 | Conditions table, terminal reasons highlighted |
@@ -275,7 +275,7 @@ Forge policy for template spec fields: immutable after create, edited by cloning
 | `spec.template.spec.targetImageLayout` | string | Enum `Kairos` (default when unset), `Generic`; mutable on the template | v0.16.0 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
 | `spec.template.spec.targetImageDigest` | string | `^sha256:[a-f0-9]{64}$`; exactly one of digest or digest URL | v0.4 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
 | `spec.template.spec.targetImageDigestURL` | string | `^https://[^\s]+$`, maxLength 2048 | v0.10.1 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
-| `spec.template.spec.targetDisk` | string | `^[A-Za-z0-9._:/+-]+$` | v0.4.x | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
+| `spec.template.spec.targetDisk` | string | `^[A-Za-z0-9._:/+-]+$`. As on the machine; the form refuses other `/dev/disk` links | v0.4.x | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
 | `spec.template.spec.staticIP` | string | Static IP pattern (see CRD). Applied to each machine's provisioning environment (`beskar7.ip=`); a shared template gives every machine the same address, useful only with one replica | contract v3 (v0.10 or earlier) | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit), always with a warning that machines provisioning at the same time conflict (Forge does not know the replica count) |
 | `spec.template.spec.hardwareRequirements.matchAt` | enum `Inspection` \| `Claim` | Default `Inspection` | v0.11.0 | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |
 | `spec.template.spec.hardwareRequirements.minCPUCores` | int32 | minimum 1 | v0.4 or earlier | Create and clone form | Read-only (template YAML tab) | immutable after create (clone to edit) |

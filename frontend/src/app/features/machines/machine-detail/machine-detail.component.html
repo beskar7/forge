@@ -152,16 +152,17 @@
                 </dd>
                 <dt>Provider ID</dt>
                 <dd>{{ m.spec?.providerID || 'Not set' }}</dd>
-                <dt>Addresses</dt>
-                <dd>
-                  @for (a of m.status?.addresses ?? []; track a.type + a.address) {
-                    <div>
-                      {{ a.address }} <span class="dim">({{ a.type }})</span>
-                    </div>
-                  } @empty {
-                    -
-                  }
-                </dd>
+                <!-- Beskar7 v0.17 no longer fills this in: BMCs mostly reported placeholders. -->
+                @if (m.status?.addresses?.length) {
+                  <dt>Addresses</dt>
+                  <dd>
+                    @for (a of m.status?.addresses; track a.type + a.address) {
+                      <div>
+                        {{ a.address }} <span class="dim">({{ a.type }})</span>
+                      </div>
+                    }
+                  </dd>
+                }
               </dl>
             </section>
 
