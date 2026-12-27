@@ -4,7 +4,7 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
-Support for Beskar7 v0.17, compared with the final v0.17.0. It has not run against a v0.17 controller yet.
+Support for Beskar7 v0.17, compared with the final v0.17.0 and [checked in the lab](docs/validation.md#scenario-status) against it.
 
 ### Added
 

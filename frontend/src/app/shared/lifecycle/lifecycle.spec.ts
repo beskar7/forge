@@ -493,6 +493,10 @@ describe('a first boot started by Beskar7 (v0.17)', () => {
       expect(at(s, 'deploy')).toBe(T(12));
       expect(s.find((x) => x.id === 'firstboot')?.note).toContain('fabric');
     }
+    const ready = machineLifecycle(machine('Provisioning', waiting), h).find(
+      (x) => x.id === 'ready',
+    );
+    expect(ready?.detail).toContain('installed system');
   });
 
   it('is done with the machine, and its time is not taken for that of the image', () => {

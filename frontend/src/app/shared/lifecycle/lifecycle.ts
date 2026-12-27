@@ -250,7 +250,9 @@ export function machineLifecycle(m: Beskar7Machine, host?: PhysicalHost): Lifecy
     ...(ready && infra?.status === 'True' ? time(infra.lastTransitionTime, 'finished') : {}),
     detail: ready
       ? `Provider ID ${m.spec?.providerID ?? 'set'}. Cluster API now waits for the node to join.`
-      : 'Set once the host reports the image written.',
+      : boot1
+        ? 'Set once the server is on in its installed system.'
+        : 'Set once the host reports the image written.',
   });
 
   const node = condition(m, 'NodeProviderIDReady');
