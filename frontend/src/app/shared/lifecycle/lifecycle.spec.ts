@@ -496,7 +496,7 @@ describe('a first boot started by Beskar7 (v0.17)', () => {
     const ready = machineLifecycle(machine('Provisioning', waiting), h).find(
       (x) => x.id === 'ready',
     );
-    expect(ready?.detail).toContain('installed system');
+    expect(ready?.detail).toBe('Set once the host is Ready.');
   });
 
   it('is done with the machine, and its time is not taken for that of the image', () => {
