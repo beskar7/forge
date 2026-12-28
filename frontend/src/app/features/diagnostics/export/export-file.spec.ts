@@ -1,6 +1,6 @@
 import { create } from '@bufbuild/protobuf';
 
-import type { KubeEvent, KubeObject } from '../../../core/k8s';
+import { type KubeEvent, type KubeObject, PRE_BOOT_HOOK_PREFIX } from '../../../core/k8s';
 import {
   Capability_State,
   GetCapabilitiesResponseSchema,
@@ -83,7 +83,7 @@ const meta = (name: string, namespace?: string) => ({
   },
   annotations: {
     'cluster.x-k8s.io/paused': 'NOT-LISTED',
-    [`boot.${INFRA}/hook-owner-x`]: 'NOT-LISTED',
+    [`${PRE_BOOT_HOOK_PREFIX}hook-owner-x`]: 'NOT-LISTED',
     'kubectl.kubernetes.io/last-applied-configuration': 'NOT-LISTED',
   },
   ownerReferences: [{ apiVersion: 'v1', kind: 'Cluster', name: 'prod-eu', uid: 'NOT-LISTED' }],
@@ -262,6 +262,13 @@ function collected(over: Partial<Collected> = {}, all = objects()): Collected {
     capabilities: {
       value: create(GetCapabilitiesResponseSchema, {
         kubernetesVersion: 'v1.35.0',
+        components: [
+          {
+            name: 'beskar7-controller-manager',
+            version: 'v0.17.0',
+            source: 'Deployment bmc-ns/beskar7-ctl',
+          },
+        ],
         capabilities: [
           { id: 'hosts', state: Capability_State.AVAILABLE, reason: 'NOT-LISTED jane' },
         ],
@@ -467,6 +474,111 @@ describe('buildExport', () => {
     expect(doc.leftOut.eventsOfOtherKinds).toBe(1);
   });
 
+  it('names no namespace in a source when nothing else says it is one', () => {
+    const d = collected();
+    d.health = { value: [], missing: 'not permitted' };
+    d.managers = { value: null, missing: 'not permitted' };
+    d.capabilities.value!.components[0].source = 'Deployment only-here/x-ctl';
+    const { file, doc } = parse(d);
+    expect(doc.versions.components[0].source).toBe('Deployment');
+    expect(file.text).not.toContain('only-here');
+  });
+
+  it('knows the names of everything that was read, also what stays out', () => {
+    const all = objects();
+    all.PhysicalHostPool.push({
+      apiVersion: `${INFRA}/v1beta2`,
+      kind: 'PhysicalHostPool',
+      metadata: { name: 'other-pool' },
+      spec: { hostNamespaces: ['secret-ns'] },
+    } as unknown as KubeObject);
+    const d = collected({ namespace: 'metal-berlin' }, all);
+    d.events.value = [
+      event('pool other-pool in secret-ns, Pod acme-pod-1 on S3.corp.example'),
+      event('Get "https://s3.corp.example/x": refused'),
+      {
+        ...event('x'),
+        involvedObject: { apiVersion: 'v1', kind: 'Pod', name: 'acme-pod-1' },
+      } as KubeEvent,
+    ];
+    const text = parse(d).file.text;
+    for (const s of ['other-pool', 'secret-ns', 'acme-pod-1', 'corp.example']) {
+      expect(text.toLowerCase()).not.toContain(s);
+    }
+  });
+
+  it('keeps only the finalizers it knows exactly', () => {
+    const all = objects();
+    all.PhysicalHost[0].metadata.finalizers = [
+      `physicalhost.${INFRA}`,
+      `${INFRA}/customer-y`,
+      'acme.cluster.x-k8s.io/customer-y',
+    ];
+    const host = parse(collected({}, all)).doc.objects.PhysicalHost[0];
+    expect(host.metadata.finalizers[0]).toBe(`physicalhost.${INFRA}`);
+    expect(JSON.stringify(host.metadata.finalizers)).not.toContain('customer-y');
+  });
+
+  it('counts labels named like something of JavaScript', () => {
+    const all = objects();
+    all.PhysicalHost[0].metadata.labels = { constructor: 'NOT-LISTED' };
+    const host = parse(collected({}, all)).doc.objects.PhysicalHost[0];
+    expect(host.metadata.labels).toEqual({ known: [], others: 1 });
+  });
+
+  it('removes the whole query of a URL field', () => {
+    const all = objects();
+    (all.PhysicalHost[0] as unknown as { spec: { inspection: object } }).spec.inspection = {
+      imageURL: `https://img.test/i?sig=a'hunter2 "hunter2`,
+    };
+    expect(parse(collected({}, all)).file.text).not.toContain('hunter2');
+  });
+
+  it('shortens long texts and problems, and says so', () => {
+    const d = collected();
+    d.events.value = [event('long '.repeat(5000))];
+    const { doc } = parse(d, true, { ...LIMITS, problems: 1 });
+    expect(doc.events[0].message).toMatch(/… \(shortened\)$/);
+    expect(doc.problems).toHaveLength(1);
+    expect(doc.leftOut.cut.Problem).toBeGreaterThan(0);
+  });
+
+  it('is not slowed down by hostile texts', () => {
+    const n = 32_000;
+    const texts = [
+      'a'.repeat(n) + ' ://',
+      '_'.repeat(n),
+      'https://h/' + '.'.repeat(n),
+      ':'.repeat(n) + 'z',
+      'a://'.repeat(n / 4),
+      'a@'.repeat(n / 2),
+      '1.'.repeat(n / 2),
+      'a-'.repeat(n / 2),
+      '00:'.repeat(n / 3),
+      '\\'.repeat(n),
+      'https://h?' + '\\'.repeat(n),
+      '://a?'.repeat(n / 5),
+      ' '.repeat(n),
+      'bearer '.repeat(n / 7),
+      '"'.repeat(n),
+      'https://a:' + '1'.repeat(n),
+      '/dev/disk/by-'.repeat(n / 13),
+      'authorization'.repeat(n / 13),
+      'invalid port "'.repeat(n / 14),
+      '&a'.repeat(n / 2),
+      'f'.repeat(n),
+      ',a'.repeat(n / 2) + '://',
+      'https://' + ',a'.repeat(n / 2),
+    ];
+    for (const text of texts) {
+      const d = collected();
+      d.events.value = Array.from({ length: 5 }, () => event(text));
+      const start = performance.now();
+      parse(d);
+      expect(performance.now() - start, text.slice(0, 20)).toBeLessThan(1000);
+    }
+  }, 30_000);
+
   describe('limits', () => {
     const many = (healthy: number) => {
       const all = objects();
@@ -497,7 +609,12 @@ describe('buildExport', () => {
     };
 
     it('keeps objects and events with problems first', () => {
-      const { file, doc } = parse(many(9), false, { objects: 3, events: 2, bytes: 1e9 });
+      const { file, doc } = parse(many(9), false, {
+        objects: 3,
+        events: 2,
+        problems: 500,
+        bytes: 1e9,
+      });
       expect(doc.objects.PhysicalHost).toHaveLength(3);
       expect(doc.objects.PhysicalHost[0].name).toBe('node-a17');
       expect(

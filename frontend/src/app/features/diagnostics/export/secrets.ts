@@ -8,8 +8,8 @@
 const REDACTED = '[redacted]';
 const MARKER = `${REDACTED}@`;
 
-/** Where a URL starts. */
-const SCHEME = /[a-zA-Z][a-zA-Z0-9+.-]*:\/\//g;
+/** Between the scheme and the rest of a URL. The bound keeps long runs of letters cheap. */
+const SCHEME = /(?<=[a-zA-Z][a-zA-Z0-9+.-]{0,30}):\/\//g;
 /** The "@" introduces an image digest rather than ending credentials. */
 const IMAGE_REF =
   /^(\[[0-9a-fA-F:.%]+\]|[A-Za-z0-9.-]+)(:[0-9]{1,5})?\/[^@\s]*@sha(256|512):[0-9a-fA-F]+/;
@@ -26,9 +26,15 @@ const SPLIT = /^["\s]+[^\s"]*@/;
 const MAX_PASSWORD = 128;
 
 /** Every rule needs one of these. Most values are short words without any. */
-const SUSPECT = /:\/\/|bearer\s|basic\s|invalid /i;
+const SUSPECT = /:\/\/|:\\+\/|[?&]|bearer\s|basic\s|invalid /i;
+/** Slashes as some JSON encoders write them, which would hide a URL. */
+const ESCAPED_SLASHES = /:\\+\/\\*\//;
 
-const QUERY = /([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s"'<>\\?#]*)([?#])[^\s"'<>\\]*/g;
+const BEFORE_QUERY = /[^\s"?#]*/y;
+/** Up to white space or a quote; what a backslash introduces, such as \\u0026, is part of it. */
+const QUERY = /(?:\\.|[^\s"\\])*/y;
+/** A parameter of a URL without its scheme. */
+const PARAMETER = /([?&][\w.%-]{1,64}=)(?!\[redacted\])[^\s"&]+/g;
 
 /** What the gateway removes from a text. */
 export function sanitizeText(s: string): string {
@@ -43,7 +49,42 @@ export function stripSecrets(s: string): string {
   if (!SUSPECT.test(s)) {
     return s;
   }
-  return sanitizeText(s).replace(QUERY, `$1$2${REDACTED}`);
+  const plain = ESCAPED_SLASHES.test(s) ? s.replace(/\\+\//g, '/') : s;
+  return stripQueries(sanitizeText(plain)).replace(PARAMETER, `$1${REDACTED}`);
+}
+
+/** The same for a field that is one URL, where white space and quotes end nothing. */
+export function stripURL(s: string): string {
+  return stripSecrets(s).replace(/([?#]).*$/s, `$1${REDACTED}`);
+}
+
+function stripQueries(s: string): string {
+  let out = '';
+  let pos = 0;
+  for (let at = s.indexOf('://'); at >= 0; at = s.indexOf('://', pos)) {
+    BEFORE_QUERY.lastIndex = at + 3;
+    BEFORE_QUERY.test(s);
+    let end = BEFORE_QUERY.lastIndex;
+    if (s[end] === '?' || s[end] === '#') {
+      out += s.slice(pos, end + 1) + REDACTED;
+      QUERY.lastIndex = end + 1;
+      QUERY.test(s);
+      end = QUERY.lastIndex;
+    } else {
+      out += s.slice(pos, end);
+    }
+    pos = end;
+  }
+  return out + s.slice(pos);
+}
+
+/** Without these characters at the end; a regular expression for it is slow on long runs. */
+export function trimEnd(s: string, chars: string): string {
+  let end = s.length;
+  while (end > 0 && chars.includes(s[end - 1])) {
+    end--;
+  }
+  return s.slice(0, end);
 }
 
 function sanitizeURLs(s: string): string {
@@ -71,18 +112,14 @@ function sanitizeURL(s: string): string {
     return IMAGE_REF.test(word) ? s : MARKER + s.slice(at + 1);
   }
   // Punctuation after a URL is not part of it.
-  const bad = BAD_PORT.exec(word.replace(/[:;,.)']+$/, ''))?.[0];
+  const bad = BAD_PORT.exec(trimEnd(word, ":;,.)'"))?.[0];
   if (bad) {
     const near = s.slice(0, end + MAX_PASSWORD).lastIndexOf('@');
     return near >= 0 ? MARKER + s.slice(near + 1) : REDACTED + s.slice(bad.length);
   }
   // https://admin:12 34@bmc: what looks like a port is half a password.
   const rest = SPLIT.exec(s.slice(end))?.[0];
-  if (
-    rest &&
-    AUTHORITY.test(word) &&
-    (word.replace(/:+$/, '').includes(':') || rest.includes(':'))
-  ) {
+  if (rest && AUTHORITY.test(word) && (trimEnd(word, ':').includes(':') || rest.includes(':'))) {
     return MARKER + s.slice(end + rest.length);
   }
   return s;

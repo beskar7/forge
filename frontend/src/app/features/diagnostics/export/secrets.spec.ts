@@ -1,5 +1,5 @@
 import cases from '../../../../../../gateway/internal/resources/testdata/sanitize.json';
-import { sanitizeText, stripSecrets } from './secrets';
+import { sanitizeText, stripSecrets, stripURL } from './secrets';
 
 describe('sanitizeText', () => {
   it('does what the gateway does', () => {
@@ -36,6 +36,24 @@ describe('stripSecrets', () => {
     expect(stripSecrets('"https://a.test/x#key" and http://b.test?k=v')).toBe(
       '"https://a.test/x#[redacted]" and http://b.test?[redacted]',
     );
+    for (const text of [
+      String.raw`https://h.test/i?a=1\u0026sig=hunter2`,
+      `https://h.test/i?sig=ab'hunter2 x`,
+      'https://h.test/i?sig=ab<hunter2>',
+      String.raw`https://h.test/i?sig=ab\"hunter2`,
+      String.raw`{"u":"https:\/\/u:hunter2@h.test\/x?sig=hunter2"}`,
+      '"h.test/i?X-Amz-Signature=hunter2&b=hunter2"',
+      'https://h.test/i?next=https://i.test/hunter2',
+    ]) {
+      expect(stripSecrets(text), text).not.toContain('hunter2');
+    }
     expect(stripSecrets('is it down? #1')).toBe('is it down? #1');
+  });
+});
+
+describe('stripURL', () => {
+  it('cuts everything after the path', () => {
+    expect(stripURL(`https://h.test/i?sig=a' "b`)).toBe('https://h.test/i?[redacted]');
+    expect(stripURL('https://h.test/i')).toBe('https://h.test/i');
   });
 });

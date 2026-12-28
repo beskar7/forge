@@ -78,28 +78,44 @@ export class ExportComponent {
   /** Nothing of the file is kept once the dialog is closed, by a button or by Escape. */
   protected closed(): void {
     this.reader?.abort();
+    this.reader = null;
+    this.reading.set(false);
     this.data.set(null);
     this.search.set('');
     this.notice.set('');
     this.placeholders.set(true);
   }
 
-  protected async read(): Promise<void> {
+  protected readOrStop(): void {
+    if (this.reading()) {
+      this.reader?.abort();
+    } else {
+      void this.read();
+    }
+  }
+
+  private async read(): Promise<void> {
     this.reader?.abort();
     const reader = new AbortController();
     this.reader = reader;
     this.reading.set(true);
-    this.notice.set('');
+    this.notice.set('Reading, for up to a minute…');
     try {
       const data = await this.service.collect(this.ns.selected(), reader.signal);
       // Without a session every part would be missing, for one reason.
       if (this.session.state() !== 'expired') {
         this.data.set(data);
         this.notice.set('The file is ready to read. Nothing was saved yet.');
+      } else {
+        this.notice.set('');
       }
     } catch (err) {
       if (!reader.signal.aborted) {
+        this.notice.set('');
         throw err;
+      }
+      if (this.reader === reader) {
+        this.notice.set('Stopped.');
       }
     } finally {
       if (this.reader === reader) {
@@ -107,11 +123,6 @@ export class ExportComponent {
         this.reading.set(false);
       }
     }
-  }
-
-  protected cancel(): void {
-    this.reader?.abort();
-    this.notice.set('Stopped. Nothing was saved.');
   }
 
   protected download(file: ExportFile): void {

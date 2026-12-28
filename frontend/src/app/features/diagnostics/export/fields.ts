@@ -11,7 +11,7 @@ import {
   SET_NAME_LABEL,
 } from '../../clusters/cluster-view';
 import type { NameKind, Placeholders } from './placeholders';
-import { stripSecrets } from './secrets';
+import { stripSecrets, stripURL } from './secrets';
 
 /**
  * What may leave in the diagnostic export (ADR-0026). A field that is not
@@ -67,10 +67,13 @@ const NAME_KINDS: Readonly<Record<string, NameKind>> = {
   Secret: 'secret',
   Node: 'node',
   Namespace: 'namespace',
+  Pod: 'component',
+  Deployment: 'component',
+  ReplicaSet: 'component',
 };
 
 export function nameKind(kind: string | undefined): NameKind {
-  return NAME_KINDS[kind ?? ''] ?? 'object';
+  return kind && Object.hasOwn(NAME_KINDS, kind) ? NAME_KINDS[kind] : 'object';
 }
 
 /** A reference to another object, whose kind says what its name is. */
@@ -113,7 +116,7 @@ const KEY_PREFIXES: readonly { prefix: string; kind: NameKind }[] = [
 
 /** The key as the file shows it, or undefined if Forge does not interpret it. */
 function shownKey(key: string, ctx: Context): string | undefined {
-  if (key in LABEL_VALUES || key === PAUSED_ANNOTATION) {
+  if (Object.hasOwn(LABEL_VALUES, key) || key === PAUSED_ANNOTATION) {
     return key;
   }
   const p = KEY_PREFIXES.find((x) => key.startsWith(x.prefix));
@@ -140,7 +143,7 @@ const labels: Special = (v, ctx) => {
       others++;
       continue;
     }
-    const kind = LABEL_VALUES[key];
+    const kind = Object.hasOwn(LABEL_VALUES, key) ? LABEL_VALUES[key] : undefined;
     known.push({
       key: shown,
       ...(kind
@@ -159,7 +162,7 @@ const selector: Special = (v, ctx) => {
   };
   const values = (key: string, list: unknown[]) =>
     list.map((x) => {
-      const kind = LABEL_VALUES[key];
+      const kind = Object.hasOwn(LABEL_VALUES, key) ? LABEL_VALUES[key] : undefined;
       return walk(name(!kind || kind === 'keep' ? 'value' : kind), x, ctx, key);
     });
   const key = (k: string) => shownKey(k, ctx) ?? '(another key)';
@@ -177,7 +180,9 @@ const selector: Special = (v, ctx) => {
   ];
 };
 
-const KNOWN_FINALIZER = /^([a-z0-9-]+\.)*cluster\.x-k8s\.io(\/|$)|^(foregroundDeletion|orphan)$/;
+/** Of the kinds that are exported. Others can be named after a customer. */
+const KNOWN_FINALIZER =
+  /^(((physicalhost|physicalhostpool|beskar7machine|beskar7cluster)\.infrastructure|cluster|machine|(machinedeployment|machineset)(\.topology)?)\.cluster\.x-k8s\.io|cluster\.x-k8s\.io\/(machinedeployment|machineset)|foregroundDeletion|orphan)$/;
 
 const finalizer: Special = (v, ctx) =>
   typeof v === 'string' && KNOWN_FINALIZER.test(v)
@@ -412,6 +417,9 @@ export const OBJECT_FIELDS: Readonly<Record<string, Fields>> = {
           machineDeployments: each(
             fields({ class: name('class'), name: name('deployment'), replicas: 'keep' }),
           ),
+          machinePools: each(
+            fields({ class: name('class'), name: name('deployment'), replicas: 'keep' }),
+          ),
         }),
       }),
     }),
@@ -476,6 +484,19 @@ export const EVENT_FIELDS: Fields = {
   involvedObject: reference,
 };
 
+/** Longer texts are cut, or a few of them would push objects out of the file. */
+export const MAX_TEXT = 4000;
+
+/** Only for a text in which secrets and names are replaced: half of one is not recognised. */
+export function shorten(s: string): string {
+  return s.length > MAX_TEXT ? s.slice(0, MAX_TEXT) + '… (shortened)' : s;
+}
+
+export function exportURL(v: string, names: Placeholders): string {
+  const url = stripURL(v);
+  return /^[a-z][a-z0-9+.-]{0,30}:\/\//i.test(url) ? names.url(url) : names.address(url);
+}
+
 function leaf(rule: Leaf, v: string, ctx: Context): string {
   const { names, collecting } = ctx;
   if (collecting && rule === 'keep') {
@@ -506,14 +527,14 @@ function leaf(rule: Leaf, v: string, ctx: Context): string {
     case 'address':
       return names.address(safe);
     case 'url':
-      return /^[a-z][a-z0-9+.-]*:\/\//i.test(safe) ? names.url(safe) : names.address(safe);
+      return exportURL(v, names);
     case 'text':
       // What a text contains is replaced once all names are known.
       if (collecting) {
-        names.knowProviderIDs(safe);
+        names.learn(safe);
         return '';
       }
-      return names.text(safe);
+      return shorten(names.text(safe));
   }
 }
 

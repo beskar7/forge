@@ -78,6 +78,48 @@ describe('Placeholders', () => {
     expect(p.url('https://[redacted]@10.1.2.3')).toBe('https://[redacted]@<ip-1>');
   });
 
+  it('finds addresses next to punctuation, in URLs and in longer words', () => {
+    const p = new Placeholders(true);
+    p.mac('0c:c4:7a:00:a1:77');
+    p.address('10.20.30.40');
+    p.address('fd00::1');
+    for (const [text, want] of [
+      ['dial fd00::1: connection refused', 'dial <ip-2>: connection refused'],
+      ['addr:fd00::1 bad, node:fd00::1.', 'addr:<ip-2> bad, node:<ip-2>.'],
+      ['at:10.20.30.40:80', 'at:<ip-1>:80'],
+      ['0c:c4:7a:00:a1:77: no link', '<mac-1>: no link'],
+      ['https://boot.x/ipxe/0c:c4:7a:00:a1:77', 'https://<address-1>/…/<mac-1>'],
+      [
+        'https://10.20.30.40/redfish/v1/Chassis/0c:c4:7a:00:a1:77',
+        'https://<ip-1>/redfish/v1/Chassis/<mac-1>',
+      ],
+      ['https://10.20.30.40,https://10.0.0.2:6443', 'https://<ip-1>,https://<ip-3>:6443'],
+      ['ip-10.20.30.40 host_10.20.30.40 ip-10-20-30-40', 'ip-<ip-1> host_<ip-1> ip-<ip-1>'],
+      ['pxelinux.cfg/01-0c-c4-7a-00-a1-77', 'pxelinux.cfg/01-<mac-1>'],
+      ['0cc47a00a177 0cc4.7a00.a177 eth0-0c-c4-7a-00-a1-77', '<mac-1> <mac-1> eth0-<mac-1>'],
+      ['release-1.2.3.4 foo::bar std::cafe', 'release-1.2.3.4 foo::bar std::cafe'],
+    ]) {
+      expect(p.text(text)).toBe(want);
+    }
+    const infiniband = '80:00:02:08:fe:80:00:00:00:00:00:00:7c:fe:90:03:00:12:34:56';
+    expect(p.text(`port ${infiniband}`)).toBe(`port ${p.mac(infiniband)}`);
+  });
+
+  it('finds names that a text writes in another case', () => {
+    const p = known();
+    p.address('BMC-A17:8443');
+    p.knowSerial('SN-Abc-9988');
+    expect(p.text('BMC-A17 WORKER-01 SN-ABC-9988 jane doe')).toBe(
+      '<address-2> <host-1> <serial-1> <person-1>',
+    );
+  });
+
+  it('does not take white space for a name', () => {
+    const p = new Placeholders(true);
+    p.know('person', '   ');
+    expect(p.text('3 of 4   x')).toBe('3 of 4   x');
+  });
+
   it('keeps local disk paths and no identifiers', () => {
     const p = new Placeholders(true);
     for (const s of [
@@ -97,6 +139,14 @@ describe('Placeholders', () => {
     expect(p.text('no /dev/disk/by-id/wwn-0x5000, only /dev/sda')).toBe(
       'no /dev/disk/by-id/<disk-1>, only /dev/sda',
     );
+    expect(p.disk('/dev/mapper/customer-x')).toBe('/dev/mapper/<disk-4>');
+    expect(p.disk('customer-x')).toMatch(/^<disk/);
+    expect(p.text('wwn-0x5000, naa.5000c5 and iqn.2020-01.com.acme:customer-x')).toMatch(
+      /^<disk-1>, <disk-\d> and <disk-\d>$/,
+    );
+    for (const s of ['sda', '/dev/nvme0n1p2', 'dm-0', 'md127']) {
+      expect(p.disk(s)).toBe(s);
+    }
     expect(p.interface('eth0')).toBe('eth0');
     expect(p.interface('enxaabbccddee01')).toBe('<interface-1>');
   });

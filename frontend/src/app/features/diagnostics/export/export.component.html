@@ -24,20 +24,15 @@
       <span>Replace names, addresses and serial numbers with placeholders</span>
     </label>
     <div class="actions">
-      @if (reading()) {
-        <button type="button" class="b7-btn b7-btn--secondary" (click)="cancel()">Stop</button>
-        <span role="status">Reading, for up to a minute…</span>
-      } @else {
-        <button
-          type="button"
-          class="b7-btn"
-          [class.b7-btn--primary]="!file()"
-          [class.b7-btn--secondary]="!!file()"
-          (click)="read()"
-        >
-          {{ file() ? 'Read again' : 'Create the file' }}
-        </button>
-      }
+      <button
+        type="button"
+        class="b7-btn"
+        [class.b7-btn--primary]="!file() && !reading()"
+        [class.b7-btn--secondary]="!!file() || reading()"
+        (click)="readOrStop()"
+      >
+        {{ reading() ? 'Stop' : file() ? 'Read again' : 'Create the file' }}
+      </button>
     </div>
   </div>
 

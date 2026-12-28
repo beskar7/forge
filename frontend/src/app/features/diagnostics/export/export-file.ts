@@ -17,7 +17,15 @@ import {
 } from '../../../gen/forge/v1alpha1/system_pb';
 import { isoTime } from '../component-view';
 import { type Problem, type Sources, findProblems } from '../problems';
-import { type Context, EVENT_FIELDS, exportObject, nameKind, walkFields } from './fields';
+import {
+  type Context,
+  EVENT_FIELDS,
+  exportObject,
+  exportURL,
+  nameKind,
+  shorten,
+  walkFields,
+} from './fields';
 import { type NameKind, Placeholders } from './placeholders';
 import { stripSecrets } from './secrets';
 
@@ -60,9 +68,10 @@ export interface Collected {
 export interface Limits {
   objects: number;
   events: number;
+  problems: number;
   bytes: number;
 }
-export const LIMITS: Limits = { objects: 500, events: 500, bytes: 5_000_000 };
+export const LIMITS: Limits = { objects: 500, events: 500, problems: 500, bytes: 5_000_000 };
 
 export interface ExportFile {
   text: string;
@@ -160,8 +169,10 @@ export function buildExport(
   // Names first, from everything that was read, also what a limit cuts.
   knowUser(data, names);
   knowComponents(data, names);
-  objects.forEach((o) => exportObject(o, context(o.kind, true)));
-  events.forEach((e) => walkFields(EVENT_FIELDS, e as unknown as Json, context('Event', true), ''));
+  OBJECT_KINDS.forEach((k) => list(k).forEach((o) => exportObject(o, context(k, true))));
+  data.events.value.forEach((e) =>
+    walkFields(EVENT_FIELDS, e as unknown as Json, context('Event', true), ''),
+  );
 
   const notes: string[] = [];
   const cut: Json = {};
@@ -201,6 +212,8 @@ export function buildExport(
     .slice(0, limits.events)
     .map(({ e }) => walkFields(EVENT_FIELDS, e as unknown as Json, context('Event', false), ''));
 
+  noteCut('Problem', problems.length - limits.problems);
+
   const missing: Json = {};
   const noteMissing = (what: string, why: Missing | undefined) => {
     if (why) {
@@ -228,7 +241,7 @@ export function buildExport(
       ? 'Names, addresses and serial numbers that Forge knows are replaced. The same value has the same placeholder everywhere in this file.'
       : 'Not used: names, addresses and serial numbers are as they are in the cluster.',
     versions: versions(data),
-    problems: problems.map((p) => exportProblem(p, names)),
+    problems: problems.slice(0, limits.problems).map((p) => exportProblem(p, names)),
     components: data.health.value.map((n) => componentNamespace(n, names)),
     managers: managers(data, names),
     objects: {} as Record<string, Json[]>,
@@ -411,7 +424,7 @@ function exportProblem(p: Problem, names: Placeholders): Json {
     namespace: p.namespace ? names.name('namespace', p.namespace) : undefined,
     name: names.name(kind, p.name),
     reason: stripSecrets(p.reason),
-    message: names.text(stripSecrets(p.message)),
+    message: shorten(names.text(stripSecrets(p.message))),
     // Forge's own words, without names.
     advice: p.advice,
     since: p.since,
@@ -427,7 +440,8 @@ function versions(data: Collected): Json {
     components: caps?.components.map((c) => ({
       name: stripSecrets(c.name),
       version: stripSecrets(c.version),
-      source: c.source,
+      // The gateway writes the names of the namespace and the Deployment after it.
+      source: c.source.startsWith('Deployment ') ? 'Deployment' : 'API discovery',
     })),
     // Without the reasons: one that says why a read failed can name an account.
     capabilities: caps?.capabilities.map((c) => ({
@@ -448,7 +462,7 @@ function componentNamespace(n: ComponentNamespace, names: Placeholders): Json {
       name: names.name('component', c.deployment),
       version: stripSecrets(c.version),
       state: ComponentHealth_State[c.state] ?? 'UNSPECIFIED',
-      message: names.text(stripSecrets(c.message)),
+      message: shorten(names.text(stripSecrets(c.message))),
       desiredReplicas: c.desiredReplicas,
       availableReplicas: c.availableReplicas,
       pods: c.pods.map((p) => ({
@@ -488,7 +502,7 @@ function flagValue(flag: string, value: string, names: Placeholders): string | u
   }
   switch (FLAG_NAMES[flag]) {
     case 'url':
-      return v.includes('://') ? names.url(v) : names.address(v);
+      return exportURL(value, names);
     case 'namespaces':
       return splitList(v)
         .map((x) => names.name('namespace', x))

@@ -35,7 +35,7 @@ export class ExportService {
   private readonly system = inject(SYSTEM_CLIENT);
   private readonly session = inject(SessionService);
 
-  /** Parts that cannot be read are named in the result; only a lost session or the caller's signal ends it. */
+  /** Parts that cannot be read are named in the result; only the caller's signal ends it. Without a session every part is missing. */
   async collect(namespace: string, signal: AbortSignal): Promise<Collected> {
     const limit = AbortSignal.any([signal, AbortSignal.timeout(READ_LIMIT_MS)]);
     const readAt = Date.now();

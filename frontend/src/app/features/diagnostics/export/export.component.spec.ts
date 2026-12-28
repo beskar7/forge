@@ -17,7 +17,7 @@ function render() {
   });
   const f = TestBed.createComponent(ExportComponent);
   f.detectChanges();
-  return { f, el: f.nativeElement as HTMLElement };
+  return { client, f, el: f.nativeElement as HTMLElement };
 }
 
 const button = (el: HTMLElement, text: string) =>
@@ -75,6 +75,27 @@ describe('ExportComponent', () => {
     f.detectChanges();
     expect(el.querySelector('.matches')?.textContent).toContain('"formatVersion": 1');
     expect(el.textContent).toContain('1 line found');
+  });
+
+  it('stops reading with the same button', async () => {
+    const { client, f, el } = render();
+    // Answers only when the call is given up, as a slow server does.
+    client.list = (_req: unknown, opts?: { signal?: AbortSignal }) =>
+      new Promise((_, reject) =>
+        opts?.signal?.addEventListener('abort', () => reject(new Error('stopped'))),
+      );
+    const b = button(el, 'Create the file');
+    b.click();
+    f.detectChanges();
+    expect(b.textContent).toContain('Stop');
+    expect(el.querySelector('[role=status]')?.textContent).toContain('Reading');
+    b.click();
+    await vi.waitFor(() => {
+      f.detectChanges();
+      expect(b.textContent).toContain('Create the file');
+    });
+    expect(b.isConnected).toBe(true);
+    expect(el.querySelector('textarea')).toBeNull();
   });
 
   it('forgets the file when it is closed', async () => {
