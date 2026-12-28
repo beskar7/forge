@@ -31,7 +31,7 @@ Everything enters the file field by field, from a list per kind of object and pe
 - **Events:** type, reason, message, count, times, the reporting controller, and the object it is about. Not the event's name or the node that reported it.
 - **Answers about versions, health and configuration:** versions, states, counts, times, and the manager's parsed flags. Of an image only the tag. No names of environment variables. No metrics: they describe the installation as a whole and need their own look.
 
-These fields are decided here, because they are easy to get wrong:
+These fields are decided here, because they are easy to get wrong. Where the table says replaced or placeholder, the real value stays when the user turns the placeholders off:
 
 | Field | In the file |
 |---|---|
@@ -56,7 +56,7 @@ These fields are decided here, because they are easy to get wrong:
 
 The issue asked for an option. It is on unless the user turns it off, because a file cannot be called back. The switch is for a helper who works at the same site.
 
-Replaced are the names of objects, namespaces, nodes, pools, Secrets, owners of pre-boot hooks, failure domains, cluster classes and the management cluster; the name, email and groups of the signed-in user; host names, IP and MAC addresses, serial numbers and disk identifiers; selector values; and flags whose value is a name, an address or a URL. In a URL and in a provider ID, the parts are replaced one by one. Of the path of a URL only the last segment stays, in fields and in messages, because it can name a customer or hold a token. The Redfish path of a BMC (`/redfish/v1/…`) stays whole.
+Replaced are the names of objects, namespaces, nodes, pools, Secrets, owners of pre-boot hooks, failure domains, cluster classes and the management cluster; the name, email and groups of the signed-in user; host names, IP and MAC addresses, serial numbers and disk identifiers; selector values; and flags whose value is a name, an address or a URL. In a URL and in a provider ID, the parts are replaced one by one. Of the path of a URL only the last segment stays, in fields and in messages, because it can name a customer or hold a token. The Redfish path of a BMC (`/redfish/v1/…`) stays, apart from names and serial numbers in it.
 
 - **Form.** `<host-1>`, `<ip-3>`: no Kubernetes name can look like that. The numbering is made for each file, and the file has no table of the originals.
 - **Fields first.** A field gets the placeholder of its kind. In free text, a name is replaced only as a whole name, in one pass, longest first. If objects of several kinds share a name, text gets `<name-1>`, and the object lists that as its alias.
@@ -93,7 +93,7 @@ This departs from the issue, which asked for a record of each export. Forge reco
 - Controller logs are not part of it. If they come to the console, their own decision says whether they may enter this file.
 - The threat model and the risk register are updated with the implementation.
 
-Writing this showed two messages that the gateway's redaction missed, on pages too. They were fixed on their own ([#83](https://github.com/beskar7/forge/pull/83)).
+Writing this showed some messages that the gateway's redaction missed, on pages too. They were fixed on their own ([#83](https://github.com/beskar7/forge/pull/83)).
 
 ## Alternatives
 
