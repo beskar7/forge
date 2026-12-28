@@ -155,21 +155,22 @@ func Redact(obj map[string]any) {
 		if v1, ok := st["v1beta1"].(map[string]any); ok {
 			sanitizeConditions(v1)
 		}
+		texts := []map[string]any{st}
 		if dep, ok := st["deprecated"].(map[string]any); ok {
 			for _, v := range dep {
 				if m, ok := v.(map[string]any); ok {
 					sanitizeConditions(m)
+					texts = append(texts, m)
 				}
 			}
 		}
-		texts := []map[string]any{st}
-		for _, k := range []string{"inspection", "cleaning"} { // Runs of a PhysicalHost.
+		for _, k := range []string{"inspection", "cleaning", "inspectionReport"} { // Of a PhysicalHost.
 			if m, ok := st[k].(map[string]any); ok {
 				texts = append(texts, m)
 			}
 		}
 		for _, m := range texts {
-			for _, k := range []string{"failureMessage", "errorMessage", "message"} {
+			for _, k := range []string{"failureMessage", "errorMessage", "message", "pciDevicesError"} {
 				if s, ok := m[k].(string); ok {
 					m[k] = SanitizeText(s)
 				}

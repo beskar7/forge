@@ -4,6 +4,10 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Security
+
+- User names and passwords in URLs are now also removed from the failure message that Cluster API v1beta2 objects keep under `status.deprecated.v1beta1`, and from the reason a host's inspection report gives for having no PCI devices. Both were shown as the controllers wrote them.
+
 ## [0.2.0] - 2026-12-28
 
 Support for Beskar7 v0.17, compared with the final v0.17.0 and [checked in the lab](docs/validation.md#scenario-status) against it. Beskar7 v0.14 to v0.16 stay supported.
