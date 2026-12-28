@@ -134,7 +134,7 @@
                       k.namespace + '/' + k.name
                     }}</a>
                     @if (host(); as h) {
-                      <app-status-plate [label]="h.status?.state || 'Unknown'" />
+                      {{ ' ' }}<app-status-plate [label]="h.status?.state || 'Unknown'" />
                     }
                   } @else if (hostUnknown(); as why) {
                     <span class="dim">{{ why }}</span>
