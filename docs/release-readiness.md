@@ -8,7 +8,7 @@ Date: 2026-12-28, for 0.2.0. First written on 2026-12-13, at the end of mileston
 
 - **What changed.** The console, and in the gateway: guided provisioning accepts `by-id` and `by-path` disk links and refuses a host that no machine can claim yet, the configuration page knows v0.17's new setting, and the gateway reports whether Beskar7 inspects hosts by itself. The chart, the permissions it grants, the dependencies, both Dockerfiles and the release workflow are those of 0.1.1. The API only gained wording in a comment.
 - **How it was reviewed.** Each pull request ([#75](https://github.com/beskar7/forge/pull/75) to [#79](https://github.com/beskar7/forge/pull/79)) had an independent review, and its medium findings were fixed before the merge. There was no separate security review like the [one before 0.1.0](#security-review-before-010).
-- **What the lab check covered.** On 2026-12-27 the new functions ran against Beskar7 v0.17.0 on VMs behind emulated BMCs ([scenario M](validation.md#scenario-status)). That was a local build of the console and the gateway with development sign-in, before this version was set; the published 0.2.0 images have not run in the lab. What the check did not cover is under [known limitations](#known-limitations).
+- **What the lab check covered.** On 2026-12-27 the main new functions ran against Beskar7 v0.17.0 on VMs behind emulated BMCs ([scenario M](validation.md#scenario-status)). That was a local build of the console and the gateway with development sign-in, before this version was set; the published 0.2.0 images have not run in the lab. A template that asks for PCI devices was created, but no machine was made from it. What else the check did not cover is under [known limitations](#known-limitations).
 
 ### 0.1.0
 
@@ -62,7 +62,7 @@ The security review confirmed the main controls in the code: all tenant access i
 | Security | Adversarial tests of every RPC (no session, no CSRF, foreign origin and host, forged tokens, oversized and slow bodies, protected fields) | [threat model](security/threat-model.md) |
 | Performance | 1,000 hosts, 1,000 machines, 100 pools, 100 clusters, 15 users | [performance.md](performance.md) |
 | Install | Install, upgrade, failed upgrade, rollback and uninstall on kind without internet access; real OIDC with Keycloak | `make e2e-install`, `make e2e-oidc`; [validation.md](validation.md) |
-| Lab | Registration, guided provisioning to a Ready node, configuration, the whole host lifecycle, and the functions for Beskar7 v0.17, through the console, on VMs with emulated BMCs. Most of it ran with earlier builds and Beskar7 versions; each scenario names its own | [validation.md](validation.md) |
+| Lab | Registration, guided provisioning to a Ready node, configuration, the whole host lifecycle, and the main functions for Beskar7 v0.17 (scenario M), through the console, on VMs with emulated BMCs. Most of it ran with earlier builds and Beskar7 versions; each scenario names its own | [validation.md](validation.md) |
 | Dependency licenses | Every Go module in the gateway binary and every production npm package has a license ADR-0010 allows; no copyleft | `make gateway-licenses` (CI job `gateway`), Trivy (CI job `trivy-fs`) |
 | Published release | 0.1.1, the release before this one: checksums, attestations of both images, the chart, the manifests and the bundle, and pulls without credentials checked after publishing; installed in the lab with Helm as an upgrade of 0.1.0. 0.2.0 can be checked in the same way only once it is published | [releases](https://github.com/beskar7/forge/releases), [validation.md](validation.md) (scenario J) |
 | Reproducible build | See below | `make reproducible-check`, CI job `reproducible-build` |
@@ -84,7 +84,7 @@ Not validated:
 - Physical hardware. All lab runs used VMs behind emulated BMCs.
 - Draining a node, BMC outages, inspection timeouts and hardware that does not meet the requirements (validation scenarios F and I).
 - An inspection before a claim of a server that is on, or one that times out, and a `Generic` image whose node joins a cluster (scenario L).
-- With Beskar7 v0.17 (scenario M): whether the installed node becomes Ready, a host that lacks the PCI devices a template asks for, a hook that holds a claim's boot, a wipe or the first boot, automatic inspection set at registration, after a wipe or when it fails, the limit on inspections at once, a first boot that waits for the BMC, and `by-id` disk links.
+- With Beskar7 v0.17 (scenario M): whether the installed node becomes Ready, a machine that requires PCI devices, on a host that has them or lacks them, also with `matchAt: Claim`, a hook that holds a claim's boot, a wipe or the first boot, automatic inspection set at registration, after a wipe or when it fails, the limit on inspections at once, the forced power-off after an install, a first boot that waits for the BMC, and `by-id` disk links.
 - Cluster API v1.13 (the lab runs v1.12, same contract), multi-node provisioning, and a real cluster's undo of guided provisioning.
 - An identity provider other than Keycloak, and `helm upgrade` of a Beskar7 release with the exported values.
 
