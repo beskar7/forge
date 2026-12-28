@@ -4,6 +4,10 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Security
+
+- Credentials (user names and passwords in URLs, bearer tokens, basic authorization) are now removed from more messages: the failure message and conditions that Cluster API objects keep for another API version, the reason a host's inspection report gives for having no PCI devices, and the reasons of a failed install or wipe in a host's annotations. They were shown as the controllers and the inspector wrote them.
+
 ## [0.2.0] - 2026-12-28
 
 Support for Beskar7 v0.17, compared with the final v0.17.0 and [checked in the lab](docs/validation.md#scenario-status) against it. Beskar7 v0.14 to v0.16 stay supported.
