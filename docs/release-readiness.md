@@ -98,7 +98,7 @@ Product limits:
 - The audit `client` field can be trusted only at its end ([install guide](operations/install.md#audit-records)).
 - The API is alpha. [CHANGELOG.md](../CHANGELOG.md) records what each version contains, and [ADR-0022](adr/0022-versioning.md) says what its version number and the `forge.v1alpha1` API promise.
 
-Optional items of the mandate that were not built: controller logs in the console, and a diagnostic export with secret redaction.
+Optional items of the mandate that were not built: controller logs in the console. The diagnostic export with secret redaction was added after 0.2.0 ([ADR-0026](adr/0026-diagnostic-export.md)).
 
 ## Compatibility
 

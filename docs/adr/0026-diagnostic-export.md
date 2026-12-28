@@ -1,6 +1,6 @@
 # 0026: Diagnostic export: built in the browser, from a list of what may leave
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 
 ## Context

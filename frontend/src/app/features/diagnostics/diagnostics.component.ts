@@ -4,6 +4,7 @@ import { NamespaceService } from '../../core/namespace.service';
 import { ControllerNoticeComponent } from '../../shared/controller-notice.component';
 import { ComponentsPanelComponent } from './components-panel.component';
 import { EventsPanelComponent } from './events-panel.component';
+import { ExportComponent } from './export/export.component';
 import { MetricsPanelComponent } from './metrics-panel.component';
 import { ProblemsPanelComponent } from './problems-panel.component';
 
@@ -16,6 +17,7 @@ type Tab = 'problems' | 'events' | 'components' | 'metrics';
     ComponentsPanelComponent,
     ControllerNoticeComponent,
     EventsPanelComponent,
+    ExportComponent,
     MetricsPanelComponent,
     ProblemsPanelComponent,
   ],
@@ -29,7 +31,11 @@ type Tab = 'problems' | 'events' | 'components' | 'metrics';
             {{ ns.selected() || 'all namespaces' }}.
           </p>
         </div>
+        <button type="button" class="b7-btn b7-btn--secondary" (click)="export.open()">
+          Export…
+        </button>
       </header>
+      <app-diagnostic-export #export />
       <app-controller-notice />
       <div
         class="b7-tabs"

@@ -86,6 +86,7 @@ Writable spec fields, counted as one row per field in the field tables below. `m
 | Admission validation beyond CRD/CEL | Unsupported (except Beskar7Cluster webhook) | Webhooks proposed in #394 | Server-side dry run before apply |
 | Component health | Supported and available | Deployments and Pods of the Beskar7 and Cluster API controllers | Components tab of Diagnostics, read as the user; a notice for every user when no Beskar7 manager is available (ADR-0017) |
 | Metrics | Supported and available (no Service shipped) | `beskar7_controller_*` on :8443 | Metrics tab of Diagnostics, from an existing Prometheus (ADR-0018). Without one Forge says so and shows no numbers |
+| Diagnostic export | Supported and available | None needed: Forge makes the file in the browser from what the user may read | Export in Diagnostics: versions, problems, objects, events and controller health as JSON, without known secrets, and with placeholders for names and addresses (ADR-0026) |
 
 ## Resource sections
 

@@ -1,0 +1,67 @@
+{
+  "comment": "Cases for the two places that remove known secrets from texts: SanitizeText here and secrets.ts of the diagnostic export in the frontend. Every password goes into https://admin:<password>@bmc.example.test/redfish, and hunter2 must be gone afterwards.",
+  "passwords": [
+    "hunter2",
+    "hunter2/x",
+    "hunter2#x",
+    "hunter2?x",
+    "hunter2@x",
+    "hunter2:x",
+    "hunter2 x",
+    "12/34hunter2",
+    "hunter2\"x",
+    "hunter2%zz",
+    "@hunter2",
+    "/hunter2",
+    "hunter2@",
+    "#hunter2",
+    "12 34hunter2",
+    "12\"hunter2",
+    "12\thunter2"
+  ],
+  "changed": [
+    {
+      "in": "https://ad min:hunter2@bmc",
+      "want": "https://[redacted]@bmc"
+    },
+    {
+      "in": "https://token@bmc",
+      "want": "https://[redacted]@bmc"
+    },
+    {
+      "in": "https://user@corp:hunter2@bmc",
+      "want": "https://[redacted]@bmc"
+    },
+    {
+      "in": "dial https://admin:hunter2@10.0.0.1/redfish failed; Authorization: Bearer abc.def-ghi",
+      "want": "dial https://[redacted]@10.0.0.1/redfish failed; Authorization: Bearer [redacted]"
+    },
+    {
+      "in": "GET: Authorization: Basic YWRtaW46aHVudGVyMg== refused",
+      "want": "GET: Authorization: Basic [redacted] refused"
+    },
+    {
+      "in": "header map[Authorization:[Basic YWRtaW46aHVudGVyMg==]]",
+      "want": "header map[Authorization:[Basic [redacted]]]"
+    },
+    {
+      "in": "{\\\"Authorization\\\":\\\"Basic YWRtaW46aHVudGVyMg==\\\"}",
+      "want": "{\\\"Authorization\\\":\\\"Basic [redacted]\\\"}"
+    },
+    {
+      "in": "\"headers\":{\"Authorization\":[\"Basic YWRtaW46aHVudGVyMg==\"]}",
+      "want": "\"headers\":{\"Authorization\":[\"Basic [redacted]\"]}"
+    }
+  ],
+  "unchanged": [
+    "pull https://registry:5000/node@sha256:abc failed",
+    "pull https://[fd00::1]:5000/node:v1@sha256:abc failed",
+    "see https://example.test/a and mail ops@example.test",
+    "https://bmc.example.test:8443: basic authentication failed",
+    "Get \"https://[fd00::1]/redfish/v1\": dial tcp [fd00::1]:443: connect: connection refused",
+    "https://bmc.example.test: no route to host",
+    "https://bmc.example.test:8443: refused; ask ops@example.test",
+    "https://bmc.example.test is down, ask ops@example.test",
+    "oci://registry.example.test/a:v1, https://b.example.test/c?d=e:f#g"
+  ]
+}
