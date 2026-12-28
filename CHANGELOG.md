@@ -4,7 +4,11 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
-Support for Beskar7 v0.17, compared with the final v0.17.0 and [checked in the lab](docs/validation.md#scenario-status) against it.
+## [0.2.0] - 2026-12-28
+
+Support for Beskar7 v0.17, compared with the final v0.17.0 and [checked in the lab](docs/validation.md#scenario-status) against it. Beskar7 v0.14 to v0.16 stay supported.
+
+Upgrading from 0.1.1 needs nothing beyond the upgrade: the chart's values, its templates and the permissions it grants are the same. Forge does not upgrade Beskar7. Before you move Beskar7 to v0.17, read the notes in [compatibility](docs/compatibility.md#beskar7).
 
 ### Added
 
@@ -171,7 +175,8 @@ The first release candidate of 0.1.0.
 - The gateway refuses empty identity prefixes and plain-HTTP OIDC issuers ([#39](https://github.com/beskar7/forge/pull/39)).
 - CI checks the licenses of the Go modules in the gateway ([#44](https://github.com/beskar7/forge/pull/44)). It already checked dependency licenses with Trivy, and scanned for vulnerabilities and secrets.
 
-[Unreleased]: https://github.com/beskar7/forge/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/beskar7/forge/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/beskar7/forge/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/beskar7/forge/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/beskar7/forge/compare/v0.1.0-rc.5...v0.1.0
 [0.1.0-rc.5]: https://github.com/beskar7/forge/compare/v0.1.0-rc.4...v0.1.0-rc.5

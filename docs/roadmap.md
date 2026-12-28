@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of 2026-12-27. The current release is 0.1.1, a fix for 0.1.0, the first final one; the [release readiness assessment](release-readiness.md) records the review before 0.1.0 and what changed since. Milestones follow the implementation mandate; each lands as one or more reviewed pull requests.
+Status as of 2026-12-28. The current release is 0.2.0, with support for Beskar7 v0.17; the [release readiness assessment](release-readiness.md) says what it was checked with and what was not. Milestones follow the implementation mandate; each lands as one or more reviewed pull requests.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -26,7 +26,7 @@ Status as of 2026-12-27. The current release is 0.1.1, a fix for 0.1.0, the firs
 | M11 | Releases: changelog and versioning (ADR-0022), API cleanup before the first release, a release workflow that publishes images and the chart to GHCR, with manifests, a kustomize base and a bundle without internet access (ADR-0023) | Done (PR #47 to PR #53); 0.1.0-rc.1 tagged without artifacts, 0.1.0-rc.2 published and installed in the lab |
 | M13 | Beskar7 v0.16: safety and compatibility, inspection of an unclaimed host, `Generic` image layout in the template form, lab check | Done (PRs #60, #61 and #62; ADR-0025 for the inspection); [lab-checked](validation.md#scenario-status) (scenario L) |
 | M14 | Before 0.1.0: security review of everything since 0.1.0-rc.1 and its fixes, refreshed readiness assessment and screenshots | Done (PRs #64, #65 and #66); released in 0.1.0-rc.5 (PR #67), and 0.1.0 is made from the same code |
-| M15 | Beskar7 v0.17: safety and compatibility, then the inspection policy, boot holds and PCI devices in the console, then a lab check | Done: safety and compatibility (PR #75), automatic inspection and boot holds (PR #76), PCI devices (PR #77), the comparison with the final v0.17.0 (PR #78); [lab-checked](validation.md#scenario-status) (scenario M) |
+| M15 | Beskar7 v0.17: safety and compatibility, then the inspection policy, boot holds and PCI devices in the console, then a lab check | Done: safety and compatibility (PR #75), automatic inspection and boot holds (PR #76), PCI devices (PR #77), the comparison with the final v0.17.0 (PR #78); [lab-checked](validation.md#scenario-status) (scenario M, PR #79); released in 0.2.0 |
 
 ## Discovery baseline
 
