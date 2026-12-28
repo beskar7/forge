@@ -86,7 +86,11 @@ export class ExportComponent {
     this.placeholders.set(true);
   }
 
-  protected readOrStop(): void {
+  protected readOrStop(event: MouseEvent): void {
+    // The second click of a double click would stop what the first one started.
+    if (event.detail > 1) {
+      return;
+    }
     if (this.reading()) {
       this.reader?.abort();
     } else {

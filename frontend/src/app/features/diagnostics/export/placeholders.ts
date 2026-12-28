@@ -43,7 +43,7 @@ const REMOTE_PATH =
 
 /** Names of the kernel, which say nothing about the site. */
 const KERNEL_DISK =
-  /^(\/dev\/)?((sd|hd|vd|xvd)[a-z]{1,3}\d{0,3}|(nvme\d{1,3}(c\d{1,3})?n\d{1,3}|mmcblk\d{1,3}|md\d{1,3}|(loop|sr|ram)\d{1,3})(p\d{1,3})?|dm-\d{1,4})$/;
+  /^(\/dev\/)?((sd|hd|vd|xvd|dasd)[a-z]{1,3}\d{0,3}|(nvme\d{1,3}((c\d{1,3})?n\d{1,3})?|mmcblk\d{1,3}(boot\d)?|(md|loop|sr|ram|bcache|pmem)\d{1,3})(p\d{1,3})?|dm-\d{1,4})$/;
 
 const WORD = String.raw`[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?`;
 const NOT_IN_WORD = String.raw`(?<![A-Za-z0-9_-])`;
@@ -52,7 +52,7 @@ const IP4_ALONE = new RegExp(String.raw`(?<![0-9A-Za-z.])${IP4}(?!\d|\.\d)`, 'g'
 /** Within a longer word, as in ip-10.0.0.1 or 01-aa-bb-cc-dd-ee-ff. */
 const IP4_INSIDE = new RegExp(String.raw`(?<![\d.])${IP4}(?!\d|\.\d)`, 'g');
 const IP4_DASHED = /(?<!\d)(?<!\d-)\d{1,3}(?:-\d{1,3}){3}(?!-?\d)/g;
-const MAC_INSIDE = /(?<![0-9a-f])[0-9a-f]{2}(?:[-_][0-9a-f]{2}){5}(?![0-9a-f])/gi;
+const MAC_INSIDE = /(?<![0-9a-z])[0-9a-f]{2}(?:[-_][0-9a-f]{2}){5}(?![0-9a-f])/gi;
 
 /**
  * What to look for in a text. Every part is bounded or cannot start inside its
@@ -66,13 +66,17 @@ const SOURCES = {
   wwn: String.raw`(?<![0-9A-Za-z])(?:wwn-0x[0-9a-f]+|(?:naa|eui)\.[0-9a-f]+|(?:iqn|nqn)\.\d{4}-\d\d\.[^\s"'<>\\,;)]+)`,
   email: String.raw`[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})+`,
   // Also the longer ones of InfiniBand.
-  mac: String.raw`(?<![0-9A-Fa-f])(?<![0-9A-Fa-f][:-])[0-9A-Fa-f]{2}(?<sep>[:-])[0-9A-Fa-f]{2}(?:\k<sep>[0-9A-Fa-f]{2}){4,18}(?![0-9A-Fa-f]|[:-][0-9A-Fa-f])`,
+  mac: String.raw`(?<![0-9A-Fa-f])(?<!(?<![0-9A-Za-z])[0-9A-Fa-f]{2}[:-])[0-9A-Fa-f]{2}(?<sep>[:-])[0-9A-Fa-f]{2}(?:\k<sep>[0-9A-Fa-f]{2}){4,18}(?![0-9A-Fa-f]|[:-][0-9A-Fa-f])`,
   uuid: String.raw`(?<![0-9A-Za-z-])[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}(?![0-9A-Za-z-])`,
   // Digits and colons in a row: colons() says what they are.
   colons: String.raw`(?<![0-9A-Za-z.])(?=[0-9A-Fa-f.]{0,15}:)[0-9A-Fa-f:.]{2,64}(?:%[A-Za-z0-9._-]{1,20})?`,
   ip4: String.raw`(?<![0-9A-Za-z.])${IP4}(?![0-9A-Za-z]|\.\d)`,
+  // A word up to a MAC address, which would else be taken for its end.
+  before: String.raw`[A-Za-z0-9][A-Za-z0-9._-]{0,63}?(?=[-_.](?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f]))`,
   word: WORD,
 };
+/** As Go and JSON write a line break or "<": its letters are not part of a name. */
+const ESCAPE = /(\\(?:u[0-9a-f]{4}|[nrt]))/i;
 const IS_WORD = new RegExp(`^${WORD}$`);
 
 /**
@@ -84,7 +88,7 @@ const IS_WORD = new RegExp(`^${WORD}$`);
 export class Placeholders {
   private readonly names = new Map<string, Map<NameKind, string>>();
   /** For texts that write a name in another case than its field. */
-  private readonly lower = new Map<string, string>();
+  private readonly spellings = new Map<string, string>();
   private readonly shared = new Map<string, string>();
   private readonly counts = new Map<string, number>();
   /** Known values that are not one word, such as "Jane Doe" or a finalizer. */
@@ -153,7 +157,7 @@ export class Placeholders {
       return (bracketed && ip === bracketed[1] ? host : ip) + rest;
     }
     const name = canonical('address', host);
-    return (this.inText(name) ?? this.placeholder('address', name)) + rest;
+    return (this.inText(name) ?? this.placeholder('address', name, host)) + rest;
   }
 
   mac(value: string): string {
@@ -198,6 +202,12 @@ export class Placeholders {
   text(value: string): string {
     if (!this.active || !value) {
       return value;
+    }
+    if (value.includes('\\')) {
+      const parts = value.split(ESCAPE);
+      if (parts.length > 1) {
+        return parts.map((p, i) => (i % 2 ? p : this.text(p))).join('');
+      }
     }
     this.pattern ??= this.compile();
     return value.replace(this.pattern, (...args) => {
@@ -245,6 +255,12 @@ export class Placeholders {
     if (!this.active) {
       return value;
     }
+    // Punctuation after a URL is not part of it.
+    const bare = trimEnd(value, '),.;:');
+    return this.urlParts(bare) + value.slice(bare.length);
+  }
+
+  private urlParts(value: string): string {
     const m =
       /^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/)(\[redacted\]@?)?(\[[^\]]*\]|[^/?#:]*)(:\d+)?([^?#]*)(.*)$/s.exec(
         value,
@@ -278,7 +294,9 @@ export class Placeholders {
 
   /** One part of a path, which can be a name, an address, or an image with tag and digest. */
   private part(s: string): string {
-    return this.text(s);
+    const plain = s.replace(/%3a/gi, ':');
+    const shown = this.text(plain);
+    return shown === plain ? s : shown;
   }
 
   /** An IPv6 address, or IPv4 addresses, ports and times between colons. */
@@ -298,18 +316,23 @@ export class Placeholders {
     return start + run.replace(IP4_ALONE, (x) => this.ip(x) ?? x);
   }
 
+  /** A known MAC address without separators or with those of a switch, or an interface named after one. */
+  private hardware(w: string): string | undefined {
+    const hex = w.replaceAll('.', '');
+    if (/^[0-9a-f]{12}$/i.test(hex)) {
+      return this.inText(hex.toLowerCase().replace(/(..)(?!$)/g, '$1:'));
+    }
+    return /^[a-z]+x[0-9a-f]{12}$/i.test(w) ? this.name('interface', w) : undefined;
+  }
+
   private word(w: string): string {
     const known = this.inText(w);
     if (known) {
       return known;
     }
-    // A MAC address without separators, or with those of a switch.
-    const hex = w.replaceAll('.', '');
-    if (/^[0-9a-f]{12}$/i.test(hex)) {
-      return this.inText(hex.toLowerCase().replace(/(..)(?!$)/g, '$1:')) ?? w;
-    }
-    if (/^[a-z]+x[0-9a-f]{12}$/i.test(w)) {
-      return this.name('interface', w);
+    const single = this.hardware(w);
+    if (single) {
+      return single;
     }
     // Addresses in a longer word can be versions: only known ones are replaced.
     const inside = w
@@ -323,7 +346,7 @@ export class Placeholders {
     return w.includes('.') && !/(^|[.-])(k8s|kubernetes)\.io$/.test(w)
       ? w
           .split('.')
-          .map((x) => this.inText(x) ?? x)
+          .map((x) => this.inText(x) ?? this.hardware(x) ?? x)
           .join('.')
       : w;
   }
@@ -332,7 +355,8 @@ export class Placeholders {
   private ip(value: string): string | undefined {
     const [bare, zone] = value.split('%', 2);
     if (/^\d{1,3}(\.\d{1,3}){3}$/.test(bare)) {
-      if (bare.split('.').some((n) => Number(n) > 255)) {
+      // 7.00.30.00 is the version of some firmware.
+      if (bare.split('.').some((n) => Number(n) > 255 || /^0\d/.test(n))) {
         return undefined;
       }
       return bare === '0.0.0.0' || bare.startsWith('127.') ? value : this.name('ip', bare);
@@ -349,12 +373,11 @@ export class Placeholders {
   private inText(v: string): string | undefined {
     let kinds = this.names.get(v);
     if (!kinds) {
-      const spelled = this.lower.get(v.toLowerCase());
-      if (spelled === undefined) {
-        return undefined;
-      }
-      v = spelled;
-      kinds = this.names.get(v)!;
+      v = this.spellings.get(v) ?? this.spellings.get(v.toLowerCase()) ?? '';
+      kinds = this.names.get(v);
+    }
+    if (!kinds) {
+      return undefined;
     }
     if (kinds.size === 1) {
       return [...kinds.values()][0];
@@ -367,20 +390,23 @@ export class Placeholders {
     return p;
   }
 
-  private placeholder(kind: NameKind, v: string): string {
+  private placeholder(kind: NameKind, v: string, field = v): string {
     let kinds = this.names.get(v);
     if (!kinds) {
       kinds = new Map();
       this.names.set(v, kinds);
-      const low = v.toLowerCase();
-      if (!this.lower.has(low)) {
-        this.lower.set(low, v);
-      }
     }
     let p = kinds.get(kind);
     if (!p) {
       p = this.next(kind);
       kinds.set(kind, p);
+      // "will" is not the user Will, and "the BMC" not https://bmc.
+      const exact = (kind === 'person' || kind === 'address') && /^[a-z]+$/i.test(v);
+      if (!exact) {
+        this.spellings.set(v.toLowerCase(), v);
+      } else if (field !== v) {
+        this.spellings.set(field, v);
+      }
     }
     return p;
   }
@@ -395,7 +421,7 @@ export class Placeholders {
     const phrases = [...this.phrases]
       .sort((a, b) => b.length - a.length)
       .map((p) => p.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&'));
-    const { url, disk, wwn, email, mac, uuid, colons, ip4, word } = SOURCES;
+    const { url, disk, wwn, email, mac, uuid, colons, ip4, before, word } = SOURCES;
     return new RegExp(
       [
         `(?<url>${url})`,
@@ -409,6 +435,7 @@ export class Placeholders {
         `(?<uuid>${uuid})`,
         `(?<colons>${colons})`,
         `(?<ip4>${ip4})`,
+        `(?<before>${before})`,
         `(?<word>${word})`,
       ].join('|'),
       'gi',

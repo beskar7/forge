@@ -546,6 +546,13 @@ describe('buildExport', () => {
   it('is not slowed down by hostile texts', () => {
     const n = 32_000;
     const texts = [
+      'x:' + '\\/\\/' + '\\'.repeat(n) + 'x',
+      '\\n'.repeat(n / 2),
+      '00-'.repeat(n / 3),
+      'a.-'.repeat(n / 3),
+      '%3a'.repeat(n / 3),
+      'https://h/' + '%3a'.repeat(n / 3),
+      '&a='.repeat(n / 3),
       'a'.repeat(n) + ' ://',
       '_'.repeat(n),
       'https://h/' + '.'.repeat(n),

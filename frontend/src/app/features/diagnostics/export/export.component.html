@@ -29,7 +29,7 @@
         class="b7-btn"
         [class.b7-btn--primary]="!file() && !reading()"
         [class.b7-btn--secondary]="!!file() || reading()"
-        (click)="readOrStop()"
+        (click)="readOrStop($event)"
       >
         {{ reading() ? 'Stop' : file() ? 'Read again' : 'Create the file' }}
       </button>

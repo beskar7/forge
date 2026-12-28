@@ -97,6 +97,15 @@ describe('Placeholders', () => {
       ['ip-10.20.30.40 host_10.20.30.40 ip-10-20-30-40', 'ip-<ip-1> host_<ip-1> ip-<ip-1>'],
       ['pxelinux.cfg/01-0c-c4-7a-00-a1-77', 'pxelinux.cfg/01-<mac-1>'],
       ['0cc47a00a177 0cc4.7a00.a177 eth0-0c-c4-7a-00-a1-77', '<mac-1> <mac-1> eth0-<mac-1>'],
+      ...['mac:', 'eth0:', 'node:', 'interface:', 'nic-', 'eth0/', 'be '].map((x) => [
+        `${x}0c:c4:7a:00:a1:77`,
+        `${x}<mac-1>`,
+      ]),
+      ['device-0c-c4-7a-00-a1-77', 'device-<mac-1>'],
+      ['https://boot.x/ipxe/0cc47a00a177.ipxe', 'https://<address-1>/…/<mac-1>.ipxe'],
+      ['https://boot.x/0c%3Ac4%3A7a%3A00%3Aa1%3A77', 'https://<address-1>/<mac-1>'],
+      ['link enx0cc47a00a177.100 down', 'link <interface-1>.100 down'],
+      ['firmware 7.00.30.00', 'firmware 7.00.30.00'],
       ['release-1.2.3.4 foo::bar std::cafe', 'release-1.2.3.4 foo::bar std::cafe'],
     ]) {
       expect(p.text(text)).toBe(want);
@@ -111,6 +120,23 @@ describe('Placeholders', () => {
     p.knowSerial('SN-Abc-9988');
     expect(p.text('BMC-A17 WORKER-01 SN-ABC-9988 jane doe')).toBe(
       '<address-2> <host-1> <serial-1> <person-1>',
+    );
+  });
+
+  it('finds names after escaped characters', () => {
+    const p = known();
+    expect(p.text(String.raw`line\nworker-01 \u003cworker-01\u003e \t10.1.2.3`)).toBe(
+      String.raw`line\n<host-1> \u003c<host-1>\u003e \t<ip-1>`,
+    );
+  });
+
+  it('takes a word for a person or a server only as it is written', () => {
+    const p = new Placeholders(true);
+    p.know('person', 'Will');
+    p.address('bmc');
+    p.address('SERVER');
+    expect(p.text('The BMC will be asked by Will at https://bmc, https://SERVER, SERVER')).toBe(
+      'The BMC will be asked by <person-1> at https://<address-1>, https://<address-2>, <address-2>',
     );
   });
 
@@ -144,7 +170,17 @@ describe('Placeholders', () => {
     expect(p.text('wwn-0x5000, naa.5000c5 and iqn.2020-01.com.acme:customer-x')).toMatch(
       /^<disk-1>, <disk-\d> and <disk-\d>$/,
     );
-    for (const s of ['sda', '/dev/nvme0n1p2', 'dm-0', 'md127']) {
+    for (const s of [
+      'sda',
+      '/dev/nvme0n1p2',
+      'dm-0',
+      'md127',
+      'nvme0',
+      'mmcblk0boot0',
+      'dasda',
+      'bcache0',
+      'pmem0',
+    ]) {
       expect(p.disk(s)).toBe(s);
     }
     expect(p.interface('eth0')).toBe('eth0');

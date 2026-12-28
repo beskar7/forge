@@ -34,7 +34,7 @@ const BEFORE_QUERY = /[^\s"?#]*/y;
 /** Up to white space or a quote; what a backslash introduces, such as \\u0026, is part of it. */
 const QUERY = /(?:\\.|[^\s"\\])*/y;
 /** A parameter of a URL without its scheme. */
-const PARAMETER = /([?&][\w.%-]{1,64}=)(?!\[redacted\])[^\s"&]+/g;
+const PARAMETER = /([?&][\w.%-]{1,64}=)(?!\[redacted\])(?:\\.|[^\s"\\])+/g;
 
 /** What the gateway removes from a text. */
 export function sanitizeText(s: string): string {
@@ -49,7 +49,7 @@ export function stripSecrets(s: string): string {
   if (!SUSPECT.test(s)) {
     return s;
   }
-  const plain = ESCAPED_SLASHES.test(s) ? s.replace(/\\+\//g, '/') : s;
+  const plain = ESCAPED_SLASHES.test(s) ? s.replace(/(?<!\\)\\+\//g, '/') : s;
   return stripQueries(sanitizeText(plain)).replace(PARAMETER, `$1${REDACTED}`);
 }
 

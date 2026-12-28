@@ -43,6 +43,8 @@ describe('stripSecrets', () => {
       String.raw`https://h.test/i?sig=ab\"hunter2`,
       String.raw`{"u":"https:\/\/u:hunter2@h.test\/x?sig=hunter2"}`,
       '"h.test/i?X-Amz-Signature=hunter2&b=hunter2"',
+      '//h.test/i?a=1&amp;sig=hunter2',
+      String.raw`h.test/i?sig=ab\"hunter2`,
       'https://h.test/i?next=https://i.test/hunter2',
     ]) {
       expect(stripSecrets(text), text).not.toContain('hunter2');
