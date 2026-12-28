@@ -6,7 +6,7 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ### Security
 
-- User names and passwords in URLs are now also removed from the failure message that Cluster API v1beta2 objects keep under `status.deprecated.v1beta1`, and from the reason a host's inspection report gives for having no PCI devices. Both were shown as the controllers wrote them.
+- Credentials (user names and passwords in URLs, bearer tokens, basic authorization) are now removed from more messages: the failure message and conditions that Cluster API objects keep for another API version, the reason a host's inspection report gives for having no PCI devices, and the reasons of a failed install or wipe in a host's annotations. They were shown as the controllers and the inspector wrote them.
 
 ## [0.2.0] - 2026-12-28
 

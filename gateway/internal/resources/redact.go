@@ -120,6 +120,13 @@ func redactAnnotation(key string) bool {
 	return false
 }
 
+// reasonAnnotation reports whether an annotation holds the reason of a failure
+// as the inspector sent it.
+func reasonAnnotation(key string) bool {
+	return key == "infrastructure.cluster.x-k8s.io/provision-failed-request" ||
+		key == "infrastructure.cluster.x-k8s.io/clean-failed-request"
+}
+
 // RedactedValue replaces redacted annotation values.
 const RedactedValue = "[redacted by forge]"
 
@@ -133,9 +140,11 @@ func Redact(obj map[string]any) {
 	}
 	if md, ok := obj["metadata"].(map[string]any); ok {
 		if ann, ok := md["annotations"].(map[string]any); ok {
-			for k := range ann {
+			for k, v := range ann {
 				if redactAnnotation(k) {
 					ann[k] = RedactedValue
+				} else if s, ok := v.(string); ok && reasonAnnotation(k) {
+					ann[k] = SanitizeText(s)
 				}
 			}
 		}
@@ -152,8 +161,10 @@ func Redact(obj map[string]any) {
 	}
 	if st, ok := obj["status"].(map[string]any); ok {
 		sanitizeConditions(st)
-		if v1, ok := st["v1beta1"].(map[string]any); ok {
-			sanitizeConditions(v1)
+		for _, k := range []string{"v1beta1", "v1beta2"} {
+			if m, ok := st[k].(map[string]any); ok {
+				sanitizeConditions(m)
+			}
 		}
 		texts := []map[string]any{st}
 		if dep, ok := st["deprecated"].(map[string]any); ok {
