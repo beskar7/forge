@@ -52,6 +52,7 @@ const IP4_ALONE = new RegExp(String.raw`(?<![0-9A-Za-z.])${IP4}(?!\d|\.\d)`, 'g'
 /** Within a longer word, as in ip-10.0.0.1 or 01-aa-bb-cc-dd-ee-ff. */
 const IP4_INSIDE = new RegExp(String.raw`(?<![\d.])${IP4}(?!\d|\.\d)`, 'g');
 const IP4_DASHED = /(?<!\d)(?<!\d-)\d{1,3}(?:-\d{1,3}){3}(?!-?\d)/g;
+const MAC_IN_COLONS = /(?<![0-9a-f])[0-9a-f]{2}(?::[0-9a-f]{2}){5}(?![0-9a-f])/gi;
 const MAC_INSIDE = /(?<![0-9a-z])[0-9a-f]{2}(?:[-_][0-9a-f]{2}){5}(?![0-9a-f])/gi;
 
 /**
@@ -60,7 +61,7 @@ const MAC_INSIDE = /(?<![0-9a-z])[0-9a-f]{2}(?:[-_][0-9a-f]{2}){5}(?![0-9a-f])/g
  */
 const SOURCES = {
   // Two URLs in a list are two.
-  url: String.raw`[a-zA-Z][a-zA-Z0-9+.-]{0,30}:\/\/(?:(?!,[a-zA-Z][a-zA-Z0-9+.-]{0,30}:\/\/)[^\s"'<>\\])+`,
+  url: String.raw`[a-zA-Z][a-zA-Z0-9+.-]{0,30}:\/\/(?:(?![,;][a-zA-Z][a-zA-Z0-9+.-]{0,30}:\/\/)[^\s"'<>\\])+`,
   disk: String.raw`\/dev\/(?:disk\/by-[a-z]{1,20}|mapper)\/[^\s"'<>\\,;)]+`,
   // Identifiers of a disk or a storage target.
   wwn: String.raw`(?<![0-9A-Za-z])(?:wwn-0x[0-9a-f]+|(?:naa|eui)\.[0-9a-f]+|(?:iqn|nqn)\.\d{4}-\d\d\.[^\s"'<>\\,;)]+)`,
@@ -76,7 +77,7 @@ const SOURCES = {
   word: WORD,
 };
 /** As Go and JSON write a line break or "<": its letters are not part of a name. */
-const ESCAPE = /(\\(?:u[0-9a-f]{4}|[nrt]))/i;
+const ESCAPE = /\\(u[0-9a-fA-F]{4}|[nrt])([A-Za-z0-9._-]*)/g;
 const IS_WORD = new RegExp(`^${WORD}$`);
 
 /**
@@ -115,7 +116,8 @@ export class Placeholders {
 
   /** The placeholder for a field that holds a name of this kind. */
   name(kind: NameKind, value: string): string {
-    return this.active && value ? this.placeholder(kind, canonical(kind, value)) : value;
+    const v = this.active ? canonical(kind, value) : '';
+    return v ? this.placeholder(kind, v) : value;
   }
 
   /** What a text says instead of this name, if that differs from the field. */
@@ -157,6 +159,12 @@ export class Placeholders {
       return (bracketed && ip === bracketed[1] ? host : ip) + rest;
     }
     const name = canonical('address', host);
+    if (!name) {
+      return value;
+    }
+    if (host !== name && !this.spellings.has(host)) {
+      this.spellings.set(host, name);
+    }
     return (this.inText(name) ?? this.placeholder('address', name, host)) + rest;
   }
 
@@ -203,12 +211,21 @@ export class Placeholders {
     if (!this.active || !value) {
       return value;
     }
-    if (value.includes('\\')) {
-      const parts = value.split(ESCAPE);
-      if (parts.length > 1) {
-        return parts.map((p, i) => (i % 2 ? p : this.text(p))).join('');
+    let out = '';
+    let pos = 0;
+    for (const m of value.matchAll(ESCAPE)) {
+      // CORP\nina is an account, not a line break before "ina".
+      const w = trimEnd(m[1] + m[2], '._-');
+      if (m[1].length > 1 || !(this.inText(w) ?? this.inText(w.split('.', 1)[0]))) {
+        const end = m.index + 1 + m[1].length;
+        out += this.plainText(value.slice(pos, m.index)) + value.slice(m.index, end);
+        pos = end;
       }
     }
+    return out + this.plainText(value.slice(pos));
+  }
+
+  private plainText(value: string): string {
     this.pattern ??= this.compile();
     return value.replace(this.pattern, (...args) => {
       const g = args.at(-1) as Record<string, string | undefined>;
@@ -313,6 +330,10 @@ export class Placeholders {
         }
       }
     }
+    const macs = run.replace(MAC_IN_COLONS, (x) => this.inText(x.toLowerCase()) ?? x);
+    if (macs !== run) {
+      return start + macs;
+    }
     return start + run.replace(IP4_ALONE, (x) => this.ip(x) ?? x);
   }
 
@@ -373,11 +394,12 @@ export class Placeholders {
   private inText(v: string): string | undefined {
     let kinds = this.names.get(v);
     if (!kinds) {
-      v = this.spellings.get(v) ?? this.spellings.get(v.toLowerCase()) ?? '';
-      kinds = this.names.get(v);
-    }
-    if (!kinds) {
-      return undefined;
+      const spelled = this.spellings.get(v) ?? this.spellings.get(v.toLowerCase());
+      kinds = spelled === undefined ? undefined : this.names.get(spelled);
+      if (spelled === undefined || !kinds) {
+        return undefined;
+      }
+      v = spelled;
     }
     if (kinds.size === 1) {
       return [...kinds.values()][0];

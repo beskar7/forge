@@ -89,6 +89,11 @@ describe('ExportComponent', () => {
     f.detectChanges();
     expect(b.textContent).toContain('Stop');
     expect(el.querySelector('[role=status]')?.textContent).toContain('Reading');
+    // The second half of a double click.
+    b.dispatchEvent(new MouseEvent('click', { detail: 2 }));
+    await Promise.resolve();
+    f.detectChanges();
+    expect(b.textContent).toContain('Stop');
     b.click();
     await vi.waitFor(() => {
       f.detectChanges();

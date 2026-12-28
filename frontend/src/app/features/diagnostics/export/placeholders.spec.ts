@@ -101,6 +101,9 @@ describe('Placeholders', () => {
         `${x}0c:c4:7a:00:a1:77`,
         `${x}<mac-1>`,
       ]),
+      ['port 1:0c:c4:7a:00:a1:77', 'port 1:<mac-1>'],
+      ['face:0c:c4:7a:00:a1:77', 'face:<mac-1>'],
+      ['https://10.20.30.40;https://10.20.30.40:6443', 'https://<ip-1>;https://<ip-1>:6443'],
       ['device-0c-c4-7a-00-a1-77', 'device-<mac-1>'],
       ['https://boot.x/ipxe/0cc47a00a177.ipxe', 'https://<address-1>/…/<mac-1>.ipxe'],
       ['https://boot.x/0c%3Ac4%3A7a%3A00%3Aa1%3A77', 'https://<address-1>/<mac-1>'],
@@ -130,12 +133,40 @@ describe('Placeholders', () => {
     );
   });
 
+  it('does not take the first letter of a name for an escape', () => {
+    const p = new Placeholders(true);
+    p.know('person', 'nina');
+    p.know('host', 'node-a17');
+    p.know('host', 'rack-1');
+    p.know('namespace', 'tenant-x');
+    for (const [text, want] of [
+      [String.raw`CORP\nina logged in`, String.raw`CORP\<person-1> logged in`],
+      [String.raw`CORP\node-a17.`, String.raw`CORP\<host-1>.`],
+      [String.raw`\\rack-1\share`, String.raw`\\<host-2>\share`],
+      [String.raw`a\tenant-x.svc`, String.raw`a\<namespace-1>.svc`],
+      [String.raw`a\nnode-a17\r\nrack-1`, String.raw`a\n<host-1>\r\n<host-2>`],
+      [String.raw`CORP\NODE-A17`, String.raw`CORP\<host-1>`],
+    ]) {
+      expect(p.text(text)).toBe(want);
+    }
+  });
+
+  it('does not take an empty value for a name', () => {
+    const p = new Placeholders(true);
+    expect(p.address('.')).toBe('.');
+    expect(p.name('zone', ' ')).toBe(' ');
+    p.learn('https://./x and other words');
+    expect(p.text('the host is ready')).toBe('the host is ready');
+    expect(p.text('https://./x and other words')).toMatch(/ and other words$/);
+  });
+
   it('takes a word for a person or a server only as it is written', () => {
     const p = new Placeholders(true);
     p.know('person', 'Will');
     p.address('bmc');
     p.address('SERVER');
-    expect(p.text('The BMC will be asked by Will at https://bmc, https://SERVER, SERVER')).toBe(
+    p.address('Server');
+    expect(p.text('The BMC will be asked by Will at https://bmc, https://SERVER, Server')).toBe(
       'The BMC will be asked by <person-1> at https://<address-1>, https://<address-2>, <address-2>',
     );
   });
