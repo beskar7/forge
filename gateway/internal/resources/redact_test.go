@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -18,21 +19,44 @@ import (
 	forgev1 "github.com/beskar7/forge/gateway/gen/forge/v1alpha1"
 )
 
-func TestSanitizeText(t *testing.T) {
-	in := "dial https://admin:hunter2@10.0.0.1/redfish failed; Authorization: Bearer abc.def-ghi"
-	out := SanitizeText(in)
-	if strings.Contains(out, "hunter2") || strings.Contains(out, "admin:") || strings.Contains(out, "abc.def") {
-		t.Fatalf("not sanitized: %s", out)
+// sanitizeCases are shared with the diagnostic export of the frontend, which
+// has the same rules in TypeScript (secrets.spec.ts).
+func sanitizeCases(t *testing.T) (cases struct {
+	Passwords []string
+	Changed   []struct{ In, Want string }
+	Unchanged []string
+}) {
+	t.Helper()
+	b, err := os.ReadFile("testdata/sanitize.json")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(out, "https://[redacted]@10.0.0.1") {
-		t.Fatalf("unexpected: %s", out)
+	if err := json.Unmarshal(b, &cases); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases.Passwords) == 0 || len(cases.Changed) == 0 || len(cases.Unchanged) == 0 {
+		t.Fatal("no cases")
+	}
+	return cases
+}
+
+func TestSanitizeText(t *testing.T) {
+	cases := sanitizeCases(t)
+	for _, c := range cases.Changed {
+		if got := SanitizeText(c.In); got != c.Want {
+			t.Errorf("%s\n got %s\nwant %s", c.In, got, c.Want)
+		}
+	}
+	for _, harmless := range cases.Unchanged {
+		if got := SanitizeText(harmless); got != harmless {
+			t.Errorf("changed harmless text\nfrom %s\nto   %s", harmless, got)
+		}
 	}
 }
 
 func TestSanitizeTextUnescapedPasswords(t *testing.T) {
 	// Passwords as people write them, in the errors they cause.
-	for _, password := range []string{"hunter2", "hunter2/x", "hunter2#x", "hunter2?x", "hunter2@x", "hunter2:x", "hunter2 x",
-		"12/34hunter2", "hunter2\"x", "hunter2%zz", "@hunter2", "/hunter2", "hunter2@", "#hunter2", "12 34hunter2", "12\"hunter2", "12\thunter2"} {
+	for _, password := range sanitizeCases(t).Passwords {
 		u := "https://admin:" + password + "@bmc.example.test/redfish"
 		_, err := url.Parse(u)
 		texts := map[string]string{"plain": u, "in a list": "https://registry:5000/a," + u, "after an address": "ops@example.test " + u}
@@ -48,34 +72,6 @@ func TestSanitizeTextUnescapedPasswords(t *testing.T) {
 			if name == "plain" && !strings.HasSuffix(got, "bmc.example.test/redfish") {
 				t.Errorf("%q: the host is gone too: %s", password, got)
 			}
-		}
-	}
-	for in, want := range map[string]string{
-		"https://ad min:hunter2@bmc":                                 "https://[redacted]@bmc",
-		"https://token@bmc":                                          "https://[redacted]@bmc",
-		"https://user@corp:hunter2@bmc":                              "https://[redacted]@bmc",
-		"GET: Authorization: Basic YWRtaW46aHVudGVyMg== refused":     "GET: Authorization: Basic [redacted] refused",
-		`header map[Authorization:[Basic YWRtaW46aHVudGVyMg==]]`:     `header map[Authorization:[Basic [redacted]]]`,
-		`{\"Authorization\":\"Basic YWRtaW46aHVudGVyMg==\"}`:         `{\"Authorization\":\"Basic [redacted]\"}`,
-		`"headers":{"Authorization":["Basic YWRtaW46aHVudGVyMg=="]}`: `"headers":{"Authorization":["Basic [redacted]"]}`,
-	} {
-		if got := SanitizeText(in); got != want {
-			t.Errorf("%s\n got %s\nwant %s", in, got, want)
-		}
-	}
-	for _, harmless := range []string{
-		"pull https://registry:5000/node@sha256:abc failed",
-		"pull https://[fd00::1]:5000/node:v1@sha256:abc failed",
-		"see https://example.test/a and mail ops@example.test",
-		"https://bmc.example.test:8443: basic authentication failed",
-		`Get "https://[fd00::1]/redfish/v1": dial tcp [fd00::1]:443: connect: connection refused`,
-		"https://bmc.example.test: no route to host",
-		"https://bmc.example.test:8443: refused; ask ops@example.test",
-		"https://bmc.example.test is down, ask ops@example.test",
-		"oci://registry.example.test/a:v1, https://b.example.test/c?d=e:f#g",
-	} {
-		if got := SanitizeText(harmless); got != harmless {
-			t.Errorf("changed harmless text\nfrom %s\nto   %s", harmless, got)
 		}
 	}
 }

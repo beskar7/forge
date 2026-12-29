@@ -27,6 +27,6 @@
 | [0023](0023-release-distribution.md) | Release workflow: images and chart on GHCR, manifests, kustomize and a bundle without internet access | Accepted |
 | [0024](0024-user-management.md) | User management in the console: local accounts and access to Forge's profiles, as the signed-in user | Accepted |
 | [0025](0025-inspect-before-a-claim.md) | Inspect a host before a claim, as a confirmed host operation | Accepted |
-| [0026](0026-diagnostic-export.md) | Diagnostic export: built in the browser, from a list of what may leave | Proposed |
+| [0026](0026-diagnostic-export.md) | Diagnostic export: built in the browser, from a list of what may leave | Accepted |
 
 New ADRs use the next number and the template in [template.md](template.md).

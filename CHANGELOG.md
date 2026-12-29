@@ -4,6 +4,10 @@ All notable changes to Forge are recorded here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- Diagnostic export: Diagnostics can put versions, problems, objects, conditions, events and controller health in one JSON file for somebody who helps. The browser makes it from what the user may read, shows it in full first, and sends it nowhere. Only fields on a list get into it, known secrets are removed, and names, addresses and serial numbers are replaced by placeholders unless the user turns that off. Messages can still hold something Forge does not recognise: read the file before you share it ([ADR-0026](docs/adr/0026-diagnostic-export.md)).
+
 ### Security
 
 - Credentials (user names and passwords in URLs, bearer tokens, basic authorization) are now removed from more messages: the failure message and conditions that Cluster API objects keep for another API version, the reason a host's inspection report gives for having no PCI devices, and the reasons of a failed install or wipe in a host's annotations. They were shown as the controllers and the inspector wrote them.

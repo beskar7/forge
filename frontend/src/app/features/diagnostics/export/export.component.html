@@ -1,0 +1,132 @@
+<dialog #dialog class="dialog" aria-labelledby="export-title" (close)="closed()">
+  <header class="head">
+    <div>
+      <h2 class="b7-h2" id="export-title">Diagnostic export</h2>
+      <p>
+        One file with versions, problems, hosts, machines, clusters and their events, for somebody
+        who helps you. It is made in your browser from what you may read, and is not sent anywhere.
+      </p>
+    </div>
+    <button type="button" class="b7-btn b7-btn--secondary" (click)="dialog.close()">Close</button>
+  </header>
+
+  <div class="block">
+    <p>
+      Scope: <strong>{{ ns.selected() || 'all namespaces' }}</strong>. To change it, close this and
+      use the namespace filter.
+    </p>
+    <label class="check">
+      <input
+        type="checkbox"
+        [checked]="placeholders()"
+        (change)="placeholders.set($any($event.target).checked)"
+      />
+      <span>Replace names, addresses and serial numbers with placeholders</span>
+    </label>
+    <div class="actions">
+      <button
+        type="button"
+        class="b7-btn"
+        [class.b7-btn--primary]="!file() && !reading()"
+        [class.b7-btn--secondary]="!!file() || reading()"
+        (click)="readOrStop($event)"
+      >
+        {{ reading() ? 'Stop' : file() ? 'Read again' : 'Create the file' }}
+      </button>
+    </div>
+  </div>
+
+  <div role="status">
+    @if (notice(); as n) {
+      <div class="b7-alert b7-tone-ready">
+        <div class="b7-alert__body">{{ n }}</div>
+      </div>
+    }
+  </div>
+
+  @if (file(); as f) {
+    <div class="b7-alert b7-tone-warning" role="note">
+      <div class="b7-alert__body">
+        @if (placeholders()) {
+          Known secrets were removed. Names and addresses that Forge knows were replaced. Messages
+          can still contain others. Read the file before you share it.
+        } @else {
+          Known secrets were removed. Names, addresses, serial numbers and the paths of URLs are in
+          the file as they are. Share it only with people who may know them.
+        }
+      </div>
+    </div>
+    <div class="block">
+      <h3 class="b7-h3">What is in it</h3>
+      <dl class="counts">
+        @for (c of f.counts; track c.label) {
+          <div>
+            <dt>{{ c.label }}</dt>
+            <dd>{{ c.count }}</dd>
+          </div>
+        }
+        <div>
+          <dt>Size</dt>
+          <dd>{{ size() }}</dd>
+        </div>
+      </dl>
+      @if (f.notes.length) {
+        <h4 class="b7-h4">What is not</h4>
+        <ul>
+          @for (n of f.notes; track n) {
+            <li>{{ n }}</li>
+          }
+        </ul>
+      }
+      <button type="button" class="b7-btn b7-btn--primary" (click)="download(f)">
+        Download the file
+      </button>
+    </div>
+
+    <div class="block">
+      <h3 class="b7-h3">The file</h3>
+      <div class="b7-field">
+        <label class="b7-label" for="export-search">Search in the file</label>
+        <input
+          id="export-search"
+          class="b7-input"
+          type="search"
+          autocomplete="off"
+          aria-describedby="export-search-hint"
+          [value]="search()"
+          (input)="search.set($any($event.target).value)"
+        />
+        <p class="b7-field__hint" id="export-search-hint" role="status">
+          @if (search().trim()) {
+            {{ matches().count }} {{ matches().count === 1 ? 'line' : 'lines' }} found{{
+              matches().count > matches().lines.length
+                ? '; the first ' + matches().lines.length + ' are shown'
+                : ''
+            }}.
+          } @else {
+            For example the name of a host or your company.
+          }
+        </p>
+      </div>
+      @if (matches().lines.length) {
+        <ol class="matches">
+          @for (m of matches().lines; track m.n) {
+            <li>
+              <span class="dim">Line {{ m.n }}</span> <code>{{ m.line }}</code>
+            </li>
+          }
+        </ol>
+      }
+      <label class="b7-label" for="export-text">Contents, exactly as saved</label>
+      <textarea
+        id="export-text"
+        class="b7-input text"
+        readonly
+        spellcheck="false"
+        wrap="off"
+        rows="24"
+        [value]="f.text"
+      ></textarea>
+    </div>
+  }
+</dialog>

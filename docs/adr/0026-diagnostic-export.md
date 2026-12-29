@@ -1,6 +1,6 @@
 # 0026: Diagnostic export: built in the browser, from a list of what may leave
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 
 ## Context
@@ -40,10 +40,10 @@ These fields are decided here, because they are easy to get wrong. Where the tab
 | `metadata.uid`, `systemUUID`, machine and boot IDs of a node | Never: they identify a server across files |
 | Inspection and cleaning requests, which are free text | Only whether the last one was observed |
 | Label and annotation keys | Those that Forge interprets, with a name in them replaced. Of the others only the number |
-| Finalizers | Those of Beskar7 and Cluster API. Another one can be the cause of a stuck deletion, so it gets a placeholder |
+| Finalizers | Those that Beskar7 and Cluster API put on the exported kinds. Another one can be the cause of a stuck deletion, so it gets a placeholder |
 | Label and annotation values | Only of keys that Forge interprets |
 | URLs | Without user name, password, query and fragment, each with a marker where there was one |
-| Disk links | The identifier of a `by-id` link is replaced: it often holds the serial number. A `by-path` link stays if it names only a local PCI, USB, ATA or NVMe path. Kernel names stay |
+| Disk links | The identifier of a `by-id` link is replaced: it often holds the serial number. A `by-path` link stays if it names only a local PCI, USB, ATA or NVMe path. Kernel names stay. Other paths, such as `/dev/mapper/…`, are replaced |
 | Interface names | Replaced if they contain a MAC address, such as `enx…` |
 
 **Reasons are fixed words.** For a part that could not be read, the file says "not permitted", "not served", "timed out" or "failed", never the text of the error: that text names the user, or the gateway's service account. The file also says what was left out because of the list or a limit. A part that could not be read never looks empty.
@@ -59,7 +59,7 @@ The issue asked for an option. It is on unless the user turns it off, because a 
 Replaced are the names of objects, namespaces, nodes, pools, Secrets, owners of pre-boot hooks, failure domains, cluster classes and the management cluster; the name, email and groups of the signed-in user; host names, IP and MAC addresses, serial numbers and disk identifiers; selector values; and flags whose value is a name, an address or a URL. In a URL and in a provider ID, the parts are replaced one by one. Of the path of a URL only the last segment stays, in fields and in messages, because it can name a customer or hold a token. The Redfish path of a BMC (`/redfish/v1/…`) stays, apart from names and serial numbers in it.
 
 - **Form.** `<host-1>`, `<ip-3>`: no Kubernetes name can look like that. The numbering is made for each file, and the file has no table of the originals.
-- **Fields first.** A field gets the placeholder of its kind. In free text, a name is replaced only as a whole name, in one pass, longest first. If objects of several kinds share a name, text gets `<name-1>`, and the object lists that as its alias.
+- **Fields first.** A field gets the placeholder of its kind. In free text, a name is replaced only as a whole name, in one pass, longest first, in upper or lower case. If objects of several kinds share a name, text gets `<name-1>`, and the object lists that as its alias.
 - **What is never touched.** The keys of the format, reasons, enumerated values, versions, and Forge's own advice, so that a host called `ready` does not spoil the file. A message can read oddly then. Labels and annotations are written as a list of key and value, so that a name in a key can be replaced.
 - **Addresses** are found by their form too, and compared in one spelling. `0.0.0.0`, `::` and loopback stay, and so does the length of a prefix: they help to find a cause.
 - **Serial numbers** that are obviously not real, such as `None` or `To be filled by O.E.M.`, stay. Very short ones are replaced only in their field.
@@ -75,7 +75,7 @@ One JSON document with a format version, readable in any editor and searchable. 
 
 - From Diagnostics: the namespace that is selected, or all of them. From a host or a machine: that object and what belongs to it: the host with its pool, the machines, their template and MachineDeployment, and the cluster with its Beskar7Cluster.
 - Lists are read with the paging and limits of the pages. Reading stops after 60 seconds, or when the dialog is closed. What is missing then is named.
-- The file has at most 500 objects of a kind and the newest 500 events, those with problems first in both. If it is larger than 5 MB, this goes first: the PCI devices of hosts without a problem, then events, then objects without a problem, then the PCI devices of the other hosts, and last the objects with the least severe problems. It is always valid JSON, and every cut is recorded in it.
+- The file has at most 500 objects of a kind and the newest 500 events, those with problems first in both. If it is larger than 5 MB, this goes first: the PCI devices of hosts without a problem, then events, then objects without a problem, then the PCI devices of the other hosts, and last the objects with the least severe problems. It is always valid JSON, and every cut is recorded in it. It has at most the 500 most severe problems, and a text of more than 4,000 characters is shortened, so that a few long messages do not push out the objects.
 - A dialog shows the file before the download, and it can be searched. What is shown and what is saved are the same text. Turning the placeholders off builds it again. The file says which way it was made.
 - The dialog says: "Known secrets were removed. Names and addresses that Forge knows were replaced. Messages can still contain others. Read the file before you share it." With the placeholders off it says: "Known secrets were removed. Names, addresses, serial numbers and the paths of URLs are in the file as they are. Share it only with people who may know them." It never calls the file safe or anonymous.
 

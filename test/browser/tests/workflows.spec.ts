@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+
 import type { Page } from '@playwright/test';
 
 import { expect, expectAccessible, test } from '../fixtures.js';
@@ -402,4 +404,33 @@ spec:
       await kube.delete(templates('scratch'), name);
     }
   });
+});
+
+test('shows the diagnostic export before it is saved', async ({ page }) => {
+  await page.goto('/diagnostics');
+  const open = page.getByRole('button', { name: 'Export…' });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Diagnostic export' });
+  await dialog.getByRole('button', { name: 'Create the file' }).click();
+  const text = dialog.getByLabel('Contents, exactly as saved');
+  await expect(text).toHaveValue(/"format": "forge-diagnostic-export"/);
+  const masked = await text.inputValue();
+  expect(masked).toContain('<host-1>');
+  expect(masked).not.toMatch(/\b(spare-01|broken-01|worker-01|metal)\b/);
+  await expectAccessible(page);
+
+  await dialog.getByLabel(/^Replace names/).uncheck();
+  await expect(text).toHaveValue(/"name": "broken-01"/);
+  await dialog.getByLabel('Search in the file').fill('broken-01');
+  await expect(dialog.getByText(/lines found/)).toBeVisible();
+
+  const download = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download the file' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^forge-diagnostics-[\dT-]+Z\.json$/);
+  expect(await readFile(await file.path(), 'utf8')).toBe(await text.inputValue());
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(open).toBeFocused();
 });
