@@ -26,9 +26,9 @@ const SPLIT = /^["\s]+[^\s"]*@/;
 const MAX_PASSWORD = 128;
 
 /** Every rule needs one of these. Most values are short words without any. */
-const SUSPECT = /:\/\/|:\\+\/|[?&]|bearer\s|basic\s|invalid /i;
+const SUSPECT = /:\\*\/\\*\/|[?&]|bearer\s|basic\s|invalid /i;
 /** Slashes as some JSON encoders write them, which would hide a URL. */
-const ESCAPED_SLASHES = /:\\+\/\\*\//;
+const ESCAPED_SLASHES = /:(\\+\/\\*|\/\\+)\//;
 
 const BEFORE_QUERY = /[^\s"?#]*/y;
 /** Up to white space or a quote; what a backslash introduces, such as \\u0026, is part of it. */
@@ -38,7 +38,8 @@ const PARAMETER = /([?&][\w.%-]{1,64}=)(?!\[redacted\])(?:\\.|[^\s"\\])+/g;
 
 /** What the gateway removes from a text. */
 export function sanitizeText(s: string): string {
-  return sanitizeURLs(s)
+  const plain = ESCAPED_SLASHES.test(s) ? s.replace(/(?<!\\)\\+\//g, '/') : s;
+  return sanitizeURLs(plain)
     .replace(URL_ERROR, `$1"${REDACTED}"`)
     .replace(BEARER, `$1${REDACTED}`)
     .replace(BASIC, `$1${REDACTED}`);
@@ -49,8 +50,7 @@ export function stripSecrets(s: string): string {
   if (!SUSPECT.test(s)) {
     return s;
   }
-  const plain = ESCAPED_SLASHES.test(s) ? s.replace(/(?<!\\)\\+\//g, '/') : s;
-  return stripQueries(sanitizeText(plain)).replace(PARAMETER, `$1${REDACTED}`);
+  return stripQueries(sanitizeText(s)).replace(PARAMETER, `$1${REDACTED}`);
 }
 
 /** The same for a field that is one URL, where white space and quotes end nothing. */

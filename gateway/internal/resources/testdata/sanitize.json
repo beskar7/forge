@@ -21,6 +21,22 @@
   ],
   "changed": [
     {
+      "in": "{\"url\":\"https:\\/\\/admin:hunter2@bmc.example.test\\/redfish\"}",
+      "want": "{\"url\":\"https://[redacted]@bmc.example.test/redfish\"}"
+    },
+    {
+      "in": "{\\\"url\\\":\\\"https:\\\\\\/\\\\\\/admin:hunter2\\\\\\/x@bmc\\\"}",
+      "want": "{\\\"url\\\":\\\"https://[redacted]@bmc\\\"}"
+    },
+    {
+      "in": "https:/\\/admin:hunter2@bmc",
+      "want": "https://[redacted]@bmc"
+    },
+    {
+      "in": "pull https:\\/\\/registry:5000\\/node@sha256:abc failed",
+      "want": "pull https://registry:5000/node@sha256:abc failed"
+    },
+    {
       "in": "https://ad min:hunter2@bmc",
       "want": "https://[redacted]@bmc"
     },
@@ -54,6 +70,7 @@
     }
   ],
   "unchanged": [
+    "the path a\\/b in C:\\data was refused",
     "pull https://registry:5000/node@sha256:abc failed",
     "pull https://[fd00::1]:5000/node:v1@sha256:abc failed",
     "see https://example.test/a and mail ops@example.test",

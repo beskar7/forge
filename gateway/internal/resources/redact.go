@@ -8,6 +8,13 @@ import (
 	"strings"
 )
 
+// escapedURLRE finds a URL whose slashes some JSON encoders wrote as "\/", or
+// with more backslashes if the JSON was quoted again. slashRE matches one.
+var (
+	escapedURLRE = regexp.MustCompile(`:(\\+/\\*|/\\+)/`)
+	slashRE      = regexp.MustCompile(`\\+/`)
+)
+
 // schemeRE finds where a URL starts.
 var schemeRE = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://`)
 
@@ -50,11 +57,20 @@ func SanitizeText(s string) string {
 	if s == "" {
 		return s
 	}
-	s = sanitizeURLs(s)
+	s = sanitizeURLs(plainSlashes(s))
 	s = urlErrorRE.ReplaceAllString(s, `${1}"[redacted]"`)
 	s = bearerRE.ReplaceAllString(s, "${1}[redacted]")
 	s = basicRE.ReplaceAllString(s, "${1}[redacted]")
 	return s
+}
+
+// plainSlashes writes the slashes of a text without backslashes if it has a
+// URL that they would hide.
+func plainSlashes(s string) string {
+	if !escapedURLRE.MatchString(s) {
+		return s
+	}
+	return slashRE.ReplaceAllString(s, "/")
 }
 
 func sanitizeURLs(s string) string {

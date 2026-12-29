@@ -83,7 +83,7 @@ func errorText(s string) string {
 	if len(s) <= maxErrorText {
 		return SanitizeText(s)
 	}
-	s = s[:maxErrorText]
+	s = plainSlashes(s[:maxErrorText])
 	if i := strings.LastIndex(s, "://"); i >= 0 && len(s)-i < 2*maxPassword {
 		s = s[:i]
 	}
