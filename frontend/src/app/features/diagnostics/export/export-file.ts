@@ -26,7 +26,13 @@ import { stripSecrets } from './secrets';
 
 /** Why a part of the file is missing. Never the text of an error: it names the user. */
 export type Missing =
-  'not permitted' | 'not served' | 'timed out' | 'failed' | 'too many to read' | 'not found';
+  | 'not permitted'
+  | 'not served'
+  | 'timed out'
+  | 'failed'
+  | 'too many to read'
+  | 'not found'
+  | `not known, because ${ObjectKind} was not read`;
 
 /** One list or answer: what was read, and why the rest was not. */
 export interface Read<T> {
@@ -226,7 +232,16 @@ export function buildExport(
   };
   for (const kind of OBJECT_KINDS) {
     const { missing: here, missingElsewhere: there } = data.objects[kind];
-    noteMissing(kind, here ?? (!there && related?.notFound.has(kind) ? 'not found' : undefined));
+    const by = related?.unknown.get(kind);
+    noteMissing(
+      kind,
+      here ??
+        (there
+          ? undefined
+          : related?.notFound.has(kind)
+            ? 'not found'
+            : by && `not known, because ${by} was not read`),
+    );
     noteMissing(`${kind} in the other namespace`, there);
   }
   noteMissing('Events', data.events.missing);
@@ -359,7 +374,7 @@ function scope(data: Collected, names: Placeholders): Json | string {
       namespace: names.name('namespace', data.root.namespace),
       name: names.name(nameKind(data.root.kind), data.root.name),
       includes:
-        'This object and what belongs to it: the host with its pools, the machines, their template and MachineDeployment, and the cluster with its Beskar7Cluster.',
+        'This object and what belongs to it: the host with its pools, the machines, their template and MachineDeployment, and the cluster with its Beskar7Cluster. The versions, components and managers are those of the installation.',
     };
   }
   return data.namespace

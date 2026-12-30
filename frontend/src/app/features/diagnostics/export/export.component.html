@@ -16,7 +16,8 @@
         Scope: {{ r.kind === 'PhysicalHost' ? 'host' : 'machine' }}
         <strong>{{ r.namespace }}/{{ r.name }}</strong> and what belongs to it: its
         {{ r.kind === 'PhysicalHost' ? 'pools, machine' : 'host with its pools, Machine' }},
-        template, MachineDeployment and cluster, as far as it has them. For everything in a
+        template, MachineDeployment and cluster, as far as it has them. The versions, the health of
+        the controllers and their flags are those of the whole installation. For everything in a
         namespace, use the export on the Diagnostics page.
       </p>
     } @else {

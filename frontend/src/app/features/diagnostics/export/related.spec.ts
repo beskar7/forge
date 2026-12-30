@@ -118,10 +118,34 @@ describe('relatedObjects', () => {
     expect([...notFound].sort()).toEqual(['Machine', 'PhysicalHostPool']);
     // The label of the machine names its cluster too.
     expect(ids).toContain('Cluster/team/prod');
+  });
 
-    expect([...relatedObjects({ ...HOST, name: 'gone' }, site()).notFound]).toEqual([
-      'PhysicalHost',
-    ]);
+  it('says what is not known because something was not read', () => {
+    const machine = ['Beskar7Cluster', 'Beskar7MachineTemplate', 'Cluster', 'Machine'];
+    const cases: [Root, ObjectKind, string[]][] = [
+      [HOST, 'Cluster', ['Beskar7Cluster']],
+      [HOST, 'MachineDeployment', ['Beskar7MachineTemplate']],
+      [HOST, 'Machine', ['Beskar7MachineTemplate', 'MachineDeployment']],
+      [HOST, 'Beskar7Machine', [...machine, 'MachineDeployment']],
+      [
+        HOST,
+        'PhysicalHost',
+        ['Beskar7Cluster', 'Beskar7Machine', ...machine.slice(1), 'MachineDeployment'].concat(
+          'PhysicalHostPool',
+        ),
+      ],
+      [MACHINE, 'PhysicalHost', ['PhysicalHostPool']],
+      [HOST, 'PhysicalHostPool', []],
+    ];
+    for (const [root, denied, unknown] of cases) {
+      const s = site();
+      s[denied].value = [];
+      const r = relatedObjects(root, s);
+      expect([...r.notFound], denied).toEqual([denied]);
+      expect([...r.unknown.keys()].sort(), denied).toEqual(unknown.sort());
+      expect([...new Set(r.unknown.values())]).toEqual(unknown.length ? [denied] : []);
+    }
+    expect(relatedObjects(HOST, site()).unknown.size).toBe(0);
   });
 
   it('says that a claimed host cannot be found when nothing names it', () => {

@@ -2,16 +2,38 @@ import { Injectable, inject } from '@angular/core';
 import { Code, ConnectError } from '@connectrpc/connect';
 
 import { RESOURCE_CLIENT, SYSTEM_CLIENT } from '../../../core/api';
-import { type KubeEvent, type KubeObject, decodeObject } from '../../../core/k8s';
+import {
+  type Beskar7Machine,
+  type KubeEvent,
+  type KubeObject,
+  type PhysicalHost,
+  type PhysicalHostPool,
+  decodeObject,
+} from '../../../core/k8s';
 import { type KindId, Kinds } from '../../../core/kinds';
 import { SessionService } from '../../../core/session.service';
-import { type Collected, type Missing, OBJECT_KINDS, type Read } from './export-file';
-import { type Root, otherNamespace } from './related';
+import { claimedHost } from '../../machines/machine-view';
+import {
+  type Collected,
+  type Missing,
+  OBJECT_KINDS,
+  type ObjectKind,
+  type Read,
+} from './export-file';
+import { type Root, claimedThroughPool, otherNamespace } from './related';
 
 const PAGE = 500;
 /** As on the pages (live-list.ts). */
 const MAX_ITEMS = 5000;
 export const READ_LIMIT_MS = 60_000;
+
+type NamespacedKind = Exclude<ObjectKind, 'PhysicalHostPool'>;
+const NAMESPACED = [
+  ...OBJECT_KINDS.filter((k): k is NamespacedKind => k !== 'PhysicalHostPool'),
+  'Event',
+] as const;
+type Namespaced = Record<NamespacedKind, Read<KubeObject[]>> & { Event: Read<KubeEvent[]> };
+type Lists = Namespaced & { PhysicalHostPool: Read<KubeObject[]> };
 
 /** A reason in fixed words: the text of an error names the user. */
 export function missingReason(err: unknown): Missing {
@@ -44,36 +66,9 @@ export class ExportService {
   async collect(namespace: string, signal: AbortSignal, root?: Root): Promise<Collected> {
     const limit = AbortSignal.any([signal, AbortSignal.timeout(READ_LIMIT_MS)]);
     const readAt = Date.now();
-    const found = root
-      ? (await this.list<KubeObject>(Kinds[root.kind], root.namespace, limit, root.name)).value.at(
-          0,
-        )
-      : undefined;
-    const elsewhere = otherNamespace(found);
-    const both = async <T extends KubeObject>(kind: KindId): Promise<Read<T[]>> => {
-      const [here, there] = await Promise.all([
-        this.list<T>(kind, namespace, limit),
-        elsewhere ? this.list<T>(kind, elsewhere, limit) : undefined,
-      ]);
-      return there
-        ? {
-            value: [...here.value, ...there.value],
-            missing: here.missing,
-            missingElsewhere: there.missing,
-          }
-        : here;
-    };
-    const [lists, events, info, capabilities, health, managers] = await Promise.all([
-      Promise.all(
-        OBJECT_KINDS.map(async (k) => [
-          k,
-          // Pools have no namespace.
-          k === 'PhysicalHostPool'
-            ? await this.list<KubeObject>(Kinds[k], '', limit)
-            : await both<KubeObject>(Kinds[k]),
-        ]),
-      ),
-      both<KubeEvent>(Kinds.Event),
+    const [here, pools, info, capabilities, health, managers] = await Promise.all([
+      this.namespaced(namespace, limit),
+      this.list<KubeObject>(Kinds.PhysicalHostPool, '', limit),
       this.read(() => this.system.getInfo({}, { signal: limit }), null),
       this.read(() => this.system.getCapabilities({}, { signal: limit }), null),
       this.read(
@@ -82,18 +77,12 @@ export class ExportService {
       ),
       this.read(() => this.system.getComponentConfiguration({}, { signal: limit }), null),
     ]);
-    signal.throwIfAborted();
-    const objects = Object.fromEntries(lists) as Collected['objects'];
-    // Not among the first ones of a very long list.
-    if (
-      root &&
-      found &&
-      !objects[root.kind].value.some(
-        (o) => o.metadata.name === root.name && o.metadata.namespace === root.namespace,
-      )
-    ) {
-      objects[root.kind].value.push(found);
+    const lists = { ...here, PhysicalHostPool: pools };
+    if (root) {
+      await this.addElsewhere(root, lists, limit);
     }
+    signal.throwIfAborted();
+    const { Event: events, ...objects } = lists;
     const user = this.session.user();
     return {
       namespace,
@@ -107,6 +96,59 @@ export class ExportService {
       managers,
       user,
     };
+  }
+
+  /** Adds the namespace of the other one of a host and its machine, if it is another one. */
+  private async addElsewhere(root: Root, lists: Lists, signal: AbortSignal): Promise<void> {
+    const own = lists[root.kind];
+    let object = own.value.find(
+      (o) => o.metadata.name === root.name && o.metadata.namespace === root.namespace,
+    );
+    if (!object && own.missing) {
+      // Not among the first ones of a very long list, or the list failed.
+      object = (await this.list(Kinds[root.kind], root.namespace, signal, root.name)).value.at(0);
+      if (object) {
+        own.value.push(object);
+      }
+    }
+    let elsewhere = otherNamespace(object);
+    const machine = root.kind === 'Beskar7Machine' ? (object as Beskar7Machine) : undefined;
+    if (machine && claimedThroughPool(machine, lists.PhysicalHost.value as PhysicalHost[])) {
+      const pool = lists.PhysicalHostPool.value.find(
+        (p) => p.metadata.name === machine.spec?.poolRef,
+      ) as PhysicalHostPool | undefined;
+      const from = pool?.spec?.hostNamespaces ?? [];
+      const reads = await Promise.all(
+        (from.length ? from : ['']).map((ns) =>
+          this.list<PhysicalHost>(Kinds.PhysicalHost, ns, signal),
+        ),
+      );
+      const host = claimedHost(
+        machine,
+        reads.flatMap((r) => r.value),
+      );
+      elsewhere = host?.metadata.namespace;
+      lists.PhysicalHost.missingElsewhere = host
+        ? undefined
+        : reads.find((r) => r.missing)?.missing;
+    }
+    if (!elsewhere || elsewhere === root.namespace) {
+      return;
+    }
+    const there = await this.namespaced(elsewhere, signal);
+    for (const k of NAMESPACED) {
+      lists[k].value.push(...there[k].value);
+      lists[k].missingElsewhere = there[k].missing;
+    }
+  }
+
+  /** Everything the file needs from one namespace, or from all of them. */
+  private async namespaced(namespace: string, signal: AbortSignal): Promise<Namespaced> {
+    return Object.fromEntries(
+      await Promise.all(
+        NAMESPACED.map(async (k) => [k, await this.list(Kinds[k], namespace, signal)]),
+      ),
+    ) as Namespaced;
   }
 
   private async read<T>(call: () => Promise<T>, empty: T): Promise<Read<T>> {

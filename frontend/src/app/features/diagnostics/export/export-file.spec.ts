@@ -394,8 +394,15 @@ describe('buildExport', () => {
     d.root = { kind: 'PhysicalHost', namespace: 'metal-berlin', name: 'gone' };
     d.objects.Machine.missingElsewhere = 'not permitted';
     const { file, doc } = parse(d);
+    const unknown = 'not known, because PhysicalHost was not read';
     expect(doc.leftOut.missing).toEqual({
       PhysicalHost: 'not found',
+      PhysicalHostPool: unknown,
+      Beskar7Machine: unknown,
+      Beskar7MachineTemplate: unknown,
+      Beskar7Cluster: unknown,
+      Cluster: unknown,
+      MachineDeployment: unknown,
       'Machine in the other namespace': 'not permitted',
     });
     expect(file.notes).toContain('PhysicalHost: not found');
