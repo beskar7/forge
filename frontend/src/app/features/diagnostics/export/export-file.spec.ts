@@ -394,7 +394,7 @@ describe('buildExport', () => {
     d.root = { kind: 'PhysicalHost', namespace: 'metal-berlin', name: 'gone' };
     d.objects.Machine.missingElsewhere = 'not permitted';
     const { file, doc } = parse(d);
-    const unknown = 'not known, because PhysicalHost was not read';
+    const unknown = 'perhaps incomplete, because PhysicalHost was not found or not read';
     expect(doc.leftOut.missing).toEqual({
       PhysicalHost: 'not found',
       PhysicalHostPool: unknown,
@@ -402,11 +402,38 @@ describe('buildExport', () => {
       Beskar7MachineTemplate: unknown,
       Beskar7Cluster: unknown,
       Cluster: unknown,
+      Machine: unknown,
       MachineDeployment: unknown,
       'Machine in the other namespace': 'not permitted',
     });
     expect(file.notes).toContain('PhysicalHost: not found');
     expect(file.text).not.toContain('gone');
+  });
+
+  it('says what is gone in its own namespace although the other one is refused', () => {
+    const d = collected();
+    const m = d.objects.Beskar7Machine.value[0] as KubeObject & { spec: { providerID: string } };
+    m.spec.providerID = 'b7://hardware/h1';
+    d.root = { kind: 'Beskar7Machine', namespace: 'metal-berlin', name: 'prod-eu-1' };
+    d.objects.Cluster.value = [];
+    d.objects.PhysicalHost.value = [];
+    for (const k of OBJECT_KINDS) {
+      d.objects[k].missingElsewhere = k === 'PhysicalHostPool' ? undefined : 'not permitted';
+    }
+    const { missing } = parse(d).doc.leftOut;
+    expect(missing).toMatchObject({
+      Cluster: 'not found',
+      'Cluster in the other namespace': 'not permitted',
+      Beskar7Cluster: 'perhaps incomplete, because Cluster was not found or not read',
+      'PhysicalHost in the other namespace': 'not permitted',
+    });
+    expect(missing.PhysicalHost).toBeUndefined();
+
+    d.objects.Cluster.missing = 'timed out';
+    expect(parse(d).doc.leftOut.missing).toMatchObject({
+      Cluster: 'timed out',
+      Beskar7Cluster: 'perhaps incomplete, because Cluster was not found or not read',
+    });
   });
 
   it('leaves out what is not listed, with and without placeholders', () => {

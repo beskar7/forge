@@ -32,7 +32,7 @@ export type Missing =
   | 'failed'
   | 'too many to read'
   | 'not found'
-  | `not known, because ${ObjectKind} was not read`;
+  | `perhaps incomplete, because ${ObjectKind} was not found or not read`;
 
 /** One list or answer: what was read, and why the rest was not. */
 export interface Read<T> {
@@ -232,15 +232,16 @@ export function buildExport(
   };
   for (const kind of OBJECT_KINDS) {
     const { missing: here, missingElsewhere: there } = data.objects[kind];
+    // One that should be in a list that failed is not known to be gone.
+    const own = kind === 'PhysicalHostPool' ? '' : data.root?.namespace;
+    const gone = [...(related?.notFound.get(kind) ?? [])].some(
+      (ns) => !(ns === own ? here : there),
+    );
     const by = related?.unknown.get(kind);
     noteMissing(
       kind,
       here ??
-        (there
-          ? undefined
-          : related?.notFound.has(kind)
-            ? 'not found'
-            : by && `not known, because ${by} was not read`),
+        (gone ? 'not found' : by && `perhaps incomplete, because ${by} was not found or not read`),
     );
     noteMissing(`${kind} in the other namespace`, there);
   }

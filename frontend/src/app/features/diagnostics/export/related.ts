@@ -29,6 +29,9 @@ export interface Root {
 export const objectId = (kind: string, namespace: string | undefined, name: string | undefined) =>
   `${kind}/${namespace ?? ''}/${name ?? ''}`;
 
+/** A namespace that is not known. */
+const ELSEWHERE = '?';
+
 /** What is found through a Beskar7Machine. */
 const OF_MACHINE = [
   'Machine',
@@ -80,16 +83,21 @@ export function poolsOf(h: PhysicalHost): string[] {
 /**
  * The object and what belongs to it (ADR-0026): the host with its pools, the
  * machines, their template and MachineDeployment, and the cluster with its
- * Beskar7Cluster. Kinds of which a named object was not read are in notFound.
+ * Beskar7Cluster. Kinds of which a named object was not read are in notFound,
+ * with the namespaces it should have been in.
  * What only such an object names is not known: unknown has its kinds, each
  * with the kind that was not read.
  */
 export function relatedObjects(
   root: Root,
   objects: Record<ObjectKind, { value: KubeObject[] }>,
-): { ids: Set<string>; notFound: Set<ObjectKind>; unknown: Map<ObjectKind, ObjectKind> } {
+): {
+  ids: Set<string>;
+  notFound: Map<ObjectKind, Set<string>>;
+  unknown: Map<ObjectKind, ObjectKind>;
+} {
   const ids = new Set<string>();
-  const notFound = new Set<ObjectKind>();
+  const notFound = new Map<ObjectKind, Set<string>>();
   const unknown = new Map<ObjectKind, ObjectKind>();
 
   /** The object, unless it was added before. What only it names is behind it. */
@@ -107,7 +115,7 @@ export function relatedObjects(
       (o) => o.metadata.name === name && (o.metadata.namespace ?? '') === (namespace ?? ''),
     );
     if (!found) {
-      notFound.add(kind);
+      notFound.set(kind, (notFound.get(kind) ?? new Set()).add(namespace ?? ''));
       behind.forEach((k) => unknown.set(k, unknown.get(k) ?? kind));
       return undefined;
     }
@@ -189,7 +197,7 @@ export function relatedObjects(
         addHost(named.namespace, named.name, ['PhysicalHostPool']);
       }
       if (!claimed && !named && condition(m, 'PhysicalHostAssociated')?.status === 'True') {
-        notFound.add('PhysicalHost');
+        notFound.set('PhysicalHost', new Set([ELSEWHERE]));
       }
     }
   }

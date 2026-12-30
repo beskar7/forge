@@ -115,7 +115,10 @@ describe('relatedObjects', () => {
     s.PhysicalHostPool.value = [];
     s.Machine.value = [];
     const { ids, notFound } = relatedObjects(HOST, s);
-    expect([...notFound].sort()).toEqual(['Machine', 'PhysicalHostPool']);
+    expect(Object.fromEntries(notFound)).toEqual({
+      Machine: new Set(['team']),
+      PhysicalHostPool: new Set(['']),
+    });
     // The label of the machine names its cluster too.
     expect(ids).toContain('Cluster/team/prod');
   });
@@ -141,7 +144,7 @@ describe('relatedObjects', () => {
       const s = site();
       s[denied].value = [];
       const r = relatedObjects(root, s);
-      expect([...r.notFound], denied).toEqual([denied]);
+      expect([...r.notFound.keys()], denied).toEqual([denied]);
       expect([...r.unknown.keys()].sort(), denied).toEqual(unknown.sort());
       expect([...new Set(r.unknown.values())]).toEqual(unknown.length ? [denied] : []);
     }
@@ -153,7 +156,9 @@ describe('relatedObjects', () => {
     find(s, 'Beskar7Machine', 'b').status = {
       conditions: [{ type: 'PhysicalHostAssociated', status: 'True' }],
     };
-    expect([...relatedObjects({ ...MACHINE, name: 'b' }, s).notFound]).toEqual(['PhysicalHost']);
+    expect([...relatedObjects({ ...MACHINE, name: 'b' }, s).notFound.keys()]).toEqual([
+      'PhysicalHost',
+    ]);
   });
 
   it('ignores a consumer that is not a machine of Beskar7', () => {

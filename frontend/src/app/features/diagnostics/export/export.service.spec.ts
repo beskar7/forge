@@ -125,7 +125,7 @@ describe('ExportService', () => {
     delete pool.metadata.namespace;
     const client = new KindResourceClient({
       Beskar7Machine: [m],
-      PhysicalHost: [host, physicalHost('other', {}, 'hw')],
+      PhysicalHost: [host, physicalHost('other', {}, 'hw'), physicalHost('third', {}, 'hw-2')],
       PhysicalHostPool: [pool],
     });
     const service = setup(client);
@@ -135,14 +135,16 @@ describe('ExportService', () => {
       (await service.collect('team-a', signal, root)).objects.PhysicalHost.value.map(
         (h) => h.metadata.name,
       );
-    expect(await names()).toEqual(['cp0', 'other']);
+    // Those that were only searched too: a message can name them.
+    expect(await names()).toEqual(['cp0', 'other', 'third']);
     // One that takes hosts from anywhere.
     pool.spec = {};
-    expect(await names()).toEqual(['cp0', 'other']);
+    expect(await names()).toEqual(['cp0', 'other', 'third']);
 
     client.namespacedOnly = ['PhysicalHost'];
     const refused = await service.collect('team-a', signal, root);
     expect(refused.objects.PhysicalHost.missingElsewhere).toBe('not permitted');
+    expect(refused.events.missingElsewhere).toBe('not permitted');
     expect(buildExport(refused, { placeholders: true }).notes).toContain(
       'PhysicalHost in the other namespace: not permitted',
     );

@@ -20,7 +20,7 @@ import {
   type ObjectKind,
   type Read,
 } from './export-file';
-import { type Root, claimedThroughPool, otherNamespace } from './related';
+import { type Root, claimedThroughPool, objectId, otherNamespace } from './related';
 
 const PAGE = 500;
 /** As on the pages (live-list.ts). */
@@ -34,6 +34,17 @@ const NAMESPACED = [
 ] as const;
 type Namespaced = Record<NamespacedKind, Read<KubeObject[]>> & { Event: Read<KubeEvent[]> };
 type Lists = Namespaced & { PhysicalHostPool: Read<KubeObject[]> };
+
+/** Adds the objects that are not in the list yet. */
+function addNew<T extends KubeObject>(list: T[], more: T[]): void {
+  const id = (o: T) => objectId(o.kind, o.metadata.namespace, o.metadata.name);
+  const known = new Set(list.map(id));
+  for (const o of more) {
+    if (!known.has(id(o))) {
+      list.push(o);
+    }
+  }
+}
 
 /** A reason in fixed words: the text of an error names the user. */
 export function missingReason(err: unknown): Missing {
@@ -128,16 +139,20 @@ export class ExportService {
         reads.flatMap((r) => r.value),
       );
       elsewhere = host?.metadata.namespace;
-      lists.PhysicalHost.missingElsewhere = host
-        ? undefined
-        : reads.find((r) => r.missing)?.missing;
+      if (!host) {
+        const missing = reads.find((r) => r.missing)?.missing;
+        lists.PhysicalHost.missingElsewhere = missing;
+        lists.Event.missingElsewhere = missing;
+      }
+      // Messages can name the others too.
+      reads.forEach((r) => addNew(lists.PhysicalHost.value, r.value));
     }
     if (!elsewhere || elsewhere === root.namespace) {
       return;
     }
     const there = await this.namespaced(elsewhere, signal);
     for (const k of NAMESPACED) {
-      lists[k].value.push(...there[k].value);
+      addNew<KubeObject>(lists[k].value, there[k].value);
       lists[k].missingElsewhere = there[k].missing;
     }
   }
