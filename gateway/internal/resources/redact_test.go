@@ -64,6 +64,7 @@ func TestSanitizeTextUnescapedPasswords(t *testing.T) {
 			texts["Go's error"] = err.Error()
 		}
 		texts["quoted"] = fmt.Sprintf("Get %q: timed out", u)
+		texts["escaped slashes"] = strings.ReplaceAll(texts["quoted"], "/", `\/`)
 		for name, in := range texts {
 			got := SanitizeText(in)
 			if strings.Contains(got, "hunter2") {
@@ -142,6 +143,12 @@ func TestLongErrorsAreCut(t *testing.T) {
 		got := errorText(s)
 		if strings.Contains(got, "admin") || strings.HasSuffix(got, "https… (shortened)") {
 			t.Fatalf("pad %d: %q", pad, got[len(got)-60:])
+		}
+	}
+	for pad := range 400 {
+		s := strings.Repeat("x ", 3900) + strings.Repeat("z", pad) + ` https:\/\/admin:12 34hunter2@bmc ` + strings.Repeat("y ", 500)
+		if got := errorText(s); strings.Contains(got, "admin") {
+			t.Fatalf("escaped, pad %d: %q", pad, got[len(got)-60:])
 		}
 	}
 	if got := errorText("short"); got != "short" {
