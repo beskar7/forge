@@ -30,7 +30,7 @@ test('finds, filters and sorts hosts', async ({ page }) => {
 
 test('shows changes made elsewhere without a reload', async ({ page, scratchHost }) => {
   await page.goto(`/hosts/scratch/${scratchHost}`);
-  const head = page.getByRole('main').locator('header');
+  const head = page.locator('header.page-head');
   await expect(head).toContainText('Available');
   await expect(head).toContainText('Live');
   await kube.patchStatus(hosts('scratch'), scratchHost, {
