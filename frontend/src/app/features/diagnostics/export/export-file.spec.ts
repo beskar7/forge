@@ -348,6 +348,60 @@ describe('buildExport', () => {
     expect(file.text).toContain('10de');
   });
 
+  it('has one object and what belongs to it, and still replaces the names of the others', () => {
+    const d = collected();
+    const other = (kind: ObjectKind, name: string) => {
+      const o = structuredClone(d.objects[kind].value[0]);
+      o.metadata.name = name;
+      d.objects[kind].value.push(o);
+      return o;
+    };
+    (other('PhysicalHost', 'node-b99') as { spec: object }).spec = {};
+    other('Machine', 'prod-eu-2');
+    other('Cluster', 'test-us');
+    const host = d.objects.PhysicalHost.value[0] as KubeObject & {
+      spec: { consumerRef: { apiVersion?: string } };
+    };
+    host.spec.consumerRef.apiVersion = `${INFRA}/v1beta2`;
+    condition.message = `${TEXT}; Machine prod-eu-2 on node-b99 is not ready`;
+    d.objects.Cluster.value[0] = objects().Cluster[0];
+    condition.message = TEXT;
+    d.events.value.push(event('node-b99 failed', 'node-b99'));
+    d.namespace = 'metal-berlin';
+    d.root = { kind: 'PhysicalHost', namespace: 'metal-berlin', name: 'node-a17' };
+
+    const { file, doc } = parse(d);
+    expect(file.text).not.toMatch(/node-b99|prod-eu-2|test-us|node-a17/);
+    expect(file.text).toMatch(/Machine <machine-\d+> on <host-\d+> is not ready/);
+    expect(doc.scope).toMatchObject({ kind: 'PhysicalHost', name: '<host-1>' });
+    expect(doc.objects.PhysicalHost).toHaveLength(1);
+    expect(doc.objects.PhysicalHostPool).toHaveLength(1);
+    expect(doc.objects.Beskar7Machine).toHaveLength(1);
+    expect(doc.events).toHaveLength(1);
+    expect(doc.leftOut).toMatchObject({ eventsOfOtherKinds: 0, eventsOfOtherObjects: 1 });
+    const problems = doc.problems as { kind: string; name: string }[];
+    expect(problems.some((p) => p.kind === 'PhysicalHost')).toBe(true);
+    for (const p of problems) {
+      expect(p.name).toBe(doc.objects[p.kind][0].name);
+    }
+
+    const real = parse(d, false).doc;
+    expect(real.objects.PhysicalHost[0].name).toBe('node-a17');
+  });
+
+  it('says which part of the other namespace is missing', () => {
+    const d = collected();
+    d.root = { kind: 'PhysicalHost', namespace: 'metal-berlin', name: 'gone' };
+    d.objects.Machine.missingElsewhere = 'not permitted';
+    const { file, doc } = parse(d);
+    expect(doc.leftOut.missing).toEqual({
+      PhysicalHost: 'not found',
+      'Machine in the other namespace': 'not permitted',
+    });
+    expect(file.notes).toContain('PhysicalHost: not found');
+    expect(file.text).not.toContain('gone');
+  });
+
   it('leaves out what is not listed, with and without placeholders', () => {
     for (const placeholders of [true, false]) {
       const d = collected();

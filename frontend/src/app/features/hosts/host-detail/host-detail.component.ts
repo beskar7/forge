@@ -27,6 +27,8 @@ import { LiveIndicatorComponent } from '../../../shared/live-indicator.component
 import { ResourceFormComponent } from '../../../shared/resource-form/resource-form.component';
 import { ResourceYamlComponent } from '../../../shared/resource-yaml/resource-yaml.component';
 import { StatusPlateComponent } from '../../../shared/status-plate.component';
+import { ExportComponent } from '../../diagnostics/export/export.component';
+import type { Root } from '../../diagnostics/export/related';
 import { hostRow } from '../host-view';
 import { HostOperationsComponent } from './host-operations.component';
 import { autoInspects } from './host-ops';
@@ -44,6 +46,7 @@ type Tab = 'summary' | 'hardware' | 'conditions' | 'events' | 'form' | 'yaml';
     DatePipe,
     DecimalPipe,
     ConditionsTableComponent,
+    ExportComponent,
     LifecycleComponent,
     LiveIndicatorComponent,
     ResourceFormComponent,
@@ -62,6 +65,11 @@ export class HostDetailComponent {
   /** Route parameters (component input binding). */
   readonly namespace = input.required<string>();
   readonly name = input.required<string>();
+  protected readonly exportRoot = computed<Root>(() => ({
+    kind: 'PhysicalHost',
+    namespace: this.namespace(),
+    name: this.name(),
+  }));
 
   private readonly client = inject(RESOURCE_CLIENT);
   protected readonly caps = inject(CapabilitiesService);

@@ -406,6 +406,41 @@ spec:
   });
 });
 
+for (const path of ['/hosts/metal/worker-01', '/machines/metal/prod-workers-a1']) {
+  test(`exports ${path} with what belongs to it`, async ({ page, browserName }) => {
+    // Its Linux build opens a connection for every call. The streams of these
+    // pages can leave none for the export (R-11).
+    test.skip(browserName === 'webkit', 'too few connections');
+    await page.goto(path);
+    await page.getByRole('button', { name: 'Diagnostic export…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Diagnostic export' });
+    await expect(dialog.getByText(path.split('/').slice(2).join('/'))).toBeVisible();
+    await dialog.getByLabel(/^Replace names/).uncheck();
+    await dialog.getByRole('button', { name: 'Create the file' }).click();
+    const text = dialog.getByLabel('Contents, exactly as saved');
+    await expect(text).toHaveValue(/"format": "forge-diagnostic-export"/);
+    const { objects } = JSON.parse(await text.inputValue());
+    const names = Object.fromEntries(
+      Object.entries(objects as Record<string, { name: string }[]>).map(([kind, list]) => [
+        kind,
+        list.map((o) => o.name),
+      ]),
+    );
+    expect(names).toEqual({
+      PhysicalHost: ['worker-01'],
+      Beskar7Machine: ['prod-workers-a1'],
+      Beskar7MachineTemplate: ['prod-workers'],
+      Beskar7Cluster: ['prod'],
+      Cluster: ['prod'],
+      Machine: ['prod-workers-a1'],
+      MachineDeployment: ['prod-workers'],
+    });
+    await expectAccessible(page);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  });
+}
+
 test('shows the diagnostic export before it is saved', async ({ page }) => {
   await page.goto('/diagnostics');
   const open = page.getByRole('button', { name: 'Export…' });

@@ -103,6 +103,27 @@ describe('ExportComponent', () => {
     expect(el.querySelector('textarea')).toBeNull();
   });
 
+  it('is about one object on its page, and forgets it on the page of another', async () => {
+    const { client, f, el } = render();
+    client.objects['PhysicalHost'].push(physicalHost('rack-two'));
+    const dialog = el.querySelector('dialog')!;
+    dialog.close = vi.fn();
+    f.componentRef.setInput('root', { kind: 'PhysicalHost', namespace: 'lab', name: 'rack-one' });
+    await read(f, el);
+    expect(el.textContent).toContain('lab/rack-one');
+    expect(JSON.parse(shown(el)).objects.PhysicalHost).toHaveLength(1);
+
+    // The same object again, as when the page updates.
+    f.componentRef.setInput('root', { kind: 'PhysicalHost', namespace: 'lab', name: 'rack-one' });
+    f.detectChanges();
+    expect(shown(el)).not.toBe('');
+
+    f.componentRef.setInput('root', { kind: 'PhysicalHost', namespace: 'lab', name: 'rack-two' });
+    f.detectChanges();
+    expect(dialog.close).toHaveBeenCalled();
+    expect(el.querySelector('textarea')).toBeNull();
+  });
+
   it('forgets the file when it is closed', async () => {
     const { f, el } = render();
     await read(f, el);

@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import { Code } from '@connectrpc/connect';
+import { Code, ConnectError } from '@connectrpc/connect';
 
 import { KindResourceClient } from '../../../../testing/kind-resource-client';
 import { physicalHost } from '../../../../testing/fixtures';
+import { machine } from '../../../../testing/machine-fixtures';
 import { FakeSystemClient } from '../../../../testing/system-client';
 import { RESOURCE_CLIENT, SYSTEM_CLIENT } from '../../../core/api';
 import { SessionService } from '../../../core/session.service';
@@ -51,6 +52,45 @@ describe('ExportService', () => {
     client.failList = { kinds: ['Machine'], code: Code.Unimplemented };
     const data = await setup(client).collect('', new AbortController().signal);
     expect(data.objects.Machine).toEqual({ value: [], missing: 'not served' });
+  });
+
+  it('reads the namespaces of a host and of the machine that claimed it', async () => {
+    const claimed = physicalHost('a', {
+      spec: {
+        consumerRef: {
+          apiVersion: 'infrastructure.cluster.x-k8s.io/v1beta2',
+          kind: 'Beskar7Machine',
+          namespace: 'team-a',
+          name: 'cp-abc',
+        },
+      },
+    });
+    const client = new KindResourceClient({
+      PhysicalHost: [claimed, physicalHost('b'), physicalHost('c', {}, 'elsewhere')],
+      Beskar7Machine: [machine(), machine({ namespace: 'elsewhere' })],
+    });
+    const service = setup(client);
+    const signal = new AbortController().signal;
+    const root = { kind: 'PhysicalHost', namespace: 'lab', name: 'a' } as const;
+    const data = await service.collect('lab', signal, root);
+    expect(data.root).toEqual(root);
+    // The other host too: its name can be in a message.
+    expect(data.objects.PhysicalHost.value.map((h) => h.metadata.name)).toEqual(['a', 'b']);
+    expect(data.objects.Beskar7Machine.value.map((m) => m.metadata.namespace)).toEqual(['team-a']);
+
+    const list = client.list.bind(client);
+    client.list = async (req) => {
+      if (req.namespace === 'team-a') {
+        throw new ConnectError('refused', Code.PermissionDenied);
+      }
+      return list(req);
+    };
+    const partly = await service.collect('lab', signal, root);
+    expect(partly.objects.Beskar7Machine).toEqual({
+      value: [],
+      missing: undefined,
+      missingElsewhere: 'not permitted',
+    });
   });
 
   it('gives nothing once it was stopped', async () => {

@@ -1,11 +1,5 @@
 import { eventTime } from '../../../core/events';
-import {
-  type KubeEvent,
-  type KubeObject,
-  Labels,
-  type PhysicalHost,
-  refGroup,
-} from '../../../core/k8s';
+import { type KubeEvent, type KubeObject, type PhysicalHost, refGroup } from '../../../core/k8s';
 import {
   Capability_State,
   ComponentHealth_State,
@@ -27,15 +21,19 @@ import {
   walkFields,
 } from './fields';
 import { type NameKind, Placeholders } from './placeholders';
+import { type Root, objectId, poolsOf, relatedObjects } from './related';
 import { stripSecrets } from './secrets';
 
 /** Why a part of the file is missing. Never the text of an error: it names the user. */
-export type Missing = 'not permitted' | 'not served' | 'timed out' | 'failed' | 'too many to read';
+export type Missing =
+  'not permitted' | 'not served' | 'timed out' | 'failed' | 'too many to read' | 'not found';
 
 /** One list or answer: what was read, and why the rest was not. */
 export interface Read<T> {
   value: T;
   missing?: Missing;
+  /** The same for the other namespace of a host and its machine. */
+  missingElsewhere?: Missing;
 }
 
 export const OBJECT_KINDS = [
@@ -54,6 +52,8 @@ export type ObjectKind = (typeof OBJECT_KINDS)[number];
 export interface Collected {
   /** Empty: all namespaces. */
   namespace: string;
+  /** Only this object and what belongs to it goes into the file. */
+  root?: Root;
   readAt: number;
   objects: Record<ObjectKind, Read<KubeObject[]>>;
   events: Read<KubeEvent[]>;
@@ -123,12 +123,12 @@ const FLAG_VALUES = new Set([
   'zap-time-encoding',
 ]);
 
-const id = (o: { kind: string; namespace?: string; name?: string }) =>
-  `${o.kind}/${o.namespace ?? ''}/${o.name ?? ''}`;
-const objectId = (o: KubeObject) =>
-  id({ kind: o.kind, namespace: o.metadata.namespace, name: o.metadata.name });
+const idOf = (o: KubeObject) => objectId(o.kind, o.metadata.namespace, o.metadata.name);
+const aboutId = (e: KubeEvent) =>
+  objectId(e.involvedObject?.kind ?? '', e.involvedObject?.namespace, e.involvedObject?.name);
 
-const related = (e: KubeEvent) => /(^|\.)cluster\.x-k8s\.io$/.test(refGroup(e.involvedObject));
+const ofExportedGroup = (e: KubeEvent) =>
+  /(^|\.)cluster\.x-k8s\.io$/.test(refGroup(e.involvedObject));
 
 /** Builds the file. The same input gives the same text. */
 export function buildExport(
@@ -138,6 +138,8 @@ export function buildExport(
 ): ExportFile {
   const names = new Placeholders(options.placeholders);
   const list = <T extends KubeObject>(kind: ObjectKind) => data.objects[kind].value as T[];
+  const related = data.root && relatedObjects(data.root, data.objects);
+  const inScope = (id: string) => !related || related.ids.has(id);
   const problems = findProblems(
     {
       hosts: list('PhysicalHost'),
@@ -146,18 +148,24 @@ export function buildExport(
       capiMachines: list('Machine'),
     } as Sources,
     data.readAt,
-  );
+  ).filter((p) => inScope(objectId(p.kind, p.namespace, p.name)));
   // Worst first, so the first one of an object is its rank.
   const rank = new Map<string, number>();
   problems.forEach((p, i) => {
-    if (!rank.has(id(p))) {
-      rank.set(id(p), i);
+    const id = objectId(p.kind, p.namespace, p.name);
+    if (!rank.has(id)) {
+      rank.set(id, i);
     }
   });
 
-  const pools = usedPools(list('PhysicalHostPool'), list('PhysicalHost'), data.namespace);
-  const objects = OBJECT_KINDS.flatMap((k) => (k === 'PhysicalHostPool' ? pools : list(k)));
-  const events = data.events.value.filter(related);
+  const pools = data.root
+    ? list('PhysicalHostPool')
+    : usedPools(list('PhysicalHostPool'), list('PhysicalHost'), data.namespace);
+  const objects = OBJECT_KINDS.flatMap((k) =>
+    (k === 'PhysicalHostPool' ? pools : list(k)).filter((o) => inScope(idOf(o))),
+  );
+  const ofGroup = data.events.value.filter(ofExportedGroup);
+  const events = ofGroup.filter((e) => inScope(aboutId(e)));
 
   const dropped: Record<string, Set<string>> = {};
   const context = (kind: string, collecting: boolean): Context => ({
@@ -166,7 +174,8 @@ export function buildExport(
     dropped: collecting ? new Set() : (dropped[kind] ??= new Set()),
   });
 
-  // Names first, from everything that was read, also what a limit cuts.
+  // Names first, from everything that was read, also what a limit cuts or the
+  // scope leaves out: messages of a cluster name its other machines.
   knowUser(data, names);
   knowComponents(data, names);
   OBJECT_KINDS.forEach((k) => list(k).forEach((o) => exportObject(o, context(k, true))));
@@ -186,25 +195,19 @@ export function buildExport(
   for (const kind of OBJECT_KINDS) {
     const all = objects
       .filter((o) => o.kind === kind)
-      .map((o) => ({ o, at: rank.get(objectId(o)) ?? Infinity }))
+      .map((o) => ({ o, at: rank.get(idOf(o)) ?? Infinity }))
       .sort((a, b) => (a.at === b.at ? 0 : a.at - b.at));
     noteCut(kind, all.length - limits.objects);
     out[kind] = all
       .slice(0, limits.objects)
-      .map(({ o }) => ({ key: objectId(o), json: exportObject(o, context(kind, false)) }));
+      .map(({ o }) => ({ key: idOf(o), json: exportObject(o, context(kind, false)) }));
   }
 
   const sorted = events
     .map((e) => ({
       e,
       time: Date.parse(eventTime(e)) || 0,
-      wrong: rank.has(
-        id({
-          kind: e.involvedObject?.kind ?? '',
-          namespace: e.involvedObject?.namespace,
-          name: e.involvedObject?.name,
-        }),
-      ),
+      wrong: rank.has(aboutId(e)),
     }))
     .sort((a, b) => Number(b.wrong) - Number(a.wrong) || b.time - a.time);
   noteCut('Event', sorted.length - limits.events);
@@ -222,9 +225,12 @@ export function buildExport(
     }
   };
   for (const kind of OBJECT_KINDS) {
-    noteMissing(kind, data.objects[kind].missing);
+    const { missing: here, missingElsewhere: there } = data.objects[kind];
+    noteMissing(kind, here ?? (!there && related?.notFound.has(kind) ? 'not found' : undefined));
+    noteMissing(`${kind} in the other namespace`, there);
   }
   noteMissing('Events', data.events.missing);
+  noteMissing('Events in the other namespace', data.events.missingElsewhere);
   noteMissing('Versions of Forge', data.info.missing);
   noteMissing('Capabilities', data.capabilities.missing);
   noteMissing('Component health', data.health.missing);
@@ -234,9 +240,7 @@ export function buildExport(
     format: 'forge-diagnostic-export',
     formatVersion: 1,
     readAt: new Date(data.readAt).toISOString(),
-    scope: data.namespace
-      ? { namespace: names.name('namespace', data.namespace) }
-      : 'all namespaces the user may read',
+    scope: scope(data, names),
     placeholders: options.placeholders
       ? 'Names, addresses and serial numbers that Forge knows are replaced. The same value has the same placeholder everywhere in this file.'
       : 'Not used: names, addresses and serial numbers are as they are in the cluster.',
@@ -248,10 +252,11 @@ export function buildExport(
     events: outEvents,
     leftOut: {
       explanation:
-        'missing: could not be read. cut: number left out because of a limit. fields: not on the list of what may leave, so their values are not in this file.',
+        'missing: could not be read, or not found although something refers to it. cut: number left out because of a limit. fields: not on the list of what may leave, so their values are not in this file.',
       missing,
       cut,
-      eventsOfOtherKinds: data.events.value.length - events.length,
+      eventsOfOtherKinds: data.events.value.length - ofGroup.length,
+      ...(related ? { eventsOfOtherObjects: ofGroup.length - events.length } : {}),
       fields: Object.fromEntries(
         Object.entries(dropped)
           .filter(([, s]) => s.size)
@@ -347,19 +352,27 @@ export function buildExport(
   };
 }
 
+function scope(data: Collected, names: Placeholders): Json | string {
+  if (data.root) {
+    return {
+      kind: data.root.kind,
+      namespace: names.name('namespace', data.root.namespace),
+      name: names.name(nameKind(data.root.kind), data.root.name),
+      includes:
+        'This object and what belongs to it: the host with its pools, the machines, their template and MachineDeployment, and the cluster with its Beskar7Cluster.',
+    };
+  }
+  return data.namespace
+    ? { namespace: names.name('namespace', data.namespace) }
+    : 'all namespaces the user may read';
+}
+
 /** Pools have no namespace: for one namespace, only those its hosts are in. */
 function usedPools(pools: KubeObject[], hosts: PhysicalHost[], namespace: string): KubeObject[] {
   if (!namespace) {
     return pools;
   }
-  const used = new Set(
-    hosts.flatMap((h) => [
-      ...(h.spec?.consumerPool ? [h.spec.consumerPool] : []),
-      ...Object.keys(h.metadata.labels ?? {})
-        .filter((k) => k.startsWith(Labels.poolPrefix))
-        .map((k) => k.slice(Labels.poolPrefix.length)),
-    ]),
-  );
+  const used = new Set(hosts.flatMap(poolsOf));
   return pools.filter((p) => used.has(p.metadata.name));
 }
 
@@ -382,6 +395,9 @@ function knowUser(data: Collected, names: Placeholders): void {
     names.know('cluster', c.displayName);
   }
   names.know('namespace', data.namespace);
+  if (data.root) {
+    names.know(nameKind(data.root.kind), data.root.name);
+  }
 }
 
 function knowComponents(data: Collected, names: Placeholders): void {
