@@ -194,6 +194,14 @@ rbacProfiles:
     # gateway.beskar7Namespace and gateway.componentNamespaces, which must
     # exist.
     components: []
+    # Reads the logs of the controllers, in the same namespaces. For operators
+    # of the management cluster only, not for tenants: the logs name hosts,
+    # machines and addresses of all namespaces and can hold secrets Forge does
+    # not recognise, and with kubectl a holder reads the log of every Pod in
+    # these namespaces. Keep namespaces with other workloads, such as
+    # kube-system, out of gateway.componentNamespaces. Only set here: the
+    # Users page does not grant it.
+    logs: []
     # Reads metrics for all namespaces. Grants get on the URL /metrics, which
     # also opens the metrics of the API server and of every component that
     # asks Kubernetes who may read them.

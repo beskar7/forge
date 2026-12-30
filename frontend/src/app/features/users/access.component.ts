@@ -80,8 +80,11 @@ export class AccessComponent {
   protected readonly revokeError = signal<string | null>(null);
 
   protected readonly profile = computed(() =>
-    this.profiles().find((p) => p.name === this.form().profile),
+    this.grantable().find((p) => p.name === this.form().profile),
   );
+  /** The others are given in the chart's values only. */
+  protected readonly grantable = computed(() => this.profiles().filter((p) => !p.chartOnly));
+  protected readonly chartOnly = computed(() => this.profiles().filter((p) => p.chartOnly));
   protected readonly prefix = computed(() =>
     this.form().kind === AccessSubject_Kind.GROUP ? this.groupsPrefix() : this.usernamePrefix(),
   );

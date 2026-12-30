@@ -44,6 +44,14 @@ service SystemService {
   rpc GetMetrics(GetMetricsRequest) returns (GetMetricsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+
+  // GetControllerLog returns the newest lines a Beskar7 or Cluster API
+  // controller logged, cleaned of the forms of secrets the gateway knows
+  // (ADR-0027). It reads as the signed-in user, who needs get on pods/log and
+  // list on Deployments and Pods in that namespace. It changes nothing in the
+  // cluster but leaves an audit record, so it is not declared free of side
+  // effects.
+  rpc GetControllerLog(GetControllerLogRequest) returns (GetControllerLogResponse) {}
 }
 
 message GetInfoRequest {}
@@ -196,6 +204,8 @@ message ComponentNamespace {
   string pods_error = 4;
   // True when Kubernetes RBAC refused one of the two.
   bool forbidden = 5;
+  // True when the user may not read the logs of Pods in this namespace.
+  bool logs_forbidden = 6;
 }
 
 // ComponentHealth is one controller Deployment.
@@ -303,4 +313,67 @@ message MetricSample {
   string group = 2;
   string outcome = 3;
   double value = 4;
+}
+
+message GetControllerLogRequest {
+  ClusterRef cluster = 1;
+  // The Beskar7 namespace or one of the configured component namespaces.
+  string namespace = 2;
+  // A controller Deployment, as GetComponentHealth lists them, and one of its
+  // Pods.
+  string deployment = 3;
+  string pod = 4;
+  // Read the container that ran before the last restart.
+  bool previous = 5;
+  // How many of the newest lines, at most 2000. 0 is 500.
+  int32 lines = 6;
+}
+
+message GetControllerLogResponse {
+  ClusterRef cluster = 1;
+  // The container that was read: "manager", or the first one of the Pod.
+  string container = 2;
+  // Oldest first.
+  repeated LogLine lines = 3;
+  // How many lines the gateway asked Kubernetes for in the end. Fewer than
+  // the request wanted when the log was too large or too slow to read.
+  int32 asked = 4;
+  // Older lines were left out because the answer was full.
+  bool older_left_out = 5;
+  // Lines left out because the gateway failed to clean them.
+  int32 failed = 6;
+  // The container was restarted, and what ran before can be read.
+  bool has_previous = 7;
+  // Unix seconds of the read.
+  int64 read_at = 8;
+}
+
+// LogLine is one line, taken apart, cleaned and put together again. Where a
+// secret was removed it says "[redacted]".
+message LogLine {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // A line of the controller.
+    KIND_LINE = 1;
+    // The first line of the answer, not shown because it may be the end of a
+    // longer one. Only time is set.
+    KIND_FRAGMENT = 2;
+    // The node reported a problem instead of a line. Nothing else is set.
+    KIND_NODE = 3;
+  }
+  Kind kind = 1;
+  // When the container runtime received the line, RFC 3339.
+  string time = 2;
+  // As the controller writes it, for example "info"; empty when not known.
+  string level = 3;
+  string message = 4;
+  // The other fields of a line in JSON, in their order. A name can repeat.
+  repeated LogField fields = 5;
+  // Something of the line is missing because it was too long.
+  bool shortened = 6;
+}
+
+message LogField {
+  string name = 1;
+  string value = 2;
 }

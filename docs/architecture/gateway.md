@@ -41,7 +41,8 @@ The HTTP server itself accepts at most 1000 connections, reads headers within 10
 | `internal/resources` | `ResourceService`: allowlist policy, protected paths, JSON Patch diff, redaction, error mapping, claimed-host and control-plane-machine delete checks. `HostOperationsService` (ADR-0019): `DeleteClaimedHost` and `ForceReleaseHost` |
 | `internal/credentials` | `CredentialsService`: write-only BMC credential Secrets (ADR-0012) |
 | `internal/provisioning` | `ProvisioningService`: input validation, cloud-config rendering, host pin, dry run and undo (ADR-0013) |
-| `internal/system` | `SystemService`: info, session, capabilities, component configuration, component health, metrics |
+| `internal/system` | `SystemService`: info, session, capabilities, component configuration, component health, controller logs, metrics |
+| `internal/controllerlog` | Bounded reading of a controller's log, and the cleaning of its lines (ADR-0027) |
 | `internal/metrics` | Prometheus client with fixed PromQL queries (ADR-0018) |
 | `internal/audit` | Audit records, request IDs, the audit interceptor and transport (ADR-0021) |
 | `internal/version` | Build version and commit, set at link time; the API version |
@@ -64,13 +65,21 @@ Kubernetes errors are mapped to Connect codes (`NotFound`, `PermissionDenied`, `
 
 `SystemService.GetComponentConfiguration` lists the manager Deployment as the user and returns parsed flags with credentials removed ([ADR-0016](../adr/0016-component-configuration.md)).
 
+## Controller logs
+
+`SystemService.GetControllerLog` returns the newest lines of one controller Pod, read as the user. The gateway looks up the Deployment and the Pod by the rules of component health, in the same namespaces, and refuses anything else. It reads the container `manager`, or the first one.
+
+`internal/controllerlog` takes each line apart, removes terminal sequences, control and invisible characters, then the forms of secrets it knows, and puts the line together again. The order matters: a removed character could have hidden a secret. The first line of an answer is shown only if it is certain to be a whole one.
+
+Kubernetes sends the lines asked for beginning with the oldest. If a limit (12 MiB or 12 seconds) is reached before the end, the gateway asks once more for far fewer lines, and fails rather than show old lines as the newest. One user has one read at a time and all users three, apart from the places of other calls; one more is refused at once. Errors are in the gateway's own words, because those of the API server name the node. See [ADR-0027](../adr/0027-controller-logs.md).
+
 ## Metrics
 
 `SystemService.GetMetrics` reads from a Prometheus server set with `--prometheus-url` (optional token, CA file and label selector). Without one it returns no numbers. It first asks Kubernetes with a SelfSubjectAccessReview whether the user may get `/metrics`. Only then does it run fixed queries for one of three windows (hour, day, week); nothing from the request reaches PromQL. Failure details go to the gateway log, not to the user. See [ADR-0018](../adr/0018-metrics.md).
 
 ## Audit
 
-The audit interceptor wraps every unary call that the contract does not mark `NO_SIDE_EFFECTS`. It assigns a request ID and writes one record per call with the outcome `success`, `refused`, `failed` or `unknown`; dry runs are marked. The impersonating transport sends the request ID to the API server as `Audit-ID` and notes which writes it sent. `CredentialsService` and `ProvisioningService` use an interceptor that records no refusal messages. Session events (start, end, changed groups, refused sign-ins, origin and CSRF refusals) go to the same stream. Records are JSON on standard output; the log is JSON on standard error. See [ADR-0021](../adr/0021-audit.md).
+The audit interceptor wraps every unary call that the contract does not mark `NO_SIDE_EFFECTS`. It assigns a request ID and writes one record per call with the outcome `success`, `refused`, `failed` or `unknown`; dry runs are marked. The impersonating transport sends the request ID to the API server as `Audit-ID` and notes which writes it sent. `CredentialsService` and `ProvisioningService` use an interceptor that records no refusal messages. `GetControllerLog` changes nothing but is not marked, so that each opened log leaves a record. Session events (start, end, changed groups, refused sign-ins, origin and CSRF refusals) go to the same stream. Records are JSON on standard output; the log is JSON on standard error. See [ADR-0021](../adr/0021-audit.md).
 
 ## Health
 

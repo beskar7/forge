@@ -22,6 +22,37 @@ spec:
             capabilities: {drop: [ALL]}
 status: {replicas: 1, readyReplicas: 1, availableReplicas: 1, updatedReplicas: 1, observedGeneration: 1}
 ---
+# Its log comes from the stand-in for a kubelet in the test stack.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: beskar7-controller-manager-7d9f-abcde
+  namespace: capb7-system
+  labels: {control-plane: controller-manager, pod-template-hash: 7d9f}
+  ownerReferences:
+    - {apiVersion: apps/v1, kind: ReplicaSet, name: beskar7-controller-manager-7d9f, uid: 00000000-0000-4000-8000-000000000001, controller: true}
+spec:
+  nodeName: node-1
+  securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: manager
+      image: registry.example.test/beskar7:v0.17.0
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: [ALL]}
+status:
+  phase: Running
+  conditions: [{type: Ready, status: "True"}]
+  containerStatuses:
+    - name: manager
+      ready: true
+      restartCount: 1
+      image: registry.example.test/beskar7:v0.17.0
+      imageID: ""
+      state: {running: {startedAt: "$ago(1h)"}}
+      lastState: {terminated: {exitCode: 2, reason: Error, finishedAt: "$ago(1h)", containerID: "containerd://previous"}}
+---
 apiVersion: v1
 kind: Event
 metadata: {name: broken-01.1, namespace: metal}

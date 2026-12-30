@@ -23,6 +23,7 @@ const PAGES: { path: string; shows: string; signedOut?: true; user?: User }[] = 
   { path: '/clusters/metal/prod', shows: 'prod-workers-a1' },
   { path: '/workspace', shows: 'YAML workspace' },
   { path: '/diagnostics', shows: 'BMCUnreachable' },
+  { path: '/diagnostics/logs', shows: 'Reconciler error' },
   { path: '/configuration', shows: 'v0.17.0' },
   { path: '/users', shows: 'oscar', user: 'ada' },
 ];

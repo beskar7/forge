@@ -7,6 +7,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { SYSTEM_CLIENT, describeError } from '../../core/api';
 import { CapabilitiesService } from '../../core/capabilities.service';
@@ -22,7 +23,7 @@ const TIMEOUT_MS = 20_000;
 /** Whether the controllers run, and which APIs the cluster serves (ADR-0017). */
 @Component({
   selector: 'app-components-panel',
-  imports: [AgePipe, DatePipe, StatusPlateComponent],
+  imports: [AgePipe, DatePipe, RouterLink, StatusPlateComponent],
   templateUrl: './components-panel.component.html',
   styleUrl: './components-panel.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -43,6 +44,10 @@ export class ComponentsPanelComponent {
   );
 
   protected readonly refused = computed(() => (this.namespaces() ?? []).some((n) => n.forbidden));
+  /** Pods are shown whose logs the user may not read. */
+  protected readonly noLogs = computed(() =>
+    (this.namespaces() ?? []).some((n) => n.logsForbidden && n.components.length),
+  );
 
   protected readonly title = componentTitle;
   protected readonly state = stateView;

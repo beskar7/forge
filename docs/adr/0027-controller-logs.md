@@ -1,6 +1,6 @@
 # 0027: Controller logs: read as the user, cleaned line by line, for a small group
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-30
 
 ## Context
@@ -48,13 +48,13 @@ It reads the container `manager`, or the first one if none has that name, as com
 The gateway treats each line as hostile text. The order matters: a character that is removed after the search for secrets could have hidden one from it.
 
 1. **Bounded.** At most 64 KiB of a line are read; the rest is skipped and marked.
-2. **Taken apart.** A line that is a JSON object is decoded field by field, with a limit on depth and number of fields. Of a line that was cut, only the complete fields are kept. A repeated field is kept as often as it occurs. Every other line, such as a stack trace, is one text; where it was cut, the last piece goes too if it could be part of a URL or of a secret.
+2. **Taken apart.** A line that is a JSON object is decoded field by field, with a limit on depth and number of fields. Of a line that was cut, only the complete fields are kept. A repeated field is kept as often as it occurs. Every other line, such as a stack trace, is one text; where it was cut, or is still being written, the last piece goes too if it could be part of a URL or of a secret.
 3. **Made harmless.** Terminal sequences, control characters except line break and tab, characters that change the direction of text and invisible ones are removed from names of fields and from values.
 4. **Secrets removed.** Everything `SanitizeText` removes: credentials in URLs, bearer tokens, basic authorization. For logs in addition:
    - query and fragment of URLs, which can hold an access key,
-   - the whole value, lists and objects included, of a field whose name says that it is a password, passphrase, credential, token, nonce, API or access key, client secret, private key, cookie or authorization; and the same as `name=value`, `name: value` or JSON within a text. Only `true` and `false` stay, and numbers where the name also says that they are a count, a time or a duration. A field called just `secret` stays: in Beskar7's log it names a Secret,
+   - the whole value, lists and objects included, of a field whose name says that it is a password, passphrase, credential, token, nonce, API or access key, client secret, private key, cookie or authorization; and the same as `name=value`, `name: value` or JSON within a text. Only `true` and `false` stay, and numbers where the name says after that word that they are a count, a time or a duration, which is never believed of a password. The same goes for the value beside such a name, as in `{"name":"BMC_PASSWORD","value":"…"}`. A field called just `secret` stays: in Beskar7's log it names a Secret,
    - JSON web tokens, kubeadm bootstrap tokens and certificate keys by their form,
-   - private keys in PEM form, and lines that consist only of a long run of base64. A key that begins in one line hides the following ones as long as they look like part of a key, so that a forged beginning cannot hide other lines.
+   - private keys in PEM form, also when encoded in base64 as in a kubeconfig, and lines or values that consist only of a long run of base64. Names of objects and paths can be as long and stay: they lack its mix of characters. A key that begins in one line hides the following ones as long as they look like part of a key, so that a forged beginning cannot hide other lines.
 5. **Written anew** from the cleaned parts: time, level, message, and the other fields. A line break within a value is shown as `\n`, so that a value cannot pretend to be a line of its own.
 6. **Shortened** to 8 KiB, with a mark.
 

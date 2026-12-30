@@ -2,6 +2,9 @@
   <p class="dim intro">
     Forge profiles are Kubernetes roles. Granting one binds it to a user or group of the identity
     provider or the local accounts.
+    @for (p of chartOnly(); track p.name) {
+      The profile {{ p.name }} is not granted here, only in the values of the Forge chart.
+    }
   </p>
   <div class="head-side">
     <button
@@ -16,7 +19,7 @@
       id="grant-start"
       type="button"
       class="b7-btn b7-btn--primary b7-btn--sm"
-      [disabled]="grants() === null || profiles().length === 0"
+      [disabled]="grants() === null || grantable().length === 0"
       (click)="startGrant()"
     >
       Grant access
@@ -59,7 +62,7 @@
         "
       >
         <option value="" [selected]="form().profile === ''">Choose a profile</option>
-        @for (p of profiles(); track p.name) {
+        @for (p of grantable(); track p.name) {
           <option [value]="p.name" [selected]="p.name === form().profile">{{ p.name }}</option>
         }
       </select>

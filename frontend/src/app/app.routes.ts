@@ -58,12 +58,24 @@ export const routes: Routes = [
       },
       {
         path: 'diagnostics',
-        title: 'Diagnostics · Beskar7 Forge',
         data: { breadcrumb: 'Diagnostics' },
-        loadComponent: () =>
-          import('./features/diagnostics/diagnostics.component').then(
-            (m) => m.DiagnosticsComponent,
-          ),
+        children: [
+          {
+            path: '',
+            title: 'Diagnostics · Beskar7 Forge',
+            loadComponent: () =>
+              import('./features/diagnostics/diagnostics.component').then(
+                (m) => m.DiagnosticsComponent,
+              ),
+          },
+          {
+            path: 'logs',
+            title: 'Controller log · Beskar7 Forge',
+            data: { breadcrumb: 'Controller log' },
+            loadComponent: () =>
+              import('./features/diagnostics/logs/logs.component').then((m) => m.LogsComponent),
+          },
+        ],
       },
       {
         path: 'configuration',

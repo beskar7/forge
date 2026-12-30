@@ -1,0 +1,160 @@
+<section class="page">
+  <header class="page-head">
+    <div>
+      <h1>Controller log</h1>
+      <p>The newest lines of a Beskar7 or Cluster API controller, read as you.</p>
+    </div>
+    <a class="b7-btn b7-btn--secondary" routerLink="/diagnostics">Back to Diagnostics</a>
+  </header>
+
+  <div class="b7-alert b7-tone-warning" role="note">
+    <div class="b7-alert__body">
+      Forge removes the forms of secrets it knows. A log can still contain others, and it names
+      objects in all namespaces. Treat it as confidential. Each log you open is recorded in the
+      audit log.
+    </div>
+  </div>
+
+  @if (findError(); as e) {
+    <div class="b7-alert b7-tone-error" role="alert">
+      <div class="b7-alert__body">
+        {{ e }}
+        <button type="button" class="b7-btn b7-btn--secondary b7-btn--sm" (click)="find()">
+          Try again
+        </button>
+      </div>
+    </div>
+  } @else if (!namespaces()) {
+    <p class="dim">Looking for controllers…</p>
+  } @else if (!controllers().length) {
+    <p>
+      @if (refused()) {
+        You may not read the logs of the controllers. An administrator of the management cluster can
+        grant it with the logs role of the Forge chart.
+      } @else {
+        No controllers were found in the namespaces Forge reads.
+      }
+    </p>
+  } @else {
+    <div class="toolbar" role="search">
+      <label class="b7-field">
+        <span class="b7-label">Controller</span>
+        <select class="b7-select" (change)="onController($event)">
+          @for (c of controllers(); track c.id) {
+            <option [value]="c.id" [selected]="c.id === selected()">
+              {{ c.title }} ({{ c.id }})
+            </option>
+          }
+        </select>
+      </label>
+      <label class="b7-field">
+        <span class="b7-label">Pod</span>
+        <select class="b7-select" (change)="onPod($event)">
+          @for (p of controller()?.pods; track p) {
+            <option [value]="p" [selected]="p === pod()">{{ p }}</option>
+          }
+        </select>
+      </label>
+      <label class="b7-field">
+        <span class="b7-label">Container run</span>
+        <select class="b7-select" (change)="onPrevious($event)">
+          <option value="current" [selected]="!previous()">Current</option>
+          <option value="previous" [selected]="previous()">Before the last restart</option>
+        </select>
+      </label>
+      <label class="b7-field">
+        <span class="b7-label">Lines</span>
+        <select class="b7-select" (change)="onCount($event)">
+          @for (n of lineCounts; track n) {
+            <option [value]="n" [selected]="n === count()">{{ n }}</option>
+          }
+        </select>
+      </label>
+      <label class="b7-field">
+        <span class="b7-label">Filter these lines</span>
+        <input
+          class="b7-input"
+          type="search"
+          autocomplete="off"
+          placeholder="Text"
+          [value]="filter()"
+          (input)="onFilter($event)"
+        />
+      </label>
+      <button
+        type="button"
+        class="b7-btn b7-btn--secondary again"
+        [disabled]="loading() || !pod()"
+        (click)="read()"
+      >
+        {{ loading() ? 'Reading…' : 'Read again' }}
+      </button>
+    </div>
+
+    @if (refused()) {
+      <p class="dim">
+        Controllers in namespaces whose logs or Pods you may not read are not listed.
+      </p>
+    }
+    @if (replaced(); as p) {
+      <div class="b7-alert b7-tone-warning" role="status">
+        <div class="b7-alert__body">
+          Pod <span class="b7-mono">{{ p }}</span> no longer exists, and its log is gone with it.
+          @if (pod()) {
+            This is another Pod of the same controller.
+          }
+        </div>
+      </div>
+    }
+    @if (!pod()) {
+      <p>This controller has no Pod, or the Pods could not be read, so there is no log.</p>
+    }
+    @if (error(); as e) {
+      <div class="b7-alert b7-tone-error" role="alert">
+        <div class="b7-alert__body">{{ e }}</div>
+      </div>
+    }
+    @if (loading()) {
+      <p class="dim" role="status">Reading the log…</p>
+    }
+    @if (result(); as r) {
+      <p class="dim" role="status">
+        {{
+          rows().length === total()
+            ? total() + ' lines'
+            : rows().length + ' of ' + total() + ' lines'
+        }}
+        of container <span class="b7-mono">{{ r.container }}</span>, read {{ readAt() }}. Times are
+        in your time zone.
+      </p>
+      @for (m of remarks(); track m) {
+        <p class="dim">{{ m }}</p>
+      }
+      @if (rows().length) {
+        <div #box class="log" role="region" tabindex="0" aria-label="Log lines">
+          <ol>
+            @for (l of rows(); track $index) {
+              <li [class.note]="l.note" [class]="l.tone">
+                <span class="time" [title]="l.stamp">{{ l.time + ' ' }}</span>
+                @if (l.level) {
+                  <span class="level">{{ l.level + ' ' }}</span>
+                }
+                <span class="text">{{ l.text }}</span>
+              </li>
+            }
+          </ol>
+        </div>
+      } @else {
+        <p>
+          {{
+            total()
+              ? 'No line matches the filter.'
+              : r.failed
+                ? 'No line could be shown.'
+                : 'The log is empty.'
+          }}
+        </p>
+      }
+    }
+  }
+</section>

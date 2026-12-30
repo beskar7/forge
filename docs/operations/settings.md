@@ -70,7 +70,7 @@ These also apply in `local` mode, except for the two claims:
 | `gateway.cluster.name` | `default` | Internal name of the management cluster |
 | `gateway.cluster.displayName` | `Management cluster` | Name shown in the console |
 | `gateway.beskar7Namespace` | `capb7-system` | Namespace of the Beskar7 controller. It must exist when you install the chart |
-| `gateway.componentNamespaces` | `[capi-system, capi-kubeadm-bootstrap-system, capi-kubeadm-control-plane-system]` | Namespaces of further controllers that the Components tab shows. They must exist if `rbacProfiles.bindings.components` is set |
+| `gateway.componentNamespaces` | `[capi-system, capi-kubeadm-bootstrap-system, capi-kubeadm-control-plane-system]` | Namespaces of further controllers that the Components tab shows. They must exist if `rbacProfiles.bindings.components` or `rbacProfiles.bindings.logs` is set. Who has the `logs` profile can read the log of every Pod in them with kubectl |
 
 ### Metrics
 
@@ -95,6 +95,7 @@ metrics ([install guide](install.md#metrics-optional)).
 | `rbacProfiles.bindings.operator` | `[]` | Groups that also edit machines, templates and clusters |
 | `rbacProfiles.bindings.configuration` | `[]` | Groups that open the Configuration page |
 | `rbacProfiles.bindings.components` | `[]` | Groups that open the Components tab |
+| `rbacProfiles.bindings.logs` | `[]` | Groups that read the logs of the controllers, which name objects of all namespaces. For operators of the management cluster only: [read this first](install.md#4-grant-access). The Users page does not grant it |
 | `rbacProfiles.bindings.metrics` | `[]` | Groups that open the Metrics tab |
 | `rbacProfiles.bindings.provisioner` | `[]` | Groups that may use guided provisioning, in every namespace. They also need create and delete on Secrets, which [you grant yourself](install.md#4-grant-access) |
 | `rbacProfiles.bindings.access` | `[]` | Groups that grant and revoke these profiles on the Users page. As strong as a cluster administrator |

@@ -22,6 +22,7 @@ import (
 
 	forgev1 "github.com/beskar7/forge/gateway/gen/forge/v1alpha1"
 	"github.com/beskar7/forge/gateway/gen/forge/v1alpha1/forgev1alpha1connect"
+	"github.com/beskar7/forge/gateway/internal/audit"
 	"github.com/beskar7/forge/gateway/internal/auth"
 	"github.com/beskar7/forge/gateway/internal/clusters"
 	"github.com/beskar7/forge/gateway/internal/metrics"
@@ -40,6 +41,7 @@ type Service struct {
 	componentNamespaces []string
 	metrics             *metrics.Client // nil when no Prometheus is configured
 	log                 *slog.Logger
+	audit               *audit.Logger
 }
 
 var _ forgev1alpha1connect.SystemServiceHandler = (*Service)(nil)
@@ -52,6 +54,12 @@ func New(r *clusters.Registry, authMode, beskar7Namespace string, componentNames
 // WithMetrics sets the Prometheus client GetMetrics reads; nil for none.
 func (s *Service) WithMetrics(c *metrics.Client, log *slog.Logger) *Service {
 	s.metrics, s.log = c, log
+	return s
+}
+
+// WithAudit sets where opened logs are recorded.
+func (s *Service) WithAudit(a *audit.Logger) *Service {
+	s.audit = a
 	return s
 }
 

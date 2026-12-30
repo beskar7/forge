@@ -80,7 +80,7 @@ The cluster page scales MachineDeployments (`spec.replicas` only), deletes singl
 
 ### Diagnostics
 
-`/diagnostics` has Problems, Events, Components and Metrics tabs. Component health and metrics are described in [gateway.md](gateway.md#component-health).
+`/diagnostics` has Problems, Events, Components and Metrics tabs. `/diagnostics/logs`, opened from the Components tab, shows the log of a controller. Component health, controller logs and metrics are described in [gateway.md](gateway.md#component-health).
 
 ## Invariants
 

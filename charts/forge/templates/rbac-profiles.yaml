@@ -233,6 +233,53 @@ subjects:
   {{- end }}
 {{- end }}
 {{- end }}
+{{- with $bindings.logs }}
+{{- $groups := . }}
+{{- range prepend ($.Values.gateway.componentNamespaces | default list) $.Values.gateway.beskar7Namespace | uniq }}
+---
+# Logs of the controllers (ADR-0027), only while a group is bound. A Role in
+# each namespace, not a ClusterRole, which could be bound for the whole
+# cluster. Kubernetes cannot limit it to the controllers: with kubectl a
+# holder reads the log of every Pod in these namespaces, and those logs name
+# objects of all namespaces. It is for operators of the management cluster,
+# not for tenants. Forge does not grant it, and access may not bind it.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $full }}-logs
+  namespace: {{ . | quote }}
+  labels:
+    {{- include "forge.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [list]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $full }}-logs
+  namespace: {{ . | quote }}
+  labels:
+    {{- include "forge.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $full }}-logs
+subjects:
+  {{- range $groups }}
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: {{ printf "%s%s" $prefix . | quote }}
+  {{- end }}
+{{- end }}
+{{- end }}
 {{- with $bindings.accounts }}
 {{- if ne $.Values.gateway.auth.mode "local" }}
 {{- fail "rbacProfiles.bindings.accounts needs gateway.auth.mode local" }}
@@ -256,7 +303,7 @@ subjects:
     name: {{ printf "%s%s" $prefix . | quote }}
   {{- end }}
 {{- end }}
-{{- range $role, $groups := omit $bindings "configuration" "components" "accounts" }}
+{{- range $role, $groups := omit $bindings "configuration" "components" "logs" "accounts" }}
 {{- if $groups }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
