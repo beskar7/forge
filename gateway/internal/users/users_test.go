@@ -49,6 +49,22 @@ func TestProfiles(t *testing.T) {
 	}
 }
 
+// The logs profile is shown with who has it, but only the chart gives it.
+func TestLogsProfileIsNotGranted(t *testing.T) {
+	s := testService(true)
+	p, ok := s.match(rbacv1.RoleRef{Kind: "Role", Name: "forge-logs"})
+	if !ok || !s.protoProfile(p).ChartOnly || strings.Join(p.fixed, ",") != "capb7-system,capi-system" {
+		t.Fatalf("profile: %+v, %v", p, ok)
+	}
+	for _, dry := range []bool{false, true} {
+		_, err := s.GrantAccess(t.Context(), connect.NewRequest(&forgev1.GrantAccessRequest{Profile: "logs", DryRun: dry,
+			Subject: &forgev1.AccessSubject{Kind: forgev1.AccessSubject_KIND_USER, Name: "x"}}))
+		if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "rbacProfiles.bindings.logs") {
+			t.Errorf("dry run %v: %v", dry, err)
+		}
+	}
+}
+
 func TestMatch(t *testing.T) {
 	s := testService(true)
 	for _, c := range []struct {

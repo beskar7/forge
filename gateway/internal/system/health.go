@@ -46,12 +46,7 @@ func (s *Service) GetComponentHealth(ctx context.Context, req *connect.Request[f
 	if err != nil {
 		return nil, resources.ToConnect(err)
 	}
-	var namespaces []string
-	for _, ns := range append([]string{s.beskar7Namespace}, s.componentNamespaces...) {
-		if ns != "" && !slices.Contains(namespaces, ns) {
-			namespaces = append(namespaces, ns)
-		}
-	}
+	namespaces := s.controllerNamespaces()
 	resp := &forgev1.GetComponentHealthResponse{
 		Cluster:    &forgev1.ClusterRef{Name: c.Name},
 		Namespaces: make([]*forgev1.ComponentNamespace, len(namespaces)),
@@ -68,6 +63,17 @@ func (s *Service) GetComponentHealth(ctx context.Context, req *connect.Request[f
 	return connect.NewResponse(resp), nil
 }
 
+// controllerNamespaces are the namespaces whose controllers Forge shows.
+func (s *Service) controllerNamespaces() []string {
+	var out []string
+	for _, ns := range append([]string{s.beskar7Namespace}, s.componentNamespaces...) {
+		if ns != "" && !slices.Contains(out, ns) {
+			out = append(out, ns)
+		}
+	}
+	return out
+}
+
 func namespaceHealth(ctx context.Context, cs kubernetes.Interface, ns string) *forgev1.ComponentNamespace {
 	out := &forgev1.ComponentNamespace{Namespace: ns}
 	deps, err := cs.AppsV1().Deployments(ns).List(ctx, metav1.ListOptions{Limit: healthListLimit})
@@ -78,6 +84,7 @@ func namespaceHealth(ctx context.Context, cs kubernetes.Interface, ns string) *f
 	if deps.Continue != "" {
 		out.Error = fmt.Sprintf("more than %d Deployments; some are not shown", healthListLimit)
 	}
+	out.LogsForbidden = logsForbidden(ctx, cs, ns)
 	pods, err := cs.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{Limit: healthListLimit})
 	if err != nil {
 		out.PodsError, out.Forbidden = readError(err), apierrors.IsForbidden(err)
@@ -116,13 +123,7 @@ func componentHealth(d *appsv1.Deployment, pods []corev1.Pod) *forgev1.Component
 		DesiredReplicas:   wantedReplicas(d),
 		AvailableReplicas: d.Status.AvailableReplicas,
 	}
-	if cts := d.Spec.Template.Spec.Containers; len(cts) > 0 {
-		ct := cts[0]
-		for _, c := range cts {
-			if c.Name == managerContainer {
-				ct = c
-			}
-		}
+	if ct := mainContainer(d.Spec.Template.Spec.Containers); ct != nil {
 		h.Version = imageTag(ct.Image)
 	}
 	h.State = deploymentState(d)
@@ -132,16 +133,30 @@ func componentHealth(d *appsv1.Deployment, pods []corev1.Pod) *forgev1.Component
 	if d.Spec.Paused && h.State == forgev1.ComponentHealth_STATE_DEGRADED {
 		h.Message = strings.TrimSpace("The rollout is paused. " + h.Message)
 	}
-	sel, err := metav1.LabelSelectorAsSelector(d.Spec.Selector)
-	if err != nil || sel.Empty() {
-		return h
-	}
 	for i := range pods {
-		if sel.Matches(labels.Set(pods[i].Labels)) && ownedBy(&pods[i], d.Name) {
+		if podOf(&pods[i], d) {
 			h.Pods = append(h.Pods, podHealth(&pods[i]))
 		}
 	}
 	return h
+}
+
+// mainContainer is the one that runs the controller: "manager", or the first.
+func mainContainer(cts []corev1.Container) *corev1.Container {
+	for i := range cts {
+		if cts[i].Name == managerContainer {
+			return &cts[i]
+		}
+	}
+	if len(cts) == 0 {
+		return nil
+	}
+	return &cts[0]
+}
+
+func podOf(p *corev1.Pod, d *appsv1.Deployment) bool {
+	sel, err := metav1.LabelSelectorAsSelector(d.Spec.Selector)
+	return err == nil && !sel.Empty() && sel.Matches(labels.Set(p.Labels)) && ownedBy(p, d.Name)
 }
 
 // ownedBy tells a Deployment's Pods from those of another one with an

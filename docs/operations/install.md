@@ -306,6 +306,26 @@ that lists Deployments and Pods, bound only in `gateway.beskar7Namespace` and
 exist when you install the chart with this binding: set the list to the Cluster
 API providers you run.
 
+`logs` opens the log of the controllers from the Components tab. It is not in
+the example, and nothing is created for it until you name a group:
+
+```yaml
+rbacProfiles:
+  bindings:
+    logs: [platform-operators]
+```
+
+Give it to operators of the management cluster only, not to tenants. The logs
+name hosts, machines and addresses of all namespaces. Forge removes the forms
+of secrets it knows from them, but a log can hold others: when a BMC answers
+with an error, Beskar7 logs its whole answer. With kubectl a holder can read
+the log of every Pod in `gateway.beskar7Namespace` and
+`gateway.componentNamespaces`, as it was written, so keep namespaces with other
+workloads, such as `kube-system`, out of that list. The namespaces must exist.
+The Users page shows this profile but does not grant it. People who may read
+these logs in Kubernetes already, such as cluster administrators, can use the
+page without it. Each opened log leaves an [audit record](#audit-records).
+
 `metrics` opens the Metrics tab of the Diagnostics page: a ClusterRole with get
 on the URL `/metrics`. Kubernetes cannot limit it to Beskar7: holders can also
 read the metrics of the API server and of other components that ask Kubernetes
@@ -440,8 +460,8 @@ and `patch` on `machinedeployments` and `clusters`, and `get` and `delete` on
 ## Audit records
 
 The gateway writes one JSON line to standard output for every change it was
-asked for, whether it succeeded or not, and for sessions and refused sign-ins
-(ADR-0021). Its ordinary log goes to standard error. To read the records:
+asked for, whether it succeeded or not, for every controller log that was
+opened or refused, and for sessions and refused sign-ins (ADR-0021, ADR-0027). Its ordinary log goes to standard error. To read the records:
 
 ```sh
 kubectl -n <namespace> logs --tail=-1 -l app.kubernetes.io/component=gateway | grep '"audit":true'
@@ -452,7 +472,7 @@ kubectl -n <namespace> logs --tail=-1 -l app.kubernetes.io/component=gateway | g
 | `user`, `subject` | Kubernetes user name, and the identity provider's subject. A refused local sign-in has the name that was typed, without the prefix |
 | `session` | Joins the records of one session |
 | `request` | Joins the records of one request; the audit ID in the API server's log |
-| `action` | Such as `update`, `delete`, `delete-claimed-host`, `force-release-host`, `session-start`, `session-end`, `sign-in` |
+| `action` | Such as `update`, `delete`, `delete-claimed-host`, `force-release-host`, `get-controller-log`, `session-start`, `session-end`, `sign-in` |
 | `outcome` | `success`, `refused` (by Forge, nothing was sent), `failed` (refused by the API server, or a dry run that did not succeed), `unknown` (may have taken effect) |
 | `detail` | The reason, or the fields an update changed, never their values |
 | `client` | `X-Forwarded-For` of a sign-in or session, then `|` and the address the gateway saw (the frontend proxy). A client can put any addresses at the start of the chain; only the entries your own proxies appended at its end can be trusted. With the chart behind one ingress that appends to the header, the last entry is the ingress (added by the frontend proxy) and the one before it is the client as the ingress saw it |

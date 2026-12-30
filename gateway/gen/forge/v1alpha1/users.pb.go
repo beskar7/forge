@@ -823,10 +823,10 @@ func (x *DeleteLocalAccountResponse) GetResourceVersion() string {
 	return ""
 }
 
-// AccessProfile is a Forge RBAC profile that can be granted.
+// AccessProfile is a Forge RBAC profile.
 type AccessProfile struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// viewer, operator, provisioner, metrics, configuration, components,
+	// viewer, operator, provisioner, metrics, configuration, components, logs,
 	// accounts or access.
 	Name        string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Description string `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
@@ -834,8 +834,10 @@ type AccessProfile struct {
 	Namespaced bool `protobuf:"varint,3,opt,name=namespaced,proto3" json:"namespaced,omitempty"`
 	// Namespaces it always applies to, for profiles bound in fixed namespaces.
 	FixedNamespaces []string `protobuf:"bytes,4,rep,name=fixed_namespaces,json=fixedNamespaces,proto3" json:"fixed_namespaces,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// GrantAccess refuses it: it is given in the values of the chart only.
+	ChartOnly     bool `protobuf:"varint,5,opt,name=chart_only,json=chartOnly,proto3" json:"chart_only,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AccessProfile) Reset() {
@@ -894,6 +896,13 @@ func (x *AccessProfile) GetFixedNamespaces() []string {
 		return x.FixedNamespaces
 	}
 	return nil
+}
+
+func (x *AccessProfile) GetChartOnly() bool {
+	if x != nil {
+		return x.ChartOnly
+	}
+	return false
 }
 
 type AccessSubject struct {
@@ -1408,14 +1417,16 @@ const file_forge_v1alpha1_users_proto_rawDesc = "" +
 	"\busername\x18\x01 \x01(\tR\busername\x12)\n" +
 	"\x10resource_version\x18\x02 \x01(\tR\x0fresourceVersion\"G\n" +
 	"\x1aDeleteLocalAccountResponse\x12)\n" +
-	"\x10resource_version\x18\x01 \x01(\tR\x0fresourceVersion\"\x90\x01\n" +
+	"\x10resource_version\x18\x01 \x01(\tR\x0fresourceVersion\"\xaf\x01\n" +
 	"\rAccessProfile\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x1e\n" +
 	"\n" +
 	"namespaced\x18\x03 \x01(\bR\n" +
 	"namespaced\x12)\n" +
-	"\x10fixed_namespaces\x18\x04 \x03(\tR\x0ffixedNamespaces\"\xdb\x01\n" +
+	"\x10fixed_namespaces\x18\x04 \x03(\tR\x0ffixedNamespaces\x12\x1d\n" +
+	"\n" +
+	"chart_only\x18\x05 \x01(\bR\tchartOnly\"\xdb\x01\n" +
 	"\rAccessSubject\x126\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\".forge.v1alpha1.AccessSubject.KindR\x04kind\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12'\n" +

@@ -316,6 +316,54 @@ func TestConcurrentCalls(t *testing.T) {
 	}
 }
 
+// TestLogReadLimit: log reads have their own places, one too many is refused
+// at once, and they take none from other calls.
+func TestLogReadLimit(t *testing.T) {
+	release := make(chan struct{})
+	entered := make(chan struct{}, 100)
+	l := newConcurrencyLimit()
+	h := l.wrap(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		entered <- struct{}{}
+		<-release
+	}))
+	var all sync.WaitGroup
+	call := func(user, path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodPost, path, nil)
+		h.ServeHTTP(w, r.WithContext(auth.WithIdentity(t.Context(), &auth.Identity{Username: user})))
+		return w
+	}
+	open := func(user, path string) {
+		all.Add(1)
+		go func() { defer all.Done(); call(user, path) }()
+		select {
+		case <-entered:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s of %s does not run", path, user)
+		}
+	}
+	const logPath = "/forge.v1alpha1.SystemService/GetControllerLog"
+	open("forge:alice", logPath)
+	if w := call("forge:alice", logPath); w.Code != http.StatusTooManyRequests {
+		t.Errorf("a second read of one user: %d", w.Code)
+	}
+	for i := range maxTotalLogReads - 1 {
+		open(fmt.Sprintf("forge:user-%d", i), logPath)
+	}
+	if w := call("forge:bob", logPath); w.Code != http.StatusTooManyRequests {
+		t.Errorf("one read too many: %d", w.Code)
+	}
+	for i := range maxTotalCalls {
+		open(fmt.Sprintf("forge:user-%d", i), "/forge.v1alpha1.ResourceService/List")
+	}
+	open("forge:alice", "/forge.v1alpha1.ResourceService/Watch")
+	close(release)
+	all.Wait()
+	if len(l.users) != 0 || len(l.total) != 0 || l.watches != 0 || l.logReads != 0 {
+		t.Errorf("%d users, %d places, %d streams and %d log reads kept", len(l.users), len(l.total), l.watches, l.logReads)
+	}
+}
+
 // TestUnreadAnswer: a client that does not take its answer loses its place,
 // and a connection that did is not cut off later, when it may carry a watch.
 func TestUnreadAnswer(t *testing.T) {

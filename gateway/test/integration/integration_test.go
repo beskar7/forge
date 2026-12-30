@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	authorizationv1 "k8s.io/api/authorization/v1"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -307,6 +308,27 @@ func liveHost(t *testing.T, ns, name string) *unstructured.Unstructured {
 		t.Fatalf("get host: %v", err)
 	}
 	return u
+}
+
+// waitAllowed waits until the API server acts on a new binding: it learns of
+// it a moment after it was created.
+func waitAllowed(t *testing.T, group, ns, verb, apiGroup, resource, sub, name string) {
+	t.Helper()
+	cs := kubernetes.NewForConfigOrDie(admin)
+	for range 100 {
+		r, err := cs.AuthorizationV1().SubjectAccessReviews().Create(t.Context(), &authorizationv1.SubjectAccessReview{
+			Spec: authorizationv1.SubjectAccessReviewSpec{User: "forge:wait", Groups: []string{group}, ResourceAttributes: &authorizationv1.ResourceAttributes{
+				Namespace: ns, Verb: verb, Group: apiGroup, Resource: resource, Subresource: sub, Name: name}},
+		}, metav1.CreateOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Status.Allowed {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("%s never got %s on %s", group, verb, resource)
 }
 
 func ref(ns, name string) *forgev1.ObjectRef {

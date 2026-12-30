@@ -336,6 +336,62 @@ func (MetricSample_Metric) EnumDescriptor() ([]byte, []int) {
 	return file_forge_v1alpha1_system_proto_rawDescGZIP(), []int{20, 0}
 }
 
+type LogLine_Kind int32
+
+const (
+	LogLine_KIND_UNSPECIFIED LogLine_Kind = 0
+	// A line of the controller.
+	LogLine_KIND_LINE LogLine_Kind = 1
+	// The first line of the answer, not shown because it may be the end of a
+	// longer one. Only time is set.
+	LogLine_KIND_FRAGMENT LogLine_Kind = 2
+	// The node reported a problem instead of a line. Nothing else is set.
+	LogLine_KIND_NODE LogLine_Kind = 3
+)
+
+// Enum value maps for LogLine_Kind.
+var (
+	LogLine_Kind_name = map[int32]string{
+		0: "KIND_UNSPECIFIED",
+		1: "KIND_LINE",
+		2: "KIND_FRAGMENT",
+		3: "KIND_NODE",
+	}
+	LogLine_Kind_value = map[string]int32{
+		"KIND_UNSPECIFIED": 0,
+		"KIND_LINE":        1,
+		"KIND_FRAGMENT":    2,
+		"KIND_NODE":        3,
+	}
+)
+
+func (x LogLine_Kind) Enum() *LogLine_Kind {
+	p := new(LogLine_Kind)
+	*p = x
+	return p
+}
+
+func (x LogLine_Kind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (LogLine_Kind) Descriptor() protoreflect.EnumDescriptor {
+	return file_forge_v1alpha1_system_proto_enumTypes[5].Descriptor()
+}
+
+func (LogLine_Kind) Type() protoreflect.EnumType {
+	return &file_forge_v1alpha1_system_proto_enumTypes[5]
+}
+
+func (x LogLine_Kind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use LogLine_Kind.Descriptor instead.
+func (LogLine_Kind) EnumDescriptor() ([]byte, []int) {
+	return file_forge_v1alpha1_system_proto_rawDescGZIP(), []int{23, 0}
+}
+
 type GetInfoRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1291,7 +1347,9 @@ type ComponentNamespace struct {
 	// Why the Pods could not be read, or not completely.
 	PodsError string `protobuf:"bytes,4,opt,name=pods_error,json=podsError,proto3" json:"pods_error,omitempty"`
 	// True when Kubernetes RBAC refused one of the two.
-	Forbidden     bool `protobuf:"varint,5,opt,name=forbidden,proto3" json:"forbidden,omitempty"`
+	Forbidden bool `protobuf:"varint,5,opt,name=forbidden,proto3" json:"forbidden,omitempty"`
+	// True when the user may not read the logs of Pods in this namespace.
+	LogsForbidden bool `protobuf:"varint,6,opt,name=logs_forbidden,json=logsForbidden,proto3" json:"logs_forbidden,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1357,6 +1415,13 @@ func (x *ComponentNamespace) GetPodsError() string {
 func (x *ComponentNamespace) GetForbidden() bool {
 	if x != nil {
 		return x.Forbidden
+	}
+	return false
+}
+
+func (x *ComponentNamespace) GetLogsForbidden() bool {
+	if x != nil {
+		return x.LogsForbidden
 	}
 	return false
 }
@@ -1795,6 +1860,345 @@ func (x *MetricSample) GetValue() float64 {
 	return 0
 }
 
+type GetControllerLogRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Cluster *ClusterRef            `protobuf:"bytes,1,opt,name=cluster,proto3" json:"cluster,omitempty"`
+	// The Beskar7 namespace or one of the configured component namespaces.
+	Namespace string `protobuf:"bytes,2,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	// A controller Deployment, as GetComponentHealth lists them, and one of its
+	// Pods.
+	Deployment string `protobuf:"bytes,3,opt,name=deployment,proto3" json:"deployment,omitempty"`
+	Pod        string `protobuf:"bytes,4,opt,name=pod,proto3" json:"pod,omitempty"`
+	// Read the container that ran before the last restart.
+	Previous bool `protobuf:"varint,5,opt,name=previous,proto3" json:"previous,omitempty"`
+	// How many of the newest lines, at most 2000. 0 is 500.
+	Lines         int32 `protobuf:"varint,6,opt,name=lines,proto3" json:"lines,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetControllerLogRequest) Reset() {
+	*x = GetControllerLogRequest{}
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetControllerLogRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetControllerLogRequest) ProtoMessage() {}
+
+func (x *GetControllerLogRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetControllerLogRequest.ProtoReflect.Descriptor instead.
+func (*GetControllerLogRequest) Descriptor() ([]byte, []int) {
+	return file_forge_v1alpha1_system_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *GetControllerLogRequest) GetCluster() *ClusterRef {
+	if x != nil {
+		return x.Cluster
+	}
+	return nil
+}
+
+func (x *GetControllerLogRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *GetControllerLogRequest) GetDeployment() string {
+	if x != nil {
+		return x.Deployment
+	}
+	return ""
+}
+
+func (x *GetControllerLogRequest) GetPod() string {
+	if x != nil {
+		return x.Pod
+	}
+	return ""
+}
+
+func (x *GetControllerLogRequest) GetPrevious() bool {
+	if x != nil {
+		return x.Previous
+	}
+	return false
+}
+
+func (x *GetControllerLogRequest) GetLines() int32 {
+	if x != nil {
+		return x.Lines
+	}
+	return 0
+}
+
+type GetControllerLogResponse struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Cluster *ClusterRef            `protobuf:"bytes,1,opt,name=cluster,proto3" json:"cluster,omitempty"`
+	// The container that was read: "manager", or the first one of the Pod.
+	Container string `protobuf:"bytes,2,opt,name=container,proto3" json:"container,omitempty"`
+	// Oldest first.
+	Lines []*LogLine `protobuf:"bytes,3,rep,name=lines,proto3" json:"lines,omitempty"`
+	// How many lines the gateway asked Kubernetes for in the end. Fewer than
+	// the request wanted when the log was too large or too slow to read.
+	Asked int32 `protobuf:"varint,4,opt,name=asked,proto3" json:"asked,omitempty"`
+	// Older lines were left out because the answer was full.
+	OlderLeftOut bool `protobuf:"varint,5,opt,name=older_left_out,json=olderLeftOut,proto3" json:"older_left_out,omitempty"`
+	// Lines left out because the gateway failed to clean them.
+	Failed int32 `protobuf:"varint,6,opt,name=failed,proto3" json:"failed,omitempty"`
+	// The container was restarted, and what ran before can be read.
+	HasPrevious bool `protobuf:"varint,7,opt,name=has_previous,json=hasPrevious,proto3" json:"has_previous,omitempty"`
+	// Unix seconds of the read.
+	ReadAt        int64 `protobuf:"varint,8,opt,name=read_at,json=readAt,proto3" json:"read_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetControllerLogResponse) Reset() {
+	*x = GetControllerLogResponse{}
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetControllerLogResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetControllerLogResponse) ProtoMessage() {}
+
+func (x *GetControllerLogResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetControllerLogResponse.ProtoReflect.Descriptor instead.
+func (*GetControllerLogResponse) Descriptor() ([]byte, []int) {
+	return file_forge_v1alpha1_system_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *GetControllerLogResponse) GetCluster() *ClusterRef {
+	if x != nil {
+		return x.Cluster
+	}
+	return nil
+}
+
+func (x *GetControllerLogResponse) GetContainer() string {
+	if x != nil {
+		return x.Container
+	}
+	return ""
+}
+
+func (x *GetControllerLogResponse) GetLines() []*LogLine {
+	if x != nil {
+		return x.Lines
+	}
+	return nil
+}
+
+func (x *GetControllerLogResponse) GetAsked() int32 {
+	if x != nil {
+		return x.Asked
+	}
+	return 0
+}
+
+func (x *GetControllerLogResponse) GetOlderLeftOut() bool {
+	if x != nil {
+		return x.OlderLeftOut
+	}
+	return false
+}
+
+func (x *GetControllerLogResponse) GetFailed() int32 {
+	if x != nil {
+		return x.Failed
+	}
+	return 0
+}
+
+func (x *GetControllerLogResponse) GetHasPrevious() bool {
+	if x != nil {
+		return x.HasPrevious
+	}
+	return false
+}
+
+func (x *GetControllerLogResponse) GetReadAt() int64 {
+	if x != nil {
+		return x.ReadAt
+	}
+	return 0
+}
+
+// LogLine is one line, taken apart, cleaned and put together again. Where a
+// secret was removed it says "[redacted]".
+type LogLine struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Kind  LogLine_Kind           `protobuf:"varint,1,opt,name=kind,proto3,enum=forge.v1alpha1.LogLine_Kind" json:"kind,omitempty"`
+	// When the container runtime received the line, RFC 3339.
+	Time string `protobuf:"bytes,2,opt,name=time,proto3" json:"time,omitempty"`
+	// As the controller writes it, for example "info"; empty when not known.
+	Level   string `protobuf:"bytes,3,opt,name=level,proto3" json:"level,omitempty"`
+	Message string `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
+	// The other fields of a line in JSON, in their order. A name can repeat.
+	Fields []*LogField `protobuf:"bytes,5,rep,name=fields,proto3" json:"fields,omitempty"`
+	// Something of the line is missing because it was too long.
+	Shortened     bool `protobuf:"varint,6,opt,name=shortened,proto3" json:"shortened,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LogLine) Reset() {
+	*x = LogLine{}
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LogLine) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LogLine) ProtoMessage() {}
+
+func (x *LogLine) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LogLine.ProtoReflect.Descriptor instead.
+func (*LogLine) Descriptor() ([]byte, []int) {
+	return file_forge_v1alpha1_system_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *LogLine) GetKind() LogLine_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return LogLine_KIND_UNSPECIFIED
+}
+
+func (x *LogLine) GetTime() string {
+	if x != nil {
+		return x.Time
+	}
+	return ""
+}
+
+func (x *LogLine) GetLevel() string {
+	if x != nil {
+		return x.Level
+	}
+	return ""
+}
+
+func (x *LogLine) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *LogLine) GetFields() []*LogField {
+	if x != nil {
+		return x.Fields
+	}
+	return nil
+}
+
+func (x *LogLine) GetShortened() bool {
+	if x != nil {
+		return x.Shortened
+	}
+	return false
+}
+
+type LogField struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Value         string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LogField) Reset() {
+	*x = LogField{}
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LogField) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LogField) ProtoMessage() {}
+
+func (x *LogField) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_v1alpha1_system_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LogField.ProtoReflect.Descriptor instead.
+func (*LogField) Descriptor() ([]byte, []int) {
+	return file_forge_v1alpha1_system_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *LogField) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *LogField) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
 var File_forge_v1alpha1_system_proto protoreflect.FileDescriptor
 
 const file_forge_v1alpha1_system_proto_rawDesc = "" +
@@ -1890,7 +2294,7 @@ const file_forge_v1alpha1_system_proto_rawDesc = "" +
 	"\acluster\x18\x01 \x01(\v2\x1a.forge.v1alpha1.ClusterRefR\acluster\x12B\n" +
 	"\n" +
 	"namespaces\x18\x02 \x03(\v2\".forge.v1alpha1.ComponentNamespaceR\n" +
-	"namespaces\"\xc6\x01\n" +
+	"namespaces\"\xed\x01\n" +
 	"\x12ComponentNamespace\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12?\n" +
 	"\n" +
@@ -1899,7 +2303,8 @@ const file_forge_v1alpha1_system_proto_rawDesc = "" +
 	"\x05error\x18\x03 \x01(\tR\x05error\x12\x1d\n" +
 	"\n" +
 	"pods_error\x18\x04 \x01(\tR\tpodsError\x12\x1c\n" +
-	"\tforbidden\x18\x05 \x01(\bR\tforbidden\"\xd3\x03\n" +
+	"\tforbidden\x18\x05 \x01(\bR\tforbidden\x12%\n" +
+	"\x0elogs_forbidden\x18\x06 \x01(\bR\rlogsForbidden\"\xd3\x03\n" +
 	"\x0fComponentHealth\x12\x1e\n" +
 	"\n" +
 	"deployment\x18\x01 \x01(\tR\n" +
@@ -1964,7 +2369,40 @@ const file_forge_v1alpha1_system_proto_rawDesc = "" +
 	" METRIC_PROVISIONING_SECONDS_MEAN\x10\x06\x12\x17\n" +
 	"\x13METRIC_UNMET_CLAIMS\x10\a\x12\x14\n" +
 	"\x10METRIC_CLEANINGS\x10\b\x12\x1a\n" +
-	"\x16METRIC_DIGEST_FAILURES\x10\t2\xf7\x04\n" +
+	"\x16METRIC_DIGEST_FAILURES\x10\t\"\xd1\x01\n" +
+	"\x17GetControllerLogRequest\x124\n" +
+	"\acluster\x18\x01 \x01(\v2\x1a.forge.v1alpha1.ClusterRefR\acluster\x12\x1c\n" +
+	"\tnamespace\x18\x02 \x01(\tR\tnamespace\x12\x1e\n" +
+	"\n" +
+	"deployment\x18\x03 \x01(\tR\n" +
+	"deployment\x12\x10\n" +
+	"\x03pod\x18\x04 \x01(\tR\x03pod\x12\x1a\n" +
+	"\bprevious\x18\x05 \x01(\bR\bprevious\x12\x14\n" +
+	"\x05lines\x18\x06 \x01(\x05R\x05lines\"\xad\x02\n" +
+	"\x18GetControllerLogResponse\x124\n" +
+	"\acluster\x18\x01 \x01(\v2\x1a.forge.v1alpha1.ClusterRefR\acluster\x12\x1c\n" +
+	"\tcontainer\x18\x02 \x01(\tR\tcontainer\x12-\n" +
+	"\x05lines\x18\x03 \x03(\v2\x17.forge.v1alpha1.LogLineR\x05lines\x12\x14\n" +
+	"\x05asked\x18\x04 \x01(\x05R\x05asked\x12$\n" +
+	"\x0eolder_left_out\x18\x05 \x01(\bR\folderLeftOut\x12\x16\n" +
+	"\x06failed\x18\x06 \x01(\x05R\x06failed\x12!\n" +
+	"\fhas_previous\x18\a \x01(\bR\vhasPrevious\x12\x17\n" +
+	"\aread_at\x18\b \x01(\x03R\x06readAt\"\x9e\x02\n" +
+	"\aLogLine\x120\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x1c.forge.v1alpha1.LogLine.KindR\x04kind\x12\x12\n" +
+	"\x04time\x18\x02 \x01(\tR\x04time\x12\x14\n" +
+	"\x05level\x18\x03 \x01(\tR\x05level\x12\x18\n" +
+	"\amessage\x18\x04 \x01(\tR\amessage\x120\n" +
+	"\x06fields\x18\x05 \x03(\v2\x18.forge.v1alpha1.LogFieldR\x06fields\x12\x1c\n" +
+	"\tshortened\x18\x06 \x01(\bR\tshortened\"M\n" +
+	"\x04Kind\x12\x14\n" +
+	"\x10KIND_UNSPECIFIED\x10\x00\x12\r\n" +
+	"\tKIND_LINE\x10\x01\x12\x11\n" +
+	"\rKIND_FRAGMENT\x10\x02\x12\r\n" +
+	"\tKIND_NODE\x10\x03\"4\n" +
+	"\bLogField\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value2\xe0\x05\n" +
 	"\rSystemService\x12O\n" +
 	"\aGetInfo\x12\x1e.forge.v1alpha1.GetInfoRequest\x1a\x1f.forge.v1alpha1.GetInfoResponse\"\x03\x90\x02\x01\x12X\n" +
 	"\n" +
@@ -1973,7 +2411,8 @@ const file_forge_v1alpha1_system_proto_rawDesc = "" +
 	"\x19GetComponentConfiguration\x120.forge.v1alpha1.GetComponentConfigurationRequest\x1a1.forge.v1alpha1.GetComponentConfigurationResponse\"\x03\x90\x02\x01\x12p\n" +
 	"\x12GetComponentHealth\x12).forge.v1alpha1.GetComponentHealthRequest\x1a*.forge.v1alpha1.GetComponentHealthResponse\"\x03\x90\x02\x01\x12X\n" +
 	"\n" +
-	"GetMetrics\x12!.forge.v1alpha1.GetMetricsRequest\x1a\".forge.v1alpha1.GetMetricsResponse\"\x03\x90\x02\x01BCZAgithub.com/beskar7/forge/gateway/gen/forge/v1alpha1;forgev1alpha1b\x06proto3"
+	"GetMetrics\x12!.forge.v1alpha1.GetMetricsRequest\x1a\".forge.v1alpha1.GetMetricsResponse\"\x03\x90\x02\x01\x12g\n" +
+	"\x10GetControllerLog\x12'.forge.v1alpha1.GetControllerLogRequest\x1a(.forge.v1alpha1.GetControllerLogResponse\"\x00BCZAgithub.com/beskar7/forge/gateway/gen/forge/v1alpha1;forgev1alpha1b\x06proto3"
 
 var (
 	file_forge_v1alpha1_system_proto_rawDescOnce sync.Once
@@ -1987,77 +2426,89 @@ func file_forge_v1alpha1_system_proto_rawDescGZIP() []byte {
 	return file_forge_v1alpha1_system_proto_rawDescData
 }
 
-var file_forge_v1alpha1_system_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_forge_v1alpha1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_forge_v1alpha1_system_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
+var file_forge_v1alpha1_system_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_forge_v1alpha1_system_proto_goTypes = []any{
 	(Capability_State)(0),                     // 0: forge.v1alpha1.Capability.State
 	(ManagerFlag_State)(0),                    // 1: forge.v1alpha1.ManagerFlag.State
 	(ComponentHealth_State)(0),                // 2: forge.v1alpha1.ComponentHealth.State
 	(GetMetricsRequest_Window)(0),             // 3: forge.v1alpha1.GetMetricsRequest.Window
 	(MetricSample_Metric)(0),                  // 4: forge.v1alpha1.MetricSample.Metric
-	(*GetInfoRequest)(nil),                    // 5: forge.v1alpha1.GetInfoRequest
-	(*GetInfoResponse)(nil),                   // 6: forge.v1alpha1.GetInfoResponse
-	(*ManagementCluster)(nil),                 // 7: forge.v1alpha1.ManagementCluster
-	(*GetSessionRequest)(nil),                 // 8: forge.v1alpha1.GetSessionRequest
-	(*GetSessionResponse)(nil),                // 9: forge.v1alpha1.GetSessionResponse
-	(*GetCapabilitiesRequest)(nil),            // 10: forge.v1alpha1.GetCapabilitiesRequest
-	(*Capability)(nil),                        // 11: forge.v1alpha1.Capability
-	(*ComponentVersion)(nil),                  // 12: forge.v1alpha1.ComponentVersion
-	(*GetCapabilitiesResponse)(nil),           // 13: forge.v1alpha1.GetCapabilitiesResponse
-	(*GetComponentConfigurationRequest)(nil),  // 14: forge.v1alpha1.GetComponentConfigurationRequest
-	(*GetComponentConfigurationResponse)(nil), // 15: forge.v1alpha1.GetComponentConfigurationResponse
-	(*ManagerConfiguration)(nil),              // 16: forge.v1alpha1.ManagerConfiguration
-	(*ManagerFlag)(nil),                       // 17: forge.v1alpha1.ManagerFlag
-	(*GetComponentHealthRequest)(nil),         // 18: forge.v1alpha1.GetComponentHealthRequest
-	(*GetComponentHealthResponse)(nil),        // 19: forge.v1alpha1.GetComponentHealthResponse
-	(*ComponentNamespace)(nil),                // 20: forge.v1alpha1.ComponentNamespace
-	(*ComponentHealth)(nil),                   // 21: forge.v1alpha1.ComponentHealth
-	(*ComponentPod)(nil),                      // 22: forge.v1alpha1.ComponentPod
-	(*GetMetricsRequest)(nil),                 // 23: forge.v1alpha1.GetMetricsRequest
-	(*GetMetricsResponse)(nil),                // 24: forge.v1alpha1.GetMetricsResponse
-	(*MetricSample)(nil),                      // 25: forge.v1alpha1.MetricSample
-	(*ClusterRef)(nil),                        // 26: forge.v1alpha1.ClusterRef
+	(LogLine_Kind)(0),                         // 5: forge.v1alpha1.LogLine.Kind
+	(*GetInfoRequest)(nil),                    // 6: forge.v1alpha1.GetInfoRequest
+	(*GetInfoResponse)(nil),                   // 7: forge.v1alpha1.GetInfoResponse
+	(*ManagementCluster)(nil),                 // 8: forge.v1alpha1.ManagementCluster
+	(*GetSessionRequest)(nil),                 // 9: forge.v1alpha1.GetSessionRequest
+	(*GetSessionResponse)(nil),                // 10: forge.v1alpha1.GetSessionResponse
+	(*GetCapabilitiesRequest)(nil),            // 11: forge.v1alpha1.GetCapabilitiesRequest
+	(*Capability)(nil),                        // 12: forge.v1alpha1.Capability
+	(*ComponentVersion)(nil),                  // 13: forge.v1alpha1.ComponentVersion
+	(*GetCapabilitiesResponse)(nil),           // 14: forge.v1alpha1.GetCapabilitiesResponse
+	(*GetComponentConfigurationRequest)(nil),  // 15: forge.v1alpha1.GetComponentConfigurationRequest
+	(*GetComponentConfigurationResponse)(nil), // 16: forge.v1alpha1.GetComponentConfigurationResponse
+	(*ManagerConfiguration)(nil),              // 17: forge.v1alpha1.ManagerConfiguration
+	(*ManagerFlag)(nil),                       // 18: forge.v1alpha1.ManagerFlag
+	(*GetComponentHealthRequest)(nil),         // 19: forge.v1alpha1.GetComponentHealthRequest
+	(*GetComponentHealthResponse)(nil),        // 20: forge.v1alpha1.GetComponentHealthResponse
+	(*ComponentNamespace)(nil),                // 21: forge.v1alpha1.ComponentNamespace
+	(*ComponentHealth)(nil),                   // 22: forge.v1alpha1.ComponentHealth
+	(*ComponentPod)(nil),                      // 23: forge.v1alpha1.ComponentPod
+	(*GetMetricsRequest)(nil),                 // 24: forge.v1alpha1.GetMetricsRequest
+	(*GetMetricsResponse)(nil),                // 25: forge.v1alpha1.GetMetricsResponse
+	(*MetricSample)(nil),                      // 26: forge.v1alpha1.MetricSample
+	(*GetControllerLogRequest)(nil),           // 27: forge.v1alpha1.GetControllerLogRequest
+	(*GetControllerLogResponse)(nil),          // 28: forge.v1alpha1.GetControllerLogResponse
+	(*LogLine)(nil),                           // 29: forge.v1alpha1.LogLine
+	(*LogField)(nil),                          // 30: forge.v1alpha1.LogField
+	(*ClusterRef)(nil),                        // 31: forge.v1alpha1.ClusterRef
 }
 var file_forge_v1alpha1_system_proto_depIdxs = []int32{
-	7,  // 0: forge.v1alpha1.GetInfoResponse.clusters:type_name -> forge.v1alpha1.ManagementCluster
-	26, // 1: forge.v1alpha1.GetCapabilitiesRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	8,  // 0: forge.v1alpha1.GetInfoResponse.clusters:type_name -> forge.v1alpha1.ManagementCluster
+	31, // 1: forge.v1alpha1.GetCapabilitiesRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
 	0,  // 2: forge.v1alpha1.Capability.state:type_name -> forge.v1alpha1.Capability.State
-	26, // 3: forge.v1alpha1.GetCapabilitiesResponse.cluster:type_name -> forge.v1alpha1.ClusterRef
-	11, // 4: forge.v1alpha1.GetCapabilitiesResponse.capabilities:type_name -> forge.v1alpha1.Capability
-	12, // 5: forge.v1alpha1.GetCapabilitiesResponse.components:type_name -> forge.v1alpha1.ComponentVersion
-	26, // 6: forge.v1alpha1.GetComponentConfigurationRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
-	26, // 7: forge.v1alpha1.GetComponentConfigurationResponse.cluster:type_name -> forge.v1alpha1.ClusterRef
-	16, // 8: forge.v1alpha1.GetComponentConfigurationResponse.managers:type_name -> forge.v1alpha1.ManagerConfiguration
-	17, // 9: forge.v1alpha1.ManagerConfiguration.flags:type_name -> forge.v1alpha1.ManagerFlag
+	31, // 3: forge.v1alpha1.GetCapabilitiesResponse.cluster:type_name -> forge.v1alpha1.ClusterRef
+	12, // 4: forge.v1alpha1.GetCapabilitiesResponse.capabilities:type_name -> forge.v1alpha1.Capability
+	13, // 5: forge.v1alpha1.GetCapabilitiesResponse.components:type_name -> forge.v1alpha1.ComponentVersion
+	31, // 6: forge.v1alpha1.GetComponentConfigurationRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	31, // 7: forge.v1alpha1.GetComponentConfigurationResponse.cluster:type_name -> forge.v1alpha1.ClusterRef
+	17, // 8: forge.v1alpha1.GetComponentConfigurationResponse.managers:type_name -> forge.v1alpha1.ManagerConfiguration
+	18, // 9: forge.v1alpha1.ManagerConfiguration.flags:type_name -> forge.v1alpha1.ManagerFlag
 	1,  // 10: forge.v1alpha1.ManagerFlag.state:type_name -> forge.v1alpha1.ManagerFlag.State
-	26, // 11: forge.v1alpha1.GetComponentHealthRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
-	26, // 12: forge.v1alpha1.GetComponentHealthResponse.cluster:type_name -> forge.v1alpha1.ClusterRef
-	20, // 13: forge.v1alpha1.GetComponentHealthResponse.namespaces:type_name -> forge.v1alpha1.ComponentNamespace
-	21, // 14: forge.v1alpha1.ComponentNamespace.components:type_name -> forge.v1alpha1.ComponentHealth
+	31, // 11: forge.v1alpha1.GetComponentHealthRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	31, // 12: forge.v1alpha1.GetComponentHealthResponse.cluster:type_name -> forge.v1alpha1.ClusterRef
+	21, // 13: forge.v1alpha1.GetComponentHealthResponse.namespaces:type_name -> forge.v1alpha1.ComponentNamespace
+	22, // 14: forge.v1alpha1.ComponentNamespace.components:type_name -> forge.v1alpha1.ComponentHealth
 	2,  // 15: forge.v1alpha1.ComponentHealth.state:type_name -> forge.v1alpha1.ComponentHealth.State
-	22, // 16: forge.v1alpha1.ComponentHealth.pods:type_name -> forge.v1alpha1.ComponentPod
-	26, // 17: forge.v1alpha1.GetMetricsRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	23, // 16: forge.v1alpha1.ComponentHealth.pods:type_name -> forge.v1alpha1.ComponentPod
+	31, // 17: forge.v1alpha1.GetMetricsRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
 	3,  // 18: forge.v1alpha1.GetMetricsRequest.window:type_name -> forge.v1alpha1.GetMetricsRequest.Window
-	26, // 19: forge.v1alpha1.GetMetricsResponse.cluster:type_name -> forge.v1alpha1.ClusterRef
-	25, // 20: forge.v1alpha1.GetMetricsResponse.samples:type_name -> forge.v1alpha1.MetricSample
+	31, // 19: forge.v1alpha1.GetMetricsResponse.cluster:type_name -> forge.v1alpha1.ClusterRef
+	26, // 20: forge.v1alpha1.GetMetricsResponse.samples:type_name -> forge.v1alpha1.MetricSample
 	4,  // 21: forge.v1alpha1.MetricSample.metric:type_name -> forge.v1alpha1.MetricSample.Metric
-	5,  // 22: forge.v1alpha1.SystemService.GetInfo:input_type -> forge.v1alpha1.GetInfoRequest
-	8,  // 23: forge.v1alpha1.SystemService.GetSession:input_type -> forge.v1alpha1.GetSessionRequest
-	10, // 24: forge.v1alpha1.SystemService.GetCapabilities:input_type -> forge.v1alpha1.GetCapabilitiesRequest
-	14, // 25: forge.v1alpha1.SystemService.GetComponentConfiguration:input_type -> forge.v1alpha1.GetComponentConfigurationRequest
-	18, // 26: forge.v1alpha1.SystemService.GetComponentHealth:input_type -> forge.v1alpha1.GetComponentHealthRequest
-	23, // 27: forge.v1alpha1.SystemService.GetMetrics:input_type -> forge.v1alpha1.GetMetricsRequest
-	6,  // 28: forge.v1alpha1.SystemService.GetInfo:output_type -> forge.v1alpha1.GetInfoResponse
-	9,  // 29: forge.v1alpha1.SystemService.GetSession:output_type -> forge.v1alpha1.GetSessionResponse
-	13, // 30: forge.v1alpha1.SystemService.GetCapabilities:output_type -> forge.v1alpha1.GetCapabilitiesResponse
-	15, // 31: forge.v1alpha1.SystemService.GetComponentConfiguration:output_type -> forge.v1alpha1.GetComponentConfigurationResponse
-	19, // 32: forge.v1alpha1.SystemService.GetComponentHealth:output_type -> forge.v1alpha1.GetComponentHealthResponse
-	24, // 33: forge.v1alpha1.SystemService.GetMetrics:output_type -> forge.v1alpha1.GetMetricsResponse
-	28, // [28:34] is the sub-list for method output_type
-	22, // [22:28] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	31, // 22: forge.v1alpha1.GetControllerLogRequest.cluster:type_name -> forge.v1alpha1.ClusterRef
+	31, // 23: forge.v1alpha1.GetControllerLogResponse.cluster:type_name -> forge.v1alpha1.ClusterRef
+	29, // 24: forge.v1alpha1.GetControllerLogResponse.lines:type_name -> forge.v1alpha1.LogLine
+	5,  // 25: forge.v1alpha1.LogLine.kind:type_name -> forge.v1alpha1.LogLine.Kind
+	30, // 26: forge.v1alpha1.LogLine.fields:type_name -> forge.v1alpha1.LogField
+	6,  // 27: forge.v1alpha1.SystemService.GetInfo:input_type -> forge.v1alpha1.GetInfoRequest
+	9,  // 28: forge.v1alpha1.SystemService.GetSession:input_type -> forge.v1alpha1.GetSessionRequest
+	11, // 29: forge.v1alpha1.SystemService.GetCapabilities:input_type -> forge.v1alpha1.GetCapabilitiesRequest
+	15, // 30: forge.v1alpha1.SystemService.GetComponentConfiguration:input_type -> forge.v1alpha1.GetComponentConfigurationRequest
+	19, // 31: forge.v1alpha1.SystemService.GetComponentHealth:input_type -> forge.v1alpha1.GetComponentHealthRequest
+	24, // 32: forge.v1alpha1.SystemService.GetMetrics:input_type -> forge.v1alpha1.GetMetricsRequest
+	27, // 33: forge.v1alpha1.SystemService.GetControllerLog:input_type -> forge.v1alpha1.GetControllerLogRequest
+	7,  // 34: forge.v1alpha1.SystemService.GetInfo:output_type -> forge.v1alpha1.GetInfoResponse
+	10, // 35: forge.v1alpha1.SystemService.GetSession:output_type -> forge.v1alpha1.GetSessionResponse
+	14, // 36: forge.v1alpha1.SystemService.GetCapabilities:output_type -> forge.v1alpha1.GetCapabilitiesResponse
+	16, // 37: forge.v1alpha1.SystemService.GetComponentConfiguration:output_type -> forge.v1alpha1.GetComponentConfigurationResponse
+	20, // 38: forge.v1alpha1.SystemService.GetComponentHealth:output_type -> forge.v1alpha1.GetComponentHealthResponse
+	25, // 39: forge.v1alpha1.SystemService.GetMetrics:output_type -> forge.v1alpha1.GetMetricsResponse
+	28, // 40: forge.v1alpha1.SystemService.GetControllerLog:output_type -> forge.v1alpha1.GetControllerLogResponse
+	34, // [34:41] is the sub-list for method output_type
+	27, // [27:34] is the sub-list for method input_type
+	27, // [27:27] is the sub-list for extension type_name
+	27, // [27:27] is the sub-list for extension extendee
+	0,  // [0:27] is the sub-list for field type_name
 }
 
 func init() { file_forge_v1alpha1_system_proto_init() }
@@ -2071,8 +2522,8 @@ func file_forge_v1alpha1_system_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_forge_v1alpha1_system_proto_rawDesc), len(file_forge_v1alpha1_system_proto_rawDesc)),
-			NumEnums:      5,
-			NumMessages:   21,
+			NumEnums:      6,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

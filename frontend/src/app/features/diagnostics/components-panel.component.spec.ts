@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { create } from '@bufbuild/protobuf';
 
 import { SYSTEM_CLIENT } from '../../core/api';
@@ -11,7 +12,7 @@ import { ComponentsPanelComponent } from './components-panel.component';
 function setup(client: FakeSystemClient) {
   TestBed.configureTestingModule({
     imports: [ComponentsPanelComponent],
-    providers: [{ provide: SYSTEM_CLIENT, useValue: client.asClient() }],
+    providers: [provideRouter([]), { provide: SYSTEM_CLIENT, useValue: client.asClient() }],
   });
   // The shell loads them when the user signs in.
   void TestBed.inject(CapabilitiesService).load();
@@ -73,6 +74,26 @@ describe('ComponentsPanelComponent', () => {
     ]) {
       expect(text()).toContain(s);
     }
+  });
+
+  it('links to the logs a user may read, and says what the others need', async () => {
+    const client = new FakeSystemClient();
+    const pods = [{ name: 'p-1', phase: 'Running', ready: true }];
+    client.health = {
+      namespaces: [
+        { namespace: 'capb7-system', components: [{ ...beskar7, pods }] },
+        {
+          namespace: 'capi-system',
+          logsForbidden: true,
+          components: [{ deployment: 'capi', pods: [{ name: 'p-2' }] }],
+        },
+      ],
+    };
+    const { el, shows } = setup(client);
+    await shows('logs role of the Forge chart');
+    expect([...el.querySelectorAll('td a')].map((a) => a.getAttribute('href'))).toEqual([
+      '/diagnostics/logs?namespace=capb7-system&deployment=capb7-controller-manager&pod=p-1',
+    ]);
   });
 
   it('tells a refused namespace from an empty one', async () => {

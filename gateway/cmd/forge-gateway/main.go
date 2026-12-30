@@ -371,7 +371,7 @@ func run(o options, log *slog.Logger) error {
 		Auth:         a,
 		Registry:     reg,
 		Resources:    resources.NewService(reg, resources.DefaultPolicies(), al, o.maxWatches),
-		System:       system.New(reg, string(mode), o.beskar7NS, splitList(o.componentNS)...).WithMetrics(prom, log),
+		System:       system.New(reg, string(mode), o.beskar7NS, splitList(o.componentNS)...).WithMetrics(prom, log).WithAudit(al),
 		Credentials:  credentials.NewService(reg, al),
 		Provisioning: provisioning.NewService(reg, al),
 		Users:        users.NewService(reg, al, userMgmt),

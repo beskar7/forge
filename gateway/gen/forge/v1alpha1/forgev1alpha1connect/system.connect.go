@@ -53,6 +53,9 @@ const (
 	// SystemServiceGetMetricsProcedure is the fully-qualified name of the SystemService's GetMetrics
 	// RPC.
 	SystemServiceGetMetricsProcedure = "/forge.v1alpha1.SystemService/GetMetrics"
+	// SystemServiceGetControllerLogProcedure is the fully-qualified name of the SystemService's
+	// GetControllerLog RPC.
+	SystemServiceGetControllerLogProcedure = "/forge.v1alpha1.SystemService/GetControllerLog"
 )
 
 // SystemServiceClient is a client for the forge.v1alpha1.SystemService service.
@@ -72,6 +75,13 @@ type SystemServiceClient interface {
 	// server the gateway is configured with. The signed-in user needs get on
 	// the non-resource URL /metrics.
 	GetMetrics(context.Context, *connect.Request[v1alpha1.GetMetricsRequest]) (*connect.Response[v1alpha1.GetMetricsResponse], error)
+	// GetControllerLog returns the newest lines a Beskar7 or Cluster API
+	// controller logged, cleaned of the forms of secrets the gateway knows
+	// (ADR-0027). It reads as the signed-in user, who needs get on pods/log and
+	// list on Deployments and Pods in that namespace. It changes nothing in the
+	// cluster but leaves an audit record, so it is not declared free of side
+	// effects.
+	GetControllerLog(context.Context, *connect.Request[v1alpha1.GetControllerLogRequest]) (*connect.Response[v1alpha1.GetControllerLogResponse], error)
 }
 
 // NewSystemServiceClient constructs a client for the forge.v1alpha1.SystemService service. By
@@ -127,6 +137,12 @@ func NewSystemServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getControllerLog: connect.NewClient[v1alpha1.GetControllerLogRequest, v1alpha1.GetControllerLogResponse](
+			httpClient,
+			baseURL+SystemServiceGetControllerLogProcedure,
+			connect.WithSchema(systemServiceMethods.ByName("GetControllerLog")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -138,6 +154,7 @@ type systemServiceClient struct {
 	getComponentConfiguration *connect.Client[v1alpha1.GetComponentConfigurationRequest, v1alpha1.GetComponentConfigurationResponse]
 	getComponentHealth        *connect.Client[v1alpha1.GetComponentHealthRequest, v1alpha1.GetComponentHealthResponse]
 	getMetrics                *connect.Client[v1alpha1.GetMetricsRequest, v1alpha1.GetMetricsResponse]
+	getControllerLog          *connect.Client[v1alpha1.GetControllerLogRequest, v1alpha1.GetControllerLogResponse]
 }
 
 // GetInfo calls forge.v1alpha1.SystemService.GetInfo.
@@ -170,6 +187,11 @@ func (c *systemServiceClient) GetMetrics(ctx context.Context, req *connect.Reque
 	return c.getMetrics.CallUnary(ctx, req)
 }
 
+// GetControllerLog calls forge.v1alpha1.SystemService.GetControllerLog.
+func (c *systemServiceClient) GetControllerLog(ctx context.Context, req *connect.Request[v1alpha1.GetControllerLogRequest]) (*connect.Response[v1alpha1.GetControllerLogResponse], error) {
+	return c.getControllerLog.CallUnary(ctx, req)
+}
+
 // SystemServiceHandler is an implementation of the forge.v1alpha1.SystemService service.
 type SystemServiceHandler interface {
 	GetInfo(context.Context, *connect.Request[v1alpha1.GetInfoRequest]) (*connect.Response[v1alpha1.GetInfoResponse], error)
@@ -187,6 +209,13 @@ type SystemServiceHandler interface {
 	// server the gateway is configured with. The signed-in user needs get on
 	// the non-resource URL /metrics.
 	GetMetrics(context.Context, *connect.Request[v1alpha1.GetMetricsRequest]) (*connect.Response[v1alpha1.GetMetricsResponse], error)
+	// GetControllerLog returns the newest lines a Beskar7 or Cluster API
+	// controller logged, cleaned of the forms of secrets the gateway knows
+	// (ADR-0027). It reads as the signed-in user, who needs get on pods/log and
+	// list on Deployments and Pods in that namespace. It changes nothing in the
+	// cluster but leaves an audit record, so it is not declared free of side
+	// effects.
+	GetControllerLog(context.Context, *connect.Request[v1alpha1.GetControllerLogRequest]) (*connect.Response[v1alpha1.GetControllerLogResponse], error)
 }
 
 // NewSystemServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -238,6 +267,12 @@ func NewSystemServiceHandler(svc SystemServiceHandler, opts ...connect.HandlerOp
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	systemServiceGetControllerLogHandler := connect.NewUnaryHandler(
+		SystemServiceGetControllerLogProcedure,
+		svc.GetControllerLog,
+		connect.WithSchema(systemServiceMethods.ByName("GetControllerLog")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/forge.v1alpha1.SystemService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SystemServiceGetInfoProcedure:
@@ -252,6 +287,8 @@ func NewSystemServiceHandler(svc SystemServiceHandler, opts ...connect.HandlerOp
 			systemServiceGetComponentHealthHandler.ServeHTTP(w, r)
 		case SystemServiceGetMetricsProcedure:
 			systemServiceGetMetricsHandler.ServeHTTP(w, r)
+		case SystemServiceGetControllerLogProcedure:
+			systemServiceGetControllerLogHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -283,4 +320,8 @@ func (UnimplementedSystemServiceHandler) GetComponentHealth(context.Context, *co
 
 func (UnimplementedSystemServiceHandler) GetMetrics(context.Context, *connect.Request[v1alpha1.GetMetricsRequest]) (*connect.Response[v1alpha1.GetMetricsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("forge.v1alpha1.SystemService.GetMetrics is not implemented"))
+}
+
+func (UnimplementedSystemServiceHandler) GetControllerLog(context.Context, *connect.Request[v1alpha1.GetControllerLogRequest]) (*connect.Response[v1alpha1.GetControllerLogResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("forge.v1alpha1.SystemService.GetControllerLog is not implemented"))
 }

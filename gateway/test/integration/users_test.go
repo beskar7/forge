@@ -111,6 +111,8 @@ func usersFixtures(t *testing.T) {
 		RoleRef:  rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: profilePrefix + "-access"},
 		Subjects: []rbacv1.Subject{{APIGroup: rbacv1.GroupName, Kind: rbacv1.GroupKind, Name: userAdmins}}}, metav1.CreateOptions{})
 	must(err)
+	waitAllowed(t, userAdmins, nsA, "update", "", "secrets", "", accountsSecret)
+	waitAllowed(t, userAdmins, "", "create", rbacv1.GroupName, "clusterrolebindings", "", "")
 }
 
 func code(err error) connect.Code { return connect.CodeOf(err) }

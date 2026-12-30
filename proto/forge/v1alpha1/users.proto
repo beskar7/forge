@@ -121,9 +121,9 @@ message DeleteLocalAccountResponse {
   string resource_version = 1;
 }
 
-// AccessProfile is a Forge RBAC profile that can be granted.
+// AccessProfile is a Forge RBAC profile.
 message AccessProfile {
-  // viewer, operator, provisioner, metrics, configuration, components,
+  // viewer, operator, provisioner, metrics, configuration, components, logs,
   // accounts or access.
   string name = 1;
   string description = 2;
@@ -131,6 +131,8 @@ message AccessProfile {
   bool namespaced = 3;
   // Namespaces it always applies to, for profiles bound in fixed namespaces.
   repeated string fixed_namespaces = 4;
+  // GrantAccess refuses it: it is given in the values of the chart only.
+  bool chart_only = 5;
 }
 
 message AccessSubject {

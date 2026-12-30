@@ -23,7 +23,7 @@ Angular 22.3 standalone application ([ADR-0002](../adr/0002-frontend-stack.md)).
 | `templates` | List, detail, create and clone |
 | `clusters` | List, detail with scaling and pause, guided provisioning (`/clusters/provision`) |
 | `workspace` | Multi-document YAML review and apply ([ADR-0014](../adr/0014-yaml-workspace.md)) |
-| `diagnostics` | Problems, Events, Components and Metrics tabs |
+| `diagnostics` | Problems, Events, Components and Metrics tabs, the diagnostic export, controller logs (`/diagnostics/logs`) |
 | `configuration` | Beskar7 manager settings and Helm values export ([ADR-0016](../adr/0016-component-configuration.md)) |
 
 ## Conventions

@@ -60,6 +60,8 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
+
+	"github.com/beskar7/forge/gateway/test/integration/fakekubelet"
 )
 
 // Account usernames and their groups. The groups are bound in the rendered
@@ -129,6 +131,9 @@ func run(o options) error {
 	}
 	if err := s.applyFile(ctx, o.rbac, isRBAC); err != nil {
 		return fmt.Errorf("chart RBAC: %w", err)
+	}
+	if err := fakekubelet.Start(ctx, s.kube, "node-1", controllerLog); err != nil {
+		return fmt.Errorf("node: %w", err)
 	}
 	files, err := filepath.Glob(filepath.Join(o.seed, "*.yaml"))
 	if err != nil {
@@ -232,6 +237,21 @@ func run(o options) error {
 		}
 		return err
 	}
+}
+
+// controllerLog is what the Beskar7 controller of the seed logged, with a
+// password as a BMC may repeat it in an answer.
+func controllerLog(w http.ResponseWriter, r fakekubelet.Request) {
+	if r.Previous {
+		fakekubelet.Lines(w, r, []string{`{"level":"info","msg":"starting manager"}`, "panic: runtime error: invalid memory address", "goroutine 1 [running]:"})
+		return
+	}
+	var lines []string
+	for i := range 700 {
+		lines = append(lines, fmt.Sprintf(`{"level":"info","logger":"physicalhost","msg":"Reconciling PhysicalHost","PhysicalHost":{"name":"worker-%02d","namespace":"metal"},"attempt":%d}`, i%5+1, i))
+	}
+	fakekubelet.Lines(w, r, append(lines,
+		`{"level":"error","logger":"physicalhost","msg":"Reconciler error","PhysicalHost":{"name":"broken-01","namespace":"metal"},"error":"connect to https://root:planted-secret@broken-01.bmc.example.test/redfish/v1: 401 {\"Password\":\"planted-secret\"}"}`))
 }
 
 type seeder struct {

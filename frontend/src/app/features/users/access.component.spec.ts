@@ -4,7 +4,12 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { USER_MANAGEMENT_CLIENT } from '../../core/api';
 import { SessionService } from '../../core/session.service';
 import { AccessSubject_Kind } from '../../gen/forge/v1alpha1/users_pb';
-import { FakeUserManagementClient, grant } from '../../../testing/user-management-client';
+import {
+  FakeUserManagementClient,
+  grant,
+  profile,
+  standardProfiles,
+} from '../../../testing/user-management-client';
 import { AccessComponent, managedByLabel } from './access.component';
 
 describe('AccessComponent', () => {
@@ -132,6 +137,21 @@ describe('AccessComponent', () => {
       ];
     });
     expect(cells()[0]).toContain('beskar7-system, old-system');
+  });
+
+  it('does not offer a profile only the chart gives, and says so', async () => {
+    await open((f) => {
+      f.profiles = [...standardProfiles(), profile({ name: 'logs', chartOnly: true })];
+      f.grants = [
+        grant({ profile: 'logs', managedBy: 'helm', bindings: [{ name: 'forge-logs' }] }),
+      ];
+    });
+    expect(el.textContent).toContain('The profile logs is not granted here');
+    expect(cells()[0][0]).toBe('logs');
+    await press('Grant access');
+    const options = [...el.querySelectorAll('#grant-profile option')].map((o) => o.textContent);
+    expect(options).toContain('viewer');
+    expect(options).not.toContain('logs');
   });
 
   it('previews a grant with a dry run, then makes it', async () => {

@@ -1,0 +1,57 @@
+:host p {
+  margin: 0;
+}
+
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
+}
+
+/* In line with the fields, whose labels sit above them. */
+.again {
+  align-self: end;
+}
+
+.toolbar .b7-field {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.log {
+  max-height: 65vh;
+  overflow: auto;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+}
+
+ol {
+  margin: 0;
+  padding: var(--space-8) 0;
+  list-style: none;
+}
+
+li {
+  padding: 2px var(--space-12);
+  border-left: 3px solid transparent;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+li.error {
+  border-left-color: var(--status-error);
+}
+
+li.warning {
+  border-left-color: var(--status-warning);
+}
+
+.level {
+  font-weight: var(--font-weight-semibold);
+}
+
+.note .text {
+  font-style: italic;
+}

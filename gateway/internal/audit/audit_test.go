@@ -50,7 +50,8 @@ func TestOnlyReadsAreExempt(t *testing.T) {
 	}
 	slices.Sort(changing)
 	// Watch streams, and the interceptor covers unary calls only.
-	want := []string{"Create", "CreateBMCCredentials", "Delete", "DeleteClaimedHost", "ForceReleaseHost", "ProvisionNode", "RotateBMCCredentials", "Update", "Watch"}
+	// GetControllerLog changes nothing, but each opened log is recorded.
+	want := []string{"Create", "CreateBMCCredentials", "Delete", "DeleteClaimedHost", "ForceReleaseHost", "GetControllerLog", "ProvisionNode", "RotateBMCCredentials", "Update", "Watch"}
 	if !slices.Equal(changing, want) {
 		t.Errorf("calls that are audited: %v", changing)
 	}

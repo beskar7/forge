@@ -66,6 +66,9 @@
                 <th scope="col" class="num">Restarts</th>
                 <th scope="col">Last termination</th>
                 <th scope="col">Age</th>
+                @if (!n.logsForbidden) {
+                  <th scope="col">Log</th>
+                }
               </tr>
             </thead>
             <tbody>
@@ -87,6 +90,21 @@
                     }
                   </td>
                   <td>{{ time(p.createdAt) | age }}</td>
+                  @if (!n.logsForbidden) {
+                    <td>
+                      <a
+                        class="b7-link"
+                        routerLink="/diagnostics/logs"
+                        [queryParams]="{
+                          namespace: n.namespace,
+                          deployment: c.deployment,
+                          pod: p.name,
+                        }"
+                        [attr.aria-label]="'Log of ' + p.name"
+                        >Log</a
+                      >
+                    </td>
+                  }
                 </tr>
               }
             </tbody>
@@ -103,6 +121,13 @@
   <p class="dim">
     Reading component health needs permission to list Deployments and Pods in these namespaces. An
     administrator can grant it with the components role of the Forge chart.
+  </p>
+}
+
+@if (noLogs()) {
+  <p class="dim">
+    Reading the logs of the controllers needs permission of its own. An administrator of the
+    management cluster can grant it with the logs role of the Forge chart.
   </p>
 }
 

@@ -28,6 +28,6 @@
 | [0024](0024-user-management.md) | User management in the console: local accounts and access to Forge's profiles, as the signed-in user | Accepted |
 | [0025](0025-inspect-before-a-claim.md) | Inspect a host before a claim, as a confirmed host operation | Accepted |
 | [0026](0026-diagnostic-export.md) | Diagnostic export: built in the browser, from a list of what may leave | Accepted |
-| [0027](0027-controller-logs.md) | Controller logs: read as the user, cleaned line by line, for a small group | Proposed |
+| [0027](0027-controller-logs.md) | Controller logs: read as the user, cleaned line by line, for a small group | Accepted |
 
 New ADRs use the next number and the template in [template.md](template.md).

@@ -55,6 +55,15 @@ must 'name: FORGE_RBAC_PROFILE_PREFIX'
 binds=$(grep -c 'verbs: \[bind\]' "$r")
 [ "$binds" = 2 ] && [ "$(grep -A1 'verbs: \[bind\]' "$r" | grep -c 'resourceNames:')" = "$binds" ] ||
   { echo "FAIL: the access profile may bind roles that are not Forge's" >&2; exit 1; }
+# The logs profile (ADR-0027) is never bound for the whole cluster, never
+# grantable, and exists only while a group is bound.
+[ "$(grep -c 'resources: \[pods/log\]' "$r")" = 4 ] || { echo "FAIL: the logs profile is not a Role in each namespace" >&2; exit 1; }
+if awk 'BEGIN { RS = "\n---\n" } /kind: Cluster/ && /-logs|pods\/log/ { bad = 1 } /verbs: \[bind\]/ && /-logs/ { bad = 1 } END { exit !bad }' "$r"; then
+  echo "FAIL: the logs profile is cluster-wide or can be granted" >&2; exit 1
+fi
+if helm template forge "$chart" -f "$ci" --set rbacProfiles.bindings.logs=null | grep -q 'pods/log'; then
+  echo "FAIL: the logs profile exists without a binding" >&2; exit 1
+fi
 refuse "the gateway has more than one replica" -f "$ci" --set gateway.replicas=2
 refuse "the Beskar7 namespace is empty" -f "$ci" --set gateway.beskar7Namespace=
 refuse "the Prometheus token would go over http" -f "$ci" --set gateway.prometheus.url=http://prometheus.example.com

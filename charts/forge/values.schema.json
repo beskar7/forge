@@ -277,6 +277,12 @@
                 "type": "string"
               }
             },
+            "logs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "metrics": {
               "type": "array",
               "items": {

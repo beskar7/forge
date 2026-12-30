@@ -50,6 +50,8 @@ type profile struct {
 	namespaced bool
 	// fixed: always bound in these namespaces with RoleBindings.
 	fixed []string
+	// chartOnly: given in the chart's values, never by Forge (ADR-0027).
+	chartOnly bool
 }
 
 func (s *Service) profiles() []profile {
@@ -60,6 +62,8 @@ func (s *Service) profiles() []profile {
 		{name: "metrics", description: "Metrics tab: read /metrics", role: "ClusterRole"},
 		{name: "configuration", description: "Configuration page: read the Beskar7 manager Deployment", role: "Role", fixed: []string{s.cfg.Beskar7Namespace}},
 		{name: "components", description: "Component health: read controller Deployments and Pods", role: "ClusterRole",
+			fixed: uniqueGroups(append([]string{s.cfg.Beskar7Namespace}, s.cfg.ComponentNamespaces...))},
+		{name: "logs", description: "Read the logs of the controllers, which name objects of all namespaces", role: "Role", chartOnly: true,
 			fixed: uniqueGroups(append([]string{s.cfg.Beskar7Namespace}, s.cfg.ComponentNamespaces...))},
 		{name: "access", description: "Users page, Access: grant and revoke Forge profiles", role: "ClusterRole"},
 	}
@@ -79,7 +83,7 @@ func (s *Service) accessConfigured() error {
 }
 
 func (s *Service) protoProfile(p profile) *forgev1.AccessProfile {
-	return &forgev1.AccessProfile{Name: p.name, Description: p.description, Namespaced: p.namespaced, FixedNamespaces: slices.Clone(p.fixed)}
+	return &forgev1.AccessProfile{Name: p.name, Description: p.description, Namespaced: p.namespaced, FixedNamespaces: slices.Clone(p.fixed), ChartOnly: p.chartOnly}
 }
 
 // match finds the profile a binding refers to. namespace is "" for a
@@ -263,6 +267,9 @@ func (s *Service) GrantAccess(ctx context.Context, req *connect.Request[forgev1.
 		return nil, invalid("unknown profile %q", m.Profile)
 	}
 	p := s.profiles()[i]
+	if p.chartOnly {
+		return nil, invalid("profile %q is given in the values of the chart (rbacProfiles.bindings.%s), not here", p.name, p.name)
+	}
 	if m.Subject == nil {
 		return nil, invalid("subject is required")
 	}
