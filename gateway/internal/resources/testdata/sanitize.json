@@ -21,6 +21,14 @@
   ],
   "changed": [
     {
+      "in": "{\"Authorization\":\"Basic YWRtaW46\\/aHVudGVyMg==\"}",
+      "want": "{\"Authorization\":\"Basic [redacted]\"}"
+    },
+    {
+      "in": "{\"Authorization\":\"Bearer abc\\/hunter2\"}",
+      "want": "{\"Authorization\":\"Bearer [redacted]\"}"
+    },
+    {
       "in": "{\"url\":\"https:\\/\\/admin:hunter2@bmc.example.test\\/redfish\"}",
       "want": "{\"url\":\"https://[redacted]@bmc.example.test/redfish\"}"
     },

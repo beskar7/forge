@@ -30,12 +30,12 @@ var badPortRE = regexp.MustCompile(`^[^/?#\[\]:@\s"]*:[^/?#\s"]*[^0-9/?#\s"][^/?
 // which for a password it cannot parse is the password.
 var urlErrorRE = regexp.MustCompile(`(invalid port |invalid URL escape |invalid character )"(?:[^"\\]|\\.)*"`)
 
-// bearerRE matches bearer tokens in free text.
-var bearerRE = regexp.MustCompile(`(?i)(bearer\s+)[A-Za-z0-9\-._~+/]+=*`)
+// bearerRE matches bearer tokens in free text, also with escaped slashes.
+var bearerRE = regexp.MustCompile(`(?i)(bearer\s+)(?:[A-Za-z0-9\-._~+/]|\\+/)+=*`)
 
 // basicRE matches an HTTP basic authorization header, in which the password
 // is only encoded.
-var basicRE = regexp.MustCompile(`(?i)(authorization[\\"']*\s*[:=]\s*[\\"'\[]*basic\s+)[A-Za-z0-9+/]+=*`)
+var basicRE = regexp.MustCompile(`(?i)(authorization[\\"']*\s*[:=]\s*[\\"'\[]*basic\s+)(?:[A-Za-z0-9+/]|\\+/)+=*`)
 
 // authorityRE matches an authority without a path, and splitRE the word after
 // it when that looks like the rest of credentials that contain white space or
