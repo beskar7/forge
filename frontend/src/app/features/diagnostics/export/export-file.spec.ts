@@ -348,6 +348,94 @@ describe('buildExport', () => {
     expect(file.text).toContain('10de');
   });
 
+  it('has one object and what belongs to it, and still replaces the names of the others', () => {
+    const d = collected();
+    const other = (kind: ObjectKind, name: string) => {
+      const o = structuredClone(d.objects[kind].value[0]);
+      o.metadata.name = name;
+      d.objects[kind].value.push(o);
+      return o;
+    };
+    (other('PhysicalHost', 'node-b99') as { spec: object }).spec = {};
+    other('Machine', 'prod-eu-2');
+    other('Cluster', 'test-us');
+    const host = d.objects.PhysicalHost.value[0] as KubeObject & {
+      spec: { consumerRef: { apiVersion?: string } };
+    };
+    host.spec.consumerRef.apiVersion = `${INFRA}/v1beta2`;
+    condition.message = `${TEXT}; Machine prod-eu-2 on node-b99 is not ready`;
+    d.objects.Cluster.value[0] = objects().Cluster[0];
+    condition.message = TEXT;
+    d.events.value.push(event('node-b99 failed', 'node-b99'));
+    d.namespace = 'metal-berlin';
+    d.root = { kind: 'PhysicalHost', namespace: 'metal-berlin', name: 'node-a17' };
+
+    const { file, doc } = parse(d);
+    expect(file.text).not.toMatch(/node-b99|prod-eu-2|test-us|node-a17/);
+    expect(file.text).toMatch(/Machine <machine-\d+> on <host-\d+> is not ready/);
+    expect(doc.scope).toMatchObject({ kind: 'PhysicalHost', name: '<host-1>' });
+    expect(doc.objects.PhysicalHost).toHaveLength(1);
+    expect(doc.objects.PhysicalHostPool).toHaveLength(1);
+    expect(doc.objects.Beskar7Machine).toHaveLength(1);
+    expect(doc.events).toHaveLength(1);
+    expect(doc.leftOut).toMatchObject({ eventsOfOtherKinds: 0, eventsOfOtherObjects: 1 });
+    const problems = doc.problems as { kind: string; name: string }[];
+    expect(problems.some((p) => p.kind === 'PhysicalHost')).toBe(true);
+    for (const p of problems) {
+      expect(p.name).toBe(doc.objects[p.kind][0].name);
+    }
+
+    const real = parse(d, false).doc;
+    expect(real.objects.PhysicalHost[0].name).toBe('node-a17');
+  });
+
+  it('says which part of the other namespace is missing', () => {
+    const d = collected();
+    d.root = { kind: 'PhysicalHost', namespace: 'metal-berlin', name: 'gone' };
+    d.objects.Machine.missingElsewhere = 'not permitted';
+    const { file, doc } = parse(d);
+    const unknown = 'perhaps incomplete, because PhysicalHost was not found or not read';
+    expect(doc.leftOut.missing).toEqual({
+      PhysicalHost: 'not found',
+      PhysicalHostPool: unknown,
+      Beskar7Machine: unknown,
+      Beskar7MachineTemplate: unknown,
+      Beskar7Cluster: unknown,
+      Cluster: unknown,
+      Machine: unknown,
+      MachineDeployment: unknown,
+      'Machine in the other namespace': 'not permitted',
+    });
+    expect(file.notes).toContain('PhysicalHost: not found');
+    expect(file.text).not.toContain('gone');
+  });
+
+  it('says what is gone in its own namespace although the other one is refused', () => {
+    const d = collected();
+    const m = d.objects.Beskar7Machine.value[0] as KubeObject & { spec: { providerID: string } };
+    m.spec.providerID = 'b7://hardware/h1';
+    d.root = { kind: 'Beskar7Machine', namespace: 'metal-berlin', name: 'prod-eu-1' };
+    d.objects.Cluster.value = [];
+    d.objects.PhysicalHost.value = [];
+    for (const k of OBJECT_KINDS) {
+      d.objects[k].missingElsewhere = k === 'PhysicalHostPool' ? undefined : 'not permitted';
+    }
+    const { missing } = parse(d).doc.leftOut;
+    expect(missing).toMatchObject({
+      Cluster: 'not found',
+      'Cluster in the other namespace': 'not permitted',
+      Beskar7Cluster: 'perhaps incomplete, because Cluster was not found or not read',
+      'PhysicalHost in the other namespace': 'not permitted',
+    });
+    expect(missing.PhysicalHost).toBeUndefined();
+
+    d.objects.Cluster.missing = 'timed out';
+    expect(parse(d).doc.leftOut.missing).toMatchObject({
+      Cluster: 'timed out',
+      Beskar7Cluster: 'perhaps incomplete, because Cluster was not found or not read',
+    });
+  });
+
   it('leaves out what is not listed, with and without placeholders', () => {
     for (const placeholders of [true, false]) {
       const d = collected();

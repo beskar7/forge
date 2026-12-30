@@ -4,8 +4,11 @@ import {
   DestroyRef,
   ElementRef,
   computed,
+  effect,
   inject,
+  input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 
@@ -13,6 +16,7 @@ import { NamespaceService } from '../../../core/namespace.service';
 import { SessionService } from '../../../core/session.service';
 import { type Collected, type ExportFile, buildExport } from './export-file';
 import { ExportService } from './export.service';
+import type { Root } from './related';
 
 const MAX_MATCHES = 50;
 
@@ -24,6 +28,9 @@ const MAX_MATCHES = 50;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ExportComponent {
+  /** Set on the page of an object: the file is about it. Else about the selected namespace. */
+  readonly root = input<Root>();
+
   private readonly service = inject(ExportService);
   private readonly session = inject(SessionService);
   protected readonly ns = inject(NamespaceService);
@@ -69,6 +76,19 @@ export class ExportComponent {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.reader?.abort());
+    // The browser's Back can lead to the page of another object, which keeps this component.
+    let shown: string | undefined;
+    effect(() => {
+      const r = this.root();
+      const key = r && `${r.kind}/${r.namespace}/${r.name}`;
+      if (shown && key !== shown) {
+        untracked(() => {
+          this.dialog().nativeElement.close();
+          this.closed();
+        });
+      }
+      shown = key;
+    });
   }
 
   open(): void {
@@ -105,7 +125,12 @@ export class ExportComponent {
     this.reading.set(true);
     this.notice.set('Reading, for up to a minute…');
     try {
-      const data = await this.service.collect(this.ns.selected(), reader.signal);
+      const root = this.root();
+      const data = await this.service.collect(
+        root?.namespace ?? this.ns.selected(),
+        reader.signal,
+        root,
+      );
       // Without a session every part would be missing, for one reason.
       if (this.session.state() !== 'expired') {
         this.data.set(data);

@@ -27,6 +27,8 @@ import { machineLifecycle } from '../../../shared/lifecycle/lifecycle';
 import { LiveIndicatorComponent } from '../../../shared/live-indicator.component';
 import { ResourceYamlComponent } from '../../../shared/resource-yaml/resource-yaml.component';
 import { StatusPlateComponent } from '../../../shared/status-plate.component';
+import { ExportComponent } from '../../diagnostics/export/export.component';
+import type { Root } from '../../diagnostics/export/related';
 import { selectorSummary } from '../../pools/pool-view';
 import { DeleteMachineComponent } from './delete-machine.component';
 import { ForceReleaseComponent } from './force-release.component';
@@ -57,6 +59,7 @@ type Tab = 'summary' | 'conditions' | 'yaml';
     AgePipe,
     DatePipe,
     ConditionsTableComponent,
+    ExportComponent,
     DeleteMachineComponent,
     ForceReleaseComponent,
     LifecycleComponent,
@@ -72,6 +75,11 @@ export class MachineDetailComponent {
   /** Route parameters (component input binding). */
   readonly namespace = input.required<string>();
   readonly name = input.required<string>();
+  protected readonly exportRoot = computed<Root>(() => ({
+    kind: 'Beskar7Machine',
+    namespace: this.namespace(),
+    name: this.name(),
+  }));
 
   private readonly resources = inject(RESOURCE_CLIENT);
   private readonly router = inject(Router);

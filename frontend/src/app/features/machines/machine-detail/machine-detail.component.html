@@ -7,12 +7,18 @@
       <h1 class="mono">{{ name() }}</h1>
     </div>
     <div class="head-side">
+      @if (machine()) {
+        <button type="button" class="b7-btn b7-btn--secondary" (click)="export.open()">
+          Diagnostic export…
+        </button>
+      }
       @if (row(); as r) {
         <app-status-plate [label]="r.deleting ? 'Deleting' : r.phase || 'Not reported'" />
       }
       <app-live-indicator [status]="live.status()" [error]="live.error()" />
     </div>
   </header>
+  <app-diagnostic-export #export [root]="exportRoot()" />
 
   @if (!machine()) {
     @if (live.status() === 'loading') {
