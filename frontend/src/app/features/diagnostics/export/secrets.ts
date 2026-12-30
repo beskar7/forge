@@ -17,8 +17,8 @@ const IMAGE_REF =
 const BAD_PORT = /^[^/?#[\]:@\s"]*:[^/?#\s"]*[^0-9/?#\s"][^/?#\s"]*/;
 /** The part of a URL Go's parser quotes in its errors, which can be the password. */
 const URL_ERROR = /(invalid port |invalid URL escape |invalid character )"(?:[^"\\]|\\.)*"/g;
-const BEARER = /(bearer\s+)[A-Za-z0-9\-._~+/]+=*/gi;
-const BASIC = /(authorization[\\"']*\s*[:=]\s*[\\"'[]*basic\s+)[A-Za-z0-9+/]+=*/gi;
+const BEARER = /(bearer\s+)(?:[A-Za-z0-9\-._~+/]|\\+\/)+=*/gi;
+const BASIC = /(authorization[\\"']*\s*[:=]\s*[\\"'[]*basic\s+)(?:[A-Za-z0-9+/]|\\+\/)+=*/gi;
 const AUTHORITY = /^[^/?#\s"]+$/;
 /** The rest of credentials that contain white space or a quote. */
 const SPLIT = /^["\s]+[^\s"]*@/;
@@ -26,9 +26,9 @@ const SPLIT = /^["\s]+[^\s"]*@/;
 const MAX_PASSWORD = 128;
 
 /** Every rule needs one of these. Most values are short words without any. */
-const SUSPECT = /:\/\/|:\\+\/|[?&]|bearer\s|basic\s|invalid /i;
+const SUSPECT = /:\\*\/\\*\/|[?&]|bearer\s|basic\s|invalid /i;
 /** Slashes as some JSON encoders write them, which would hide a URL. */
-const ESCAPED_SLASHES = /:\\+\/\\*\//;
+const ESCAPED_SLASHES = /:(\\+\/\\*|\/\\+)\//;
 
 const BEFORE_QUERY = /[^\s"?#]*/y;
 /** Up to white space or a quote; what a backslash introduces, such as \\u0026, is part of it. */
@@ -38,7 +38,8 @@ const PARAMETER = /([?&][\w.%-]{1,64}=)(?!\[redacted\])(?:\\.|[^\s"\\])+/g;
 
 /** What the gateway removes from a text. */
 export function sanitizeText(s: string): string {
-  return sanitizeURLs(s)
+  const plain = ESCAPED_SLASHES.test(s) ? s.replace(/(?<!\\)\\+\//g, '/') : s;
+  return sanitizeURLs(plain)
     .replace(URL_ERROR, `$1"${REDACTED}"`)
     .replace(BEARER, `$1${REDACTED}`)
     .replace(BASIC, `$1${REDACTED}`);
@@ -49,8 +50,7 @@ export function stripSecrets(s: string): string {
   if (!SUSPECT.test(s)) {
     return s;
   }
-  const plain = ESCAPED_SLASHES.test(s) ? s.replace(/(?<!\\)\\+\//g, '/') : s;
-  return stripQueries(sanitizeText(plain)).replace(PARAMETER, `$1${REDACTED}`);
+  return stripQueries(sanitizeText(s)).replace(PARAMETER, `$1${REDACTED}`);
 }
 
 /** The same for a field that is one URL, where white space and quotes end nothing. */

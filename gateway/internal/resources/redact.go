@@ -8,6 +8,13 @@ import (
 	"strings"
 )
 
+// escapedURLRE finds a URL whose slashes some JSON encoders wrote as "\/", or
+// with more backslashes if the JSON was quoted again. slashRE matches one.
+var (
+	escapedURLRE = regexp.MustCompile(`:(\\+/\\*|/\\+)/`)
+	slashRE      = regexp.MustCompile(`\\+/`)
+)
+
 // schemeRE finds where a URL starts.
 var schemeRE = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://`)
 
@@ -23,12 +30,12 @@ var badPortRE = regexp.MustCompile(`^[^/?#\[\]:@\s"]*:[^/?#\s"]*[^0-9/?#\s"][^/?
 // which for a password it cannot parse is the password.
 var urlErrorRE = regexp.MustCompile(`(invalid port |invalid URL escape |invalid character )"(?:[^"\\]|\\.)*"`)
 
-// bearerRE matches bearer tokens in free text.
-var bearerRE = regexp.MustCompile(`(?i)(bearer\s+)[A-Za-z0-9\-._~+/]+=*`)
+// bearerRE matches bearer tokens in free text, also with escaped slashes.
+var bearerRE = regexp.MustCompile(`(?i)(bearer\s+)(?:[A-Za-z0-9\-._~+/]|\\+/)+=*`)
 
 // basicRE matches an HTTP basic authorization header, in which the password
 // is only encoded.
-var basicRE = regexp.MustCompile(`(?i)(authorization[\\"']*\s*[:=]\s*[\\"'\[]*basic\s+)[A-Za-z0-9+/]+=*`)
+var basicRE = regexp.MustCompile(`(?i)(authorization[\\"']*\s*[:=]\s*[\\"'\[]*basic\s+)(?:[A-Za-z0-9+/]|\\+/)+=*`)
 
 // authorityRE matches an authority without a path, and splitRE the word after
 // it when that looks like the rest of credentials that contain white space or
@@ -50,11 +57,20 @@ func SanitizeText(s string) string {
 	if s == "" {
 		return s
 	}
-	s = sanitizeURLs(s)
+	s = sanitizeURLs(plainSlashes(s))
 	s = urlErrorRE.ReplaceAllString(s, `${1}"[redacted]"`)
 	s = bearerRE.ReplaceAllString(s, "${1}[redacted]")
 	s = basicRE.ReplaceAllString(s, "${1}[redacted]")
 	return s
+}
+
+// plainSlashes writes the slashes of a text without backslashes if it has a
+// URL that they would hide.
+func plainSlashes(s string) string {
+	if !escapedURLRE.MatchString(s) {
+		return s
+	}
+	return slashRE.ReplaceAllString(s, "/")
 }
 
 func sanitizeURLs(s string) string {
